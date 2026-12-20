@@ -95,7 +95,9 @@ type Rodzaj =
   | "zmiana-adresu"
   | "nowy-adres"
   | "konto-istnieje"
-  | "nowy-sposob";
+  | "nowy-sposob"
+  | "totp-wylaczony"
+  | "passkey-usuniety";
 
 const TRESC: Record<Rodzaj, { temat: string; wstep: string; przycisk: string; koniec: string }> = {
   potwierdzenie: {
@@ -132,6 +134,23 @@ const TRESC: Record<Rodzaj, { temat: string; wstep: string; przycisk: string; ko
     koniec:
       "Jeśli to nie Ty, ktoś ma dostęp do konta: nowe hasło z linku „Nowe hasło” na stronie logowania wylogowuje wszystkie urządzenia, a nieznany sposób logowania można potem odłączyć.",
   },
+  // wyłączenie drugiego składnika (E6, recenzja 02 C): przejęta świeża sesja nie zdejmie go
+  // po cichu
+  "totp-wylaczony": {
+    temat: "GoatCash: wyłączono weryfikację dwuetapową",
+    wstep: "Na koncie GoatCash z tym adresem wyłączono weryfikację dwuetapową (TOTP).",
+    przycisk: "Sesje i sposoby logowania",
+    koniec:
+      "Jeśli to nie Ty, ktoś ma dostęp do konta: nowe hasło z linku „Nowe hasło” na stronie logowania wylogowuje wszystkie urządzenia, a weryfikację dwuetapową można potem włączyć ponownie.",
+  },
+  // usunięcie klucza passkey (audyt 19.12.2026, A3)
+  "passkey-usuniety": {
+    temat: "GoatCash: usunięto klucz passkey",
+    wstep: "Z konta GoatCash z tym adresem usunięto klucz passkey.",
+    przycisk: "Sesje i sposoby logowania",
+    koniec:
+      "Jeśli to nie Ty, ktoś ma dostęp do konta: nowe hasło z linku „Nowe hasło” na stronie logowania wylogowuje wszystkie urządzenia, a klucz można potem dodać ponownie.",
+  },
   "nowy-adres": {
     temat: "GoatCash: potwierdzenie nowego adresu e-mail",
     wstep: "Ten adres ma zastąpić dotychczasowy adres konta GoatCash.",
@@ -145,8 +164,13 @@ const TRESC: Record<Rodzaj, { temat: string; wstep: string; przycisk: string; ko
 export function wiadomosc(rodzaj: Rodzaj, odbiorca: string, link: string, nowy?: string) {
   const t = TRESC[rodzaj];
   const wstep = nowy ? `${t.wstep} ${nowy}` : t.wstep;
-  const waznosc =
-    rodzaj === "konto-istnieje" || rodzaj === "nowy-sposob" ? "" : "Link jest ważny przez godzinę.";
+  // link do strony konta (bez tokenu) nie wygasa
+  const bezWaznosci =
+    rodzaj === "konto-istnieje" ||
+    rodzaj === "nowy-sposob" ||
+    rodzaj === "totp-wylaczony" ||
+    rodzaj === "passkey-usuniety";
+  const waznosc = bezWaznosci ? "" : "Link jest ważny przez godzinę.";
   const tekst = `${wstep}\n\n${t.przycisk}: ${link}\n\n${waznosc ? `${waznosc}\n` : ""}${t.koniec}\n\nGoatCash`;
   const tresc = `<p>${html(wstep)}</p><p><a href="${html(link)}">${html(t.przycisk)}</a></p><p>${waznosc ? `${waznosc}<br>` : ""}${html(t.koniec)}</p><p>GoatCash</p>`;
   return { do: odbiorca, temat: t.temat, tekst, html: tresc };

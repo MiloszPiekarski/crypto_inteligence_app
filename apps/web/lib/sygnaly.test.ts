@@ -8,17 +8,21 @@ import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
 import { procent } from "@/lib/format";
 import {
   BADANIA,
+  BEZ_POTWIERDZENIA,
   carryLataSlowami,
   carryNaZywo,
   carryTreningSlowami,
   carryTypSlowami,
   cienSlowami,
   czynnosc,
+  DNI_POTWIERDZENIA,
   dataDnia,
   kapitalZCiasteczka,
+  kontraktyOdmiana,
   krokiCarry,
   krokiKwartalne,
   krokiPlanu,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   najgorszeWejscie,
@@ -28,6 +32,7 @@ import {
   POWODY,
   pewneNaMiesiac,
   pewnePrognozy,
+  potwierdzonaNaZywo,
   powodyTypu,
   prognozaFundingu,
   prognozOdmiana,
@@ -195,7 +200,7 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     const b90 = f24.confident.bands.find((b) => b.level === 0.9);
     expect(b90).toBeDefined();
     expect(t[0]).toContain("Wahania teraz: dużo niższe niż zwykle (poniżej 0,75 mediany");
-    expect(t[1]).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
+    expect(t[1]).toContain("Pasmo 90%: cena BTC za 24 godziny między");
     expect(t[1]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
     expect(t[1]).toContain(`w najgorszym roku w ${procent(b90?.worst_year ?? 0, 1)}`);
     expect(
@@ -217,9 +222,9 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
 
   it("recenzja S10a, W1: dno i sufit mówią o cenie za H, dotknięcie o całej drodze", () => {
     const t = pewnePrognozy(f7.confident, "BTC", 168);
-    expect(t.some((x) => /^Z 95% pewnością za 7 dni nie będzie niżej niż/.test(x))).toBe(true);
+    expect(t.some((x) => /^Dolna granica 95%: za 7 dni nie niżej niż/.test(x))).toBe(true);
     expect(
-      t.some((x) => x.startsWith("W ciągu 7 dni z 95% pewnością cena ani razu nie spadnie")),
+      t.some((x) => x.startsWith("Granica dotknięcia 95%: w ciągu 7 dni cena ani razu poniżej")),
     ).toBe(true);
     expect(t.some((x) => x.includes("Z 95% pewnością nie spadnie poniżej"))).toBe(false);
   });
@@ -282,12 +287,45 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     ]);
   });
 
+  it("audyt 19.12.2026 (C6): „z X% pewnością” dopiero po 30 dniach decyzji na żywo", () => {
+    const c = f24.confident;
+    const b = c.bands.find((x) => x.level === 0.9);
+    expect(b).toBeDefined();
+    if (!b) return;
+    expect(DNI_POTWIERDZENIA).toBe(30);
+    const z = (dni: number) => ({
+      ...c,
+      bands: [{ ...b, live_cases: 20 * dni, live_hits: 18 * dni, live_days: dni }],
+      floors: [],
+      ceilings: [],
+      touch_floors: [],
+      touch_ceilings: [],
+    });
+    const naZywo = (dni: number | null, trafione: number, razem: number) =>
+      potwierdzonaNaZywo({ ...b, live_days: dni, live_hits: trafione, live_cases: razem });
+    expect(naZywo(29, 900, 1000)).toBe(false);
+    expect(naZywo(30, 900, 1000)).toBe(true);
+    expect(naZywo(null, 900, 1000)).toBe(false);
+    // recenzja S26, W1: 30 dni nie wystarczy, gdy na żywo trafia rzadziej, niż obiecuje
+    expect(naZywo(60, 880, 1000)).toBe(true); // 88% przy obietnicy 90%: w tolerancji 2 pkt
+    expect(naZywo(60, 879, 1000)).toBe(false);
+    expect(naZywo(60, 0, 0)).toBe(false);
+    const przed = pewnePrognozy(z(29), "BTC", 24).join(" ");
+    expect(przed).toContain("Pasmo 90%: cena BTC za 24 godziny między");
+    expect(przed).toContain(BEZ_POTWIERDZENIA);
+    expect(przed).not.toContain("pewnością");
+    const po = pewnePrognozy(z(30), "BTC", 24).join(" ");
+    expect(po).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
+    expect(po).toContain("30 dni decyzji");
+    expect(po).not.toContain(BEZ_POTWIERDZENIA);
+  });
+
   it("S14: wynik na żywo przy prognozie i prognozy ukryte przez strażnika osobno", () => {
     const c = f24.confident;
     const shown = [...c.bands, ...c.floors, ...c.ceilings, ...c.touch_floors, ...c.touch_ceilings];
     expect(shown.length).toBeGreaterThan(0);
     // bez dziennika: tylko test
-    expect(pewnePrognozy(c, "BTC", 24).some((x) => x.includes("na żywo"))).toBe(false);
+    expect(pewnePrognozy(c, "BTC", 24).some((x) => x.includes("na żywo w ostatnich"))).toBe(false);
     const b0 = shown[0];
     if (!b0) return;
     expect(naZywo({ ...b0, live_cases: 0, live_hits: 0, live_days: 0 })).toBe("");
@@ -338,7 +376,7 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
       months: 35,
     };
     const z = pewneNaMiesiac({ ...m, ceilings: [b], omitted: 10 }, "BTC");
-    expect(z[0]).toContain("Z 95% pewnością za 30 dni nie będzie wyżej niż");
+    expect(z[0]).toContain("Górna granica 95%: za 30 dni nie wyżej niż");
     expect(z[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
     expect(pewneNaMiesiac(null, "BTC")).toEqual([]);
   });
@@ -366,9 +404,29 @@ describe("kontrakty kwartalne (S12a)", () => {
     expect(k[5]).toContain("sprzedaj spot w równych częściach między");
     const t = kwartalnySlowami(q, "UTC");
     expect(t).toContain(`Zysk znany przy wejściu: ${procent(q.locked, 2)} wartości jednej nogi`);
-    expect(t).toContain("nie od całego zaangażowanego kapitału");
-    expect(t).toContain(`${q.test_entries} takich wejść`);
-    expect(t).toContain(`zysk w ${procent(q.test_positive, 0)}`);
+    // audyt 19.12.2026 (B3): zwrot na całym kapitale, arbitraż, zależne wejścia
+    expect(t).toContain(
+      `około ${procent(q.annual / 3.5, 1)} od całego zaangażowanego kapitału (spot plus depozyt`,
+    );
+    expect(t).toContain("To arbitraż: zysk wynika z cen przy wejściu");
+    expect(t).toContain(`${q.test_entries} dni wejścia`);
+    expect(t).toContain("niezależnych rozliczeń jest znacznie mniej niż wejść");
+    const r = kwartalneRyzyko(q);
+    expect(r).toContain("cały kapitał planu leży na Binance");
+    expect(r).toContain("FTX");
+    expect(r).toContain("PIT-38");
+    expect(r).toContain(`Porównaj ${procent(q.annual / 3.5, 1)} rocznie na kapitale`);
+    expect([1, 2, 4, 5, 12, 22, 34, 95].map(kontraktyOdmiana)).toEqual([
+      "1 kontrakt",
+      "2 kontrakty",
+      "4 kontrakty",
+      "5 kontraktów",
+      "12 kontraktów",
+      "22 kontrakty",
+      "34 kontrakty",
+      "95 kontraktów",
+    ]);
+    expect(t).toContain(`Zysk w ${procent(q.test_positive, 0)} wejść`);
     expect(q.annual).toBeGreaterThanOrEqual(q.threshold_annual);
   });
 
@@ -384,6 +442,60 @@ describe("kontrakty kwartalne (S12a)", () => {
       `zostało 10 dni (najmniej ${q.min_days})`,
     );
     expect(kwartalnyBrak({ ...q, no_signal: "za_dlugo", days: 150 })).toContain("ponad 120 dni");
+    expect(kwartalnyBrak(q)).toContain(`${q.contract} (Binance)`);
+    expect(kwartalnyBrak({ ...q, exchange: "deribit", contract: "BTC-26MAR27" })).toContain(
+      "BTC-26MAR27 (Deribit): brak sygnału",
+    );
+  });
+
+  it("Deribit (S25): zakup i sprzedaż na Deribit, depozyt bez dopłat, wyjście 95% w oknie i reszta po", () => {
+    const b = teraz.quarterly.find((x) => x.signal);
+    if (!b) throw new Error("brak atrapy");
+    const q: typeof b = {
+      ...b,
+      exchange: "deribit",
+      contract_type: "inverse",
+      contract: "BTC-26MAR27",
+      asset: "BTC",
+      exit_in_window: 0.95,
+      test_exit_gap: 0.002138,
+      expiry: "2027-03-26T08:00:00Z",
+    };
+    const k = krokiKwartalne(q, "UTC");
+    expect(k).toHaveLength(7);
+    expect(k[0]).toContain("Na Deribit kup BTC na rynku spot (para BTC_USDT)");
+    expect(k[0]).toContain("USDT (ceny spot z Binance");
+    expect(k[0]).toContain("nie na Binance");
+    expect(k[1]).toContain("sprzedaj kontrakt BTC-26MAR27");
+    expect(k[1]).toContain("kontrakt BTC ma wartość 10 USD");
+    expect(k[1]).toContain("rozlicza się w BTC, nie w USDT");
+    expect(k[2]).toContain("osobnego subkonta");
+    expect(k[2]).toContain("konto nie wymaga dopłat");
+    expect(k[2]).not.toContain("2,5×");
+    expect(k[3]).toContain("tylko jedna noga");
+    expect(k[4]).toContain("Do 26.03.2027, 07:30 UTC");
+    expect(k[4]).toContain("średniej indeksu Deribit z ostatnich 30 minut");
+    // recenzja B1/B2: nie całość w oknie (depozyt ≥ 4%), miejsce sprzedaży, reszta dodatnia po
+    expect(k[5]).toContain("sprzedawaj na Deribit (BTC_USDT)");
+    expect(k[5]).toContain("za łącznie 95% wartości kontraktu w USD");
+    expect(k[5]).toContain("co najmniej 4%");
+    expect(k[6]).toContain("Od 26.03.2027, 08:05 UTC do 26.03.2027, 08:35 UTC");
+    expect(k[6]).toContain("całą resztę BTC");
+    expect(k[6]).toContain("najwyżej o 0,21%");
+    expect(k[6]).toContain("testnecie Deribit");
+    expect(k.join(" ")).not.toContain("dokup");
+    expect(kwartalnySlowami(q, "UTC")).toContain(
+      `około ${procent(q.annual, 1)} od całego zaangażowanego kapitału (depozytem kontraktu`,
+    );
+    expect(kwartalnySlowami(b, "UTC")).toContain(
+      `około ${procent(b.annual / 3.5, 1)} od całego zaangażowanego kapitału (spot plus`,
+    );
+    expect(kwartalneRyzyko(q)).toContain("cały kapitał planu leży na Deribit");
+    // ETH: 1 USD na kontrakt; Binance bez zmian (USDⓈ-M, depozyt 2,5×)
+    expect(krokiKwartalne({ ...q, asset: "ETH", contract: "ETH-26MAR27" }, "UTC")[1]).toContain(
+      "kontrakt ETH ma wartość 1 USD",
+    );
+    expect(krokiKwartalne(b, "UTC")[1]).toContain("(USDⓈ-M)");
   });
 });
 
@@ -405,9 +517,7 @@ describe("prognoza fundingu (S10b)", () => {
     expect(t[0]).toContain("co 8 h");
     const b95 = f.bands.find((b) => b.level === 0.95);
     expect(b95).toBeDefined();
-    expect(
-      t.some((x) => x.startsWith("Z 95% pewnością stawka w kolejnym rozliczeniu wyniesie od")),
-    ).toBe(true);
+    expect(t.some((x) => x.startsWith("Pasmo 95%: stawka w kolejnym rozliczeniu od"))).toBe(true);
     expect(t.join(" ")).toContain(`trafiało w ${procent(b95?.measured ?? 0, 1)} przypadków`);
     expect(f.sign).toBeNull();
     expect(f.sign_omitted).toBe("nie_przeszedl_testu");
@@ -426,9 +536,7 @@ describe("prognoza fundingu (S10b)", () => {
     expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
     expect(f.sign?.level).toBeLessThanOrEqual(0.95);
     const t = prognozaFundingu(f, "ETH", "UTC");
-    expect(
-      t.some((x) => x.includes("pewnością stawka w kolejnym rozliczeniu będzie dodatnia")),
-    ).toBe(true);
+    expect(t.some((x) => /^Znak kolejnej stawki \(poziom \d+%\): dodatnia/.test(x))).toBe(true);
     const niska = prognozaFundingu({ ...f, sign: null, sign_omitted: "ponizej_60" }, "ETH", "UTC");
     expect(niska.some((x) => x.includes("szansa jest poniżej 60%"))).toBe(true);
     const bez = prognozaFundingu({ ...f, sign: null, sign_omitted: "brak_pomiaru" }, "ETH", "UTC");
@@ -594,14 +702,14 @@ describe("tryb cienia (S16)", () => {
 });
 
 describe("BADANIA (sekcja „Co sprawdziliśmy”)", () => {
-  it("ma S15, S19 i S21 z raportem, wynikiem i bez obietnicy sygnału", () => {
-    expect(BADANIA.map((b) => b.krok)).toEqual(["S15", "S19", "S21"]);
+  it("ma S15, S19, S21, S22 i S23 z raportem, wynikiem i bez obietnicy sygnału", () => {
+    expect(BADANIA.map((b) => b.krok)).toEqual(["S15", "S19", "S21", "S22", "S23"]);
     for (const b of BADANIA) {
       expect(b.raport).toMatch(/^docs\/praca\/raport-sygnaly-s\d+\.md$/);
       expect(b.raport).toContain(b.krok.toLowerCase());
       expect(b.wynik.length).toBeGreaterThan(40);
       // wynik negatywny podany wprost: żadne badanie nie dało sygnału
-      expect(b.wynik).toMatch(/Żaden wariant|0 z \d+/);
+      expect(b.wynik).toMatch(/Żaden wariant|0 z \d+|^Brak sygnału\./);
     }
   });
 });

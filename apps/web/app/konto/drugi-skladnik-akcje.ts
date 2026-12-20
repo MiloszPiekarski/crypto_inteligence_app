@@ -5,12 +5,13 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { StanFormularza } from "@/app/konto/konto-akcje";
 import { auth, SWIEZA_SESJA_MIN, WYSTAWCA_TOTP } from "@/lib/auth";
 import { kluczIp, limiter, REGULY } from "@/lib/limity";
 import { konfiguracjaPoczty, wiadomosc, wyslijWTle } from "@/lib/poczta";
+import { potwierdzTozsamosc as potwierdz, strazSkladnikow } from "@/lib/potwierdzenie";
 import { adresKlienta } from "@/lib/sesja";
 
 /** Drugi składnik i passkeys w „Moje konto” (pełny E6, rozmowa 02; E6-1, E6-2).
@@ -18,8 +19,10 @@ import { adresKlienta } from "@/lib/sesja";
  * Wszystko przez `auth.api` w procesie panelu (trasy HTTP Better Auth zamknięte, `TRASY_HTTP`).
  * Włączenie i wyłączenie TOTP oraz dodanie passkey wymagają sesji młodszej niż
  * `SWIEZA_SESJA_MIN` (przejęte ciasteczko nie zablokuje właściciela konta ani nie doda
- * mu cudzego klucza). Kod przy logowaniu ma limit prób (`REGULY.logowanieIp`), a Better Auth
- * dodatkowo blokuje drugi składnik po serii złych kodów. */
+ * mu cudzego klucza). Dodanie passkey wymaga też ponownego potwierdzenia (recenzja 02 C, R3,
+ * decyzja: hasło, a konto bez hasła z TOTP: kod z aplikacji). Kod przy logowaniu ma limit prób
+ * (`REGULY.logowanieIp`), a Better Auth dodatkowo blokuje drugi składnik po serii złych kodów.
+ * Zmiany drugiego składnika i kluczy idą wiadomością na adres konta (`powiadom`). */
 
 export type StanDrugiegoSkladnika =
   | { rodzaj: "pusty" }
@@ -37,8 +40,12 @@ const NIESWIEZA = blad(
 const BEZ_SESJI = blad("Sesja wygasła; zaloguj się ponownie.");
 const ZLY_KOD = blad("Kod jest niepoprawny albo wygasł. Wpisz aktualny kod z aplikacji.");
 const AWARIA = blad("Operacja się nie udała (błąd serwera); ponowna próba jest możliwa od razu.");
+const ZA_DUZO = blad("Za dużo prób; spróbuj ponownie za kilka minut.");
+const ZLE_HASLO = blad("Hasło jest niepoprawne.");
 
-async function swiezaSesja(): Promise<{ blad: Blad } | { h: Headers; email: string }> {
+type SwiezaSesja = { h: Headers; email: string; sesja: string; totp: boolean };
+
+async function swiezaSesja(): Promise<{ blad: Blad } | SwiezaSesja> {
   const h = await headers();
   const s = await auth()
     .api.getSession({ headers: h })
@@ -46,7 +53,12 @@ async function swiezaSesja(): Promise<{ blad: Blad } | { h: Headers; email: stri
   if (!s) return { blad: BEZ_SESJI };
   const wiek = Date.now() - new Date(s.session.createdAt).getTime();
   if (wiek >= SWIEZA_SESJA_MIN * 60_000) return { blad: NIESWIEZA };
-  return { h, email: s.user.email };
+  return {
+    h,
+    email: s.user.email,
+    sesja: s.session.id,
+    totp: Boolean((s.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled),
+  };
 }
 
 /** Hasło z formularza (konto z hasłem musi je podać przy włączaniu i wyłączaniu TOTP). */
@@ -57,18 +69,17 @@ function haslo(dane: FormData): { password?: string } {
 
 /** Wiadomość na adres konta o zmianie drugiego składnika i kluczy (recenzja 02 C, R3:
  * przejęta świeża sesja nie doda klucza ani nie wyłączy TOTP po cichu). Tylko z pocztą. */
-function powiadom(email: string, zmiana: string): void {
+function powiadom(
+  email: string,
+  rodzaj: "nowy-sposob" | "totp-wylaczony" | "passkey-usuniety",
+  zmiana?: string,
+) {
   const poczta = konfiguracjaPoczty();
   const adres = process.env.BETTER_AUTH_URL ?? "";
   if (!poczta || !email) return;
   wyslijWTle(
     poczta,
-    wiadomosc(
-      "nowy-sposob",
-      email,
-      `${adres.replace(/\/$/, "")}/konto?sekcja=bezpieczenstwo`,
-      zmiana,
-    ),
+    wiadomosc(rodzaj, email, `${adres.replace(/\/$/, "")}/konto?sekcja=bezpieczenstwo`, zmiana),
   );
 }
 
@@ -95,6 +106,8 @@ export async function wlaczTotp(
 ): Promise<StanDrugiegoSkladnika> {
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
   try {
     const wynik = await auth().api.enableTwoFactor({
       body: { issuer: WYSTAWCA_TOTP, ...haslo(dane) },
@@ -112,10 +125,11 @@ export async function wlaczTotp(
   }
 }
 
-/** Złe hasło przy włączaniu albo wyłączaniu TOTP: komunikat zamiast ogólnego błędu. */
+/** Złe hasło przy włączaniu albo wyłączaniu TOTP i przy dodaniu passkey: komunikat zamiast
+ * ogólnego błędu. */
 function blednyKod(e: unknown): Blad | null {
   const kod = (e as { body?: { code?: string } })?.body?.code;
-  if (kod === "INVALID_PASSWORD") return blad("Hasło jest niepoprawne.");
+  if (kod === "INVALID_PASSWORD") return ZLE_HASLO;
   console.error(`drugi składnik: błąd Better Auth (${kod ?? "bez kodu"})`);
   return null;
 }
@@ -128,12 +142,14 @@ export async function potwierdzTotp(
   if (!KOD.test(kod)) return blad("Kod ma 6 cyfr.");
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
   try {
     await auth().api.verifyTOTP({ body: { code: kod }, headers: sesja.h });
   } catch {
     return ZLY_KOD;
   }
-  powiadom(sesja.email, "weryfikacja dwuetapowa (TOTP)");
+  powiadom(sesja.email, "nowy-sposob", "weryfikacja dwuetapowa (TOTP)");
   // Better Auth wymienia sesję po włączeniu TOTP: odświeżenie w tej samej akcji czytałoby stare
   // ciasteczko z nagłówków zapytania (strona jak dla gościa), więc nowe zapytanie
   redirect("/konto?sekcja=bezpieczenstwo");
@@ -142,12 +158,22 @@ export async function potwierdzTotp(
 export async function wylaczTotp(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
+  // konto z hasłem podaje hasło (recenzja 02 C, R2), konto bez hasła kod z aplikacji: inaczej
+  // wyłączenie TOTP samą świeżą sesją omijało potwierdzenie przy dodaniu passkey (recenzja
+  // audytu panelu, R1); ten sam limit prób co przy passkey
+  const potwierdzenie = await potwierdzTozsamosc(sesja, {
+    haslo: dane.get("haslo"),
+    kod: dane.get("kod"),
+  });
+  if (potwierdzenie) return potwierdzenie;
   try {
-    // konto z hasłem musi je podać (recenzja 02 C, R2)
     await auth().api.disableTwoFactor({ body: haslo(dane), headers: sesja.h });
   } catch (e) {
     return blednyKod(e) ?? AWARIA;
   }
+  powiadom(sesja.email, "totp-wylaczony");
   redirect("/konto?sekcja=bezpieczenstwo");
 }
 
@@ -157,7 +183,7 @@ export async function kodLogowania(_p: StanFormularza, dane: FormData): Promise<
   const kod = kodZFormularza(dane);
   const ip = kluczIp(await adresKlienta());
   const zaDuzo = limiter().sprawdz([[REGULY.logowanieIp, ip]]);
-  if (zaDuzo !== null) return blad("Za dużo prób; spróbuj ponownie za kilka minut.");
+  if (zaDuzo !== null) return ZA_DUZO;
   const h = await headers();
   try {
     if (KOD.test(kod)) {
@@ -175,12 +201,38 @@ export async function kodLogowania(_p: StanFormularza, dane: FormData): Promise<
 
 // --- passkeys -------------------------------------------------------------------------------
 
-/** Opcje rejestracji passkey (WebAuthn) dla zalogowanego użytkownika ze świeżą sesją. */
-export async function opcjeNowegoPasskey(): Promise<
-  { opcje: PublicKeyCredentialCreationOptionsJSON } | { blad: string }
-> {
+/** Ponowne potwierdzenie przed dodaniem passkey (`lib/potwierdzenie.ts`). */
+async function potwierdzTozsamosc(
+  sesja: SwiezaSesja,
+  dane: { haslo?: unknown; kod?: unknown },
+): Promise<Blad | null> {
+  const nieudane = await potwierdz(sesja, dane);
+  return nieudane === null ? null : blad(nieudane);
+}
+
+/** Zmiana drugiego składnika tylko z silnej sesji, gdy konto ma już silny składnik albo rolę
+ * administratora (`lib/potwierdzenie.ts`, recenzja silnego logowania, R2). */
+async function straz(sesja: SwiezaSesja): Promise<Blad | null> {
+  const nie = await strazSkladnikow(sesja.h);
+  return nie === null ? null : blad(nie);
+}
+
+/** Opcje rejestracji passkey (WebAuthn) dla zalogowanego użytkownika ze świeżą sesją, po
+ * ponownym potwierdzeniu (`potwierdzTozsamosc`). Potwierdzenie przed opcjami wystarcza także
+ * dla `zapiszPasskey`: Better Auth 1.7.27 (`@better-auth/passkey`, `/passkey/verify-registration`)
+ * przyjmuje rejestrację tylko z wyzwaniem zapisanym przez `/passkey/generate-register-options`
+ * (identyfikator w podpisanym ciasteczku, wiersz `verification` zużywany przy weryfikacji,
+ * ważny 5 minut, dla tego samego użytkownika), a odpowiedź klucza podpisuje to wyzwanie.
+ * Bez udanego potwierdzenia nie ma więc wyzwania, z którym zapis by przeszedł. */
+export async function opcjeNowegoPasskey(
+  potwierdzenie?: unknown,
+): Promise<{ opcje: PublicKeyCredentialCreationOptionsJSON } | { blad: string }> {
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return { blad: sesja.blad.tekst };
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return { blad: nieStraz.tekst };
+  const nieudane = await potwierdzTozsamosc(sesja, obiekt(potwierdzenie) ? potwierdzenie : {});
+  if (nieudane) return { blad: nieudane.tekst };
   try {
     const opcje = await auth().api.generatePasskeyRegistrationOptions({ headers: sesja.h });
     return { opcje };
@@ -206,6 +258,25 @@ function odpowiedzWebAuthn(x: unknown): x is AuthenticationResponseJSON {
   );
 }
 
+/** Przerwana albo nieudana ceremonia dodania klucza: usuwa ciasteczko z wyzwaniem rejestracji
+ * (Better Auth `better-auth-passkey`, z przedrostkiem `better-auth.` i na HTTPS `__Secure-`),
+ * żeby wyzwanie wydane po potwierdzeniu hasłem nie zostało ważne przez kolejne 5 minut dla
+ * każdego przy tej samej przeglądarce (recenzja audytu panelu, R2). Wiersz `verification`
+ * wygasa sam; bez ciasteczka `/passkey/verify-registration` go nie znajdzie. */
+export async function anulujPasskey(): Promise<void> {
+  const c = await cookies();
+  for (const { name } of c.getAll()) {
+    if (!name.endsWith("better-auth-passkey")) continue;
+    c.set(name, "", {
+      maxAge: 0,
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: name.startsWith("__Secure-"),
+    });
+  }
+}
+
 export async function zapiszPasskey(
   odpowiedz: unknown,
   nazwa: unknown,
@@ -215,6 +286,8 @@ export async function zapiszPasskey(
     return { blad: "Klucz nie został zapisany (weryfikacja nieudana)." };
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return { blad: sesja.blad.tekst };
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return { blad: nieStraz.tekst };
   try {
     await auth().api.verifyPasskeyRegistration({
       body: { response: odpowiedz, name: etykieta || "Klucz" },
@@ -223,20 +296,26 @@ export async function zapiszPasskey(
   } catch {
     return { blad: "Klucz nie został zapisany (weryfikacja nieudana)." };
   }
-  powiadom(sesja.email, `klucz passkey „${etykieta || "Klucz"}”`);
+  powiadom(sesja.email, "nowy-sposob", `klucz passkey „${etykieta || "Klucz"}”`);
   revalidatePath("/konto");
   return { ok: true };
 }
 
+/** Usunięcie klucza: świeża sesja i wiadomość na adres konta (audyt 19.12.2026, A3: stare
+ * przejęte ciasteczko nie usunie po cichu kluczy właściciela). */
 export async function usunPasskey(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
   const id = dane.get("id");
   if (typeof id !== "string" || !id || id.length > 200) return AWARIA;
-  const h = await headers();
+  const sesja = await swiezaSesja();
+  if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
   try {
-    await auth().api.deletePasskey({ body: { id }, headers: h });
+    await auth().api.deletePasskey({ body: { id }, headers: sesja.h });
   } catch {
     return AWARIA;
   }
+  powiadom(sesja.email, "passkey-usuniety");
   revalidatePath("/konto");
   return { rodzaj: "ok", tekst: "Klucz usunięty." };
 }
@@ -257,9 +336,7 @@ export async function opcjeLogowaniaPasskey(): Promise<
 
 export async function zalogujPasskey(odpowiedz: unknown): Promise<{ blad: string } | undefined> {
   const ip = kluczIp(await adresKlienta());
-  if (limiter().sprawdz([[REGULY.logowanieIp, ip]]) !== null) {
-    return { blad: "Za dużo prób; spróbuj ponownie za kilka minut." };
-  }
+  if (limiter().sprawdz([[REGULY.logowanieIp, ip]]) !== null) return { blad: ZA_DUZO.tekst };
   if (!odpowiedzWebAuthn(odpowiedz)) return { blad: "Logowanie kluczem nie powiodło się." };
   try {
     await auth().api.verifyPasskeyAuthentication({

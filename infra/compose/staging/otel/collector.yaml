@@ -1,6 +1,11 @@
 # Kolektor OpenTelemetry (roadmapa E3, zakres 6): metryki z eksporterów (serwer, Postgres,
 # Valkey), logi kontenerów i ślady procesu api do Grafana Cloud przez OTLP. Odstęp zbierania 60 s, żeby zmieścić
 # się w planie Free (10 tys. aktywnych serii). Dane logowania: ./env/otel.env (z SOPS).
+# Z eksporterów wysyłamy tylko metryki z listy `keep` (pulpity i alerty w
+# infra/terraform/observability oraz kilka pomocniczych): pełny zestaw przekraczał limit aktywnych
+# serii i 1500 próbek/s planu Free (HTTP 429 „err-mimir-max-active-series” i „ingestion rate
+# limit”, staging-logs 18.12.2026), więc część danych, także pg_up i redis_up, przepadała.
+# Nową metrykę na pulpicie lub w alercie dopisz do listy; pilnuje tego test w test_workflows.py.
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
@@ -17,14 +22,26 @@ receivers:
           scrape_interval: 60s
           static_configs:
             - targets: ["node-exporter:9100"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: "node_cpu_seconds_total|node_memory_(MemAvailable|MemTotal)_bytes|node_filesystem_(avail|size)_bytes|node_load(1|5|15)|node_network_(receive|transmit)_bytes_total|goatcash_.+"
+              action: keep
         - job_name: postgres
           scrape_interval: 60s
           static_configs:
             - targets: ["postgres-exporter:9187"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: "pg_up|pg_database_size_bytes|pg_stat_activity_count|pg_stat_database_xact_commit_total"
+              action: keep
         - job_name: valkey
           scrape_interval: 60s
           static_configs:
             - targets: ["valkey-exporter:9121"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: "redis_up|redis_memory_used_bytes|redis_connected_clients|redis_commands_processed_total"
+              action: keep
   filelog/containers:
     include: [/var/lib/docker/containers/*/*-json.log]
     # Operator `container` czyta metadane ze ścieżki pliku (`log.file.path`); bez tej opcji

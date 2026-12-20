@@ -13,7 +13,7 @@ from typing import cast
 import pytest
 from md_helpers import FakeSource, gbm_series, mirror
 
-from goatcash.marketdata._impl.dq import GAP_EXCHANGE, GAP_OURS, OHLC_INCONSISTENT
+from goatcash.marketdata._impl.dq import GAP_EXCHANGE, GAP_OURS, OHLC_INCONSISTENT, DqEvent
 from goatcash.marketdata._impl.store import BACKFILL_JOB
 from goatcash.marketdata._impl.universe import Asset, Universe
 from goatcash.marketdata.api import (
@@ -84,9 +84,10 @@ def test_backfill_report_describes_every_missing_candle() -> None:
     parts = ing.repair_gaps("BTC-USDT", "okx")
     ing.repair_gaps("BTC-USDT", "bybit")
     kinds = sorted((p.kind, (p.end_ms - p.start_ms) // H) for p in parts)
-    # Luki: 100-101 (nasza, 2), 300-302 (giełdy, 3), 900 (giełdy, 1), 1200 (nasza: giełda
-    # ma świecę, ale błędną → DQ odrzuca), 1400 (nasza, 1).
-    assert kinds == [("exchange", 1), ("exchange", 3), ("ours", 1), ("ours", 1), ("ours", 2)]
+    # Luki: 100-101 (nasza, 2), 300-302 (giełdy, 3), 900 (giełdy, 1), 1400 (nasza, 1).
+    # 1200: giełda ma świecę, ale błędną; DQ odrzucił ją przy pobieraniu (zdarzenie odrzucenia),
+    # więc detektor jej nie odpytuje ponownie (audyt E4, ustalenie 3), a raport liczy ją osobno.
+    assert kinds == [("exchange", 1), ("exchange", 3), ("ours", 1), ("ours", 2)]
 
     okx = instrument_report(store, "okx", "BTC-USDT", NOW)
     assert okx.unexplained == ()
@@ -108,16 +109,37 @@ def test_backfill_report_describes_every_missing_candle() -> None:
     assert {("okx", GAP_EXCHANGE), ("okx", GAP_OURS), ("okx", OHLC_INCONSISTENT)} <= events
 
 
-def test_known_exchange_gaps_are_not_requeried() -> None:
-    ing, _, _ = scenario()
+def test_known_exchange_gaps_and_rejected_candles_are_not_requeried() -> None:
+    """Luki giełdy starsze niż 7 dni i świece odrzucone przez DQ: bez zapytań co cykl."""
+    ing, store, _ = scenario()
     ing.backfill_pair("BTC-USDT")
     ing.repair_gaps("BTC-USDT", "okx")
     source = cast(FakeSource, ing.sources["okx"])
-    calls = source.calls
-    again = ing.repair_gaps("BTC-USDT", "okx")
-    # Zostaje tylko świeca, którą giełda udostępnia błędną (odrzuca ją DQ): jedno zapytanie.
-    assert [(p.kind, p.start_ms) for p in again] == [("ours", START + 1200 * H)]
-    assert source.calls - calls == 1
+    calls, events = source.calls, len(store.dq_events)
+    assert ing.repair_gaps("BTC-USDT", "okx") == []
+    assert source.calls == calls
+    assert len(store.dq_events) == events  # bez powtórzonych zdarzeń
+
+
+def test_recent_exchange_gap_is_rechecked_and_filled_when_candle_appears() -> None:
+    """Świeca udostępniona przez giełdę z opóźnieniem trafia do bazy (audyt E4, ustalenie 2)."""
+    ing, store, _ = scenario()
+    late = START + (HOURS - 5) * H  # w ostatnich 7 dniach
+    source = cast(FakeSource, ing.sources["okx"])
+    source.missing.add(late)
+    ing.backfill_pair("BTC-USDT")
+    ing.repair_gaps("BTC-USDT", "okx")
+    gap_events = len([e for e in store.dq_events if e.kind == GAP_EXCHANGE])
+    assert ("okx", "BTC-USDT", late) not in store.candles
+    assert ing.repair_gaps("BTC-USDT", "okx") == []  # nadal brak: bez nowego zdarzenia
+    assert len([e for e in store.dq_events if e.kind == GAP_EXCHANGE]) == gap_events
+    source.missing.discard(late)  # giełda udostępnia świecę później
+    parts = ing.repair_gaps("BTC-USDT", "okx")
+    assert [(p.kind, p.start_ms) for p in parts] == [("ours", late)]
+    assert ("okx", "BTC-USDT", late) in store.candles
+    report = instrument_report(store, "okx", "BTC-USDT", NOW)
+    assert late not in report.unexplained
+    assert report.exchange_missing == 4  # 300-302 i 900; późna świeca już zapisana
 
 
 def test_repaired_candles_get_reference_price_from_both_sources() -> None:
@@ -179,3 +201,74 @@ def test_universe_file_has_20_pairs_on_usdt() -> None:
     assert u.exchanges == ("okx", "bybit")
     assert u.start_ms == START
     assert len({a.coingecko_id for a in u.bases}) == 20
+
+
+def _level_shift_run(hourly: bool) -> InMemoryStore:
+    """OKX spada trwale o 20% w godzinie 600, Bybit w tym czasie milczy 150 h (audyt E4, 1)."""
+    okx = gbm_series(900, seed=31, t0=START)
+    shift = START + 600 * H
+    okx = [
+        replace(c, open=c.open * 8 / 10, high=c.high * 8 / 10, low=c.low * 8 / 10,
+                close=c.close * 8 / 10)
+        if c.ts_ms >= shift else c
+        for c in okx
+    ]  # fmt: skip
+    bybit = mirror(okx, exchange="bybit", seed=32)  # po powrocie Bybit też na nowym poziomie
+    silent = {START + i * H for i in range(600, 750)}
+    store = InMemoryStore()
+    clock = {"now": START + 900 * H + 10 * 60_000}
+    ing = Ingest(
+        store=store,
+        sources={
+            "okx": FakeSource("okx", okx),
+            "bybit": FakeSource("bybit", [c for c in bybit if c.ts_ms not in silent]),
+        },  # pyright: ignore[reportArgumentType]
+        universe=universe(),
+        producer="ingest@test",
+        now_ms=lambda: clock["now"],
+        window_ms=1000 * H,
+    )
+    ing.setup_instruments()
+    if hourly:  # historia do godziny 500 naraz, potem co godzinę jak proces na żywo
+        clock["now"] = START + 500 * H + 10 * 60_000
+        ing.backfill_pair("BTC-USDT")
+        for hour in range(501, 901):
+            clock["now"] = START + hour * H + 10 * 60_000
+            ing.backfill_pair("BTC-USDT")
+    else:
+        ing.backfill_pair("BTC-USDT")
+    return store
+
+
+def test_dq_verdict_does_not_depend_on_batching() -> None:
+    """Werdykt DQ i cena referencyjna są takie same co godzinę i w jednej partii."""
+    batch, hourly = _level_shift_run(hourly=False), _level_shift_run(hourly=True)
+    assert hourly.flagged == batch.flagged
+    assert hourly.refs == batch.refs
+    # nowy poziom ceny uznany po kilku świecach, a nie oznaczony przez całą ciszę Bybit
+    okx_flagged = {ts for ex, _, ts in batch.flagged if ex == "okx"}
+    assert 0 < len(okx_flagged) <= 5
+    shifted = [ts for (_, _, ts) in batch.refs if START + 600 * H <= ts < START + 750 * H]
+    assert len(shifted) >= 145
+
+
+def test_report_window_counts_only_recent_candles() -> None:
+    """Kryterium G4: kompletność za ostatnie 30 dni (audyt E4, ustalenie 7); braki z ostatnich
+    dni nie rozmywają się w długiej historii."""
+    ing, store, _ = scenario()
+    ing.backfill_pair("BTC-USDT")
+    ing.repair_gaps("BTC-USDT", "okx")
+    end = START + HOURS * H
+    since = end - 720 * H
+    lost = {since + i * H for i in range(5)}  # 5 świec utraconych w ostatnich 30 dniach
+    for ts in lost:
+        store.dq_events.append(DqEvent("okx", "BTC-USDT", ts, OHLC_INCONSISTENT, "rejected", {}))
+        del store.candles[("okx", "BTC-USDT", ts)]
+    full = instrument_report(store, "okx", "BTC-USDT", NOW)
+    recent = instrument_report(store, "okx", "BTC-USDT", NOW, since_ms=since)
+    assert recent.expected == 720
+    # w oknie (godziny 780–1500) są też luka giełdy 900 i odrzucona świeca 1200 ze scenariusza:
+    # dostępne 720 - 1 = 719, zapisane 719 - 1 - 5 = 713
+    assert recent.exchange_missing == 1
+    assert recent.completeness == pytest.approx(713 / 719)
+    assert full.completeness > recent.completeness

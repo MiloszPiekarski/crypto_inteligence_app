@@ -8,7 +8,7 @@ niezgodna świeca, opóźnienia, CPU, bajty na dzień, pary w latach.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -445,3 +445,107 @@ def test_cli_require_pass_needs_full_week(tmp_path: Path) -> None:
 
     with pytest.raises(SystemExit):
         cli.main(["report", "--root", str(tmp_path), "--days", "1", "--require-pass"])
+
+
+def test_report_lists_parquet_days_from_markers(tmp_path: Path) -> None:
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    parquet = tmp_path / "parquet"
+    (parquet / "_done").mkdir(parents=True)
+    marker = {"version": 1, "rows": {"candles_1m": 10}, "complete": False, "messages": 5}
+    (parquet / "_done" / "2026-12-01.json").write_text(json.dumps(marker))
+    (parquet / "_done" / "2026-12-02.json").write_text("{zepsuty")
+    report = build_report(
+        root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1, parquet_root=parquet
+    )
+    days = report["parquet_days"]
+    assert days["2026-12-01"]["rows"] == {"candles_1m": 10}
+    assert days["2026-12-01"]["complete"] is False
+    assert days["2026-12-02"] == {"error": "znacznik nieczytelny"}
+    assert "archiwum Parquet" in render_markdown(report)
+
+
+def test_projection_uses_raw_retention_written_by_compact_service(tmp_path: Path) -> None:
+    """Prognoza 12 mies. (G20a) z retencją archiwum surowego (decyzja M42): dni giełd przez
+    `raw_keep_days + 1`, a Parquet, statystyki i newsy przez cały rok; polityka tylko świeża,
+    zapisana przez działającą usługę, poprawnego typu i nie w trybie próby (recenzja M42)."""
+    from goatcash.stream._impl.compact import RETENTION_FILE, prune_raw  # noqa: PLC0415
+
+    root = tmp_path / "stream"
+    archive = RawArchive(root, disk_usage=plenty, run_id="1")
+    for i in range(1440):  # pełny dzień statystyk i świec OKX 2026-12-01
+        stats = {"ts_ms": T0 + i * MIN, "host_cpu_pct": 10.0, "latency_p99_ms": 100}
+        archive.add("stats", STATS_URL, T0 + i * MIN, json.dumps(stats))
+        archive.add("okx", OKX_BUSINESS_URL, T0 + i * MIN + 200, okx_candle(T0 + i * MIN))
+    archive.flush(T0, force=True)
+    parquet = tmp_path / "parquet"
+    for table in ("candles_1m", "book_1m"):
+        (parquet / table).mkdir(parents=True)
+        (parquet / table / "2026-12-01.parquet").write_bytes(b"x" * 1000)
+    feed = Feed(symbols=("BTC-USDT",), stables=())
+    now = T0 + DAY + 3 * MIN
+    exchange = sum(p.stat().st_size for p in (root / "okx").rglob("*.jsonl.gz"))
+    stats_bytes = sum(p.stat().st_size for p in (root / "stats").rglob("*.jsonl.gz"))
+
+    def report(keep: int | None, *, dry_run: bool = False, written: int = now) -> dict[str, Any]:
+        prune_raw(root, parquet, feed, keep, date(2026, 12, 2), dry_run=dry_run, now_ms=written)
+        return build_report(
+            root,
+            feed,
+            now_ms=now,
+            days=2,
+            volume_bytes=10**9,
+            used_bytes=10**6,
+            parquet_root=parquet,
+        )
+
+    none = report(None)
+    assert none["full_days"] == ["2026-12-01"]
+    assert none["bytes_per_day"] == exchange + stats_bytes + 2000
+    assert none["parquet_bytes_per_day"] == 2000
+    assert none["raw_keep_days"] is None
+    yearly = 2000 + stats_bytes
+    assert none["projection_12m_bytes"] == pytest.approx(10**6 + (exchange + yearly) * 365)
+    kept = report(30)
+    assert kept["raw_keep_days"] == 30
+    assert kept["projection_12m_bytes"] == pytest.approx(10**6 + exchange * 31 + yearly * 365)
+    assert "retencja archiwum surowego: 30 dni" in render_markdown(kept)
+    # tryb próby i stara polityka (usługa zatrzymana) nie skracają prognozy
+    assert report(30, dry_run=True)["projection_12m_bytes"] == none["projection_12m_bytes"]
+    stale = report(30, written=now - 4 * 3_600_000)
+    assert stale["raw_keep_days"] is None
+
+    def policy(keep: object) -> str:
+        return json.dumps({"raw_keep_days": keep, "dry_run": False, "written_at_ms": now})
+
+    for bad in (policy(True), policy(30.0), "[1]"):
+        (parquet / RETENTION_FILE).write_text(bad)
+        bad_report = build_report(root, feed, now_ms=now, days=2, parquet_root=parquet)
+        assert bad_report["raw_keep_days"] is None, bad
+
+
+def test_busy_hours_rank_hours_with_high_host_cpu() -> None:
+    from goatcash.stream._impl.report import busy_hours  # noqa: PLC0415
+
+    stats: list[dict[str, Any]] = [
+        {"ts_ms": T0 + i * MIN, "host_cpu_pct": 90.0 if i in (61, 62, 125) else 59.9}
+        for i in range(180)
+    ]
+    stats.append({"ts_ms": T0, "host_cpu_pct": None})
+    assert busy_hours(stats) == [
+        {"hour": "2026-12-01 01", "minutes": 2, "max": 90.0},
+        {"hour": "2026-12-01 02", "minutes": 1, "max": 90.0},
+    ]
+
+
+def test_gap_ranges_merge_consecutive_minutes_longest_first() -> None:
+    from goatcash.stream._impl.report import gap_ranges  # noqa: PLC0415
+
+    gaps = [T0 + i * MIN for i in (5, 6, 7, 20, 40, 41)]
+    assert gap_ranges(gaps) == [
+        [T0 + 5 * MIN, T0 + 7 * MIN],
+        [T0 + 40 * MIN, T0 + 41 * MIN],
+        [T0 + 20 * MIN, T0 + 20 * MIN],
+    ]
+    assert gap_ranges(gaps, limit=1) == [[T0 + 5 * MIN, T0 + 7 * MIN]]
+    assert gap_ranges([]) == []

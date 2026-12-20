@@ -1201,6 +1201,12 @@ rozmowa dopisuje na końcu pliku).
   Bez wglądu w logi kolektora (dopiero `staging-logs.yml` z 17.12) przyczyny nie dało się
   zobaczyć → paczki ograniczone (`send_batch_max_size`), a przy alercie najpierw sprawdzamy,
   czy metryka w ogóle dociera (i błędy eksportera w logach), zanim szukamy awarii usługi.
+- **Mniejsze paczki nie wystarczą, gdy za dużo jest samych serii** (18.12.2026): po #359
+  paczki mieściły się w limicie, ale Grafana Cloud (Free) dalej odrzucała część metryk:
+  limit 10 tys. aktywnych serii i 1500 próbek/s, a eksportery węzła i Postgresa dają ich
+  tysiące, z których pulpity i alerty używają kilkunastu. Wysyłamy listę `keep` (pulpity
+  i alerty), a test wyciąga metryki z `infra/terraform/observability` i sprawdza, że każda
+  przechodzi przez filtr; nowa metryka na pulpicie wymaga dopisania do listy.
 - **Raport bramki musi umieć powiedzieć „nie”** (recenzja M1 c, 17.12.2026): pierwsza wersja
   raportu G20a liczyła dziury tylko między pierwszą a ostatnią świecą serii i tylko dla serii,
   które coś przysłały, a dziury bez historii REST uznawała za „czekające”. Para urwana w połowie
@@ -1245,6 +1251,29 @@ rozmowa dopisuje na końcu pliku).
   dokumentów uruchamiać hook `biome-check` na zmienionych plikach.
 
 ## E19 (ścieżka sygnałów, ADR-0011, 13.12.2026)
+
+- **S23, miara obserwacji musi dać się zrealizować (18.12.2026):** preregistracja S23 liczyła
+  dzień jako średnią par, w których zlecenie z limitem się wypełniło. Liczba wypełnień jest
+  znana dopiero po końcu dnia, więc waga 1/n nie odpowiada żadnemu portfelowi; podniosła
+  średnią 6–8 razy i z dwóch strategii tracących na transakcję zrobiła zyskowne. Wynik
+  „przechodzi” był formalnie poprawny i merytorycznie fałszywy. Zasada: w preregistracji
+  obserwacja ma być wynikiem portfela z wagami znanymi w chwili decyzji (np. kapitał 1/N
+  dzielony o 00:00), a średnia na transakcję zawsze obok. Wynik, który wygląda za dobrze
+  (tu +1,3% dziennie), najpierw sprawdzamy niezależnym przeliczeniem i krytyką, dopiero
+  potem opisujemy.
+- **S23, mutacje i analiza w tym samym czasie (18.12.2026):** pętla mutacji podmieniała
+  `s23_zakres.py` na dysku, a równolegle uruchomiona analiza wczytała zmutowany plik i dała
+  błędne liczby (+0,65% zamiast +0,47% na transakcję). Mutacje uruchamiamy na kopii modułu
+  albo nic innego nie czyta tego pliku w tym czasie; po mutacjach `cmp` z oryginałem.
+- **S22, chwila świecy dziennej z zewnętrznego API (17.12.2026):** znacznik świecy dziennej
+  nie mówi, czy obejmuje dzień, który się zaczyna, czy ten, który się skończył. Przed użyciem
+  porównujemy zamknięcie świecy dziennej z zamknięciem godzinowej z 23:00 tego samego dnia
+  (DVOL Deribit: równe, więc wartość dnia d jest znana o d + 1 00:00). Bez tego jeden dzień
+  przesunięcia daje cichy wgląd w przyszłość.
+- **S22, mutacja okna historii (17.12.2026):** test „wynik się nie zmienia, gdy zmienić
+  dane od dnia D” nie wyłapie okna przesuniętego o jeden dzień wstecz (D − 365 … D − 1), bo
+  dzień D − 1 jest i tak widoczny. Pomaga test, który zapisuje, z jakich dni korzysta
+  decyzja, i porównuje je z preregistracją.
 
 - Test właściwości strategii planu (Hypothesis) znalazł strefę wejścia sięgającą stopu przy
   krótkim horyzoncie i małym k (strefa liczona ze zmienności 4 h, bariery z k·σ·√H) →
@@ -1336,6 +1365,25 @@ rozmowa dopisuje na końcu pliku).
   w roku) może być stabilna w każdym roku i mimo to nie przejść korekty na liczbę prób. Taką
   sprawdza dopiero tryb cienia, a nie kolejne cięcie historii.
 
+## Niezależny audyt planu sygnałów (19.12.2026, decyzja S46)
+
+- **Liczba przy słowie „pewność” musi mieć pomiar, nie tylko próg.** Próg 60% (decyzja S21)
+  spełniały liczby, których trafności nikt nie sprawdził: prawdopodobieństwo stanu HMM („pewność
+  modelu 82%” w dniu +6,5% BTC) i szansa agenta gorszego od częstości w Narratorze. Zasada:
+  procent pokazujemy tylko z pomiarem trafności; „pewność” prognozy dopiero po 30 dniach decyzji
+  na żywo (`DNI_POTWIERDZENIA`), szansa agenta w tekstach tylko z listy `DIRECTION_PROVEN`.
+- **„100% z N wejść” bez liczby niezależnych zdarzeń wprowadza w błąd.** S24: 3172 wejścia,
+  54 daty rozliczenia. Przy każdej trafności podajemy jednostkę niezależną (dzień, data
+  rozliczenia), a przy arbitrażu zwrot na całym kapitale i ryzyko, którego test nie obejmuje.
+- **Plan „kroki 2–5 tylko przy przewadze” trzeba pilnować bramką, nie zdaniem.** S1–S5 powstały
+  po negatywnym S0; infrastruktura bez przewagi daje „sklep bez towaru” i martwy kod (Telegram
+  bez sekretu zaliczony w G19c).
+- **Kolejność commitów nie dowodzi preregistracji.** Od S46 zgłoszenie na GitHubie z SHA-256
+  pliku przed danymi (`docs/praca/preregistracja-zasady.md`).
+- **Automatyczne scalanie wyprzedza wnioski audytu.** #397 scalił się w trakcie audytu, który
+  zalecał jego wstrzymanie. Gdy trwa audyt dotyczący otwartego PR z pieniędzmi, mówimy o tym
+  właścicielowi, zanim włączy automatyczne scalanie.
+
 ## Powrót do ścieżki produktu (16.12.2026, rozmowa koordynacyjna)
 
 - **Przełącznik ścieżki psuje cudze PR-y przez etykiety, nie przez kod:** `gate-guard` czyta
@@ -1385,6 +1433,12 @@ rozmowa dopisuje na końcu pliku).
   o hydratacji stosujemy do każdego formularza z akcją serwera, nie tylko do tego, na którym
   padło; jeden objaw „niestabilny na macOS” może mieć dwie przyczyny, więc po poprawce
   pierwszej czytamy nowy błąd od zera.
+- Test układu, który mierzy raz, a strona poprawia układ asynchronicznie (ResizeObserver,
+  `document.fonts.ready`), jest wyścigiem: G12p3 na macOS padło na `main` (`fba060b`,
+  18.12.2026) na „pusty pas między granią a tytułem”, lokalnie 25/25 zielonych, także przy 6×
+  spowolnionym procesorze. Doświadczenie zamiast zgadywania: blok 120 px wstawiony nad tytułem
+  po `gotowyWidok` daje od razu pas 161 px, po przeliczeniu sceny 33 px. Test czeka teraz
+  (`expect.poll`, 10 s) na ustalony układ, a próg i komunikat z liczbami zostają.
 
 ## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
 
@@ -1395,3 +1449,39 @@ rozmowa dopisuje na końcu pliku).
 - **API historyczne giełdy trzyma tylko ruchome okno.** `history.deribit.com` podaje transakcje opcji z około 2 lat wstecz: 17.12.2026 pierwszy dzień z danymi to 2024-11-21. Okno przesuwa się każdego dnia, więc dane pobieramy od razu i zapisujemy ich SHA-256 w wyniku.
 - **Zmiana źródła danych to nowa wersja preregistracji przed danymi, nie cicha podmiana.** Wersja 1 S21 została w rodzinie jako niewykonana. Wersja 2 (tygodnie, transakcje) została zapisana i wypchnięta, zanim pobrano jej dane i napisano kod.
 - **Playwright `reuseExistingServer` podłącza się do cudzego serwera.** Przy kilku worktree naraz `kino.spec` czekał 4 h 20 min na serwery innej sesji na tych samych portach. Wcześniejsze „10 passed” pochodziło z cudzej wersji aplikacji, więc było nieważne. Lokalnie uruchamiamy E2E na własnych portach (konfiguracja tymczasowa, porty 33xx i atrapy 41xx). Wynik E2E liczy się tylko z własnego builda.
+
+## E6: pełna bramka G6 (17–18.12.2026, ścieżka produktu, rozmowa 02)
+
+- **Testy, które wycinają fragment skryptu, wiążą jego kształt.** Test konta API bierze
+  _pierwszy_ blok `DO $$` z `ensure-api-role.sh`. Nowy, osobny blok asercji #140 wstawiony przed
+  głównym zasłonił go: 4 testy padły tylko w CI (Postgres z Timescale), w tym test logu, który
+  szukał tekstu z błędu głównego bloku. Nowe warunki dopisujemy do istniejącego bloku asercji,
+  a gałąź, której skrypt w normalnym biegu nie osiąga, dostaje własny test wykonujący sam blok.
+- **Sesja bez Dockera nie widzi testów na Postgresie;** dwa błędy (wyżej i stała lista tabel
+  w `auth_schema_drift.py`) wyszły dopiero w CI. Przed wypchnięciem zmiany uprawnień kont bazy
+  albo tabel Better Auth: `grep` po nazwach tabel i bloków w testach i skryptach kontroli.
+- **`gate-next` jest wspólny dla rozmów.** W trakcie E6 druga rozmowa dodała tam G20a; PR
+  zamykający usuwa z macierzy tylko własną bramkę, nie cały job (i nie kasuje kroków, z których
+  korzysta druga bramka).
+- **Kontrakt musi opisywać każdy kod, który zwraca nowa zależność.** Blokada konta dała 403 na
+  czacie, generatorze i backteście z tokenem bez 403 w OpenAPI; wyszło dopiero przy atrapie
+  panelu. Test: każda operacja z 401 w kontrakcie ma też 403, a konto zablokowane ma jawną
+  listę dozwolonych operacji (reszta 403).
+- **RODO przy blokadzie:** zablokowany użytkownik zachowuje prawo dostępu (podgląd i kopia
+  danych), wycofania zgody i usunięcia konta; blokada odcina zapisy i resztę API.
+- **Pętla scalania:** przy czerwonym niewymaganym jobie (bramka w `gate-next`) GitHub zgłasza
+  `mergeable_state: unstable`, nie `clean`; warunek scalenia sprawdza wymagane checki osobno.
+  Job „3 testy” raz przekroczył limit 45 min przy 95% (na `main` 30–35 min); po ponowieniu
+  przeszedł. Ten sam przebieg na `main` miał też jednorazowy błąd G12p3 na macOS (telefon
+  `/rynek`), zielony na PR i na trzech wcześniejszych przebiegach `main`.
+- **Wymóg z ADR bez testu nie istnieje** (rozmowa 02, audyt 19.12.2026): „2FA wymagane dla
+  roli `admin`” (ADR-0004 pkt 6) było w ADR od początku, a G6 przeszła bez jego sprawdzenia,
+  bo test „0 zasobów administratora dla `user`” nie znał tego wymogu. Przy zamknięciu etapu
+  każdy punkt ADR etapu musi mieć test, który bez niego pada (tu: administrator z sesji samego
+  hasła, bez `amr`, ze starą sesją → 403, i mutacja „rola bez silnego logowania”).
+- **Silny składnik nie może powstać ze słabej sesji:** potwierdzenie tym samym hasłem przy
+  dodawaniu passkey albo TOTP daje z samego hasła silne logowanie (recenzja R2). Zmiana
+  drugiego składnika na koncie, które już go ma, tylko z silnej sesji.
+- **Przed wypchnięciem pełny `uv run pre-commit run --all-files`:** Biome formatuje też tabele
+  Markdown, a CI odrzuca plik zmieniony przez hook (PR #403, jedno zbędne koło CI). Lokalnie
+  brak `gitleaks` daje „Failed” bez znaczenia; ten krok sprawdza CI.

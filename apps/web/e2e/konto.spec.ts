@@ -473,7 +473,16 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ sub, email: `google.${kto.email}`, name: "Koza z Google" }),
   });
-  await page.getByRole("button", { name: "Połącz z Google" }).click();
+  // dołączone Google loguje bez TOTP, więc najpierw hasło konta (audyt 19.12.2026, A2):
+  // złe hasło nie prowadzi do Google
+  const laczenie = page.getByTestId("polaczenie-google");
+  await poHydratacji(laczenie);
+  await laczenie.getByLabel("Obecne hasło (potwierdzenie)").fill("to nie jest to hasło");
+  await laczenie.getByRole("button", { name: "Połącz z Google" }).click();
+  await expect(laczenie.locator('[data-stan="blad"]')).toHaveText("Hasło jest niepoprawne.");
+  await expect(page).toHaveURL(/sekcja=bezpieczenstwo$/);
+  await laczenie.getByLabel("Obecne hasło (potwierdzenie)").fill(HASLO);
+  await laczenie.getByRole("button", { name: "Połącz z Google" }).click();
   await expect(page).toHaveURL(/komunikat=google-polaczone/, { timeout: 20_000 });
   await gotowyWidok(page);
   await expect(page.locator('[data-google="polaczone"]')).toBeVisible();
@@ -493,6 +502,15 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   ]);
   expect(kopia.konto.logowanie.konta_google[0]?.identyfikator_google).toBe(sub);
   await expect(page.getByRole("button", { name: "Połącz z Google" })).toHaveCount(0);
+  // sesja z samego hasła na koncie z drugim składnikiem (Google) nie zmienia drugiego
+  // składnika (recenzja silnego logowania, R2): ani odłączenie Google, ani włączenie TOTP
+  const odlaczenie = page.getByRole("form", { name: "Odłączenie konta Google" });
+  await poHydratacji(odlaczenie);
+  await odlaczenie.getByRole("button", { name: "Odłącz Google" }).click();
+  await expect(odlaczenie.locator('[data-stan="blad"]')).toContainText(
+    "wymaga sesji z silnego logowania",
+  );
+  await expect(page.getByTestId("konta-google").locator("li")).toHaveCount(1);
   // logowanie przez Google prowadzi do tego samego konta
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await page.goto("/konto");
@@ -974,6 +992,10 @@ test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod 
   await expect(page.getByTestId("totp-wlacz")).toBeVisible();
   // powiadomienie e-mail o włączeniu drugiego składnika (recenzja 02 C, R3)
   await wiadomosc(kto.email, /nowy sposób logowania/);
+  // i o jego wyłączeniu (E6): link do strony konta, bez tokenu
+  const wylaczenie = await wiadomosc(kto.email, /wyłączono weryfikację dwuetapową/);
+  expect(wylaczenie.tekst).toContain("wyłączono weryfikację dwuetapową (TOTP)");
+  expect(link(wylaczenie)).toBe("/konto?sekcja=bezpieczenstwo");
 });
 
 test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", async ({ browser }) => {
@@ -984,7 +1006,7 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   await gosc(page, kto.ip);
   const cdp = await kontekst.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: {
       protocol: "ctap2",
       transport: "internal",
@@ -999,8 +1021,20 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   const dodaj = page.getByTestId("passkey-dodaj");
   await poHydratacji(dodaj);
   await dodaj.getByLabel("Nazwa klucza (np. „Laptop”)").fill("Wirtualny");
+  // ponowne potwierdzenie hasłem (recenzja 02 C, R3): złe hasło zatrzymuje przed WebAuthn,
+  // klucz wirtualny nie dostaje żadnego żądania
+  await dodaj.getByLabel("Hasło", { exact: true }).fill("złe hasło 2026 xx");
+  await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
+  await expect(dodaj.locator('[data-stan="blad"]')).toContainText("Hasło jest niepoprawne");
+  const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
+  expect(credentials).toHaveLength(0);
+  await expect(page.getByTestId("passkeys").locator("li")).toHaveCount(0);
+  await dodaj.getByLabel("Hasło", { exact: true }).fill(HASLO);
   await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
   await expect(dodaj.locator('[data-stan="ok"]')).toContainText("Klucz dodany");
+  expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(
+    1,
+  );
   await page.reload();
   await gotowyWidok(page);
   await expect(page.getByTestId("passkeys")).toContainText("Wirtualny");
@@ -1018,4 +1052,400 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   await page.getByRole("button", { name: "Usuń klucz" }).click();
   await expect(page.getByTestId("passkeys").locator("li")).toHaveCount(0);
   await kontekst.close();
+});
+
+test("passkey na koncie Google z TOTP: potwierdzenie kodem z aplikacji (recenzja 02 C, R3)", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  // klucz wirtualny: przeglądarka nie pokaże okna systemowego, gdy ceremonia jednak ruszy
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  });
+  await page.goto("/konto?sekcja=bezpieczenstwo");
+  await gotowyWidok(page);
+  const wlacz = page.getByTestId("totp-wlacz");
+  await poHydratacji(wlacz);
+  // konto bez hasła: TOTP bez pola hasła (allowPasswordless, świeża sesja)
+  await expect(wlacz.getByLabel("Hasło", { exact: true })).toHaveCount(0);
+  await wlacz.getByRole("button", { name: "Włącz weryfikację dwuetapową" }).click();
+  const sekret = (await page.getByTestId("totp-sekret").textContent())?.trim() ?? "";
+  const potwierdz = page.getByTestId("totp-potwierdz");
+  await potwierdz.getByLabel("Kod z aplikacji (6 cyfr)").fill(kodTotp(sekret));
+  await potwierdz.getByRole("button", { name: "Potwierdź i włącz" }).click();
+  await expect(page.getByTestId("totp-wlaczone")).toBeVisible();
+
+  const dodaj = page.getByTestId("passkey-dodaj");
+  await poHydratacji(dodaj);
+  await expect(dodaj.getByLabel("Hasło", { exact: true })).toHaveCount(0);
+  const kod = dodaj.getByLabel("Kod z aplikacji (6 cyfr)");
+  await kod.fill(kodTotp(sekret) === "000000" ? "111111" : "000000");
+  await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
+  await expect(dodaj.locator('[data-stan="blad"]')).toContainText("Kod jest niepoprawny");
+  expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(
+    0,
+  );
+  // dobry kod przechodzi potwierdzenie; dalej ceremonia WebAuthn, która na adresie IP nie
+  // ruszy (passkeys w trybie testowym tylko na localhost, test wyżej), więc klucza nie ma
+  await kod.fill(kodTotp(sekret));
+  await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
+  await expect(dodaj.locator('[data-stan="blad"]')).toContainText(
+    "Dodanie klucza przerwane albo nieobsługiwane",
+  );
+  expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(
+    0,
+  );
+  // przerwana ceremonia nie zostawia wyzwania rejestracji (recenzja audytu panelu, R2)
+  await expect
+    .poll(async () =>
+      (await page.context().cookies()).filter((c) => c.name.endsWith("better-auth-passkey")),
+    )
+    .toEqual([]);
+  // wyłączenie TOTP na koncie bez hasła wymaga kodu: sama świeża sesja omijałaby potwierdzenie
+  // przy dodaniu passkey (recenzja audytu panelu, R1)
+  const wylacz = page.getByRole("form", { name: "Wyłączenie weryfikacji dwuetapowej" });
+  await poHydratacji(page.getByTestId("totp-wlaczone").locator("[data-gotowy]").first());
+  // bez kodu: serwer odrzuca (pole `required` zdjęte, żeby sprawdzić serwer, nie przeglądarkę)
+  await wylacz
+    .getByLabel("Kod z aplikacji (6 cyfr)")
+    .evaluate((e) => e.removeAttribute("required"));
+  await wylacz.getByRole("button", { name: "Wyłącz weryfikację dwuetapową" }).click();
+  await expect(wylacz.locator('[data-stan="blad"]')).toContainText("Kod ma 6 cyfr.");
+  await expect(page.getByTestId("totp-wlaczone")).toBeVisible();
+  await wylacz.getByLabel("Kod z aplikacji (6 cyfr)").fill(kodTotp(sekret));
+  await wylacz.getByRole("button", { name: "Wyłącz weryfikację dwuetapową" }).click();
+  await expect(page.getByTestId("totp-wlacz")).toBeVisible();
+});
+
+// --- Pełny E6 (rozmowa 02): profil z API, zgody, konto zablokowane, panel administratora ----
+
+/** Nowe konto Google (atrapa OIDC) zalogowane w scenariuszu „dane”. */
+async function nowaKoza(page: Page) {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zaloguj(page, { sub: `e6-${kto.email}`, email: kto.email, name: kto.nazwa });
+  return kto;
+}
+
+const sekcjeKonta = (page: Page) => page.getByRole("navigation", { name: "Sekcje konta" });
+
+test("profil z API: zmiana ustawień, tylko zmienione pola, bez sekcji administratora", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  const ustawienia = page.getByTestId("ustawienia-profilu");
+  await expect(ustawienia).toContainText("polski");
+  await expect(ustawienia).toContainText("Europe/Warsaw");
+  await expect(ustawienia).toContainText("nie wybrano");
+  await expect(ustawienia).toContainText("użytkownik");
+  const f = page.getByTestId("profil-api");
+  await poHydratacji(f);
+  await f.getByLabel("Nazwa wyświetlana (opcjonalna)").fill("  Koza z grani  ");
+  await f.getByLabel("Język").selectOption({ label: "angielski" });
+  await f.getByLabel("Strefa czasowa").selectOption("America/New_York");
+  await f.getByLabel("Profil ryzyka").selectOption({ label: "zrównoważony" });
+  await f.getByRole("button", { name: "Zapisz profil" }).click();
+  await expect(f.locator('[data-stan="ok"]')).toHaveText("Profil zapisany.");
+  await expect(ustawienia).toContainText("Koza z grani");
+  await expect(ustawienia).toContainText("angielski");
+  await expect(ustawienia).toContainText("America/New_York");
+  await expect(ustawienia).toContainText("zrównoważony");
+  // pola formularza po zapisie pokazują zapisane wartości (nie wartości sprzed zapisu)
+  await expect(f.getByLabel("Język")).toHaveValue("en");
+  await expect(f.getByLabel("Strefa czasowa")).toHaveValue("America/New_York");
+  await expect(f.getByLabel("Profil ryzyka")).toHaveValue("zrownowazony");
+  await expect(f.getByLabel("Nazwa wyświetlana (opcjonalna)")).toHaveValue("Koza z grani");
+  const patch = (await zadaniaApi()).filter((z) => z.metoda === "PATCH");
+  expect(patch).toHaveLength(1);
+  expect(patch[0]).toMatchObject({
+    sciezka: "/v1/me",
+    token: true,
+    cialo: {
+      display_name: "Koza z grani",
+      language: "en",
+      timezone: "America/New_York",
+      risk_profile: "zrownowazony",
+    },
+  });
+  // to samo jeszcze raz: bez zapytania zmieniającego; potem tylko jedno pole
+  await f.getByRole("button", { name: "Zapisz profil" }).click();
+  await expect(f.locator('[data-stan="ok"]')).toContainText("Bez zmian");
+  await f.getByLabel("Nazwa wyświetlana (opcjonalna)").fill("");
+  await f.getByRole("button", { name: "Zapisz profil" }).click();
+  await expect(f.locator('[data-stan="ok"]')).toHaveText("Profil zapisany.");
+  await expect(ustawienia).toContainText("brak (używana jest nazwa konta)");
+  const zmiany = (await zadaniaApi()).filter((z) => z.metoda === "PATCH").map((z) => z.cialo);
+  expect(zmiany).toEqual([expect.anything(), { display_name: null }]);
+  await stanWidoku(page, "konto-profil-api");
+  // zwykły użytkownik: bez sekcji administratora, także pod jej adresem
+  await expect(sekcjeKonta(page).getByRole("link")).toHaveText([
+    "Profil",
+    "Bezpieczeństwo",
+    "Zgody",
+    "Dane",
+  ]);
+  await page.goto("/konto?sekcja=admin");
+  await expect(page.locator("#tytul-sekcji")).toHaveText("Profil");
+  await expect(page.locator('[data-sekcja="admin"]')).toHaveCount(0);
+  expect((await zadaniaApi()).some((z) => z.sciezka.startsWith("/v1/admin/"))).toBe(false);
+});
+
+test("zgody: udzielenie i wycofanie z wersją tekstu, nieaktualna wersja (409), kopia danych", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await sekcjeKonta(page).getByRole("link", { name: "Zgody" }).click();
+  await expect(page).toHaveURL(/sekcja=zgody/);
+  const zgody = page.getByTestId("zgody");
+  await expect(zgody.locator("[data-zgoda]")).toHaveCount(2);
+  await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("brak odpowiedzi");
+  await expect(zgody).toContainText("Wersja tekstu: 2026-12-17");
+  const prywatnosc = page.getByTestId("zgoda-prywatnosc");
+  await poHydratacji(prywatnosc);
+  await prywatnosc.getByRole("button", { name: "Udziel zgody" }).click();
+  await expect(prywatnosc.locator('[data-stan="ok"]')).toHaveText("Zgoda udzielona.");
+  await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: udzielona");
+  await stanWidoku(page, "konto-zgody");
+  await prywatnosc.getByRole("button", { name: "Wycofaj zgodę" }).click();
+  await expect(prywatnosc.locator('[data-stan="ok"]')).toHaveText("Zgoda wycofana.");
+  await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: wycofana");
+  const put = (await zadaniaApi()).filter((z) => z.metoda === "PUT");
+  expect(put.map((z) => [z.sciezka, z.cialo, z.token])).toEqual([
+    ["/v1/me/consents/prywatnosc", { granted: true, version: "2026-12-17" }, true],
+    ["/v1/me/consents/prywatnosc", { granted: false, version: "2026-12-17" }, true],
+  ]);
+  // tekst zgody zmienił się po otwarciu strony (wersja z formularza nieaktualna): 409
+  const powiadomienia = page.getByTestId("zgoda-powiadomienia");
+  await powiadomienia
+    .locator('input[name="wersja"]')
+    .evaluate((e) => e.setAttribute("value", "2026-01-01"));
+  await powiadomienia.getByRole("button", { name: "Udziel zgody" }).click();
+  await expect(powiadomienia.locator('[data-stan="blad"]')).toContainText(
+    "Tekst zgody zmienił się",
+  );
+  await expect(page.getByTestId("stan-zgody-powiadomienia")).toContainText("brak odpowiedzi");
+  const kopia = (await (await page.request.get("/konto/eksport")).json()) as {
+    zgody: { items: { kind: string; granted: boolean; at: string | null }[] };
+  };
+  expect(kopia.zgody.items.map((z) => [z.kind, z.granted, z.at !== null])).toEqual([
+    ["prywatnosc", false, true],
+    ["powiadomienia", false, false],
+  ]);
+});
+
+test("konto zablokowane: komunikat, tylko wycofanie zgody, profil bez zmian", async ({ page }) => {
+  await nowaKoza(page);
+  await page.goto("/konto?sekcja=zgody");
+  const prywatnosc = page.getByTestId("zgoda-prywatnosc");
+  await poHydratacji(prywatnosc);
+  await prywatnosc.getByRole("button", { name: "Udziel zgody" }).click();
+  await expect(prywatnosc.locator('[data-stan="ok"]')).toHaveText("Zgoda udzielona.");
+  await scenariusz("konto-zablokowane");
+  try {
+    await page.goto("/konto");
+    const komunikat = page.locator('[data-stan="zablokowane"]');
+    await expect(komunikat).toContainText("Konto zablokowane przez administratora");
+    await expect(komunikat).toContainText("wycofanie zgód, kopia danych");
+    await expect(page.getByTestId("profil-api")).toHaveCount(0);
+    await expect(page.locator('[data-sekcja="profil"]')).toContainText(
+      "Zmiana profilu jest niedostępna przy zablokowanym koncie.",
+    );
+    // usunięcie konta zostaje dostępne
+    await expect(page.getByRole("button", { name: /Usuń konto/ })).toBeVisible();
+    await stanWidoku(page, "konto-zablokowane");
+    await page.goto("/konto?sekcja=zgody");
+    await expect(komunikat).toBeVisible();
+    await expect(page.getByTestId("zgoda-powiadomienia")).toHaveCount(0);
+    await expect(page.locator('[data-zgoda="powiadomienia"]')).toContainText(
+      "Udzielenie zgody jest niedostępne przy zablokowanym koncie.",
+    );
+    const wycofanie = page.getByTestId("zgoda-prywatnosc");
+    await poHydratacji(wycofanie);
+    await wycofanie.getByRole("button", { name: "Wycofaj zgodę" }).click();
+    // po wycofaniu zablokowane konto nie ma już czynności przy tej zgodzie (tylko opis)
+    await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: wycofana");
+    await expect(wycofanie).toHaveCount(0);
+    await expect(page.locator('[data-zgoda="prywatnosc"]')).toContainText(
+      "Udzielenie zgody jest niedostępne przy zablokowanym koncie.",
+    );
+    expect((await zadaniaApi()).filter((z) => z.metoda === "PUT").map((z) => z.cialo)).toEqual([
+      { granted: false, version: "2026-12-17" },
+    ]);
+    // obserwowane i strategie: odczyt działa (RODO: podgląd i kopia danych), bez stanu błędu
+    await page.goto("/konto?sekcja=dane");
+    await expect(page.locator('[data-sekcja="dane"]')).toBeVisible();
+    await expect(page.locator('[data-sekcja="dane"] [data-stan="blad"]')).toHaveCount(0);
+    // bez usuwania pojedynczych strategii (API: 403; recenzja panelu, R3)
+    await expect(page.getByTestId("strategie")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Usuń strategię" })).toHaveCount(0);
+    expect(
+      (await zadaniaApi()).filter(
+        (z) => z.metoda === "GET" && z.sciezka.startsWith("/v1/me/watchlist"),
+      ).length,
+    ).toBeGreaterThan(0);
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("zgoda na poprzednią wersję tekstu: ponowne udzielenie i wycofanie (RODO art. 7 ust. 3)", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await scenariusz("zgoda-stara");
+  try {
+    await page.goto("/konto?sekcja=zgody");
+    await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText(
+      "udzielona na poprzednią wersję tekstu",
+    );
+    await expect(
+      page.getByTestId("zgoda-prywatnosc").getByRole("button", { name: "Udziel zgody" }),
+    ).toBeVisible();
+    const wycofanie = page.getByTestId("zgoda-prywatnosc-wycofanie");
+    await poHydratacji(wycofanie);
+    await wycofanie.getByRole("button", { name: "Wycofaj zgodę" }).click();
+    await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: wycofana");
+    await expect(page.getByTestId("zgoda-prywatnosc-wycofanie")).toHaveCount(0);
+    expect((await zadaniaApi()).filter((z) => z.metoda === "PUT").map((z) => z.cialo)).toEqual([
+      { granted: false, version: "2026-12-17" },
+    ]);
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("magazyn kont niedostępny: stany błędu profilu i zgód, bez sekcji administratora", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await scenariusz("konto-awaria");
+  try {
+    await page.goto("/konto");
+    await expect(page.locator('[data-sekcja="profil"] [data-stan="blad"]')).toContainText(
+      "Ustawienia profilu: Usługa chwilowo niedostępna",
+    );
+    await expect(sekcjeKonta(page).getByRole("link", { name: "Administrator" })).toHaveCount(0);
+    await stanWidoku(page, "konto-awaria");
+    await page.goto("/konto?sekcja=zgody");
+    await expect(page.locator('[data-sekcja="zgody"] [data-stan="blad"]')).toContainText(
+      "Dane kont nie są skonfigurowane.",
+    );
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("administrator po logowaniu samym hasłem: bez panelu, prośba o silne logowanie", async ({
+  page,
+}) => {
+  // ADR-0004 pkt 6 (audyt 19.12.2026, A1): rola z API to administrator, ale sesja powstała
+  // z hasła (link potwierdzający i logowanie hasłem bez TOTP), więc panel nie woła
+  // `/v1/admin/*`, a atrapa (jak API) odpowiada 403 na token takiej sesji
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await scenariusz("konto-admin");
+  try {
+    await page.goto("/konto?sekcja=admin");
+    await expect(page.locator("#tytul-sekcji")).toHaveText("Administrator");
+    const prosba = page.locator('[data-stan="silne-logowanie"]');
+    await expect(prosba).toContainText("Panel administratora wymaga silnego logowania");
+    await expect(prosba).toContainText("najpierw włącz weryfikację dwuetapową");
+    await expect(page.locator('[data-sekcja="admin"]')).toHaveCount(0);
+    expect((await zadaniaApi()).some((z) => z.sciezka.startsWith("/v1/admin/"))).toBe(false);
+    await stanWidoku(page, "konto-admin-silne-logowanie");
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("panel administratora: konta ze stronami, rola, blokada, dziennik audytu, 404 i 409", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await scenariusz("konto-admin");
+  try {
+    await page.goto("/konto");
+    await expect(page.getByTestId("ustawienia-profilu")).toContainText("administrator");
+    await sekcjeKonta(page).getByRole("link", { name: "Administrator" }).click();
+    await expect(page).toHaveURL(/sekcja=admin/);
+    await expect(page.locator("#tytul-sekcji")).toHaveText("Administrator");
+    const konta = page.getByTestId("konta-admin").locator("[data-konto]");
+    await expect(konta).toHaveCount(20);
+    const pierwsze = page.locator('[data-konto="uzytkownik.01@example.com"]');
+    await expect(pierwsze).toContainText("Rola: użytkownik · aktywne");
+    await expect(page.locator('[data-konto="uzytkownik.03@example.com"]')).toContainText(
+      "zablokowane",
+    );
+    await stanWidoku(page, "konto-admin");
+    // zmiana roli
+    const rola = pierwsze.getByTestId("zmiana-roli");
+    await poHydratacji(rola);
+    await rola.getByLabel("Rola").selectOption({ label: "tester Pro" });
+    await rola.getByRole("button", { name: "Zapisz rolę" }).click();
+    await expect(rola.locator('[data-stan="ok"]')).toHaveText("Rola zapisana.");
+    await expect(pierwsze).toContainText("Rola: tester Pro");
+    await expect(rola.getByLabel("Rola")).toHaveValue("pro_tester");
+    // panel nie oferuje roli administratora
+    await expect(rola.getByLabel("Rola").locator("option")).toHaveText([
+      "użytkownik",
+      "tester Pro",
+    ]);
+    // blokada i odblokowanie
+    const blokada = pierwsze.getByTestId("blokada");
+    await blokada.getByRole("button", { name: "Zablokuj konto" }).click();
+    await expect(blokada.locator('[data-stan="ok"]')).toHaveText("Konto zablokowane.");
+    await expect(pierwsze).toContainText("Rola: tester Pro · zablokowane");
+    await blokada.getByRole("button", { name: "Odblokuj konto" }).click();
+    await expect(blokada.locator('[data-stan="ok"]')).toHaveText("Konto odblokowane.");
+    await expect(pierwsze).toContainText("· aktywne");
+    const zapisy = (await zadaniaApi()).filter((z) => z.metoda === "PUT");
+    expect(zapisy.map((z) => [z.sciezka, z.cialo])).toEqual([
+      ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/role", { role: "pro_tester" }],
+      ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: true }],
+      ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: false }],
+    ]);
+    // dziennik audytu: najnowsze najpierw, własne wpisy oznaczone
+    const audyt = page.getByTestId("audyt").locator("tbody tr");
+    await expect(audyt).toHaveCount(6);
+    await expect(audyt.nth(0)).toContainText("Konto odblokowane");
+    await expect(audyt.nth(0)).toContainText("(to konto)");
+    await expect(audyt.nth(2)).toContainText("Zmiana roli: z „użytkownik” na „tester Pro”");
+    await expect(audyt.nth(5)).toContainText("Zmiana roli");
+    await expect(page.getByTestId("audyt")).toContainText("Zmiana profilu: język, strefa czasowa");
+    // konto administratora bez formularzy
+    const admin = page.locator('[data-konto="admin@example.com"]');
+    await page.getByRole("link", { name: "Następne konta" }).click();
+    await expect(page).toHaveURL(/po=a0000000-0000-4000-8000-000000000020/);
+    await expect(konta).toHaveCount(8);
+    await expect(admin).toContainText("rolę i blokadę zmienia tylko właściciel w bazie");
+    await expect(admin.locator("form")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Następne konta" })).toHaveCount(0);
+    await stanWidoku(page, "konto-admin-strona-2");
+    // konto awansowane równolegle na administratora: 409; usunięte równolegle: 404
+    const awans = page.locator('[data-konto="awans.rownolegly@example.com"]');
+    const awansRola = awans.getByTestId("zmiana-roli");
+    await poHydratacji(awansRola);
+    await awansRola.getByRole("button", { name: "Zapisz rolę" }).click();
+    await expect(awansRola.locator('[data-stan="blad"]')).toContainText(
+      "To konto jest teraz kontem administratora",
+    );
+    const usuniete = page.locator('[data-konto="usuniete.rownolegle@example.com"]');
+    await usuniete.getByRole("button", { name: "Zablokuj konto" }).click();
+    await expect(usuniete.getByTestId("blokada").locator('[data-stan="blad"]')).toContainText(
+      "Tego konta już nie ma",
+    );
+    await page.getByRole("link", { name: "Pierwsza strona kont" }).click();
+    await expect(konta).toHaveCount(20);
+  } finally {
+    await scenariusz("dane");
+  }
 });

@@ -3,13 +3,16 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { cenaZLiczby, czas, procent } from "@/lib/format";
 import {
   czynnosc,
+  GIELDA_KWARTALNA,
   type Kapital,
   krokiCarry,
   krokiKwartalne,
   krokiPlanu,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
+  OPIS_TESTOWEGO,
   STATUSY,
   trafnoscTypu,
   wynikProcent,
@@ -47,6 +50,11 @@ export function PlanTransakcji({
       </h2>
       {s ? (
         <>
+          {s.type_status === "testowy" ? (
+            <p className="kino-drugorzedny" data-testid="plan-testowy">
+              <strong>Typ testowy</strong>: {OPIS_TESTOWEGO}.
+            </p>
+          ) : null}
           <p className="kino-lead" data-testid="plan-wniosek">
             <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
               <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
@@ -128,15 +136,18 @@ export function PlanTransakcji({
       )}
       {dane.quarterly.length === 0 && (dane.asset === "BTC" || dane.asset === "ETH") ? (
         <p className="drugorzedny" data-testid="plan-kwartalny-brak-danych">
-          Kontrakty kwartalne {dane.asset}: brak świeżych cen z Binance.
+          Kontrakty z datą wygaśnięcia {dane.asset}: brak świeżych cen z Binance i Deribit.
         </p>
       ) : null}
       {dane.quarterly.map((q) =>
         q.signal ? (
           <div key={q.contract} className="stos-maly" data-testid="plan-kwartalny">
             <p className="kino-lead">
-              {q.asset}: kup spot i sprzedaj kontrakt kwartalny {q.contract} (Binance).{" "}
-              {kwartalnySlowami(q, strefa)}
+              {q.asset}: kup spot i sprzedaj kontrakt z datą wygaśnięcia {q.contract} (
+              {GIELDA_KWARTALNA[q.exchange]}). {kwartalnySlowami(q, strefa)}
+            </p>
+            <p className="kino-drugorzedny" data-testid="plan-kwartalny-ryzyko">
+              {kwartalneRyzyko(q)}
             </p>
             <ol className="stos-maly">
               {krokiKwartalne(q, strefa).map((k) => (

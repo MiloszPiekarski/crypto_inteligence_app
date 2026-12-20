@@ -369,6 +369,15 @@ def test_staging_logs_is_manual_and_readonly() -> None:
         "docker compose logs --no-color --since 24h stream stream-history stream-compact" in remote
     )
     assert "compact_day" in remote
+    # osobne okno na usługę: history_month po restarcie nie wypycha stream-compact
+    # (przebieg 50221412981, 18.12.2026)
+    assert "for u in stream stream-history stream-compact; do" in remote
+    assert 'grep -E "^$u-[0-9]+ +[|] " "$g"' in remote
+    assert "tail -n 160" not in remote
+    # derywaty (M45) i likwidacje REST (M50) w oknie stream-history; history_month osobno
+    for event in ("derivs_pass", "liq_rest_poll", "news_poll"):
+        assert event in remote
+    assert 'grep "history_month" | tail -n 12' in remote
     assert remote.count('exit "$s"') == 4
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
@@ -385,6 +394,133 @@ def test_staging_logs_is_manual_and_readonly() -> None:
         "readonly",
     ):
         assert forbidden not in text
+
+
+def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
+    """Sprawy właściciela bez Tailscale na jego komputerze (rozmowa 02, 19.12.2026): tylko
+    ręcznie, środowisko staging, wybór akcji z listy, polecenia zdalne stałe; adres konta tylko
+    z sekretu środowiska i tylko przez stdin (repo publiczne), rola z listy; odczyt uprawnień
+    plików bez treści i bez sieci. SQL na Postgresie: test_staging_admin_db.py."""
+    text = (WF / "staging-admin.yml").read_text(encoding="utf-8")
+    wf = load_wf("staging-admin.yml")
+    on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
+    assert set(on) == {"workflow_dispatch"}
+    assert on["workflow_dispatch"]["inputs"] == {
+        "akcja": {
+            "description": "co zrobić na serwerze staging",
+            "type": "choice",
+            "options": ["uprawnienia-logow", "nadaj-admina", "odbierz-admina"],
+            "default": "uprawnienia-logow",
+        }
+    }
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "staging-admin")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    by_name = {str(s.get("name")): s for s in steps}
+    # adres tylko z sekretu, tylko w env kroku roli; wejście akcji tylko przez env i `if`
+    assert text.count("secrets.STAGING_ADMIN_EMAIL") == 1
+    rola = by_name["rola konta właściciela"]
+    assert rola["env"] == {
+        "AKCJA": "${{ inputs.akcja }}",
+        "EMAIL": "${{ secrets.STAGING_ADMIN_EMAIL }}",
+    }
+    for step in steps:
+        assert "${{" not in str(step.get("run", "")), step.get("name")
+    run = str(rola["run"])
+    assert 'nadaj-admina) rola="admin" ;;' in run
+    assert 'odbierz-admina) rola="user" ;;' in run
+    assert 'printf \'%s\\n%s\\n\' "$rola" "$EMAIL"' in run  # stdin, nie argument ssh
+    assert 'echo "$EMAIL' not in run
+    assert "set -x" not in text
+    assert 'case "$r" in admin|user) ;;' in run  # serwer też sprawdza rolę
+    assert '-v rola="$r" -v email="$e" -f -' in run
+    assert "lower(:'email')" in run
+    assert "\\if :ok" in run
+    assert "ROLLBACK;" in run
+    assert 'grep -qx "zatwierdzone"' in run
+    logi = str(by_name["uprawnienia plików logów kontenerów (#139)"]["run"])
+    assert "docker run --rm --network none --user 0:0" in logi
+    assert '! grep -q "cannot statx"' in logi
+    assert "/srv/goatcash/docker/containers:/c:ro" in logi
+    assert 'stat -c "%a %u:%g %n"' in logi
+    for forbidden in ("cat /c", "head /c", "jq", "grep -r", "SOPS_AGE_KEY", "deploy.sh", "rsync"):
+        assert forbidden not in text
+
+
+def _staging_admin_role_run() -> str:
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    return next(str(s["run"]) for s in steps if s.get("name") == "rola konta właściciela")
+
+
+@pytest.mark.parametrize(
+    ("email", "ok"),
+    [
+        ("wlasciciel@example.test", True),
+        ("Jan.Kowalski+gc@sub.example.pl", True),
+        # recenzja R1: druga linia trafiłaby do psql jako metapolecenie (\\! = powłoka)
+        ("wlasciciel@example.test\n\\! echo WYKONANE", False),
+        ("wlasciciel@example.test\r", False),
+        ("\\! echo x@example.test", False),
+        ("x'@example.test", False),
+        ("x`id`@example.test", False),
+        ("x$(id)@example.test", False),
+        ("", False),
+    ],
+)
+def test_staging_admin_rejects_address_that_could_reach_psql(
+    tmp_path: Path, email: str, ok: bool
+) -> None:
+    """Walidacja adresu na runnerze i na serwerze wykonana naprawdę (bash), nie tylko tekstowo:
+    ssh i docker to atrapy zapisujące, co dostały."""
+    bash = shutil.which("bash")
+    assert bash
+    run = _staging_admin_role_run()
+    remote = re.search(r"ssh goatcash-staging \\\n\s*'([^']*)'", run)
+    assert remote
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "ssh").write_text(
+        '#!/bin/sh\ncat > "$RUNNER_TEMP/stdin"\n'
+        'echo "zmienione=1 audyt=1 rola=admin"\necho zatwierdzone\n',
+        encoding="utf-8",
+    )
+    (bin_dir / "ssh").chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "AKCJA": "nadaj-admina",
+        "EMAIL": email,
+    }
+    runner = subprocess.run([bash, "-c", run], env=env, capture_output=True, text=True, check=False)  # noqa: S603
+    sent = (tmp_path / "stdin").exists()
+    assert (runner.returncode == 0) is ok, runner.stderr
+    assert sent is ok
+    if ok:
+        lines = (tmp_path / "stdin").read_text(encoding="utf-8").split("\n")
+        assert lines[:2] == ["admin", email]
+    # serwer: ten sam adres na stdin polecenia zdalnego; docker to atrapa
+    (bin_dir / "docker").write_text("#!/bin/sh\necho DOCKER\n", encoding="utf-8")
+    (bin_dir / "docker").chmod(0o755)
+    srv = tmp_path / "srv"
+    srv.mkdir()
+    (srv / ".image-tag").write_text("t", encoding="utf-8")
+    cmd = remote.group(1).replace("cd /srv/goatcash/compose", f"cd {srv}")
+    server = subprocess.run(  # noqa: S603
+        [bash, "-c", cmd],
+        input=f"admin\n{email}\nSELECT 1;\n",
+        env={"PATH": env["PATH"]},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # adres z \n serwer czyta tylko do końca linii: pierwsza linia jest poprawna, więc serwer
+    # sam tego nie wykryje; dlatego runner musi odrzucić cały adres (wyżej)
+    first_line_ok = ok or email.startswith("wlasciciel@example.test\n")
+    assert ("DOCKER" in server.stdout) is first_line_ok, server.stderr
 
 
 def test_ml_model_installs_only_pinned_verified_artifact() -> None:
@@ -639,8 +775,9 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
     stream = cast(dict[str, object], compose["services"]["stream"])
     for key in ("read_only", "cap_drop", "security_opt", "environment", "tmpfs"):
         assert svc[key] == stream[key], key
-    # archiwum surowe tylko do odczytu, tabele na osobnym wolumenie (recenzja M38)
-    assert svc["volumes"] == ["streamdata:/data/stream:ro", "streamparquet:/data/parquet"]
+    # tabele na osobnym wolumenie (recenzja M38); archiwum surowe z zapisem tylko dla
+    # retencji 30 dni (decyzja M42, „tak” właściciela 18.12.2026)
+    assert svc["volumes"] == ["streamdata:/data/stream", "streamparquet:/data/parquet"]
     assert "streamparquet" in compose["volumes"]
     assert "env_file" not in svc
     assert svc["networks"] == ["stream-offline"]
@@ -657,8 +794,12 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
         "/data/stream",
         "--out",
         "/data/parquet",
+        "--raw-keep-days",
+        "30",
     ]
     assert svc["pids_limit"] == 64
+    # jeden rdzeń: kompaktacja nie zabiera procesora zbieraniu (CPU serwera p95 w G20a)
+    assert svc["cpus"] == 1.0
     health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])
     assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
 
@@ -879,6 +1020,9 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     assert '>Cache-Control "^(.+)$" "$1, no-transform"' in app
     assert '?Cache-Control "no-transform"' in app
     assert "trusted_proxies" not in caddyfile
+    # audyt 19.12.2026 (decyzja S46): staging z sygnałami bez indeksowania, API i panel
+    for host in (api, app):
+        assert 'X-Robots-Tag "noindex, nofollow"' in host
     # Zmiana Caddyfile musi odtworzyć kontener: etykieta ze skrótem pliku z deploy.sh.
     assert cast(dict[str, str], caddy["labels"]) == {
         "goatcash.caddyfile-sha256": "${GOATCASH_CADDYFILE_SHA:-brak}"
@@ -1233,3 +1377,44 @@ def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> No
     (container,) = [op for op in filelog["operators"] if op.get("type") == "container"]
     # ścieżki Dockera, nie Kubernetesa: bez metadanych ze ścieżki (staging-logs po #361)
     assert container["add_metadata_from_filepath"] is False
+
+
+def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_more() -> None:
+    """Plan Free Grafany Cloud: pełny zestaw metryk eksporterów przekraczał limit aktywnych serii
+    i 1500 próbek/s (HTTP 429, staging-logs 18.12.2026), więc część danych, także pg_up
+    i redis_up, przepadała. Każdy job wysyła tylko metryki z listy `keep`, a lista obejmuje
+    każdą metrykę użytą w pulpitach i alertach (infra/terraform/observability)."""
+    config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
+    jobs = {
+        job["job_name"]: job
+        for job in config["receivers"]["prometheus"]["config"]["scrape_configs"]
+    }
+    assert set(jobs) == {"node", "postgres", "valkey"}
+    keep: dict[str, re.Pattern[str]] = {}
+    for name, job in jobs.items():
+        (rule,) = job["metric_relabel_configs"]
+        assert rule["action"] == "keep"
+        assert rule["source_labels"] == ["__name__"]
+        assert ".*" not in rule["regex"]  # bez przepuszczania wszystkiego
+        keep[name] = re.compile(rule["regex"])  # Prometheus dopasowuje całą nazwę
+    observability = ROOT / "infra/terraform/observability"
+    sources = [observability / "main.tf", *sorted((observability / "dashboards").glob("*.json"))]
+    used: set[str] = set()
+    for path in sources:
+        used |= set(re.findall(r"\b(?:node|pg|redis)_[A-Za-z0-9_]+", path.read_text("utf-8")))
+        used |= set(
+            re.findall(r"\bgoatcash_[a-z0-9_]+_(?:seconds|bytes|total)\b", path.read_text("utf-8"))
+        )
+    assert {"pg_up", "redis_up", "node_cpu_seconds_total"} <= used
+    assert "goatcash_backup_last_success_timestamp_seconds" in used
+    job_of = {"node": "node", "pg": "postgres", "redis": "valkey", "goatcash": "node"}
+    for metric in sorted(used):
+        job = job_of[metric.split("_", 1)[0]]
+        assert keep[job].fullmatch(metric), f"{metric} odrzucana przez filtr jobu {job}"
+    # filtr naprawdę zawęża: typowe metryki spoza pulpitów nie przechodzą
+    for job, metric in (
+        ("node", "node_scrape_collector_duration_seconds"),
+        ("postgres", "pg_settings_max_connections"),
+        ("valkey", "redis_commands_duration_seconds_total"),
+    ):
+        assert not keep[job].fullmatch(metric)

@@ -13,20 +13,59 @@ import {
 import { usunStrategie } from "@/app/konto/strategie-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { NowyPasskey, WlaczenieTotp } from "@/components/konto/DrugiSkladnik";
+import { UstawieniaProfilu, WierszeProfilu } from "@/components/konto/Ustawienia";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { UsunKonto } from "@/components/UsunKonto";
-import { pobierzAktywa, pobierzObserwowane, pobierzStrategie } from "@/lib/api";
+import { pobierzAktywa, pobierzObserwowane, pobierzStrategie, type Wynik } from "@/lib/api";
 import { HASLO_MAX, HASLO_MIN, SWIEZA_SESJA_MIN } from "@/lib/auth";
 import { czas, data } from "@/lib/format";
 import type { Konto } from "@/lib/konto";
 import { NAZWA_STRATEGII } from "@/lib/laboratorium";
 import { daneDlaApi } from "@/lib/sesja";
+import type { Me } from "@/lib/typy";
 
 /** Sekcje „Moje konto” (strona `/konto`, ADR-0004 „Zmiany” 08.12.2026). Komponenty serwera
  * z klasami panelu; formularze to `FormularzKonta` z akcjami z `app/konto/konto-akcje.ts`. */
 
 const OPIS_HASLA = `Od ${HASLO_MIN} do ${HASLO_MAX} znaków; bez haseł z list wycieków.`;
 const SWIEZE = `Dodanie sposobu logowania wymaga logowania z ostatnich ${SWIEZA_SESJA_MIN} minut; o zmianie informuje wiadomość na adres konta.`;
+
+/** Ponowne potwierdzenie przed dodaniem sposobu logowania (`lib/potwierdzenie.ts`; audyt
+ * 19.12.2026, A2): konto z hasłem podaje hasło, konto bez hasła z TOTP kod z aplikacji, konto
+ * bez obu nie ma pola (wystarcza świeża sesja). Rodzaj sprawdza też serwer. */
+function PolePotwierdzenia({
+  formularz,
+  haslo,
+  totp,
+}: {
+  formularz: string;
+  haslo: boolean;
+  totp: boolean;
+}) {
+  if (haslo)
+    return (
+      <Pole
+        formularz={formularz}
+        nazwa="potwierdzenie-haslo"
+        etykieta="Obecne hasło (potwierdzenie)"
+        typ="password"
+        autouzupelnianie="current-password"
+        maks={HASLO_MAX}
+      />
+    );
+  if (totp)
+    return (
+      <Pole
+        formularz={formularz}
+        nazwa="potwierdzenie-kod"
+        etykieta="Kod z aplikacji uwierzytelniającej (potwierdzenie)"
+        autouzupelnianie="one-time-code"
+        min={6}
+        maks={6}
+      />
+    );
+  return null;
+}
 
 function PolaNowegoHasla({ formularz }: { formularz: string }) {
   return (
@@ -58,17 +97,20 @@ export function SekcjaProfil({
   konto,
   strefa,
   email,
+  profil,
 }: {
   konto: Konto;
   strefa: string;
   email: boolean;
+  /** profil z API (`GET /v1/me`); null bez tokena do API */
+  profil: Wynik<Me> | null;
 }) {
   const sposoby = [konto.haslo ? "e-mail i hasło" : null, konto.google ? "Google" : null]
     .filter(Boolean)
     .join(", ");
   return (
     <div className="stos" data-sekcja="profil">
-      <dl className="dane-konta">
+      <dl className="dane-konta" data-testid="ustawienia-profilu">
         <dt>Nazwa</dt>
         <dd>{konto.nazwa}</dd>
         <dt>E-mail</dt>
@@ -82,7 +124,11 @@ export function SekcjaProfil({
         <dd>{data(konto.od, strefa)}</dd>
         <dt>Logowanie</dt>
         <dd>{sposoby || "brak"}</dd>
+        {profil?.ok ? <WierszeProfilu p={profil.data} /> : null}
       </dl>
+
+      <h3>Ustawienia profilu</h3>
+      <UstawieniaProfilu profil={profil} />
 
       <h3>Zmiana nazwy</h3>
       <FormularzKonta akcja={zmienNazwe} etykieta="Zmiana nazwy" przycisk="Zapisz nazwę">
@@ -174,6 +220,7 @@ export function SekcjaBezpieczenstwo({
             e-mail.
           </p>
           <PolaNowegoHasla formularz="ustawienie" />
+          <PolePotwierdzenia formularz="ustawienie" haslo={false} totp={konto.totp} />
           <p className="drugorzedny">{SWIEZE}</p>
         </FormularzKonta>
       ) : (
@@ -228,7 +275,10 @@ export function SekcjaBezpieczenstwo({
               akcja={polaczGoogle}
               etykieta="Połączenie z Google"
               przycisk="Połącz z Google"
-            />
+              testId="polaczenie-google"
+            >
+              <PolePotwierdzenia formularz="google" haslo={konto.haslo} totp={konto.totp} />
+            </FormularzKonta>
           </>
         ) : (
           <p className="drugorzedny">Logowanie przez Google jest wyłączone na tym serwerze.</p>
@@ -258,7 +308,16 @@ export function SekcjaBezpieczenstwo({
                 autouzupelnianie="current-password"
                 maks={200}
               />
-            ) : null}
+            ) : (
+              <Pole
+                formularz="totp-wylacz"
+                nazwa="kod"
+                etykieta="Kod z aplikacji (6 cyfr)"
+                typ="text"
+                autouzupelnianie="one-time-code"
+                maks={10}
+              />
+            )}
           </FormularzKonta>
         </div>
       ) : (
@@ -268,7 +327,8 @@ export function SekcjaBezpieczenstwo({
       <h3>Klucze passkey</h3>
       <p className="drugorzedny">
         Logowanie bez hasła odciskiem palca, twarzą albo kluczem sprzętowym. Dodanie klucza wymaga
-        logowania z ostatnich minut.
+        logowania z ostatnich minut i potwierdzenia hasłem (konto bez hasła z weryfikacją
+        dwuetapową: kodem z aplikacji).
       </p>
       <ul className="lista-kart" data-testid="passkeys">
         {konto.passkeys.map((k) => (
@@ -287,7 +347,7 @@ export function SekcjaBezpieczenstwo({
           </li>
         ))}
       </ul>
-      <NowyPasskey />
+      <NowyPasskey haslo={konto.haslo} totp={konto.totp} />
 
       <h3>Aktywne sesje</h3>
       <p className="drugorzedny">
@@ -328,7 +388,15 @@ export function SekcjaBezpieczenstwo({
   );
 }
 
-export async function SekcjaDane({ strefa }: { strefa: string }) {
+export async function SekcjaDane({
+  strefa,
+  zablokowane = false,
+}: {
+  strefa: string;
+  /** konto zablokowane: podgląd i kopia danych bez usuwania pojedynczych strategii (API: 403;
+   * recenzja panelu, R3); usunięcie całego konta zostaje w sekcji Profil */
+  zablokowane?: boolean;
+}) {
   const konto = await daneDlaApi();
   if (!konto) {
     return (
@@ -383,18 +451,20 @@ export async function SekcjaDane({ strefa }: { strefa: string }) {
                   {data(s.created_at, strefa)})
                 </span>
               </p>
-              <FormularzKonta
-                akcja={usunStrategie}
-                etykieta={`Usunięcie strategii ${s.name}`}
-                przycisk="Usuń strategię"
-                niebezpieczny
-              >
-                <input type="hidden" name="strategia" value={s.id} />
-                <label className="potwierdzenie">
-                  <input type="checkbox" name="potwierdzam" value="tak" required /> Rozumiem, że
-                  usunięcia strategii nie da się cofnąć
-                </label>
-              </FormularzKonta>
+              {zablokowane ? null : (
+                <FormularzKonta
+                  akcja={usunStrategie}
+                  etykieta={`Usunięcie strategii ${s.name}`}
+                  przycisk="Usuń strategię"
+                  niebezpieczny
+                >
+                  <input type="hidden" name="strategia" value={s.id} />
+                  <label className="potwierdzenie">
+                    <input type="checkbox" name="potwierdzam" value="tak" required /> Rozumiem, że
+                    usunięcia strategii nie da się cofnąć
+                  </label>
+                </FormularzKonta>
+              )}
             </li>
           ))}
         </ul>

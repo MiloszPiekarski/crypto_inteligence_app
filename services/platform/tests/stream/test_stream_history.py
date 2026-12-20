@@ -38,6 +38,7 @@ from goatcash.stream._impl.history import (
     months_desc,
     okx_futures,
     read_months,
+    save_manifest,
 )
 
 MIN = 60_000
@@ -190,7 +191,7 @@ def test_pass_writes_months_manifest_listing_and_resumes(tmp_path: Path) -> None
         Series("bybit", "spot", "BTC-USDT"),
         Series("bybit", "perp", "BTC-USDT"),  # nieznana para w atrapie
     ]
-    history = History(tmp_path, since=(2019, 11), disk_usage=plenty)
+    history = History(tmp_path, since=(2019, 8), disk_usage=plenty)
     run_pass(history, fake, series)
 
     closed = now - 2 * MIN
@@ -206,15 +207,28 @@ def test_pass_writes_months_manifest_listing_and_resumes(tmp_path: Path) -> None
     assert jan["missing_minutes"] == 1
     assert jan["starts_after_month_start"] is True
     assert okx_spot["months"]["2020-03"]["complete"] is False
-    # para notowana od stycznia: grudzień pusty, starszych miesięcy już nie pytamy
-    assert okx_spot["listed_after"] == "2019-12"
-    assert "2019-11" not in okx_spot["months"]
-    perp_manifest = json.loads((series[1].directory(tmp_path) / "manifest.json").read_text())
-    assert perp_manifest["listed_after"] == "2020-01"
-
-    # drugi przebieg: zamknięte miesiące bez zapytań, bieżący odświeżony
-    fake.calls.clear()
+    # pusty miesiąc z jednego przebiegu nie jest jeszcze „przed notowaniem” (chwilowo pusta
+    # odpowiedź zatrzymała historię OKX na 2023, audyt 19.12.2026): ponowne pytanie
+    assert "listed_after" not in okx_spot
+    assert okx_spot["months"]["2019-12"] == okx_spot["months"]["2019-12"] | {
+        "rows": 0,
+        "complete": False,
+        "empty_checks": 1,
+    }
+    # drugi przebieg potwierdza: trzy puste miesiące z rzędu przed styczniem = notowanie od
+    # stycznia, starszych już nie pytamy
     fake.now = now + 3600_000
+    run_pass(history, fake, series)
+    okx_spot = json.loads((series[0].directory(tmp_path) / "manifest.json").read_text())
+    assert okx_spot["listed_after"] == "2019-10"
+    assert okx_spot["months"]["2019-12"]["complete"] is True
+    perp_manifest = json.loads((series[1].directory(tmp_path) / "manifest.json").read_text())
+    assert perp_manifest["listed_after"] == "2019-11"
+    fake.now = now
+
+    # trzeci przebieg: zamknięte miesiące bez zapytań, bieżący odświeżony
+    fake.calls.clear()
+    fake.now = now + 2 * 3600_000
     run_pass(history, fake, series)
     months_asked = {(u, p.get("instId", p.get("symbol"))) for u, p in fake.calls}
     assert months_asked  # bieżący miesiąc
@@ -402,8 +416,13 @@ def test_dated_futures_are_discovered_and_fetched_first(tmp_path: Path) -> None:
     assert found == [Series("okx", "future", "BTC-USD-200327")]
     assert found[0].instrument == "BTC-USD-200327"
 
-    history = History(tmp_path, since=(2019, 12), disk_usage=plenty)
+    history = History(tmp_path, since=(2019, 10), disk_usage=plenty)
     stop = asyncio.Event()
+    directory = Series("okx", "future", "BTC-USD-200327").directory(tmp_path)
+
+    def has_listing() -> bool:
+        manifest = directory / "manifest.json"
+        return manifest.exists() and "listed_after" in json.loads(manifest.read_text())
 
     async def main() -> None:
         async def discover() -> list[Series]:
@@ -421,18 +440,20 @@ def test_dated_futures_are_discovered_and_fetched_first(tmp_path: Path) -> None:
                 discover=discover,
             )
         )
-        while history.stats.months_written < 4:
+        # pusty miesiąc potwierdza dopiero drugi przebieg (reguła z audytu 19.12.2026)
+        for _ in range(500):
+            if history.stats.months_written >= 4 and has_listing():
+                break
             await asyncio.sleep(0.01)
         stop.set()
         await task
 
     asyncio.run(main())
-    directory = Series("okx", "future", "BTC-USD-200327").directory(tmp_path)
     frame = read_months(directory)
     assert frame["ts_ms"].to_list() == [t for t in future if t + MIN <= now - 2 * MIN]
     assert frame["volume_base"].unique().to_list() == [3.0]  # volCcy, nie kontrakty
     manifest = json.loads((directory / "manifest.json").read_text())
-    assert manifest["listed_after"] == "2020-01"
+    assert manifest["listed_after"] == "2019-11"  # 01.2020, 12.2019 i 11.2019 puste
 
 
 def test_bybit_rejects_dated_futures() -> None:
@@ -563,3 +584,59 @@ def test_bybit_dated_futures_discovery_and_inverse_volume(tmp_path: Path) -> Non
 
     both = asyncio.run(discover_futures({"okx": okx_listing, "bybit": blocked}, ["BTC"]))
     assert both == [Series("okx", "future", "BTC-USD-200327")]  # Bybit zablokowany, OKX jest
+
+
+def test_momentarily_empty_month_does_not_stop_older_history(tmp_path: Path) -> None:
+    """Audyt 19.12.2026: jedna chwilowo pusta odpowiedź OKX zatrzymała historię wszystkich serii
+    OKX na 2023. Pusty miesiąc z pierwszego przebiegu jest pytany ponownie, a starsze miesiące
+    są dalej pobierane."""
+    now = month_start(2020, 3) + 2 * 86_400_000
+    spot = list(range(month_start(2019, 10), now, MIN))
+    blackout = (month_start(2020, 1), month_start(2020, 2))
+
+    class Flaky(FakeExchanges):
+        empty = True
+
+        def _okx(self, p: dict[str, str]) -> dict[str, Any]:
+            if self.empty and blackout[0] < int(p["after"]) <= blackout[1]:
+                return {"code": "0", "data": [], "msg": ""}  # chwilowo pusto
+            return super()._okx(p)
+
+    fake = Flaky({"BTC-USDT": spot}, {}, now=now)
+    series = [Series("okx", "spot", "BTC-USDT")]
+    history = History(tmp_path, since=(2019, 10), disk_usage=plenty)
+    run_pass(history, fake, series)
+    manifest = json.loads((series[0].directory(tmp_path) / "manifest.json").read_text())
+    assert "listed_after" not in manifest
+    assert manifest["months"]["2020-01"]["complete"] is False
+    assert manifest["months"]["2019-12"]["rows"] > 0  # starsze miesiące pobrane mimo dziury
+    fake.empty = False
+    fake.now = now + 3600_000
+    run_pass(history, fake, series)
+    frame = read_months(series[0].directory(tmp_path))
+    jan = [t for t in spot if blackout[0] <= t < blackout[1]]
+    assert set(jan) <= set(frame["ts_ms"].to_list())
+
+
+def test_old_manifest_with_listing_from_one_empty_answer_is_repaired(tmp_path: Path) -> None:
+    """Manifesty z serwera sprzed poprawki: `listed_after` i puste „pełne” miesiące są
+    unieważniane, więc historia OKX sprzed 2023 zostanie pobrana."""
+    now = month_start(2020, 3) + 2 * 86_400_000
+    spot = list(range(month_start(2019, 11), now, MIN))
+    fake = FakeExchanges({"BTC-USDT": spot}, {}, now=now)
+    series = Series("okx", "spot", "BTC-USDT")
+    save_manifest(
+        series.directory(tmp_path),
+        {
+            "listed_after": "2020-01",
+            "months": {"2020-01": {"rows": 0, "complete": True, "fetched_at_ms": now}},
+        },
+    )
+    history = History(tmp_path, since=(2019, 11), disk_usage=plenty)
+    run_pass(history, fake, [series])
+    manifest = json.loads((series.directory(tmp_path) / "manifest.json").read_text())
+    assert manifest["rules"] == 2
+    assert "listed_after" not in manifest
+    assert manifest["months"]["2019-11"]["rows"] > 0
+    frame = read_months(series.directory(tmp_path))
+    assert frame["ts_ms"].min() == spot[0]

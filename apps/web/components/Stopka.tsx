@@ -8,6 +8,16 @@ import { TEKST_PORADY } from "@/lib/porada";
  * Bez dopisku o pracy inżynierskiej (decyzja właściciela 06.12.2026). Pilnuje tego test
  * w `komponenty.test.tsx`. */
 export const ZRODLA_DANYCH = ["OKX", "Bybit"] as const;
+/** Źródła sygnałów i trybu cienia (`marketdata/__main__.py`, `marketdata/_impl/external.py`);
+ * audyt 19.12.2026 (C8, decyzja S46): stopka mówiła tylko o OKX i Bybit. */
+export const ZRODLA_SYGNALOW = [
+  "Binance",
+  "Deribit",
+  "Coinbase",
+  "Coin Metrics Community",
+  "DefiLlama",
+  "Alternative.me",
+] as const;
 export const COINGECKO = "https://www.coingecko.com/";
 
 export function Stopka() {
@@ -24,7 +34,8 @@ export function Stopka() {
           <a href={COINGECKO} rel="noreferrer">
             Data by CoinGecko
           </a>
-          . Czasy w strefie czasu przeglądarki; dni danych dziennych w UTC.
+          . Sygnały i tryb cienia korzystają także z: {ZRODLA_SYGNALOW.join(", ")}. Czasy w strefie
+          czasu przeglądarki; dni danych dziennych w UTC.
         </p>
         <p>
           Wykres ceny: Lightweight Charts™,{" "}

@@ -244,7 +244,7 @@ def delete_me(request: Request, user: AnyUser, accounts: Store) -> Response:
 
 
 @router.get("/watchlist", summary="Obserwowane aktywa", operation_id="getWatchlist", responses=AUTH)
-def get_watchlist(user: CurrentUser, accounts: Store) -> Watchlist:
+def get_watchlist(user: AnyUser, accounts: Store) -> Watchlist:
     """Lista obserwowanych aktywów zalogowanego użytkownika (identyfikatory publiczne)."""
     return Watchlist(assets=accounts.watchlist(user.user_id))
 
@@ -253,7 +253,7 @@ def get_watchlist(user: CurrentUser, accounts: Store) -> Watchlist:
     "/watchlist",
     summary=f"Zastąpienie listy obserwowanych aktywów (najwyżej {MAX_WATCHLIST})",
     operation_id="putWatchlist",
-    responses=responses(400, 401, 413, 422, 429, 503),
+    responses=responses(400, 401, 403, 413, 422, 429, 503),
     dependencies=WRITE_LIMIT,
 )
 def put_watchlist(body: Watchlist, user: CurrentUser, accounts: Store) -> Watchlist:
@@ -273,7 +273,7 @@ def put_watchlist(body: Watchlist, user: CurrentUser, accounts: Store) -> Watchl
     operation_id="listStrategies",
     responses=AUTH,
 )
-def list_strategies(user: CurrentUser, accounts: Store) -> SavedStrategyList:
+def list_strategies(user: AnyUser, accounts: Store) -> SavedStrategyList:
     """Strategie zapisane przez zalogowanego użytkownika (definicja w formacie backtestu E11)."""
     items: list[SavedStrategy] = []
     for s in accounts.strategies(user.user_id):
@@ -289,7 +289,7 @@ def list_strategies(user: CurrentUser, accounts: Store) -> SavedStrategyList:
     summary=f"Zapisanie strategii (najwyżej {MAX_STRATEGIES} na konto)",
     operation_id="createStrategy",
     status_code=201,
-    responses=responses(400, 401, 409, 413, 422, 429, 503),
+    responses=responses(400, 401, 403, 409, 413, 422, 429, 503),
     dependencies=WRITE_LIMIT,
 )
 def create_strategy(
@@ -311,7 +311,7 @@ def create_strategy(
     "/strategies/{strategy_id}",
     summary="Zapisana strategia",
     operation_id="getStrategy",
-    responses=responses(401, 404, 422, 429, 503),
+    responses=responses(401, 403, 404, 422, 429, 503),
     dependencies=WRITE_LIMIT,
 )
 def get_strategy(strategy: Owned) -> SavedStrategy:
@@ -323,7 +323,7 @@ def get_strategy(strategy: Owned) -> SavedStrategy:
     "/strategies/{strategy_id}",
     summary="Zmiana zapisanej strategii",
     operation_id="putStrategy",
-    responses=responses(400, 401, 404, 413, 422, 429, 503),
+    responses=responses(400, 401, 403, 404, 413, 422, 429, 503),
     dependencies=WRITE_LIMIT,
 )
 def put_strategy(
@@ -341,7 +341,7 @@ def put_strategy(
     summary="Usunięcie zapisanej strategii",
     operation_id="deleteStrategy",
     status_code=204,
-    responses=responses(401, 404, 422, 429, 503),
+    responses=responses(401, 403, 404, 422, 429, 503),
     dependencies=WRITE_LIMIT,
 )
 def delete_strategy(strategy: Owned, user: CurrentUser, accounts: Store) -> Response:

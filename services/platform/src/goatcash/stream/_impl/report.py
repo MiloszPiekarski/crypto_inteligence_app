@@ -24,6 +24,7 @@ Wynik: słownik (JSON) i tekst Markdown. Progi G20a liczy `verdict`; raport nicz
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -37,6 +38,8 @@ from typing import Any, cast
 import polars as pl
 
 from goatcash.stream._impl.archive import BOOK_URL_PREFIX, ReadStatus, iter_archive
+from goatcash.stream._impl.compact import MIN_KEEP_DAYS, retention_policy
+from goatcash.stream._impl.derivs_history import derivs_report
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.history import load_manifest
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
@@ -108,6 +111,23 @@ def _files(day: Path) -> list[Path]:
     return sorted(p for p in day.iterdir() if FILE_RE.match(p.name))
 
 
+HOST_BUSY_PCT = 60.0
+
+
+def busy_hours(stats: list[dict[str, Any]], limit: int = 24) -> list[dict[str, Any]]:
+    """Godziny UTC z minutami, w których CPU serwera ≥ 60% (diagnoza p95 G20a: wdrożenia,
+    skany, pobieranie historii): godzina, liczba takich minut, maksimum; najwięcej minut
+    najpierw. Tylko podgląd, nie kryterium."""
+    busy: dict[str, list[float]] = defaultdict(list)
+    for st in stats:
+        host, ts = st.get("host_cpu_pct"), st.get("ts_ms")
+        if isinstance(host, (int, float)) and isinstance(ts, int) and host >= HOST_BUSY_PCT:
+            hour = datetime.fromtimestamp(ts / 1000, tz=UTC).strftime("%Y-%m-%d %H")
+            busy[hour].append(float(host))
+    ranked = sorted(busy.items(), key=lambda item: (-len(item[1]), item[0]))[:limit]
+    return [{"hour": h, "minutes": len(v), "max": max(v)} for h, v in ranked]
+
+
 def _percentile(values: list[float], q: float) -> float | None:
     if not values:
         return None
@@ -144,6 +164,8 @@ class Scan:
     bad_lines: int = 0
     stats: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     bytes_by_day: Counter[str] = field(default_factory=Counter[str])
+    parquet_by_day: Counter[str] = field(default_factory=Counter[str])
+    kept_by_day: Counter[str] = field(default_factory=Counter[str])  # statystyki i newsy
     news: Counter[str] = field(default_factory=Counter[str])
 
 
@@ -221,12 +243,30 @@ def scan_archive(  # noqa: PLR0912, PLR0913, PLR0917
                 if status.damaged and hour != current_hour:
                     scan.damaged_files.append(f"{exchange}/{day.name}/{path.name}")
     # dzienne tabele Parquet (decyzja M38) też rosną z każdym dniem: wliczamy je do prognozy
+    scan.parquet_by_day = _parquet_bytes(parquet_root, since_ms)
+    scan.bytes_by_day.update(scan.parquet_by_day)  # Counter.update dodaje
+    scan.kept_by_day = _kept_bytes(root, since_ms)
+    return scan
+
+
+def _parquet_bytes(parquet_root: Path | None, since_ms: int) -> Counter[str]:
+    sizes: Counter[str] = Counter()
     since_day = datetime.fromtimestamp(since_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
     if parquet_root is not None and parquet_root.is_dir():
         for path in parquet_root.glob("*/*.parquet"):
             if path.stem >= since_day:
-                scan.bytes_by_day[path.stem] += path.stat().st_size
-    return scan
+                sizes[path.stem] += path.stat().st_size
+    return sizes
+
+
+def _kept_bytes(root: Path, since_ms: int) -> Counter[str]:
+    """Bajty statystyk i newsów na dzień: retencja M42 ich nie usuwa (rosną cały rok)."""
+    kept: Counter[str] = Counter()
+    for kind in ("stats", "news"):
+        for day in _date_dirs(root, kind, since_ms):
+            for path in _files(day):
+                kept[day.name] += path.stat().st_size
+    return kept
 
 
 def _history_rows(
@@ -331,9 +371,23 @@ def candle_report(  # noqa: PLR0913
                     (_rel(minutes[t][4], rest[t][4]) for t in both), default=0.0
                 ),
                 "mismatches": mismatches,
+                "gap_ranges": gap_ranges(gaps),
             }
         )
     return out
+
+
+def gap_ranges(gaps: list[int], limit: int = 20) -> list[list[int]]:
+    """Dziury jako przedziały [pierwsza, ostatnia minuta] (audyt 19.12.2026: bez czasu dziur nie
+    da się powiązać ich z wdrożeniami); najdłuższe najpierw, najwyżej `limit`."""
+    ranges: list[list[int]] = []
+    for ts in sorted(gaps):
+        if ranges and ts == ranges[-1][1] + MINUTE_MS:
+            ranges[-1][1] = ts
+        else:
+            ranges.append([ts, ts])
+    ranges.sort(key=lambda r: (r[0] - r[1], r[0]))
+    return ranges[:limit]
 
 
 def history_report(history_root: Path) -> dict[str, Any]:
@@ -370,6 +424,23 @@ def history_report(history_root: Path) -> dict[str, Any]:
     }
 
 
+POLICY_FRESH_MS = 3 * 3_600_000
+
+
+def _active_retention(parquet_root: Path | None, now_ms: int) -> int | None:
+    """Retencja archiwum surowego (decyzja M42) do prognozy: tylko z polityki zapisanej przez
+    działającą usługę `stream-compact` w ostatnich 3 h (zatrzymana albo wstrzymana usługa
+    niczego nie usuwa), nie w trybie próby, z liczbą dni ≥ 2 (recenzja M42: stary plik, zły typ
+    w JSON i tryb próby nie mogą skrócić prognozy)."""
+    policy = retention_policy(parquet_root) if parquet_root is not None else None
+    if not isinstance(policy, dict) or policy.get("dry_run") is not False:
+        return None
+    keep, written = policy.get("raw_keep_days"), policy.get("written_at_ms")
+    if type(keep) is not int or keep < MIN_KEEP_DAYS or type(written) is not int:
+        return None
+    return keep if now_ms - POLICY_FRESH_MS <= written <= now_ms + POLICY_FRESH_MS else None
+
+
 def build_report(  # noqa: PLR0913
     root: Path,
     feed: Feed,
@@ -403,8 +474,23 @@ def build_report(  # noqa: PLR0913
     # przyrost tylko z dni z pełną pracą procesu (≥ 95% minut statystyk)
     full_days = {d: b for d, b in scan.bytes_by_day.items() if stats_by_day[d] >= 0.95 * 1440}
     per_day = sum(full_days.values()) / len(full_days) if full_days else None
+    parquet_per_day = (
+        sum(scan.parquet_by_day[d] for d in full_days) / len(full_days) if full_days else None
+    )
+    kept_per_day = (
+        sum(scan.kept_by_day[d] for d in full_days) / len(full_days) if full_days else None
+    )
     history_bytes = sum(int(s["bytes"]) for s in hist["series"])
-    year_bytes = (used_bytes or 0) + per_day * 365 if per_day is not None else None
+    raw_keep_days = _active_retention(parquet_root, now_ms)
+    year_bytes: float | None = None
+    if per_day is not None and parquet_per_day is not None and kept_per_day is not None:
+        # usuwane są tylko dni giełd; trzymanych jest keep + 1 (od granicy do dziś włącznie),
+        # a Parquet, statystyki i newsy rosną cały rok
+        prunable = per_day - parquet_per_day - kept_per_day
+        raw_days = 365 if raw_keep_days is None else min(365, raw_keep_days + 1)
+        year_bytes = (
+            (used_bytes or 0) + prunable * raw_days + (parquet_per_day + kept_per_day) * 365
+        )
     sample_p99 = _hist_percentile(scan.latency, 0.99)
     pipeline_p99 = _percentile(minute_p99, 0.99)
     measured = [v for v in (sample_p99, pipeline_p99) if v is not None]
@@ -425,6 +511,7 @@ def build_report(  # noqa: PLR0913
         "latency_samples": sum(scan.latency.values()),
         "process_cpu_p95": _percentile(values("process_cpu_pct"), 0.95),
         "host_cpu_p95": _percentile(values("host_cpu_pct"), 0.95),
+        "host_cpu_busy_hours": busy_hours(scan.stats),
         "rss_max_mb": max(values("rss_mb"), default=None),
         # różne minuty, nie wiersze: dwa procesy naraz (nakładka przy wdrożeniu) nie zawyżą
         "stats_minutes": len({int(st.get("ts_ms", 0)) // MINUTE_MS for st in scan.stats}),
@@ -436,6 +523,8 @@ def build_report(  # noqa: PLR0913
         "bytes_by_day": dict(sorted(scan.bytes_by_day.items())),
         "full_days": sorted(full_days),
         "bytes_per_day": per_day,
+        "parquet_bytes_per_day": parquet_per_day,
+        "raw_keep_days": raw_keep_days,
         "history_bytes": history_bytes,
         "used_bytes": used_bytes,
         "projection_12m_bytes": year_bytes,
@@ -445,11 +534,52 @@ def build_report(  # noqa: PLR0913
         ),
         "liquidations": dict(scan.liquidations),
         "liquidation_sampling": liquidation_sampling(scan.liquidation_keys),
+        "liquidation_rest": liquidation_rest(root, scan.liquidation_keys, since, now_ms),
         "news": dict(sorted(scan.news.items())),
         "history": hist,
+        "derivs_history": derivs_report(history_root, now_ms),
+        "parquet_days": parquet_days(parquet_root),
     }
     report["verdict"] = verdict(report)
     return report
+
+
+def liquidation_rest(
+    root: Path,
+    ws_keys: set[tuple[str, str, int, str, str]],
+    since_ms: int,
+    until_ms: int,
+) -> dict[str, int | float | None]:
+    """Pełne likwidacje OKX z REST (`liqrest`) a kanał WebSocket w tym samym oknie: ile zdarzeń
+    REST, ile z nich przyszło też przez WebSocket (para i czas giełdy). Odpowiedź na „czy kanał
+    jest próbkowany” na danych z całego tygodnia, nie z próbki (G20a)."""
+    from goatcash.stream._impl.liq_rest import ARCHIVE_KEY, liq_key  # noqa: PLC0415
+
+    rest: set[tuple[str, int]] = set()
+    seen: set[tuple[str, str, str, str, str]] = set()
+    first: int | None = None
+    for day in _date_dirs(root, ARCHIVE_KEY, since_ms):
+        for path in _files(day):
+            for _url, received, raw in iter_archive(path, ReadStatus()):
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    detail = cast(dict[str, Any], json.loads(raw))
+                    key = liq_key(str(detail["instId"]), detail)
+                    ts = int(detail["ts"])
+                    if key in seen or not since_ms <= ts < until_ms:
+                        continue
+                    seen.add(key)
+                    rest.add((str(detail["instId"]).removesuffix("-SWAP"), ts))
+                    first = received if first is None else min(first, received)
+    if first is None:
+        return {"rest": 0, "ws_matched": None, "ws_share": None}
+    covered = {(symbol, ts) for ex, symbol, ts, _p, _s in ws_keys if ex == "okx"}
+    in_window = {r for r in rest if r[1] >= first - 3_600_000}  # REST zna ostatnie ~100/parę
+    matched = sum(1 for r in in_window if r in covered)
+    return {
+        "rest": len(in_window),
+        "ws_matched": matched,
+        "ws_share": round(matched / len(in_window), 4) if in_window else None,
+    }
 
 
 def liquidation_sampling(
@@ -529,6 +659,29 @@ def verdict(report: dict[str, Any]) -> dict[str, bool | None]:
     }
 
 
+def parquet_days(parquet_root: Path | None) -> dict[str, dict[str, Any]]:
+    """Dni archiwum Parquet ze znacznikiem `_done` (decyzja M38): wiersze, pełny dzień, straty.
+    Tylko podgląd w raporcie (nie kryterium G20a)."""
+    result: dict[str, dict[str, Any]] = {}
+    if parquet_root is None or not (parquet_root / "_done").is_dir():
+        return result
+    for path in sorted((parquet_root / "_done").glob("*.json")):
+        try:
+            marker = cast(dict[str, Any], json.loads(path.read_text()))
+        except (OSError, ValueError):
+            result[path.stem] = {"error": "znacznik nieczytelny"}
+            continue
+        result[path.stem] = {
+            "version": marker.get("version"),
+            "rows": marker.get("rows"),
+            "complete": marker.get("complete"),
+            "messages": marker.get("messages"),
+            "losses": marker.get("losses"),
+            "duplicate_keys": marker.get("duplicate_keys"),
+        }
+    return result
+
+
 def history_ok(hist: dict[str, Any], now_ms: int) -> bool:
     """Historia 3–5 lat (G20a): BTC i ETH spot na OKX i Bybit od co najmniej `HISTORY_YEARS`
     lat i do poprzedniego miesiąca (uwaga 3 recenzji G20a)."""
@@ -580,13 +733,21 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"maks. {report['latency_minute_p99_max_ms']})",
         f"- CPU procesu p95: {report['process_cpu_p95']}% rdzenia, CPU serwera p95: "
         f"{report['host_cpu_p95']}%, RSS maks.: {report['rss_max_mb']} MB",
+        f"- godziny z CPU serwera ≥ 60% (minuty, maks.): {report.get('host_cpu_busy_hours')}",
         f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
-        f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu",
+        f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu "
+        f"(retencja archiwum surowego: "
+        f"{report.get('raw_keep_days') or 'brak, nic nie jest usuwane'}"
+        f"{' dni' if report.get('raw_keep_days') else ''}; w tym Parquet "
+        f"{_fmt_bytes(report.get('parquet_bytes_per_day'))} dziennie, decyzja M42)",
         f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29); próbkowanie "
         f"(bez powtórzeń: liczba, sekundy z likwidacją jednej pary, maks. na sekundę, sekundy "
         f"z kilkoma, najmniejszy odstęp w parze): {report['liquidation_sampling']}",
+        f"- likwidacje OKX z REST a WebSocket (pełne zdarzenia, ile doszło też kanałem): "
+        f"{report.get('liquidation_rest')}",
         f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
+        f"- archiwum Parquet (decyzja M38, dni ze znacznikiem): {report.get('parquet_days')}",
         "",
         "## Świece 1 min: WebSocket i REST",
         "",
@@ -605,7 +766,25 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines += ["", "## Historia (REST, Parquet)", "", "Pary z danymi w roku:", ""]
     for key, count in cast(dict[str, int], hist["pairs_by_year"]).items():
         lines.append(f"- {key}: {count}")
+    derivs = cast(dict[str, Any], report.get("derivs_history") or {"series": []})
+    lines += [
+        "",
+        "## Historia derywatów (funding i OI, decyzja M45)",
+        "",
+        "| Giełda | Rodzaj | Para | Od | Do | Wiersze | Luki | Początek giełdy |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for d in cast(list[dict[str, Any]], derivs["series"]):
+        lines.append(
+            f"| {d['exchange']} | {d['kind']} | {d['symbol']} | {_fmt_day(d['first_ms'])} | "
+            f"{_fmt_day(d['last_ms'])} | {d['rows']} | {d['gaps']} | "
+            f"{'tak' if d['earliest_reached'] else 'nie'} |"
+        )
     return "\n".join(lines) + "\n"
+
+
+def _fmt_day(ts_ms: int) -> str:
+    return datetime.fromtimestamp(ts_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
 
 
 def passed(report: dict[str, Any]) -> bool:

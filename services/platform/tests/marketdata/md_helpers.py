@@ -44,6 +44,7 @@ def replay_source(
     *,
     override: Callable[[str, str, int], Interaction | None] | None = None,
     retry: RetryPolicy | None = None,
+    limiter: Any = None,
 ) -> tuple[Any, ReplaySession]:
     """Prawdziwy adapter ccxt z sesją odtwarzającą kasety (bez sieci i bez limitu tempa)."""
     cassettes = [cassette(exchange, "instruments"), *(cassette(exchange, n) for n in names)]
@@ -57,7 +58,10 @@ def replay_source(
     cast(Any, client).session = session
     now = max(recorded_ms(c) for c in cassettes)
     source = SOURCES[exchange](
-        client, retry=retry or RetryPolicy(sleep=lambda _: None), now_ms=lambda: now
+        client,
+        retry=retry or RetryPolicy(sleep=lambda _: None),
+        now_ms=lambda: now,
+        limiter=limiter,
     )
     return source, session
 

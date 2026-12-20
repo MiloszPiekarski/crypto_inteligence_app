@@ -1,0 +1,162 @@
+# staging-admin: dwie sprawy właściciela na serwerze staging bez Tailscale na jego komputerze
+# (rozmowa 02 ścieżki produktu, 19.12.2026: komputer właściciela nie ma Tailscale, a runbook
+# logowanie-i-ai-staging.md, sekcja 8, i #139 wymagały SSH na serwer).
+#   - `uprawnienia-logow` (domyślnie): tryb i właściciel (numerycznie) plików logów kontenerów
+#     i `config.v2.json` w katalogu Dockera, bez treści plików i bez identyfikatorów kontenerów
+#     (#139: czy kolektor OTel może czytać logi bez roota); nic nie zmienia na serwerze;
+#   - `nadaj-admina` / `odbierz-admina`: rola `admin` albo `user` konta o adresie z sekretu
+#     środowiska `STAGING_ADMIN_EMAIL` (adres nie trafia do wejść ani do logu: repo publiczne),
+#     zmiana i wpis audytu `rola_zmieniona` w jednej transakcji; `admin` tylko dla konta z TOTP,
+#     passkey albo logowaniem Google (ADR-0004); gdy zmienione konto nie jest dokładnie jedno,
+#     SQL wycofuje transakcję, a krok się oblewa.
+# Tylko ręcznie; środowisko `staging` (tylko main); Tailscale (OIDC, tag goatcash-ci: tylko
+# tcp:22) i klucz wdrożeń jak staging-logs.yml. Polecenia zdalne są stałe; adres i rola idą
+# przez stdin, a psql wstawia adres jako literał (:'email').
+# Statyczne wymagania: scripts/tests/test_workflows.py; SQL na prawdziwym Postgresie:
+# services/platform/tests/api/test_staging_admin_db.py.
+name: staging-admin
+
+on:
+  workflow_dispatch:
+    inputs:
+      akcja:
+        description: co zrobić na serwerze staging
+        type: choice
+        options: [uprawnienia-logow, nadaj-admina, odbierz-admina]
+        default: uprawnienia-logow
+
+permissions: {}
+
+concurrency:
+  group: staging-admin
+  cancel-in-progress: false
+
+jobs:
+  staging-admin:
+    name: staging-admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: uprawnienia plików logów kontenerów (#139)
+        if: inputs.akcja == 'uprawnienia-logow'
+        run: |
+          # Katalog Dockera czyta tylko root, więc stat jako root (obraz bazy domyślnie działa
+          # jako postgres: przebieg 50497446316 „Permission denied”) w jednorazowym kontenerze z obrazu
+          # bazy (już na serwerze, bez pobierania), bez sieci, katalog tylko do odczytu.
+          # Identyfikatory kontenerów (katalog i nazwa pliku) zastąpione <id>; liczba plików na wzorzec
+          # (uniq -c); błąd stat (brak pliku) widoczny w wyniku (recenzja R4, R5).
+          set -o pipefail
+          ssh goatcash-staging 'sh -s' <<'SKRYPT' | tee "$RUNNER_TEMP/wynik.txt"
+          set -eu
+          c="$(docker ps -q --filter label=com.docker.compose.service=postgres | head -n 1)"
+          test -n "$c"
+          img="$(docker inspect --format '{{.Config.Image}}' "$c")"
+          echo "== tryb uid:gid plik (liczba plików)"
+          docker run --rm --network none --user 0:0 --entrypoint sh \
+            -v /srv/goatcash/docker/containers:/c:ro "$img" -c \
+            'stat -c "%a %u:%g %n" /c/*/*-json.log /c/*/config.v2.json /c/*/hostconfig.json /c /c/* 2>&1 | sed -E "s#[0-9a-f]{64}#<id>#g" | sort | uniq -c'
+          echo "== katalogi nad /c"
+          stat -c '%a %u:%g %n' /srv/goatcash /srv/goatcash/docker
+          SKRYPT
+          # brak dostępu albo pliku: krok czerwony, nie zielony z niepełnym wynikiem
+          ! grep -q "cannot statx" "$RUNNER_TEMP/wynik.txt"
+      - name: rola konta właściciela
+        if: inputs.akcja == 'nadaj-admina' || inputs.akcja == 'odbierz-admina'
+        env:
+          AKCJA: ${{ inputs.akcja }}
+          EMAIL: ${{ secrets.STAGING_ADMIN_EMAIL }}
+        run: |
+          set -euo pipefail
+          case "$AKCJA" in
+            nadaj-admina) rola="admin" ;;
+            odbierz-admina) rola="user" ;;
+            *) echo "nieznana akcja" >&2; exit 1 ;;
+          esac
+          # Cały adres (nie któraś linia: recenzja R1) z wąskiej listy znaków: bez nowej linii,
+          # odwrotnego ukośnika i cudzysłowów, więc nie dopisze metapoleceń psql do skryptu
+          # ze stdin. Serwer sprawdza to samo po odczycie.
+          if ! [[ "$EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+            echo "brak albo zły sekret STAGING_ADMIN_EMAIL w środowisku staging (runbook logowanie-i-ai-staging.md, sekcja 8)" >&2
+            exit 1
+          fi
+          {
+            printf '%s\n%s\n' "$rola" "$EMAIL"
+            cat <<'SQL'
+          \set ON_ERROR_STOP on
+          -- Bez adresu w logu Postgresa (kolektor OTel czyta logi kontenerów; recenzja R2),
+          -- jak ensure-roles.sh.
+          SET client_min_messages = warning;
+          SET log_min_messages = panic;
+          SET log_min_error_statement = panic;
+          SET log_statement = none;
+          SET log_min_duration_statement = -1;
+          SET log_min_duration_sample = -1;
+          SET log_transaction_sample_rate = 0;
+          SET pg_stat_statements.track_utility = off;
+          BEGIN;
+          WITH t AS (
+              SELECT p.user_id, p.role AS z FROM profiles p JOIN "user" u ON u.id = p.user_id
+              WHERE lower(u.email) = lower(:'email')
+                -- ADR-0004: admin tylko z silnym logowaniem (TOTP, passkey albo Google;
+                -- decyzja 13 w docs/produkt/stan/02.md; recenzja R3)
+                AND (:'rola' <> 'admin' OR u."twoFactorEnabled"
+                     OR EXISTS (SELECT FROM passkey k WHERE k."userId" = u.id)
+                     OR EXISTS (SELECT FROM account a WHERE a."userId" = u.id
+                                AND a."providerId" = 'google'))
+              FOR UPDATE OF p
+          ), zm AS (
+              UPDATE profiles p SET role = :'rola' FROM t WHERE p.user_id = t.user_id
+              RETURNING p.user_id, t.z, p.role
+          ), a AS (
+              INSERT INTO audit_log (actor, action, target, details)
+              SELECT 'wlasciciel:staging-admin', 'rola_zmieniona', user_id,
+                     jsonb_build_object('z', z, 'na', role)
+              FROM zm RETURNING 1
+          )
+          SELECT (SELECT count(*) FROM zm) = 1 AND (SELECT count(*) FROM a) = 1 AS ok,
+                 'zmienione=' || (SELECT count(*) FROM zm) || ' audyt=' || (SELECT count(*) FROM a)
+                 || ' rola=' || coalesce((SELECT string_agg(role, ',') FROM zm), '-') AS wynik \gset
+          \echo :wynik
+          \if :ok
+          COMMIT;
+          \echo zatwierdzone
+          \else
+          ROLLBACK;
+          \echo wycofane
+          \endif
+          SQL
+          } | ssh goatcash-staging \
+            'set -eu; IFS= read -r r; IFS= read -r e; case "$r" in admin|user) ;; *) echo "zła rola" >&2; exit 2 ;; esac; printf "%s" "$e" | grep -Eqx "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}" && [ "$(printf "%s" "$e" | wc -l)" -eq 0 ] || { echo "zły adres" >&2; exit 2; }; cd /srv/goatcash/compose; GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose exec -T postgres psql -X -q -At -U postgres -d postgres -v rola="$r" -v email="$e" -f -' \
+            | tee "$RUNNER_TEMP/wynik.txt"
+          # Dokładnie jedno konto, inaczej SQL wycofuje zmianę; zmienione=0: brak profilu
+          # (najpierw zaloguj się na https://app.goatcash.app/konto) albo, dla admina, konto
+          # bez TOTP, passkey i logowania Google.
+          grep -qx "zmienione=1 audyt=1 rola=$rola" "$RUNNER_TEMP/wynik.txt"
+          grep -qx "zatwierdzone" "$RUNNER_TEMP/wynik.txt"
+      - name: wynik w zakładce Summary
+        if: always()
+        run: |
+          {
+            echo "## staging-admin"
+            echo '```'
+            cat "$RUNNER_TEMP/wynik.txt" 2>/dev/null || echo "brak wyniku"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

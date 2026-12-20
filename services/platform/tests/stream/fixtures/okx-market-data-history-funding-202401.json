@@ -1,0 +1,36 @@
+{
+  "code": "0",
+  "data": [
+    {
+      "dateAggrType": "monthly",
+      "details": [
+        {
+          "ccy": "",
+          "dateRangeEnd": "1706716800000",
+          "dateRangeStart": "1704038400000",
+          "groupDetails": [
+            {
+              "dateTs": "1706716800000",
+              "filename": "BTC-USDT-SWAP-fundingrates-2024-02.zip",
+              "sizeMB": "0",
+              "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202402/BTC-USDT-SWAP-fundingrates-2024-02.zip?v=1001"
+            },
+            {
+              "dateTs": "1704038400000",
+              "filename": "BTC-USDT-SWAP-fundingrates-2024-01.zip",
+              "sizeMB": "0",
+              "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202401/BTC-USDT-SWAP-fundingrates-2024-01.zip?v=1001"
+            }
+          ],
+          "groupSizeMB": "0",
+          "instFamily": "BTC-USDT",
+          "instId": "",
+          "instType": "SWAP"
+        }
+      ],
+      "totalSizeMB": "0",
+      "ts": "1797719988856"
+    }
+  ],
+  "msg": ""
+}

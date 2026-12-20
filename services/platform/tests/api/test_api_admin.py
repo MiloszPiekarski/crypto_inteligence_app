@@ -31,7 +31,8 @@ from test_api_account import KEYS, A, B
 from goatcash.http_api import admin, auth
 from goatcash.users.api import CONSENTS, Identity
 
-ROOT = ad.bearer(ad.token(KEYS, ad.ADMIN))
+# administrator z sesji silnego logowania (`amr`: kod TOTP; ADR-0004 pkt 6)
+ROOT = ad.bearer(ad.token(KEYS, ad.ADMIN, amr="totp"))
 
 
 class Env:
@@ -72,6 +73,21 @@ def call(client: ad.Api, method: str, path: str, who: dict[str, str], target: UU
     return client.request(method, url, headers=who, json=body).status_code
 
 
+# administrator bez silnego logowania (ADR-0004 pkt 6, audyt 19.12.2026, A1; recenzja R4):
+# samo hasło, brak `amr`, wartość spoza listy, wielkość liter, tablica, stara sesja, brak `sat`
+WEAK_ADMIN: list[tuple[str, dict[str, Any]]] = [
+    ("haslo", {"amr": "haslo"}),
+    ("link", {"amr": "link"}),
+    ("inne", {"amr": "inne"}),
+    ("brak", {}),
+    ("TOTP", {"amr": "TOTP"}),
+    ("lista", {"amr": ["totp"]}),
+    # silne logowanie, ale sesja sprzed ponad 12 h albo bez `sat` (R4)
+    ("totp, sesja 12 h 1 min", {"amr": "totp", "sat": ad.NOW - 12 * 3600 - 60}),
+    ("totp, bez sat", {"amr": "totp", "sat": None}),
+]
+
+
 def admin_leaks(env: Env) -> list[str]:
     """Sprawdzenie bramki: zwykły użytkownik (i bez tokena) nie dostaje żadnego zasobu
     administratora, a stan kont się nie zmienia."""
@@ -88,7 +104,12 @@ def admin_leaks(env: Env) -> list[str]:
         for name, who, want in (
             ("bez tokena", {}, 401),
             ("user", A, 403),
+            ("user z silnym logowaniem", ad.bearer(ad.token(KEYS, ad.ALICE, amr="passkey")), 403),
             ("pro_tester", ad.bearer(ad.token(KEYS, pro)), 403),
+            *(
+                (f"admin {name}", ad.bearer(ad.token(KEYS, ad.ADMIN, **extra)), 403)
+                for name, extra in WEAK_ADMIN
+            ),
         ):
             got = call(env.client, method, path, who, target)
             if got != want:
@@ -104,8 +125,25 @@ def test_ordinary_user_gets_no_admin_resource(env: Env) -> None:
 
 def test_admin_can_use_every_admin_operation(env: Env) -> None:
     target = env.public_id(ad.BOB)
-    for method, path in admin_operations(env.client):
-        assert call(env.client, method, path, ROOT, target) == 200, (method, path)
+    for amr in ("totp", "passkey", "google"):
+        who = ad.bearer(ad.token(KEYS, ad.ADMIN, amr=amr))
+        for method, path in admin_operations(env.client):
+            assert call(env.client, method, path, who, target) == 200, (amr, method, path)
+
+
+def test_weak_admin_session_gets_strong_login_message(env: Env) -> None:
+    """Administrator z sesji samego hasła: 403 z prośbą o silne logowanie (nie ogólne 403)."""
+    weak = ad.bearer(ad.token(KEYS, ad.ADMIN, amr="haslo"))
+    r = env.client.get("/v1/admin/users", headers=weak)
+    assert r.status_code == 403
+    assert r.json()["detail"] == auth.STRONG_LOGIN_REQUIRED
+    # reszta API działa dla tego konta jak dla każdego zalogowanego
+    assert env.client.get("/v1/me", headers=weak).status_code == 200
+    # granica wieku sesji: równo 12 h jeszcze działa
+    edge = ad.bearer(
+        ad.token(KEYS, ad.ADMIN, amr="google", sat=ad.NOW - auth.STRONG_LOGIN_MAX_AGE_S)
+    )
+    assert env.client.get("/v1/admin/users", headers=edge).status_code == 200
 
 
 Mutant = Callable[..., Callable[..., Identity]]
@@ -136,10 +174,21 @@ def _any_known(*_roles: str) -> Callable[..., Identity]:
     return dep
 
 
+def _role_without_strong_login(*roles: str) -> Callable[..., Identity]:
+    """Rola z bazy jak w oryginale, ale bez wymogu silnego logowania (stan sprzed A1)."""
+
+    def dep(request: Request, user: auth.CurrentUser) -> Identity:
+        if request.app.state.accounts.profile(user.user_id).role not in roles:
+            raise HTTPException(403)
+        return user
+
+    return dep
+
+
 ROLE_DEPENDENCY = admin.ADMIN_ROLE
 
 
-@pytest.mark.parametrize("mutant", [_no_check, _inverted, _any_known])
+@pytest.mark.parametrize("mutant", [_no_check, _inverted, _any_known, _role_without_strong_login])
 def test_require_role_mutants_detected(mutant: Mutant) -> None:
     """Mutacje `require_role` na routerze administratora: sprawdzenie bramki je wykrywa."""
     env = Env()
@@ -183,10 +232,9 @@ def test_block_cuts_api_immediately_and_unblock_restores(env: Env) -> None:
     assert r.status_code == 200
     assert r.json()["blocked"] is True
     for method, url in (
-        ("GET", "/v1/me/watchlist"),
+        ("PUT", "/v1/me/watchlist"),
         ("PATCH", "/v1/me"),
         ("POST", "/v1/me/strategies"),
-        ("GET", "/v1/me/strategies"),
     ):
         got = env.client.request(method, url, headers=B, json=ad.strategy_body())
         assert got.status_code == 403, (method, url, got.text)
@@ -195,8 +243,11 @@ def test_block_cuts_api_immediately_and_unblock_restores(env: Env) -> None:
     body = {"asset_id": str(ad.ASSETS[0]), "strategy": {"type": "buy_and_hold"}}
     assert env.client.post("/v1/backtests", json=body, headers=B).status_code == 403
     assert env.client.get("/v1/me", headers=A).status_code == 200
-    # RODO (recenzja 02 B, R2): podgląd konta, wycofanie zgody i usunięcie konta zostają
+    # RODO (recenzja 02 B, R2): podgląd konta i danych (kopia w panelu), wycofanie zgody
+    # i usunięcie konta zostają
     assert env.client.get("/v1/me", headers=B).json()["blocked"] is True
+    assert env.client.get("/v1/me/watchlist", headers=B).status_code == 200
+    assert env.client.get("/v1/me/strategies", headers=B).status_code == 200
     url = "/v1/me/consents/prywatnosc"
     version = CONSENTS["prywatnosc"]
     assert (
@@ -341,10 +392,39 @@ def test_audit_entries_without_personal_data(env: Env) -> None:
     assert "Tajna" not in text
     assert "@" not in text
     assert entries[-1]["details"] == {"pola": ["display_name"]}
-    assert {e["actor"] for e in entries} == {ad.ALICE, ad.ADMIN, ad.BOB}
+    # publiczne identyfikatory jak na liście kont (recenzja panelu, R1); konto usunięte nie ma
+    # już profilu, więc jego wpisy mają surowy identyfikator
+    alice, admin_id = str(env.public_id(ad.ALICE)), str(env.public_id(ad.ADMIN))
+    assert {e["actor"] for e in entries} == {alice, admin_id, ad.BOB}
+    assert ad.ALICE not in text
+    assert ad.ADMIN not in text
     page = c.get("/v1/admin/audit", params={"limit": 2}, headers=ROOT).json()
     assert len(page["items"]) == 2
     assert page["next_cursor"] == page["items"][-1]["id"]
+
+
+@pytest.mark.parametrize("operation", ["role", "block"])
+def test_target_promoted_concurrently_is_409_not_404(
+    env: Env, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    """Konto awansowane na administratora między sprawdzeniem a zapisem: 409 (jak przy
+    sprawdzeniu przed zapisem), nie „konto usunięte” (recenzja panelu, R2)."""
+    bob = env.public_id(ad.BOB)
+    store = env.accounts
+    promote = store.set_role
+    original = store.set_role if operation == "role" else store.set_blocked
+
+    def promoted_first(public_id: UUID, value: Any, actor: str) -> Any:
+        promote(public_id, "admin", "właściciel")  # równoległy wpis w bazie
+        return original(public_id, value, actor)
+
+    monkeypatch.setattr(store, "set_role" if operation == "role" else "set_blocked", promoted_first)
+    body = {"role": "pro_tester"} if operation == "role" else {"blocked": True}
+    r = env.client.put(f"/v1/admin/users/{bob}/{operation}", json=body, headers=ROOT)
+    assert r.status_code == 409, r.text
+    monkeypatch.undo()
+    missing = env.client.put(f"/v1/admin/users/{uuid4()}/{operation}", json=body, headers=ROOT)
+    assert missing.status_code == 404
 
 
 def test_audit_failure_does_not_undo_operation(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -370,7 +450,7 @@ OTHER_KEYS = ad.Keys("k1")  # ten sam `kid`, inny klucz: podrobiony podpis
 
 
 def bad_tokens() -> dict[str, dict[str, str]]:
-    good = ad.token(KEYS, ad.ADMIN)
+    good = ad.token(KEYS, ad.ADMIN, amr="totp")
     head, payload, sig = good.split(".")
     flipped = sig[:-2] + ("AA" if sig[-2:] != "AA" else "BB")
     return {
@@ -407,3 +487,64 @@ def test_every_login_operation_rejects_bad_tokens(env: Env) -> None:
     assert auth_matrix_violations(env) == []
     # i administrator z poprawnym tokenem nie dostaje 401 na żadnej z nich
     assert env.client.get("/v1/admin/users", headers=ROOT).status_code == 200
+
+
+# Operacje dostępne dla konta zablokowanego (RODO: podgląd, kopia danych, wycofanie zgody,
+# usunięcie konta; recenzja 02 B, R2 i recenzja panelu, R5). Każda inna operacja z tokenem: 403.
+BLOCKED_ALLOWED = {
+    ("GET", "/v1/me"),
+    ("GET", "/v1/me/consents"),
+    ("PUT", "/v1/me/consents/{kind}"),  # tylko wycofanie (udzielenie: 403, test wyżej)
+    ("GET", "/v1/me/watchlist"),
+    ("GET", "/v1/me/strategies"),
+    ("DELETE", "/v1/me"),
+}
+
+
+def test_blocked_account_allow_list_is_explicit(env: Env) -> None:
+    """Każda operacja przyjmująca token (401 w kontrakcie) z tokenem zablokowanego konta:
+    403 z komunikatem blokady albo jawnie dozwolona (lista wyżej)."""
+    bob = env.public_id(ad.BOB)
+    saved = env.client.post("/v1/me/strategies", json=ad.strategy_body(), headers=B).json()
+    env.client.put(f"/v1/admin/users/{bob}/block", json={"blocked": True}, headers=ROOT)
+    spec = env.client.app.openapi()
+    allowed: set[tuple[str, str]] = set()
+    for path, ops in spec["paths"].items():
+        for method, op in ops.items():
+            if "401" not in op["responses"]:
+                continue
+            url = (
+                path.replace("{kind}", "prywatnosc")
+                .replace("{strategy_id}", saved["id"])
+                .replace("{user_id}", str(bob))
+            )
+            body: dict[str, Any] = ad.strategy_body()
+            if path.endswith("/consents/{kind}"):
+                body = {"granted": False, "version": CONSENTS["prywatnosc"]}
+            if (method.upper(), path) == ("DELETE", "/v1/me"):
+                continue  # usunięcie konta: test_blocked_account_can_delete_itself
+            got = env.client.request(method.upper(), url, headers=B, json=body)
+            if got.status_code == 403:
+                detail = got.json()["detail"]
+                # panel administratora: najpierw rola (403 bez roli), potem blokada
+                assert detail in (auth.BLOCKED, auth.FORBIDDEN_ROLE), (method, path, detail)
+            else:
+                assert got.status_code < 400, (method, path, got.status_code, got.text)
+                allowed.add((method.upper(), path))
+    assert allowed | {("DELETE", "/v1/me")} == BLOCKED_ALLOWED
+
+
+def test_every_operation_with_login_documents_403() -> None:
+    """Zablokowane konto dostaje 403 na każdej operacji, która przyjmuje token (401 w
+    kontrakcie; także czat, generator i backtest z tokenem), więc kontrakt musi je opisywać
+    (atrapa panelu, Schemathesis)."""
+    spec = ad.app(ad.JwksSource([KEYS])).openapi()
+    with_token = [
+        (method, path, op)
+        for path, ops in spec["paths"].items()
+        for method, op in ops.items()
+        if "401" in op["responses"]
+    ]
+    assert len(with_token) >= 19  # kontrola nie jest pusta (19 operacji 17.12.2026)
+    missing = [f"{m.upper()} {p}" for m, p, op in with_token if "403" not in op["responses"]]
+    assert missing == []

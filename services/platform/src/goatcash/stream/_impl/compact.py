@@ -40,6 +40,7 @@ import contextlib
 import json
 import logging
 import os
+import shutil
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -61,6 +62,8 @@ from goatcash.stream._impl.runner import DERIV_URL_PREFIX, RUN_URL
 from goatcash.stream._impl.types import MINUTE_MS
 
 LOG = logging.getLogger("goatcash.stream")
+# Podbicie wersji przelicza dni, które mają jeszcze archiwum surowe; dni po retencji (M42,
+# `raw_pruned` w znaczniku) zostają w swojej wersji („zamrożone”), bo nie ma ich z czego liczyć.
 VERSION = 1
 DAY_MS = 86_400_000
 TAIL_MS = 2 * MINUTE_MS
@@ -179,8 +182,9 @@ def iter_day(  # noqa: PLR0912
                 stats.damaged_files.append(f"{exchange}/{path.parent.name}/{path.name}")
 
 
-def day_feed(root: Path, day: date, base: Feed) -> Feed:
-    """Pary dnia: bieżące uniwersum i pary z nagłówków uruchomień, których pliki są w dniu."""
+def day_feed(root: Path, day: date, base: Feed, out: Path | None = None) -> Feed:
+    """Pary dnia: bieżące uniwersum i pary z nagłówków uruchomień, których pliki są w dniu
+    (nagłówek z pierwszego pliku uruchomienia, a po retencji M42 z kopii w `out/_runs`)."""
     symbols, stables = set(base.symbols), set(base.stables)
     for exchange in base.exchanges:
         runs = {
@@ -190,6 +194,11 @@ def day_feed(root: Path, day: date, base: Feed) -> Feed:
         }
         for run in runs:
             first = sorted(root.glob(f"{exchange}/*/*.{run}.jsonl.gz"))
+            saved = None if out is None else _marker(out / RUNS_DIR / f"{exchange}.{run}.json")
+            if saved is not None:
+                with contextlib.suppress(ValueError, TypeError, KeyError):
+                    symbols.update(str(s) for s in saved["symbols"])
+                    stables.update(str(s) for s in saved["stables"])
             if not first:
                 continue
             for n, (url, _, raw) in enumerate(iter_archive(first[0], ReadStatus())):
@@ -536,7 +545,7 @@ def compact_day(  # noqa: PLR0913, PLR0917
     """
     start = day_start_ms(day)
     end = start + DAY_MS
-    feed = day_feed(root, day, feed)
+    feed = day_feed(root, day, feed, out)
     stats = DayStats()
     rows = _Rows()
     for exchange in feed.exchanges:
@@ -636,7 +645,7 @@ def is_done(out: Path, day: date) -> bool:
     marker = _marker(out / "_done" / f"{day.isoformat()}.json")
     return (
         marker is not None
-        and marker.get("version") == VERSION
+        and (marker.get("version") == VERSION or marker.get("raw_pruned") is True)
         and all((out / t / f"{day.isoformat()}.parquet").is_file() for t in TABLES)
     )
 
@@ -684,10 +693,14 @@ def compact_pending(  # noqa: PLR0913
     for day in pending_days(root, out, feed, now_ms):
         if stop is not None and stop():
             break
+        # widać w logu, że dzień ruszył (przeliczenie trwa kilkanaście minut, a restart przy
+        # wdrożeniu zaczyna go od nowa; recenzja wdrożenia 18.12.2026)
+        LOG.info("kompaktacja: dzień %s start", day.isoformat())
         began = time.monotonic()
         try:
             marker = compact_day(root, out, feed, day, tick, stop)
         except CompactStoppedError:
+            LOG.info("kompaktacja: dzień %s przerwany (zatrzymanie procesu)", day.isoformat())
             break
         except OSError:
             raise
@@ -701,6 +714,132 @@ def compact_pending(  # noqa: PLR0913
         if on_day is not None:
             on_day(marker)
     return markers
+
+
+RETENTION_FILE = "_retention.json"
+RUNS_DIR = "_runs"
+MIN_KEEP_DAYS = 2  # dzień D czyta ogon D−1 i głowę D+1
+
+
+def _day_dirs(base: Path) -> dict[date, Path]:
+    """Katalogi dni giełdy o nazwie dokładnie RRRR-MM-DD (bez dowiązań; `fromisoformat`
+    przyjmuje też 20261201 i 2026-W49-2, recenzja M42)."""
+    found: dict[date, Path] = {}
+    if not base.is_dir():
+        return found
+    for directory in base.iterdir():
+        try:
+            day = date.fromisoformat(directory.name)
+        except ValueError:
+            continue
+        if directory.name == day.isoformat() and directory.is_dir() and not directory.is_symlink():
+            found[day] = directory
+    return found
+
+
+def _keep_reason(out: Path, directory: Path, day: date, next_dirs: bool) -> str | None:
+    """Dlaczego dzień zostaje mimo wieku (None: można usunąć)."""
+    if not is_done(out, day):
+        return "bez gotowych tabel Parquet"
+    # D+1 czyta z D rozgrzewkę i głowę: D zostaje, dopóki D+1 (jeśli jest) nie ma tabel
+    if next_dirs and not is_done(out, day + timedelta(days=1)):
+        return "dzień następny bez gotowych tabel Parquet"
+    marker_time = (out / "_done" / f"{day.isoformat()}.json").stat().st_mtime
+    if any(p.stat().st_mtime > marker_time for p in directory.iterdir() if p.is_file()):
+        return "pliki dopisane po kompaktacji (nie ma ich w Parquet)"
+    return None
+
+
+def _save_run_headers(directory: Path, exchange: str, out: Path) -> None:
+    """Nagłówki uruchomień (`meta:run`) z plików dnia do `out/_runs`, zanim dzień zniknie:
+    `day_feed` dalszych dni bierze z nich pary długo działającego procesu (recenzja M42)."""
+    for path in _files(directory):
+        target = out / RUNS_DIR / f"{exchange}.{_run_of(path)}.json"
+        if target.exists():
+            continue
+        for n, (url, _, raw) in enumerate(iter_archive(path, ReadStatus())):
+            if url == RUN_URL:
+                with contextlib.suppress(ValueError):
+                    json.loads(raw)
+                    _write_text_atomic(target, raw)
+                break
+            if n >= 100:  # noqa: PLR2004 (nagłówek jest pierwszym wierszem uruchomienia)
+                break
+
+
+def _mark_pruned(out: Path, day: date) -> None:
+    path = out / "_done" / f"{day.isoformat()}.json"
+    marker = _marker(path) or {}
+    if marker.get("raw_pruned") is not True:
+        marker["raw_pruned"] = True
+        _write_text_atomic(path, json.dumps(marker, sort_keys=True))
+
+
+def prune_raw(  # noqa: PLR0913
+    root: Path,
+    out: Path,
+    feed: Feed,
+    keep_days: int | None,
+    today: date,
+    *,
+    dry_run: bool = False,
+    now_ms: int | None = None,
+) -> list[str]:
+    """Retencja archiwum surowego (decyzja M42): usuwa katalogi `<giełda>/<RRRR-MM-DD>` starsze
+    niż `keep_days` dni przed `today`, tylko gdy:
+    - dzień ma gotowe tabele Parquet (`is_done`), a dzień następny, jeśli jest, też;
+    - żaden plik dnia nie jest nowszy niż jego znacznik `_done` (dopisane później zostają);
+    - giełda ma co najmniej `keep_days` nowszych katalogów dni (skok zegara w przód nie skasuje
+      całego okna naraz).
+    Newsy, statystyki i historia REST nie są ruszane. Przed usunięciem: nagłówki uruchomień
+    do `out/_runs`, znacznik dnia z `raw_pruned` (dzień zostaje widoczny po podbiciu wersji).
+    `keep_days=None` = nic nie usuwa. Na końcu zapis polityki z czasem (`_retention.json`) dla
+    raportu G20a; najpierw usuwanie, bo przy pełnym dysku zapis polityki może się nie udać.
+    Zwraca usunięte (przy `dry_run`: przeznaczone do usunięcia) ścieżki względne.
+    """
+    if keep_days is not None and keep_days < MIN_KEEP_DAYS:
+        raise ValueError("retencja archiwum surowego: co najmniej 2 dni")
+    removed: list[str] = []
+    if keep_days is not None:
+        cutoff = today - timedelta(days=keep_days)
+        exchanges = sorted(set(feed.exchanges))
+        dirs = {exchange: _day_dirs(root / exchange) for exchange in exchanges}
+        for exchange in exchanges:
+            days = sorted(dirs[exchange])
+            for index, day in enumerate(days):
+                if day >= cutoff or len(days) - index - 1 < keep_days:
+                    break
+                next_dirs = any(day + timedelta(days=1) in dirs[e] for e in exchanges)
+                directory = dirs[exchange][day]
+                reason = _keep_reason(out, directory, day, next_dirs)
+                if reason is not None:
+                    LOG.warning("retencja: %s/%s zostaje: %s", exchange, day, reason)
+                    continue
+                removed.append(f"{exchange}/{day.isoformat()}")
+                if not dry_run:
+                    _save_run_headers(directory, exchange, out)
+                    _mark_pruned(out, day)
+                    shutil.rmtree(directory)
+        if removed:
+            LOG.info(
+                "retencja: %s %d katalogów dni starszych niż %s (%s)",
+                "do usunięcia (próba)" if dry_run else "usunięte",
+                len(removed),
+                cutoff.isoformat(),
+                ", ".join(removed),
+            )
+    written = int(time.time() * 1000) if now_ms is None else now_ms
+    policy = {"raw_keep_days": keep_days, "dry_run": dry_run, "written_at_ms": written}
+    try:
+        _write_text_atomic(out / RETENTION_FILE, json.dumps(policy, sort_keys=True))
+    except OSError as exc:
+        LOG.error("retencja: zapis polityki nieudany (%s)", exc)
+    return removed
+
+
+def retention_policy(out: Path) -> dict[str, Any] | None:
+    """Polityka retencji zapisana przez `stream-compact` (None: brak pliku)."""
+    return _marker(out / RETENTION_FILE)
 
 
 def done_days(out: Path) -> list[date]:
@@ -731,11 +870,47 @@ def read_table(out: Path, table: str, days: list[date] | None = None) -> pl.Data
 CHECK_EVERY_S = 600
 
 
-def run_compact_from_args(root: Path, out: Path, paused: bool) -> int:
+def compact_and_prune(  # noqa: PLR0913, PLR0917
+    root: Path,
+    out: Path,
+    feed: Feed,
+    now_ms: int,
+    raw_keep_days: int | None,
+    raw_prune_dry_run: bool,
+    *,
+    on_day: Callable[[dict[str, Any]], None] | None = None,
+    tick: Callable[[], None] | None = None,
+    stop: Callable[[], bool] | None = None,
+) -> None:
+    """Jeden przebieg usługi: gotowe dni do Parquet, potem retencja archiwum surowego (M42).
+    Retencja działa także po błędzie zapisu kompaktacji (pełny dysk), bo usuwa tylko dni
+    z gotowymi tabelami (`prune_raw`)."""
+    try:
+        compact_pending(root, out, feed, now_ms, on_day=on_day, tick=tick, stop=stop)
+    except OSError as exc:  # pełny dysk, uprawnienia: spróbujemy za 10 min
+        LOG.error("kompaktacja: błąd zapisu (%s)", exc)
+    if stop is not None and stop():
+        return
+    today = datetime.fromtimestamp(now_ms / 1000, tz=UTC).date()
+    try:
+        prune_raw(root, out, feed, raw_keep_days, today, dry_run=raw_prune_dry_run, now_ms=now_ms)
+    except OSError as exc:
+        LOG.error("retencja: błąd (%s)", exc)
+
+
+def run_compact_from_args(
+    root: Path,
+    out: Path,
+    paused: bool,
+    raw_keep_days: int | None = None,
+    raw_prune_dry_run: bool = False,
+) -> int:
     """`python -m goatcash.stream compact`: usługa `stream-compact` (co 10 min gotowe dni).
 
     Proces ma niższy priorytet (`nice` 10), żeby nie zabierał procesora zbieraniu na żywo.
-    Archiwum surowe jest zamontowane tylko do odczytu, tabele na osobnym wolumenie (Compose).
+    Tabele na osobnym wolumenie (Compose). Archiwum surowe tylko do odczytu, chyba że działa
+    retencja (`raw_keep_days`, decyzja M42): wtedy po kompaktacji usuwa stare dni z gotowymi
+    tabelami (`prune_raw`).
     """
     import signal  # noqa: PLC0415
 
@@ -752,6 +927,13 @@ def run_compact_from_args(root: Path, out: Path, paused: bool) -> int:
     with contextlib.suppress(OSError):
         os.nice(10)
     feed = Feed.from_universe()
+    done = done_days(out)
+    LOG.info(
+        "kompaktacja: start, gotowe dni: %d (ostatni %s), wersja %d",
+        len(done),
+        done[-1].isoformat() if done else "brak",
+        VERSION,
+    )
 
     def log_day(marker: dict[str, Any]) -> None:
         LOG.info(json.dumps({"event": "compact_day", **marker}, sort_keys=True))
@@ -759,18 +941,17 @@ def run_compact_from_args(root: Path, out: Path, paused: bool) -> int:
     while not stopping:
         heartbeat.touch()
         if not paused:
-            try:
-                compact_pending(
-                    root,
-                    out,
-                    feed,
-                    int(time.time() * 1000),
-                    on_day=log_day,
-                    tick=heartbeat.touch,
-                    stop=lambda: stopping,
-                )
-            except OSError as exc:  # pełny dysk, uprawnienia: spróbujemy za 10 min
-                LOG.error("kompaktacja: błąd zapisu (%s)", exc)
+            compact_and_prune(
+                root,
+                out,
+                feed,
+                int(time.time() * 1000),
+                raw_keep_days,
+                raw_prune_dry_run,
+                on_day=log_day,
+                tick=heartbeat.touch,
+                stop=lambda: stopping,
+            )
         for _ in range(CHECK_EVERY_S // 10):
             if stopping:
                 break

@@ -3,7 +3,12 @@ import { AGENCI, agent as etykietaAgenta, rezim } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
 import { czas, liczba, procent, szansa } from "@/lib/format";
 import { zwrotProsty } from "@/lib/ocena";
-import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
+import {
+  AGENCI_Z_PRZEWAGA,
+  BEZ_POTWIERDZONEJ_PRZEWAGI,
+  BEZ_PRZEWAGI,
+  szansaAgentaDoPokazania,
+} from "@/lib/sygnaly";
 import type { Agent, AgentMetrics, Evidence, MetricsBlock } from "@/lib/typy";
 
 /** Blok metryk do plakietki „eksperymentalny”: test historyczny (walk-forward, duża próba),
@@ -49,6 +54,10 @@ export function porownanieBriera(brier: number, odniesienie: number): string {
 /** Trafność po ludzku (poprawki interfejsu 10.12.2026, punkt 7): jak agent wypadł na tle
  * zwykłej częstości wzrostów, bez nazw metryk. Ta sama różnica Briera co w szczegółach. */
 export const PROG_TAK_SAMO = 0.01;
+/** Audyt 19.12.2026 (C4, decyzja S46): różnica Briera poniżej 5% nie jest dowodem przewagi
+ * (prognozy 20 par z jednego dnia są skorelowane, testu istotności nie liczymy), więc słowo
+ * „lepiej” bez zastrzeżenia dopiero od 5%. */
+export const PROG_PRZEWAGI = 0.05;
 
 export function trafnoscPoLudzku(blok: MetricsBlock, naZywo = false): string | null {
   const kiedy = naZywo ? "W prognozach sprawdzonych na żywo" : "W historii";
@@ -61,9 +70,12 @@ export function trafnoscPoLudzku(blok: MetricsBlock, naZywo = false): string | n
     // dużej próby; liczby są w szczegółach)
     if (Math.abs(roznica) < PROG_TAK_SAMO)
       return `${kiedy} ten agent zgadywał kierunek tak samo jak zwykła częstość wzrostów, czyli nie lepiej niż rzut monetą.`;
-    return roznica > 0
-      ? `${kiedy} ten agent zgadywał kierunek lepiej niż zwykła częstość wzrostów.`
-      : `${kiedy} ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.`;
+    if (roznica < 0)
+      return `${kiedy} ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.`;
+    const ile = procent(roznica, 1);
+    return roznica < PROG_PRZEWAGI
+      ? `${kiedy} ten agent zgadywał kierunek minimalnie lepiej niż zwykła częstość wzrostów (Brier niższy o ${ile}): za mało, żeby mówić o przewadze.`
+      : `${kiedy} ten agent zgadywał kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o ${ile}; bez testu istotności).`;
   }
   if (blok.coverage_90 !== null && Number.isFinite(blok.coverage_90)) {
     return `${kiedy} w jego zakresie „9 na 10” mieściło się ${procent(blok.coverage_90, 0)} wyników (cel: ok. 90%).`;
@@ -126,13 +138,17 @@ function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
 function Wniosek({ d }: { d: Evidence }) {
   return (
     <div className="stos-maly">
-      {d.p_up !== null && szansaDoPokazania(d.p_up) ? (
+      {/* recenzja S26, B1: liczba tylko dla agenta z potwierdzoną przewagą (dziś żaden) */}
+      {d.p_up !== null && szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
         <p>
           Szansa wzrostu w 24 h: <strong className="liczby">{szansa(d.p_up)}</strong>.
         </p>
       ) : null}
-      {d.p_up !== null && !szansaDoPokazania(d.p_up) ? (
-        <p data-testid="agent-bez-przewagi">Kierunek w 24 h: {BEZ_PRZEWAGI}.</p>
+      {d.p_up !== null && !szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
+        <p data-testid="agent-bez-przewagi">
+          Kierunek w 24 h:{" "}
+          {AGENCI_Z_PRZEWAGA.has(d.agent.name) ? BEZ_PRZEWAGI : BEZ_POTWIERDZONEJ_PRZEWAGI}.
+        </p>
       ) : null}
       {d.quantiles ? (
         <p>
@@ -164,7 +180,7 @@ export function KartaAgenta({
 }) {
   const eksperymentalny =
     opis?.status === "experimental" || blokTrafnosci(metryki)?.blok.experimental === true;
-  const fakty = dowod ? opisaneFakty(dowod.facts, strefa) : null;
+  const fakty = dowod ? opisaneFakty(dowod.facts, strefa, nazwa) : null;
   return (
     <article
       className="karta karta-agenta stos"

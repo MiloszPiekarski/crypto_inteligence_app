@@ -38,11 +38,9 @@
  * kolba, waga, dymek, kłódka, kryształ, wachlarz prognozy); znak trwa, aż strona przyjdzie
  * (najmniej 0,35 s), potem wiatr rozwiewa go w nowy widok, a nowe tło składa się z pyłu
  * (ok. 2,5 s). Tylko z WebGL i bez ograniczenia ruchu; inaczej jak wyżej.
- * Znak kozy nad szczytem (fala 4, prośba właściciela 12.12.2026: „od przodu narysowana
- * z cząstek, coś jak logo … agresywna, ale bez czerwonych oczu”; zastępuje bryłę 3D z fali 3):
- * głowa en face z linii (`lib/kino/kozaZnak.ts`) próbkowanych w punkty, na własnym płótnie,
- * lekko nad szczytem grani; unosi się, oddycha i migocze czasem sceny (stoi przy
- * ograniczonym ruchu).
+ * Znak kozy nad szczytem grani (fala 4, 12.12.2026) usunięty 17.12.2026 na prośbę
+ * właściciela („na górze tej jakby góry jest koza - usuń ją”); koza zostaje tylko w intro
+ * (z logo) i w nagłówku.
  */
 import Image from "next/image";
 import Link from "next/link";
@@ -60,13 +58,6 @@ import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kin
 import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { type Fala, utworzFale } from "@/lib/kino/fala";
-import {
-  type ProbkiZnaku,
-  probkujZnak,
-  RAMKA_ZNAKU,
-  rysujZnak,
-  rzutujZnak,
-} from "@/lib/kino/kozaZnak";
 import { probkujLogo } from "@/lib/kino/logo";
 import { przedmiot } from "@/lib/kino/przedmioty";
 import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
@@ -163,13 +154,6 @@ const KADRY_FALI = {
   poziom: { adres: "/kino/panorama.webp", przesuniecie: 0.216 },
   pion: { adres: "/kino/panorama-pion.webp", przesuniecie: 0.216 },
 } as const;
-/** Znak kozy (`lib/kino/kozaZnak.ts`) na płótnie `.kino-koza` (kino.css: `--koza` × 1,25 na
- * `--koza` × 1,5, dół płótna nieco nad szczytem grani): skala jednostek znaku na płótno. */
-const skalaZnaku = (w: number, h: number) =>
-  Math.min(
-    (w * 0.96) / (RAMKA_ZNAKU.xMaks - RAMKA_ZNAKU.xMin),
-    (h * 0.96) / (RAMKA_ZNAKU.yMaks - RAMKA_ZNAKU.yMin),
-  );
 /** Paralaksa tła: ułamek przewinięcia i górna granica (ułamek wysokości ekranu; pod kadrem
  * jest tyle zapasu obrazu). */
 const PARALAKSA = 0.15;
@@ -282,7 +266,6 @@ export function Scena({
   }, [laduje]);
   const plotno = useRef<HTMLCanvasElement>(null);
   const plotnoFali = useRef<HTMLCanvasElement>(null);
-  const plotnoKozy = useRef<HTMLCanvasElement>(null);
   const widok = useRef<HTMLDivElement>(null);
   const tla = useRef<Record<Warstwa, HTMLDivElement | null>>({
     intro: null,
@@ -396,12 +379,8 @@ export function Scena({
           Math.round(n * 0.12),
           los,
         );
-        // znak kozy nad szczytem (fala 4): własne płótno `.kino-koza` (kino.css) o wysokości
-        // `--koza` × 1,5, lekko nad szczytem grani; rysuje go klatka sceny (`rysujKozeNaSzczycie`)
-        const rozmiarKozy = Math.min(84, Math.max(46, Math.min(szer, wys) * 0.06));
         const e = etykiety.current;
         if (e) {
-          e.style.setProperty("--koza", `${rozmiarKozy}px`);
           e.style.setProperty("--stacja-x", `${stacja[0]}px`);
           e.style.setProperty("--stacja-y", `${stacja[1]}px`);
           e.style.setProperty("--okx-y", `${okx[1]}px`);
@@ -669,41 +648,6 @@ export function Scena({
       }
     };
 
-    // znak kozy (fala 4, `lib/kino/kozaZnak.ts`): unoszenie, oddech i migotanie czasem sceny
-    // (stoi przy ograniczonym ruchu). Rysowany tylko, gdy widać kadr Przeglądu rynku.
-    let probkiKozy: ProbkiZnaku | null = null;
-    let kozaNarysowana = -1;
-    const rysujKozeNaSzczycie = (czas: number, krycie: number) => {
-      const c = plotnoKozy.current;
-      if (!c) return;
-      if (krycie <= 0.01 || !probkiKozy) {
-        if (kozaNarysowana !== 0) {
-          c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
-          kozaNarysowana = 0;
-        }
-        return;
-      }
-      const w = c.clientWidth;
-      const h = c.clientHeight;
-      if (w === 0 || h === 0) return;
-      const dprKozy = Math.min(2, window.devicePixelRatio || 1);
-      if (c.width !== Math.round(w * dprKozy) || c.height !== Math.round(h * dprKozy)) {
-        c.width = Math.round(w * dprKozy);
-        c.height = Math.round(h * dprKozy);
-      }
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      const sk = skalaZnaku(w, h);
-      const srodekY = h / 2 + ((RAMKA_ZNAKU.yMaks + RAMKA_ZNAKU.yMin) / 2) * sk;
-      const iskry = rzutujZnak(probkiKozy, czas, sk, [w / 2, srodekY]);
-      ctx.clearRect(0, 0, c.width, c.height);
-      rysujZnak(ctx, iskry, dprKozy, krycie);
-      kozaNarysowana = 1;
-    };
-    const kozaCzeka = window.setTimeout(() => {
-      probkiKozy = probkujZnak();
-    }, 900);
-
     const klatka = (t: number) => {
       ostatniCzas = t;
       oznacz();
@@ -906,11 +850,10 @@ export function Scena({
           naGrani &&
           (etap.rodzaj === "spoczynek" ||
             (etap.rodzaj === "przylot" && t - etap.start > etap.czas * 0.8));
-        // podpisy kadru (OKX, Bybit, szczyt) i koza należą do górnego kadru: gasną przy zejściu
+        // podpisy kadru (OKX, Bybit, szczyt) należą do górnego kadru: gasną przy zejściu
         // w dół i jadą z kadrem (paralaksa, ruch za myszą)
         e.style.opacity = naPanoramie && cel === "panorama" ? String(1 - zjazd()) : "0";
         e.style.transform = `translate3d(0, ${(-paralaksa).toFixed(1)}px, 0)`;
-        rysujKozeNaSzczycie(czasSceny, naPanoramie && cel === "panorama" ? 1 - zjazd() : 0);
       }
       // cząstki tła Panoramy (nurty, wiatr) przygasają przy zejściu do danych; w przejściu
       // wracają płynnie do pełnego krycia (chmura w locie jest z cząstek tła)
@@ -1157,7 +1100,6 @@ export function Scena({
       zyje = false;
       cancelAnimationFrame(ramka);
       window.clearTimeout(wczytajTla);
-      window.clearTimeout(kozaCzeka);
       window.removeEventListener("resize", naRozmiar);
       naUklad.disconnect();
       naTryb.disconnect();
@@ -1390,9 +1332,6 @@ export function Scena({
           <canvas ref={plotno} className="kino-plotno" />
         </div>
         <div className="kino-etykiety" ref={etykiety} aria-hidden="true">
-          {/* znak kozy z cząstek nad szczytem grani (fala 4, 12.12.2026: en face, jak logo;
-              jedna koza, bez innych maskotek); dekoracja, czytnik ekranu ją pomija */}
-          <canvas ref={plotnoKozy} className="kino-koza" />
           <span className="kino-etykieta kino-etykieta--okx">OKX</span>
           <span className="kino-etykieta kino-etykieta--bybit">Bybit</span>
           <span className="kino-etykieta kino-etykieta--stacja">

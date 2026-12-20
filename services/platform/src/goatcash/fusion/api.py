@@ -3,6 +3,7 @@
 from goatcash.fusion._impl.assessment import (
     BASELINES,
     COIN_FLIP,
+    DIRECTION_PROVEN,
     HORIZON,
     NO_EDGE_HINT,
     REFERENCE,
@@ -122,6 +123,7 @@ __all__ = [
     "BASELINES",
     "BEST",
     "COIN_FLIP",
+    "DIRECTION_PROVEN",
     "FUSION",
     "HINTS",
     "HORIZON",

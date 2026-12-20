@@ -18,6 +18,7 @@ from testcontainers.community.postgres import PostgresContainer
 from goatcash.marketdata._impl.quarterly import (
     BasisRow,
     BinanceQuarterly,
+    DeribitQuarterly,
     PostgresQuarterlyStore,
     QuarterlyJob,
 )
@@ -103,6 +104,155 @@ def test_job_writes_and_isolates_errors() -> None:
     assert set(res.failed) == {"BTCUSDT_270326"}
 
 
+# S25 (decyzja S45): Deribit, kontrakty miesięczne i kwartalne BTC i ETH
+D_EXP = 1_806_048_000_000  # BTC-26MAR27
+INSTRUMENTS = {
+    "BTC": [
+        {"instrument_name": "BTC-26MAR27", "settlement_period": "month", "is_active": True,
+         "instrument_type": "reversed", "settlement_currency": "BTC",
+         "expiration_timestamp": D_EXP},
+        {"instrument_name": "BTC-25JUN27", "settlement_period": "month", "is_active": False,
+         "expiration_timestamp": D_EXP + 91 * 24 * H},  # nieaktywny: pomijany
+        {"instrument_name": "BTC-24SEP27", "settlement_period": "month", "is_active": True,
+         "instrument_type": "linear", "settlement_currency": "USDC",
+         "expiration_timestamp": D_EXP + 182 * 24 * H},  # liniowy: pomijany
+        {"instrument_name": "BTC-29JAN27", "settlement_period": "month", "is_active": True,
+         "expiration_timestamp": D_EXP - 56 * 24 * H},  # bez obrotu w świecy
+        {"instrument_name": "BTC-1JAN27", "settlement_period": "week", "is_active": True,
+         "expiration_timestamp": D_EXP - 84 * 24 * H},  # tygodniowy: pomijany
+        {"instrument_name": "BTC-PERPETUAL", "settlement_period": "perpetual",
+         "is_active": True, "expiration_timestamp": 32503680000000},
+        {"instrument_name": "BTC-19DEC26", "settlement_period": "month", "is_active": True,
+         "expiration_timestamp": OPEN + H},  # wygasa teraz
+    ],
+    "ETH": [
+        {"instrument_name": "ETH-26MAR27", "settlement_period": "month", "is_active": True,
+         "expiration_timestamp": D_EXP},
+    ],
+}  # fmt: skip
+D_PRICE = {"BTC-26MAR27": (91_000.0, 3.5), "BTC-29JAN27": (90_500.0, 0.0),
+           "ETH-26MAR27": (3_030.0, 120.0)}  # fmt: skip
+# bieżąca oferta kupna: BTC wyżej niż zamknięcie (bierzemy zamknięcie), ETH niżej (bierzemy ofertę)
+D_BID = {"BTC-26MAR27": 91_050.0, "BTC-29JAN27": 90_400.0, "ETH-26MAR27": 3_020.0}
+
+
+class FakeDeribit:
+    def __init__(
+        self, broken: bool = False, broken_name: str | None = None, broken_currency: str = ""
+    ) -> None:
+        self.calls: list[tuple[str, dict[str, str]]] = []
+        self.broken = broken
+        self.broken_name = broken_name
+        self.broken_currency = broken_currency
+
+    def __call__(self, method: str, params: dict[str, str]) -> Any:
+        self.calls.append((method, params))
+        if self.broken or (
+            self.broken_name is not None and params.get("instrument_name") == self.broken_name
+        ):
+            raise TimeoutError("Deribit nie odpowiada")
+        if params.get("currency") == self.broken_currency:
+            raise TimeoutError("lista kontraktów niedostępna")
+        if method == "publicGetTicker":
+            return {"result": {"state": "open", "best_bid_price": D_BID[params["instrument_name"]]}}
+        if method == "publicGetGetInstruments":
+            assert params == {"currency": params["currency"], "kind": "future", "expired": "false"}
+            return {"result": INSTRUMENTS.get(params["currency"], [])}
+        assert method == "publicGetGetTradingviewChartData"
+        start = int(params["start_timestamp"])
+        assert int(params["end_timestamp"]) == start + H - 1
+        assert params["resolution"] == "60"
+        close, vol = D_PRICE[params["instrument_name"]]
+        return {"result": {"status": "ok", "ticks": [start], "close": [close], "volume": [vol]}}
+
+
+def test_deribit_rows_month_contracts_with_volume_and_binance_spot() -> None:
+    der, bn = FakeDeribit(), FakeBinance()
+    rows = DeribitQuarterly(der, bn).rows(("BTC", "ETH"), NOW)
+    assert [(r.base, r.contract, r.ts_ms, r.spot, r.future, r.expiry_ms) for r in rows] == [
+        ("BTC", "BTC-26MAR27", OPEN, 90_000.0, 91_000.0, D_EXP),
+        ("ETH", "ETH-26MAR27", OPEN, 3_000.0, 3_020.0, D_EXP),  # oferta kupna < zamknięcie
+    ]
+    charts = [p["instrument_name"] for m, p in der.calls if m.endswith("ChartData")]
+    assert charts == ["BTC-26MAR27", "BTC-29JAN27", "ETH-26MAR27"]  # bez tygodniowych i wygasłych
+    assert len([c for c in bn.calls if c[0] == "publicGetKlines"]) == 2  # spot raz na walutę
+
+
+def test_deribit_close_needs_exact_candle_and_status() -> None:
+    from goatcash.marketdata._impl.quarterly import deribit_close  # noqa: PLC0415
+
+    ok = {"result": {"status": "ok", "ticks": [OPEN], "close": [5.0], "volume": [1.0]}}
+    assert deribit_close(ok, OPEN) == 5.0
+    assert deribit_close(ok, OPEN + H) is None  # inna świeca
+    assert deribit_close({"result": {**ok["result"], "status": "no_data"}}, OPEN) is None
+    assert deribit_close({"result": {**ok["result"], "volume": [0.0]}}, OPEN) is None
+    assert deribit_close({"result": {**ok["result"], "close": [0.0]}}, OPEN) is None
+    assert deribit_close(None, OPEN) is None
+
+
+def test_deribit_period_matches_signal_config() -> None:
+    """Ingest pobiera te okresy, z których jest wynik testu w konfiguracji typu (recenzja D5)."""
+    import json  # noqa: PLC0415
+
+    from goatcash.marketdata._impl.quarterly import DERIBIT_PERIODS  # noqa: PLC0415
+
+    cfg = json.loads(
+        (PLATFORM / "src/goatcash/signals/config/kwartalne-deribit.json").read_text("utf-8")
+    )
+    assert tuple(cfg["periods"]) == DERIBIT_PERIODS == ("month",)
+
+
+def test_deribit_bid_and_failures() -> None:
+    from goatcash.marketdata._impl.quarterly import (  # noqa: PLC0415
+        _bid,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    assert _bid({"result": {"state": "open", "best_bid_price": 5.0}}) == 5.0
+    assert _bid({"result": {"state": "closed", "best_bid_price": 5.0}}) is None
+    assert _bid({"result": {"state": "open", "best_bid_price": 0}}) is None
+    assert _bid({"result": {"state": "open", "best_bid_price": None}}) is None
+    assert _bid(None) is None
+    # lista kontraktów jednej waluty niedostępna: druga dalej, błąd pod nazwą waluty
+    failed: dict[str, str] = {}
+    bn = FakeBinance()
+    rows = DeribitQuarterly(FakeDeribit(broken_currency="BTC"), bn).rows(
+        ("BTC", "ETH"), NOW, failed
+    )
+    assert [r.contract for r in rows] == ["ETH-26MAR27"]
+    assert set(failed) == {"deribit:BTC"}
+    # spot niedostępny: brak wierszy tej waluty, błąd przy kontrakcie, bez wyjątku
+    failed = {}
+    rows = DeribitQuarterly(FakeDeribit(), FakeBinance(broken_symbol="BTCUSDT")).rows(
+        ("BTC",), NOW, failed
+    )
+    assert rows == []
+    assert set(failed) == {"BTC-26MAR27", "BTC-29JAN27"}
+
+
+def test_job_two_exchanges_isolated() -> None:
+    store = MemStore()
+    logs: list[str] = []
+    bn = FakeBinance()
+    job = QuarterlyJob([BinanceQuarterly(bn, bn), DeribitQuarterly(FakeDeribit(), bn)], store)
+    res = job.run(NOW, log=logs.append)
+    assert res.written == 4
+    assert not res.failed
+    # Deribit niedostępny: Binance zapisuje dalej, błąd pod nazwą giełdy
+    store2 = MemStore()
+    job = QuarterlyJob(
+        [BinanceQuarterly(bn, bn), DeribitQuarterly(FakeDeribit(broken=True), bn)], store2
+    )
+    res = job.run(NOW, log=logs.append)
+    assert [r.contract for r in store2.rows] == ["BTCUSDT_270326", "ETHUSDT_270326"]
+    assert set(res.failed) == {"deribit:BTC", "deribit:ETH"}
+    # błąd jednego kontraktu Deribit nie zatrzymuje reszty
+    store3 = MemStore()
+    one = DeribitQuarterly(FakeDeribit(broken_name="BTC-26MAR27"), bn)
+    res = QuarterlyJob(one, store3).run(NOW, log=logs.append)
+    assert [r.contract for r in store3.rows] == ["ETH-26MAR27"]
+    assert set(res.failed) == {"BTC-26MAR27"}
+
+
 PLATFORM = Path(__file__).resolve().parents[2]
 IMAGE = (
     "timescale/timescaledb-ha:pg17"
@@ -136,3 +286,5 @@ def test_postgres_store_writes_without_overwrite(db_url: str) -> None:
             "SELECT contract, spot, future, extract(epoch FROM expiry) * 1000 FROM futures_basis"
         ).fetchall()
     assert got == [("BTCUSDT_270326", 90_000.0, 90_600.0, EXP)]
+    # S25: wiersz Deribit przechodzi przez ograniczenia migracji 0022
+    assert store.write("deribit", [BasisRow("BTC", "BTC-26MAR27", D_EXP, OPEN, 9e4, 9.1e4)]) == 1

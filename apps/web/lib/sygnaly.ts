@@ -175,6 +175,10 @@ export function kapitalZCiasteczka(wartosc: string | undefined): Kapital | null 
   return { kapital, ryzyko };
 }
 
+/** Etykieta typu bez potwierdzenia na żywo (ADR-0011 pkt 4; audyt 19.12.2026, ustalenie 8,
+ * decyzja S46): w nagłówku karty i na listach sygnałów, nie tylko w szczegółach. */
+export const OPIS_TESTOWEGO = "przewaga z testu na historii, na żywo jeszcze bez potwierdzenia";
+
 /** Próg właściciela (ADR-0011, pkt 2): liczba pewności pokazywana tylko od 60% w stronę
  * kierunku (szansa wzrostu ≥ 60% albo ≤ 40%); bliżej 50% panel pokazuje sam werdykt. */
 export const PROG_WLASCICIELA = 0.6;
@@ -184,6 +188,23 @@ export const BEZ_PRZEWAGI = "brak przewagi (szansa poniżej 60% w każdą stron�
 
 export function szansaDoPokazania(p: number | null | undefined): boolean {
   return typeof p === "number" && Number.isFinite(p) && Math.max(p, 1 - p) >= PROG_WLASCICIELA;
+}
+
+/** Agenci z przewagą kierunku potwierdzoną na żywo: ten sam zbiór co `DIRECTION_PROVEN`
+ * w `services/platform/src/goatcash/fusion/_impl/assessment.py` (pilnuje test). Dziś żaden
+ * (audyt 19.12.2026, C3; recenzja S26, B1; decyzja S46). */
+export const AGENCI_Z_PRZEWAGA: ReadonlySet<string> = new Set<string>();
+
+/** Tekst zamiast szansy agenta bez potwierdzonej przewagi. */
+export const BEZ_POTWIERDZONEJ_PRZEWAGI =
+  "bez potwierdzonej przewagi (na żywo nie zgaduje lepiej niż zwykła częstość wzrostów)";
+
+/** Tekst zamiast prawdopodobieństwa, którego trafności nikt nie sprawdził (stany HMM). */
+export const BEZ_SPRAWDZONEJ_TRAFNOSCI = "bez liczby: trafności nie sprawdzaliśmy";
+
+/** Szansa wzrostu agenta: tylko agent z potwierdzoną przewagą i tylko od 60% w którąś stronę. */
+export function szansaAgentaDoPokazania(agent: string, p: number | null | undefined): boolean {
+  return AGENCI_Z_PRZEWAGA.has(agent) && szansaDoPokazania(p);
 }
 
 /**
@@ -313,6 +334,34 @@ function pominieteNaZywo(n: number, okres: string): string[] {
   ];
 }
 
+/** Audyt 19.12.2026 (B4, C6; decyzja S46): „z X% pewnością” dopiero po tylu dniach decyzji na
+ * żywo (dziennik prognoz, krok S14). Wcześniej zdanie mówi, ile prognoza trafiała w teście,
+ * bo pierwsze dni na żywo (np. 63 z 80 przy obietnicy 95%) jeszcze niczego nie dowodzą, a strażnik
+ * reaguje po kilku–kilkunastu takich dniach. */
+export const DNI_POTWIERDZENIA = 30;
+
+/** Najwyżej o tyle trafność na żywo może być niższa od obietnicy, żeby mówić „z X% pewnością”
+ * (recenzja S26, W1: przy obietnicy 95% i 85% na żywo strażnik po 30 dniach jeszcze nie
+ * reaguje, więc sam licznik dni przywróciłby „pewność”). */
+export const TOLERANCJA_POTWIERDZENIA = 0.02;
+
+/** Pewność potwierdzona na żywo: co najmniej `DNI_POTWIERDZENIA` dni decyzji w dzienniku
+ * i trafność na żywo nie niższa od obietnicy o więcej niż `TOLERANCJA_POTWIERDZENIA`. */
+export function potwierdzonaNaZywo(b: ConfidenceBand): boolean {
+  const n = b.live_cases ?? 0;
+  const traf = b.live_hits ?? 0;
+  return (
+    (b.live_days ?? 0) >= DNI_POTWIERDZENIA &&
+    n > 0 &&
+    traf / n >= b.level - TOLERANCJA_POTWIERDZENIA
+  );
+}
+
+/** Dopisek przy prognozie bez potwierdzenia na żywo. */
+export const BEZ_POTWIERDZENIA =
+  `pewność nazwiemy potwierdzoną po ${DNI_POTWIERDZENIA} dniach decyzji na żywo, jeśli na żywo ` +
+  "trafi tak często, jak obiecuje";
+
 /** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
 function zdaniaHoryzontu(
   c: {
@@ -328,39 +377,69 @@ function zdaniaHoryzontu(
   quote: string,
 ): string[] {
   const out: string[] = [];
+  // przed potwierdzeniem: nazwa prognozy z poziomem zamiast „z X% pewnością” i dopisek
+  const zdanie = (x: ConfidenceBand, potwierdzone: string, nazwa: string, tresc: string): string =>
+    potwierdzonaNaZywo(x)
+      ? `${potwierdzone} (${trafialo(x)}).`
+      : `${nazwa} ${procent(x.level, 0)}: ${tresc} (${trafialo(x)}; ${BEZ_POTWIERDZENIA}).`;
   const b = c.bands.find((x) => x.level === 0.9) ?? najwyzszy(c.bands);
   if (b?.low != null && b.high != null) {
+    const zakres = `${cenaZLiczby(b.low)} a ${cenaZLiczby(b.high)} ${quote}`;
     out.push(
-      `Z ${procent(b.level, 0)} pewnością cena ${asset} ${kiedy} będzie między ` +
-        `${cenaZLiczby(b.low)} a ${cenaZLiczby(b.high)} ${quote} (${trafialo(b)}).`,
+      zdanie(
+        b,
+        `Z ${procent(b.level, 0)} pewnością cena ${asset} ${kiedy} będzie między ${zakres}`,
+        "Pasmo",
+        `cena ${asset} ${kiedy} między ${zakres}`,
+      ),
     );
   }
   const f = najwyzszy(c.floors);
   if (f?.low != null) {
+    const poziom = `${cenaZLiczby(f.low)} ${quote}`;
     out.push(
-      `Z ${procent(f.level, 0)} pewnością ${kiedy} nie będzie niżej niż ` +
-        `${cenaZLiczby(f.low)} ${quote} (${trafialo(f)}).`,
+      zdanie(
+        f,
+        `Z ${procent(f.level, 0)} pewnością ${kiedy} nie będzie niżej niż ${poziom}`,
+        "Dolna granica",
+        `${kiedy} nie niżej niż ${poziom}`,
+      ),
     );
   }
   const g = najwyzszy(c.ceilings);
   if (g?.high != null) {
+    const poziom = `${cenaZLiczby(g.high)} ${quote}`;
     out.push(
-      `Z ${procent(g.level, 0)} pewnością ${kiedy} nie będzie wyżej niż ` +
-        `${cenaZLiczby(g.high)} ${quote} (${trafialo(g)}).`,
+      zdanie(
+        g,
+        `Z ${procent(g.level, 0)} pewnością ${kiedy} nie będzie wyżej niż ${poziom}`,
+        "Górna granica",
+        `${kiedy} nie wyżej niż ${poziom}`,
+      ),
     );
   }
   const tf = najwyzszy(c.touch_floors);
   if (tf?.low != null) {
+    const poziom = `${cenaZLiczby(tf.low)} ${quote}`;
     out.push(
-      `W ciągu ${okres} z ${procent(tf.level, 0)} pewnością cena ani razu nie spadnie poniżej ` +
-        `${cenaZLiczby(tf.low)} ${quote} (${trafialo(tf)}).`,
+      zdanie(
+        tf,
+        `W ciągu ${okres} z ${procent(tf.level, 0)} pewnością cena ani razu nie spadnie poniżej ${poziom}`,
+        "Granica dotknięcia",
+        `w ciągu ${okres} cena ani razu poniżej ${poziom}`,
+      ),
     );
   }
   const tc = najwyzszy(c.touch_ceilings);
   if (tc?.high != null) {
+    const poziom = `${cenaZLiczby(tc.high)} ${quote}`;
     out.push(
-      `W ciągu ${okres} z ${procent(tc.level, 0)} pewnością cena ani razu nie wzrośnie powyżej ` +
-        `${cenaZLiczby(tc.high)} ${quote} (${trafialo(tc)}).`,
+      zdanie(
+        tc,
+        `W ciągu ${okres} z ${procent(tc.level, 0)} pewnością cena ani razu nie wzrośnie powyżej ${poziom}`,
+        "Granica dotknięcia",
+        `w ciągu ${okres} cena ani razu powyżej ${poziom}`,
+      ),
     );
   }
   return out;
@@ -517,6 +596,10 @@ export function stawkaFundingu(x: number): string {
  * które w teście trzymały pewność przy stawce w takim stanie jak teraz; bez prognozy mówimy to
  * wprost.
  */
+/** Prognozy fundingu nie mają dziennika na żywo (audyt 19.12.2026, C6): tylko wynik testu. */
+const BEZ_FUNDINGU =
+  "na żywo jeszcze nie sprawdzane, więc to wynik testu, nie potwierdzona pewność";
+
 export function prognozaFundingu(
   f: FutureChart["funding"],
   asset: string,
@@ -539,15 +622,16 @@ export function prognozaFundingu(
   ];
   for (const b of f.bands) {
     out.push(
-      `Z ${procent(b.level, 0)} pewnością stawka w kolejnym rozliczeniu wyniesie od ` +
-        `${stawkaFundingu(b.low)} do ${stawkaFundingu(b.high)} (${traf(b.measured, b.worst_year)}).`,
+      `Pasmo ${procent(b.level, 0)}: stawka w kolejnym rozliczeniu od ` +
+        `${stawkaFundingu(b.low)} do ${stawkaFundingu(b.high)} (${traf(b.measured, b.worst_year)}; ` +
+        `${BEZ_FUNDINGU}).`,
     );
   }
   if (f.sign) {
     out.push(
-      `Z ${procent(f.sign.level, 0)} pewnością stawka w kolejnym rozliczeniu będzie ` +
+      `Znak kolejnej stawki (poziom ${procent(f.sign.level, 0)}): ` +
         `${f.sign.positive ? "dodatnia: płacą kupujący kontrakt" : "zerowa albo ujemna: kupujący kontrakt nie płacą"} ` +
-        `(${traf(f.sign.measured, f.sign.worst_year)}).`,
+        `(${traf(f.sign.measured, f.sign.worst_year)}; ${BEZ_FUNDINGU}).`,
     );
   } else if (f.sign_omitted === "ponizej_60") {
     out.push(
@@ -585,6 +669,7 @@ export function prognozaFundingu(
  */
 export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
   const okno = new Date(new Date(q.expiry).getTime() - 30 * 60_000).toISOString();
+  if (q.contract_type === "inverse") return krokiOdwrotne(q, strefa, okno);
   return [
     `Na Binance kup ${q.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(q.spot)} USDT; ` +
       `ceny z ${czas(q.as_of, strefa)}).`,
@@ -604,32 +689,132 @@ export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
   ];
 }
 
-/** Zysk znany przy wejściu i wynik testu słowami (liczby z API i z raportu S12a). */
+/** Nazwa giełdy kontraktu z datą wygaśnięcia (S12a: Binance, S25: Deribit). */
+export const GIELDA_KWARTALNA: Record<QuarterlyPlan["exchange"], string> = {
+  binance: "Binance",
+  deribit: "Deribit",
+};
+
+/** Wartość jednego kontraktu Deribit w USD (BTC: 10 USD, ETH: 1 USD; API Deribit 19.12.2026). */
+const KONTRAKT_DERIBIT_USD: Record<string, number> = { BTC: 10, ETH: 1 };
+
+/**
+ * Kontrakt z datą wygaśnięcia na Deribit (krok S25, decyzja S45; test S24, niezależna recenzja
+ * S25): kontrakt ma wartość w USD i rozlicza się w BTC/ETH („odwrotny”). Waluta kupiona na
+ * Deribit (bez przelewu: do jego końca pozycja nie byłaby zabezpieczona) zostaje na osobnym
+ * subkoncie jako depozyt kontraktu; stan konta to wartość kontraktu / jego cena w BTC/ETH, przy
+ * dźwigni 1×, więc do dnia wygaśnięcia bez dopłat. Wyjście (recenzja B1, B2): w oknie
+ * rozliczenia sprzedajesz walutę za `exit_in_window` (95%) wartości kontraktu, reszta zostaje
+ * jako depozyt (Deribit: depozyt początkowy kontraktów BTC i ETH 4%) i idzie do sprzedaży po
+ * rozliczeniu; reszta jest dodatnia także po opłatach w BTC. Sprzedaż całości po rozliczeniu
+ * w teście dawała straty do −2,7% (pozycja bez zabezpieczenia przez 30 minut), dlatego nie.
+ */
+function krokiOdwrotne(q: QuarterlyPlan, strefa: string, okno: string): string[] {
+  const usd = KONTRAKT_DERIBIT_USD[q.asset];
+  const wielkosc = usd ? ` (kontrakt ${q.asset} ma wartość ${usd} USD)` : "";
+  const w = q.exit_in_window ?? 0.95;
+  const wyg = new Date(q.expiry).getTime();
+  const po = new Date(wyg + 5 * 60_000).toISOString();
+  const koniec = new Date(wyg + 35 * 60_000).toISOString();
+  const para = `${q.asset}_USDT`;
+  return [
+    `Na Deribit kup ${q.asset} na rynku spot (para ${para}) zleceniem z limitem, około ` +
+      `${cenaZLiczby(q.spot)} USDT (ceny spot z Binance z ${czas(q.as_of, strefa)}). Kupuj na ` +
+      "Deribit, nie na Binance: do końca przelewu pozycja nie byłaby zabezpieczona.",
+    `Na tym samym subkoncie sprzedaj kontrakt ${q.contract} o wartości w USD równej ilości ` +
+      `${q.asset} × cena kontraktu${wielkosc}, zlecenie z limitem, około ` +
+      `${cenaZLiczby(q.future)} USD. Kontrakt rozlicza się w ${q.asset}, nie w USDT.`,
+    `Depozyt: użyj osobnego subkonta tylko na ten plan i zostaw na nim kupione ${q.asset}. Stan ` +
+      `konta to wartość kontraktu / jego bieżąca cena w ${q.asset} (dźwignia 1×): gdy cena ` +
+      "rośnie, strata kontraktu jest pokryta wzrostem wartości depozytu, więc do dnia " +
+      "wygaśnięcia konto nie wymaga dopłat. Nie wypłacaj tego depozytu.",
+    "Jeśli wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą: nie zostawiaj jednej nogi.",
+    `Do ${czas(okno, strefa)} nic nie rób: ruch ceny się znosi. Kontrakt rozliczy się sam ` +
+      `w ${q.asset} o ${czas(q.expiry, strefa)} po średniej indeksu Deribit z ostatnich 30 minut.`,
+    `Między ${czas(okno, strefa)} a ${czas(q.expiry, strefa)} sprzedawaj na Deribit (${para}) ` +
+      `${q.asset} w równych częściach za łącznie ${procent(w, 0)} wartości kontraktu w USD. ` +
+      `Reszta zostaje jako depozyt kontraktu do rozliczenia (Deribit wymaga co najmniej 4% ` +
+      "wartości pozycji); nie sprzedawaj więcej, bo konto zbliży się do likwidacji.",
+    `Od ${czas(po, strefa)} do ${czas(koniec, strefa)} sprzedaj w równych częściach całą resztę ` +
+      `${q.asset} z subkonta (po opłatach zostaje dodatnia; dostajesz USDT, którego kurs do USD ` +
+      "zwykle różni się o mniej niż 0,1%). W teście tak wykonane wyjście " +
+      `(ceny spot Binance) różniło się od ceny rozliczenia najwyżej o ${procent(q.test_exit_gap, 2)}; ` +
+      "sprzedaży na Deribit test nie mierzył, a całej kolejności nikt jeszcze nie wykonał na żywo: " +
+      "przejdź ją najpierw na testnecie Deribit.",
+  ];
+}
+
+/** „1 kontrakt”, „34 kontrakty”, „95 kontraktów”. */
+export function kontraktyOdmiana(n: number): string {
+  if (n === 1) return "1 kontrakt";
+  const d = n % 10;
+  const s = n % 100;
+  return `${n} ${d >= 2 && d <= 4 && (s < 12 || s > 14) ? "kontrakty" : "kontraktów"}`;
+}
+
+/** Depozyt kontraktu USDⓈ-M w planie Binance (krok 3 planu): co najmniej 2,5× wartości. */
+export const DEPOZYT_BINANCE = 2.5;
+
+/**
+ * Roczny zwrot na całym zaangażowanym kapitale (audyt 19.12.2026, B3.3; decyzja S46). Binance:
+ * noga spot plus depozyt kontraktu 2,5× jego wartości, czyli 3,5× nogi; Deribit: depozytem
+ * kontraktu jest kupiona waluta, więc kapitał to jedna noga.
+ */
+export function zwrotNaKapitale(q: QuarterlyPlan): number {
+  return q.contract_type === "inverse" ? q.annual : q.annual / (1 + DEPOZYT_BINANCE);
+}
+
+/** Zysk znany przy wejściu, zwrot na kapitale i wynik testu słowami (liczby z API i z raportów
+ * S12a i S24). Audyt 19.12.2026 (B3.1, B3.2): to arbitraż, nie przewidywanie, a wejścia
+ * w jednym kontrakcie (i kontrakty BTC i ETH z tą samą datą) rozliczają się razem. */
 export function kwartalnySlowami(q: QuarterlyPlan, strefa: string): string {
+  // Deribit (S25, recenzja D3): kontrakt nie wymaga depozytu poza kupioną walutą
+  const kapital =
+    q.contract_type === "inverse"
+      ? "depozytem kontraktu jest kupiona waluta"
+      : `spot plus depozyt kontraktu ${liczba(DEPOZYT_BINANCE, 1)}× jego wartości`;
   return (
     `Zysk znany przy wejściu: ${procent(q.locked, 2)} wartości jednej nogi do ` +
-    `${czas(q.expiry, strefa)} (po kosztach ${procent(q.cost, 2)}; ${procent(q.annual, 1)} ` +
-    `w skali roku, od wartości jednej nogi, nie od całego zaangażowanego kapitału). W teście ` +
-    `(${dataDnia(q.test_from)}–${dataDnia(q.test_to)}) ${q.test_entries} takich wejść z ` +
-    `${q.test_contracts} kontraktów (wejścia w jednym kontrakcie są od siebie zależne): zysk ` +
-    `w ${procent(q.test_positive, 0)}, średnio ${procent(q.test_mean, 2)}, najgorszy ` +
+    `${czas(q.expiry, strefa)} (po kosztach ${procent(q.cost, 2)}). W skali roku ` +
+    `${procent(q.annual, 1)} od wartości jednej nogi, czyli około ` +
+    `${procent(zwrotNaKapitale(q), 1)} od całego zaangażowanego kapitału (${kapital}). To ` +
+    "arbitraż: zysk wynika z cen przy wejściu, nie z przewidywania kierunku. W teście " +
+    `(${dataDnia(q.test_from)}–${dataDnia(q.test_to)}) ${kontraktyOdmiana(q.test_contracts)} i ` +
+    `${q.test_entries} dni wejścia; wejścia w jednym kontrakcie rozliczają się razem, a kontrakty ` +
+    "BTC i ETH tego samego dnia, więc niezależnych rozliczeń jest znacznie mniej niż wejść. Zysk " +
+    `w ${procent(q.test_positive, 0)} wejść, średnio ${procent(q.test_mean, 2)}, najgorszy ` +
     `${procent(q.test_min, 2)}.`
+  );
+}
+
+/** Ryzyka, których test nie obejmuje (audyt 19.12.2026, B3.4, D; decyzja S46): giełda,
+ * dostępność w kraju, podatek i porównanie z bezpieczną alternatywą. */
+export function kwartalneRyzyko(q: QuarterlyPlan): string {
+  const gielda = GIELDA_KWARTALNA[q.exchange];
+  return (
+    `Czego test nie obejmuje: przez ${liczba(q.days, 0)} dni cały kapitał planu leży na ` +
+    `${gielda}; upadłość albo zamrożenie wypłat giełdy (jak FTX w listopadzie 2022 r.) zabiera ` +
+    `go niezależnie od premii. Sprawdź, czy ${gielda} obsługuje klientów z twojego kraju. Zysk ` +
+    "to dochód do opodatkowania (w Polsce zwykle 19%, zeznanie PIT-38). Porównaj " +
+    `${procent(zwrotNaKapitale(q), 1)} rocznie na kapitale z bezpieczną lokatą albo ` +
+    "obligacjami: wejście ma sens tylko przy wyraźnie wyższym zwrocie."
   );
 }
 
 /** Brak sygnału kontraktu kwartalnego z powodem i aktualną premią (progi z API). */
 export function kwartalnyBrak(q: QuarterlyPlan): string {
   const premia = `premia po kosztach ${procent(q.annual, 1)} w skali roku`;
+  const k = `${q.contract} (${GIELDA_KWARTALNA[q.exchange]})`;
   if (q.no_signal === "za_krotko") {
-    return `${q.contract}: brak sygnału, do wygaśnięcia zostało ${liczba(q.days, 0)} dni (najmniej ${q.min_days}).`;
+    return `${k}: brak sygnału, do wygaśnięcia zostało ${liczba(q.days, 0)} dni (najmniej ${q.min_days}).`;
   }
   if (q.no_signal === "za_dlugo") {
     return (
-      `${q.contract}: brak sygnału, do wygaśnięcia ponad ${q.max_days} dni ` +
+      `${k}: brak sygnału, do wygaśnięcia ponad ${q.max_days} dni ` +
       `(${liczba(q.days, 0)}); ${premia}.`
     );
   }
-  return `${q.contract}: brak sygnału, ${premia} (próg ${procent(q.threshold_annual, 0)}).`;
+  return `${k}: brak sygnału, ${premia} (próg ${procent(q.threshold_annual, 0)}).`;
 }
 
 /**
@@ -792,7 +977,7 @@ export type Badanie = {
   raport: string;
 };
 
-// Co sprawdziliśmy (S15, S19, S21): liczby przepisane z raportów w `docs/praca/`; każde
+// Co sprawdziliśmy (S15, S19, S21, S22, S23): liczby przepisane z raportów w `docs/praca/`; każde
 // badanie ma preregistrację albo zapisany przed testem warunek zaliczenia. Wynik negatywny
 // pokazujemy tak samo jak pozytywny (ADR-0011, pkt 2: „liczby raportujemy uczciwie”).
 export const BADANIA: readonly Badanie[] = [
@@ -819,5 +1004,21 @@ export const BADANIA: readonly Badanie[] = [
     wynik:
       "0 z 6 hipotez przechodzi. Trafność jest wysoka, 74–94% tygodni, ale średni wynik jest ujemny w 5 z 6 hipotez (od −0,21% do +0,22% na tydzień), bo rzadkie duże straty zjadają drobne zyski; najgorszy tydzień to −26,9%. Wysoka trafność bez zysku nie jest przewagą, więc nie ma sygnału.",
     raport: "docs/praca/raport-sygnaly-s21.md",
+  },
+  {
+    krok: "S22",
+    tytul: "Strach w opcjach a kierunek ceny: indeks zmienności Deribit (DVOL)",
+    co: "4 hipotezy zapisane przed pobraniem danych: kup BTC albo ETH na 7 dni, gdy opcje wyceniają dużo więcej zmienności, niż rynek naprawdę ma (premia za ryzyko), albo gdy zmienność z opcji nagle skacze (panika); dane DVOL od 2021 r., których wcześniej nie używaliśmy, test 2022–2026 po kosztach.",
+    wynik:
+      "0 z 4 hipotez przechodzi. Trafność 46–51% (67–94 transakcji), czyli tyle co bez żadnej informacji; wynik szedł za trendem rynku (zysk w latach wzrostów 2023–2024, strata w spadkach 2022 i 2026), a nie za sygnałem z opcji. Po korekcie Holma najniższe p = 0,86.",
+    raport: "docs/praca/raport-sygnaly-s22.md",
+  },
+  {
+    krok: "S23",
+    tytul: "Zlecenia z limitem na granicach dotknięcia: kup daleko pod ceną, sprzedaj po powrocie",
+    co: "4 hipotezy zapisane przed kodem: codziennie kup z limitem na dolnej granicy „w ciągu 24 h ani razu poniżej” (pewność 90% albo 95%) albo sprzedaj na górnej, zamknij po powrocie do ceny z chwili decyzji albo po 24 h; 20 par, 2021–2026, koszt 0,20%; potem niezależne przeliczenie i 18 monet, które upadły (LUNA, FTT, XMR i inne).",
+    wynik:
+      "Brak sygnału. Według miary z preregistracji kupno przechodzi (trafność dni 69–72%), ale niezależna kontrola wykazała, że tej miary nie da się zrealizować w portfelu. W portfelu, który da się prowadzić, zysk był w latach 2021–2025 (ok. +0,9% na transakcję przy granicy 95%), a w 2026 r. zniknął; przy ostrożnym wypełnieniu zleceń pewność przewagi spada poniżej progu. Test potwierdzający na danych od 17.12.2026 jest zapisany z góry (wynik po 01.08.2027).",
+    raport: "docs/praca/raport-sygnaly-s23.md",
   },
 ];

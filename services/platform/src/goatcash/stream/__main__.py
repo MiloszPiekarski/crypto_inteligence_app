@@ -57,6 +57,17 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     com.add_argument("--root", required=True, help="katalog archiwum surowego (wolumen)")
     com.add_argument("--out", required=True, help="katalog tabel Parquet")
+    com.add_argument(
+        "--raw-keep-days",
+        type=int,
+        default=None,
+        help="retencja archiwum surowego w dniach (M42); bez opcji nic nie jest usuwane",
+    )
+    com.add_argument(
+        "--raw-prune-dry-run",
+        action="store_true",
+        help="retencja tylko w logu, bez usuwania",
+    )
     rep = sub.add_parser("report", help="raport zbierania danych (bramka G20a), tylko odczyt")
     rep.add_argument("--root", required=True, help="katalog wolumenu streamdata")
     rep.add_argument("--days", type=int, default=7)
@@ -75,7 +86,11 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         status_dir = Path(args.status_dir) if args.status_dir else None
         return run_from_args(Path(args.out), args.pairs, paused, status_dir)
     if args.command == "compact":
-        return run_compact_from_args(Path(args.root), Path(args.out), paused)
+        if args.raw_keep_days is not None and args.raw_keep_days < 2:  # noqa: PLR2004 (M42)
+            parser.error("--raw-keep-days: co najmniej 2 dni")
+        return run_compact_from_args(
+            Path(args.root), Path(args.out), paused, args.raw_keep_days, args.raw_prune_dry_run
+        )
     if args.command == "report":
         if not 1 <= args.days <= 31:  # noqa: PLR2004
             parser.error("--days w przedziale 1–31")

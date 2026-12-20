@@ -29,7 +29,8 @@
 #     nie daje dostępu do danych kont. Nie chroni przed przejęciem całego procesu api, który
 #     ma hasła obu kont (recenzja wdrożenia logowania, R11).
 #   goatcash_panel (proces web, logowanie Google przez Better Auth, rozszerzenie 07.12.2026,
-#     G6p2): tylko tabele Better Auth (`user`, `session`, `account`, `verification`, `jwks`),
+#     G6p2): tylko tabele Better Auth (`user`, `session`, `account`, `verification`, `jwks`,
+#     od pełnego E6 `two_factor` i `passkey`) i dopisywanie do `audit_log` (E6-7, bez odczytu),
 #     bez danych rynkowych, profili i strategii. Zastępuje rolę grupową goatcash_auth z v0001
 #     (bez członkostwa, #155). DELETE tylko tam, gdzie Better Auth usuwa wiersze panelu:
 #     sesja (wylogowanie, wygaśnięcie), weryfikacja (stan OAuth po powrocie od Google, token
@@ -112,6 +113,8 @@ case "$KIND" in
   worker)
     CONNLIMIT=20
     GRANTS="assets=SELECT;candles_ref=SELECT;instruments=SELECT;dq_status=SELECT"
+    # E4-16: replay cech „jak wiedzieliśmy wtedy” czyta wersje ceny referencyjnej (migracja 0024)
+    GRANTS+=";candles_ref_versions=SELECT"
     GRANTS+=";feature_sets=SELECT,INSERT(name|version|definition|code_version)"
     GRANTS+=";feature_values=SELECT,INSERT(feature_set_id|asset_id|quote_asset_id|feature|as_of|data_cutoff|value|status),UPDATE(value|status|data_cutoff|ingested_at)"
     GRANTS+=";agents=SELECT,INSERT(name|kind|description),UPDATE(kind|description|active)"
@@ -188,6 +191,10 @@ case "$KIND" in
     # i blokada, wyłączenie (DELETE); passkey: zapis, licznik podpisów, nazwa, usunięcie
     GRANTS+=";two_factor=SELECT,INSERT,UPDATE(secret|backupCodes|verified|failedVerificationCount|lockedUntil),DELETE"
     GRANTS+=";passkey=SELECT,INSERT,UPDATE(name|counter),DELETE"
+    # dziennik audytu (E6-7): zdarzenia bezpieczeństwa z panelu (logowanie, hasło, TOTP,
+    # passkeys, sesje, Google); tylko dopisywanie czterech kolumn, bez odczytu (dziennik czyta
+    # administrator przez API kontem goatcash_users), bez UPDATE i DELETE
+    GRANTS+=";audit_log=INSERT(actor|action|target|details)"
     ;;
   *) echo "nieznane konto: $KIND (ingest, worker, users albo panel)"; exit 1 ;;
 esac

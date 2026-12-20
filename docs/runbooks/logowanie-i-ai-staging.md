@@ -278,6 +278,41 @@ pierwszym zalogowaniu na swoje konto (wtedy istnieje profil). Bezpłatne, odwrac
 
    **STOP: wklej wynik (bez adresu e-mail).**
 
+**Bez Tailscale na komputerze właściciela (od 19.12.2026):** to samo robi workflow
+`staging-admin.yml` (tylko ręcznie, środowisko `staging`, tylko `main`). Adres konta jest
+w sekrecie środowiska, nie w wejściu workflow ani w logu (repo publiczne). Rola i wpis audytu
+`rola_zmieniona` zmieniają się w jednej transakcji, a gdy adres nie pasuje do dokładnie
+jednego konta z profilem, transakcja jest wycofana.
+
+1. Zaloguj się na https://app.goatcash.app/konto (jak w kroku 1).
+2. Sekret ze swoim adresem (komenda pyta o wartość, nie wpisuj jej w linii komend):
+
+   ```bash
+   cd ~/Documents/Millosz/crypto_app && gh secret set STAGING_ADMIN_EMAIL --env staging
+   ```
+
+3. Uruchomienie i wynik:
+
+   ```bash
+   cd ~/Documents/Millosz/crypto_app && gh workflow run staging-admin.yml --ref main -f akcja=nadaj-admina && sleep 15 && gh run watch "$(gh run list --workflow staging-admin.yml --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
+   ```
+
+   Oczekiwane: przebieg zielony, w zakładce Summary `zmienione=1 audyt=1 rola=admin`
+   i `zatwierdzone`. `zmienione=0`: brak profilu (najpierw krok 1). Odebranie roli:
+   `-f akcja=odbierz-admina`.
+
+   **STOP: wklej mi numer przebiegu.**
+
+**Silne logowanie administratora (od 19.12.2026, ADR-0004 pkt 6, „Zmiany” 19.12.2026):** sekcja
+„Administrator” i `/v1/admin/*` działają tylko w sesji zalogowanej przez Google, kluczem
+passkey albo hasłem z kodem z aplikacji (TOTP), nie starszej niż 12 godzin. Sesje sprzed
+wdrożenia tej zmiany są słabe: po wdrożeniu wyloguj się i zaloguj ponownie jednym z tych
+sposobów. Przy sesji z samego hasła sekcja „Administrator” mówi, co zrobić. Zmiana drugiego
+składnika (TOTP, passkey, Google) na koncie administratora też wymaga takiej sesji.
+
+Ten sam workflow z `-f akcja=uprawnienia-logow` wypisuje tryb i właściciela plików logów
+kontenerów (#139), bez treści plików.
+
 ## Wyłączenie albo wycofanie
 
 Warunek (jednorazowo, po scaleniu wersji z tym runbookiem): skrypt serwera

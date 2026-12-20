@@ -31,12 +31,14 @@ from typing import Any, cast
 import psycopg
 
 from goatcash.marketdata._impl.events import EVENT_TYPE, OutboxStore, relay_outbox
+from goatcash.marketdata._impl.gaps import ClassifiedGap
 from goatcash.marketdata._impl.ingest import Ingest, InstrumentReport, instrument_report
 from goatcash.marketdata._impl.store import InstrumentStatus, MarketStore
 from goatcash.marketdata._impl.types import HOUR_MS, ms_to_datetime
 from goatcash.marketdata._impl.universe import Universe
 
 MIN_COMPLETENESS = 0.999
+WINDOW_30D_MS = 30 * 24 * HOUR_MS
 CYCLE_OFFSET_MS = 2 * 60_000  # 2 min po pełnej godzinie: giełdy zamykają świecę z opóźnieniem
 HEARTBEAT = Path(os.environ.get("GOATCASH_HEARTBEAT", "/tmp/goatcash-ingest.heartbeat"))  # noqa: S108
 
@@ -99,12 +101,24 @@ def run_cycle(
     for symbol in ing.universe.symbols:
         try:
             written = ing.backfill_pair(symbol)
-            parts = [p for ex in ing.exchanges for p in ing.repair_gaps(symbol, ex)]
         except Exception as exc:  # para wraca w następnym cyklu, pozostałe działają dalej
             result.failed_pairs[symbol] = f"{type(exc).__name__}: {exc}"
             log(f"ingest: {symbol} BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
             on_progress()
             continue
+        for key, error in ing.source_failures.items():
+            if key.startswith(f"{symbol}@"):
+                result.failed_pairs[key] = error
+                log(f"ingest: {key} niedostępna, para dalej z pozostałymi giełdami: {error[:300]}")
+        parts: list[ClassifiedGap] = []
+        for ex in ing.exchanges:
+            # luki jednej giełdy niezależnie od drugiej (audyt E4, ustalenie 4): awaria jednej
+            # nie blokuje uzupełnień ani statusu pozostałych
+            try:
+                parts += ing.repair_gaps(symbol, ex)
+            except Exception as exc:
+                result.failed_pairs[f"{symbol}@{ex}"] = f"{type(exc).__name__}: {exc}"
+                log(f"ingest: {symbol} {ex} luki BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
         result.written += written
         result.repaired_parts += len(parts)
         now = ing.now_ms()
@@ -201,6 +215,7 @@ class ReportRow:
     rejected: int
     unexplained: int
     completeness: float
+    completeness_30d: float
     stale: bool
     missing_refs: int
     problems: tuple[str, ...]
@@ -212,6 +227,9 @@ def report_rows(store: MarketStore, universe: Universe, now_ms: int) -> list[Rep
         missing_refs = store.missing_refs(symbol)
         for ex in universe.exchanges:
             r = instrument_report(store, ex, symbol, now_ms)
+            # kryterium G4: kompletność świec 1 h za ostatnie 30 dni (audyt E4, ustalenie 7);
+            # za całą historię wynik byłby zawyżony przez długą, kompletną przeszłość
+            recent = instrument_report(store, ex, symbol, now_ms, since_ms=now_ms - WINDOW_30D_MS)
             problems: list[str] = []
             if r.first_ts_ms != universe.start_ms:
                 problems.append("pierwsza świeca ≠ początek uniwersum")
@@ -219,6 +237,8 @@ def report_rows(store: MarketStore, universe: Universe, now_ms: int) -> list[Rep
                 problems.append(f"{len(r.unexplained)} brakujących bez opisu")
             if r.completeness < MIN_COMPLETENESS:
                 problems.append(f"kompletność {r.completeness:.4%} < 99,9%")
+            if recent.completeness < MIN_COMPLETENESS:
+                problems.append(f"kompletność 30 dni {recent.completeness:.4%} < 99,9%")
             if r.stale:
                 problems.append("dane nieaktualne (> 2 h)")
             if missing_refs:
@@ -237,6 +257,7 @@ def report_rows(store: MarketStore, universe: Universe, now_ms: int) -> list[Rep
                     rejected=r.rejected,
                     unexplained=len(r.unexplained),
                     completeness=r.completeness,
+                    completeness_30d=recent.completeness,
                     stale=r.stale,
                     missing_refs=missing_refs,
                     problems=tuple(problems),
@@ -252,14 +273,15 @@ def print_report(
     expected_rows = len(universe.symbols) * len(universe.exchanges)
     out(
         "| giełda | para | od | do | oczekiwane | zapisane | luki giełdy | odrzucone "
-        "| bez opisu | kompletność | bez ceny ref. | uwagi |"
+        "| bez opisu | kompletność | kompletność 30 dni | bez ceny ref. | uwagi |"
     )
-    out("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
+    out("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
     for r in rows:
         out(
             f"| {r.exchange} | {r.symbol} | {r.first[:16]} | {r.end[:16]} | {r.expected} | "
             f"{r.stored} | {r.exchange_missing} | {r.rejected} | {r.unexplained} | "
-            f"{r.completeness:.4%} | {r.missing_refs} | {'; '.join(r.problems) or 'OK'} |"
+            f"{r.completeness:.4%} | {r.completeness_30d:.4%} | {r.missing_refs} | "
+            f"{'; '.join(r.problems) or 'OK'} |"
         )
     total = {
         "wiersze": f"{len(rows)}/{expected_rows}",
@@ -269,6 +291,7 @@ def print_report(
         "odrzucone_przez_dq": sum(r.rejected for r in rows),
         "brakujące_bez_opisu": sum(r.unexplained for r in rows),
         "min_kompletność": min((r.completeness for r in rows), default=0.0),
+        "min_kompletność_30_dni": min((r.completeness_30d for r in rows), default=0.0),
     }
     ok = len(rows) == expected_rows and all(not r.problems for r in rows)
     out("RAPORT " + json.dumps(total, ensure_ascii=False))

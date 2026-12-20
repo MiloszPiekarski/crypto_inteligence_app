@@ -202,8 +202,8 @@ stream-dq-test: ## Mózg AI M1: kontrola jakości wykrywa 100% wstrzykniętych d
 stream-archive-test: ## Mózg AI M1: archiwum surowe, proces stream, dzienne tabele Parquet = potok na żywo (te same świece i cechy), pliki stanu (G20a)
 	uv run pytest --no-cov services/platform/tests/stream/test_stream_runner.py services/platform/tests/stream/test_stream_compact.py services/platform/tests/stream/test_stream_status.py
 
-stream-history-test: ## Mózg AI M1: historia 1 min z REST (OKX, Bybit, kontrakty kwartalne), raport 7 dni: dziury uzupełnione z REST, WS = REST 1e-9, progi (G20a)
-	uv run pytest --no-cov services/platform/tests/stream/test_stream_history.py services/platform/tests/stream/test_stream_report.py
+stream-history-test: ## Mózg AI M1: historia 1 min z REST (OKX, Bybit, kontrakty kwartalne), funding i OI (M45), pełne likwidacje OKX z REST (M50), raport 7 dni: dziury uzupełnione z REST, WS = REST 1e-9, progi (G20a)
+	uv run pytest --no-cov services/platform/tests/stream/test_stream_history.py services/platform/tests/stream/test_stream_derivs_history.py services/platform/tests/stream/test_stream_liq_rest.py services/platform/tests/stream/test_stream_report.py
 
 stream-news-test: ## Mózg AI M1: ingest RSS i ogłoszeń giełd bez LLM, 100% pól na kasetach (G20a)
 	uv run pytest --no-cov services/platform/tests/stream/test_stream_news.py
@@ -331,8 +331,8 @@ auth-owner-test: ## require_owner: 0 IDOR na każdej operacji konta z OpenAPI, m
 auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLimit-Policy, RateLimit, Retry-After (Docker; G6p2, F-11)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_ratelimit.py
 
-auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
-	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py
+auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, SQL roli właściciela (staging-admin), 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py services/platform/tests/api/test_staging_admin_db.py
 
 .PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test
 auth-roles-test: ## Role i panel administratora (0 zasobów admina dla user i pro_tester, mutacje require_role), profil, zgody, audyt, macierz autoryzacji, komunikaty 422 po polsku (G6, F-10)

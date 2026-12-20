@@ -118,7 +118,8 @@ def set_role(
     # wpis audytu w tej samej transakcji co zmiana (recenzja 02 B, R3)
     changed = accounts.set_role(user_id, body.role, admin.user_id)
     if changed is None:  # usunięte albo awansowane na administratora równolegle
-        raise HTTPException(404, NOT_FOUND)
+        _target(accounts, user_id, admin)  # 404 albo 409 według stanu po zapisie (recenzja, R2)
+        raise HTTPException(404, NOT_FOUND)  # pragma: no cover - _target rzuca wyżej
     return _out(changed)
 
 
@@ -137,8 +138,9 @@ def set_blocked(
     _no_store(response)
     _target(accounts, user_id, admin)
     changed = accounts.set_blocked(user_id, body.blocked, admin.user_id)
-    if changed is None:
-        raise HTTPException(404, NOT_FOUND)
+    if changed is None:  # jak przy roli: 404 albo 409 według stanu po zapisie (recenzja, R2)
+        _target(accounts, user_id, admin)
+        raise HTTPException(404, NOT_FOUND)  # pragma: no cover - _target rzuca wyżej
     return _out(changed)
 
 

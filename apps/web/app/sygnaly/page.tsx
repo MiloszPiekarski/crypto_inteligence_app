@@ -22,11 +22,14 @@ import {
   cienSlowami,
   czynnosc,
   dataDnia,
+  GIELDA_KWARTALNA,
   krokiCarry,
   krokiKwartalne,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
+  OPIS_TESTOWEGO,
   ocenialny,
   POWODY,
   powodyTypu,
@@ -92,6 +95,11 @@ function KartaSygnalu({
           <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
           {czynnosc(s.side)} {s.asset}
         </strong>{" "}
+        {s.type_status === "testowy" ? (
+          <span className="drugorzedny" data-testid="sygnal-testowy">
+            (typ testowy: {OPIS_TESTOWEGO}){" "}
+          </span>
+        ) : null}
         w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
       </p>
       <p className="drugorzedny">
@@ -331,17 +339,18 @@ export default async function Sygnaly() {
 
         <section className="kino-panel stos" data-kino-panel aria-labelledby="kwartalne-tytul">
           <h2 id="kwartalne-tytul" className="kino-h3">
-            Kontrakty kwartalne
+            Kontrakty z datą wygaśnięcia
           </h2>
           <p className="drugorzedny">
-            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość. Ruch
-            ceny się znosi, a w dniu wygaśnięcia kontrakt rozlicza się po średniej indeksu (kilka
-            giełd) z ostatnich 30 minut; w tym oknie sprzedajesz spot, więc zysk z premii jest znany
+            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość
+            (Binance) albo tę samą wartość w USD (Deribit). Ruch ceny się znosi, a w dniu
+            wygaśnięcia kontrakt rozlicza się po średniej indeksu z ostatnich 30 minut; w tym oknie
+            sprzedajesz spot (na Deribit 95%, resztę po rozliczeniu), więc zysk z premii jest znany
             przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali roku.
           </p>
           {t.quarterly.length === 0 ? (
             <p className="drugorzedny" data-testid="kwartalne-brak-danych">
-              Brak świeżych cen kontraktów kwartalnych z Binance.
+              Brak świeżych cen kontraktów z datą wygaśnięcia z Binance i Deribit.
             </p>
           ) : (
             <ul className="stos" data-testid="kwartalne-teraz">
@@ -349,10 +358,13 @@ export default async function Sygnaly() {
                 q.signal ? (
                   <li key={q.contract} className="karta stos-maly" data-testid="karta-kwartalna">
                     <p className="etykieta-karty">
-                      {q.asset}: kup spot, sprzedaj {q.contract} · zysk{" "}
-                      <span className="liczby">{procent(q.locked, 2)}</span>
+                      {q.asset}: kup spot, sprzedaj {q.contract} ({GIELDA_KWARTALNA[q.exchange]}) ·
+                      zysk <span className="liczby">{procent(q.locked, 2)}</span>
                     </p>
                     <p>{kwartalnySlowami(q, strefa)}</p>
+                    <p className="drugorzedny" data-testid="kwartalny-ryzyko">
+                      {kwartalneRyzyko(q)}
+                    </p>
                     <ol className="stos-maly">
                       {krokiKwartalne(q, strefa).map((k) => (
                         <li key={k}>{k}</li>
@@ -404,6 +416,7 @@ export default async function Sygnaly() {
                   <p className="etykieta-karty">
                     Carry {c.asset} · pewność{" "}
                     <span className="liczby">{procent(c.confidence, 0)}</span>
+                    {c.type_status === "testowy" ? ` · typ testowy: ${OPIS_TESTOWEGO}` : ""}
                   </p>
                   <ol className="stos-maly">
                     {krokiCarry(c, strefa, t.as_of).map((k) => (
