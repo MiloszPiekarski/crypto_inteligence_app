@@ -28,6 +28,13 @@ w każdym roku, rodzina prób, wynik na żywo. Wymogi według rodzaju:
    warunkiem minimalnym; od S47 dochodzi wymóg z pkt 1 dla trafności typu i zasada W1 (5. percentyl
    wyniku po kosztach > 0). Przy tej definicji **sygnału kierunku dziś nie będzie** (25 eksperymentów
    bez przewagi); jedyny plan z pieniędzmi to rozliczenie mechaniczne (pkt 3).
+   **Zgodność z rozmową 01** (`docs/produkt/jakosc-wynikow.md`, sekcja 1, ten sam dzień): obie
+   definicje mówią to samo o prawdzie na stronie (obietnica = wynik na żywo ±2 pkt, „pewność” po 30
+   dniach) i o sygnałach (dolna granica ≥ 75% po niezależnych zdarzeniach, wynik po kosztach > 0,
+   reguła naiwna obok). S47 przyjmuje z niej wprost warunek opłacalności planu transakcji: dolna
+   granica trafności ≥ `p* = (stop + koszt) / (cel + stop)`. Różnica: S47 wymaga dodatkowo
+   trafności ≥ 78% i każdego roku ≥ 72% dla twierdzeń kategorycznych.
+
 5. Czego nie da się tak pokazać, nie pokazujemy jako prognozy: fakt historyczny z n albo „Brak
    sygnału / bez prognozy”.
 
