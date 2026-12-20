@@ -169,7 +169,7 @@ class PostgresStore:
                 "close = EXCLUDED.close, volume = EXCLUDED.volume, sources = EXCLUDED.sources, "
                 "source = EXCLUDED.source, ingested_at = now() "
                 # Ta sama wartość nie jest nową wersją: bez zmiany chwili zapisu (E4-16,
-                # wersje w `candles_ref_versions` dopisuje wyzwalacz z migracji 0023).
+                # wersje w `candles_ref_versions` dopisuje wyzwalacz z migracji 0024).
                 "WHERE (candles_ref.open, candles_ref.high, candles_ref.low, candles_ref.close, "
                 "candles_ref.volume, candles_ref.sources, candles_ref.source) IS DISTINCT FROM "
                 "(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.close, EXCLUDED.volume, "

@@ -1,4 +1,4 @@
-"""Migracja 0023 (E4-16): wersje świec ceny referencyjnej `candles_ref_versions` (Docker).
+"""Migracja 0024 (E4-16): wersje świec ceny referencyjnej `candles_ref_versions` (Docker).
 
 - istniejące świece `candles_ref` dostają po jednej wersji z ich `ingested_at`;
 - zapis świecy dopisuje wersję z chwilą zapisu; ten sam zapis jeszcze raz nie tworzy wersji,
@@ -66,7 +66,7 @@ def execute(db_url: str, sql: str, params: Any = None) -> list[tuple[Any, ...]]:
 
 @pytest.fixture(scope="module")
 def migrated(db_url: str) -> str:
-    alembic(db_url, "0022")
+    alembic(db_url, "0023")
     execute(
         db_url,
         "INSERT INTO assets (symbol, name) VALUES ('BTC', 'Bitcoin'), ('USDT', 'Tether') "
@@ -77,7 +77,7 @@ def migrated(db_url: str) -> str:
     execute(
         db_url, "UPDATE candles_ref SET ingested_at = '2026-12-01 01:05+00' WHERE ts = %s", (TS0,)
     )
-    alembic(db_url, "0023")
+    alembic(db_url, "0024")
     return db_url
 
 
@@ -158,14 +158,14 @@ def test_process_role_cannot_choose_version_time(migrated: str) -> None:
 
 def test_downgrade_and_upgrade_again(migrated: str) -> None:
     before = execute(migrated, "SELECT ts, close FROM candles_ref ORDER BY ts")
-    alembic(migrated, "0022", down=True)
+    alembic(migrated, "0023", down=True)
     tables = execute(
         migrated, "SELECT count(*) FROM pg_tables WHERE tablename = 'candles_ref_versions'"
     )
     assert tables == [(0,)]
     assert execute(migrated, "SELECT ts, close FROM candles_ref ORDER BY ts") == before
     execute(migrated, UPSERT, {"ts": TS1, "c": 203})  # bez wyzwalacza: zapis działa
-    alembic(migrated, "0023")
+    alembic(migrated, "0024")
     assert len(execute(migrated, "SELECT 1 FROM candles_ref_versions")) == 3
     triggers = execute(
         migrated,

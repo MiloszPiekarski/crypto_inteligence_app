@@ -69,7 +69,7 @@ EXPECTED_TABLES = {
         "assessments",
         "assets",
         "candles_ref",
-        # E4-16 (0023): replay cech czyta wersje ceny referencyjnej
+        # E4-16 (0024): replay cech czyta wersje ceny referencyjnej
         "candles_ref_versions",
         "carry_models",
         "carry_signals",
@@ -255,7 +255,7 @@ REWRITES = {
         "DELETE FROM ext_daily_values",
         "INSERT INTO ext_daily_values (seen_at) VALUES (now())",
         "SELECT count(*) FROM ext_daily_values",
-        # E4-16 (0023): wersje ceny referencyjnej dopisuje tylko wyzwalacz `candles_ref`
+        # E4-16 (0024): wersje ceny referencyjnej dopisuje tylko wyzwalacz `candles_ref`
         "INSERT INTO candles_ref_versions (ts) VALUES (now())",
         "UPDATE candles_ref_versions SET close = 0",
         "DELETE FROM candles_ref_versions",
@@ -328,7 +328,7 @@ REWRITES = {
         "INSERT INTO ext_daily_values (value) VALUES (0)",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
-        # E4-16 (0023): wersje ceny referencyjnej tylko do odczytu
+        # E4-16 (0024): wersje ceny referencyjnej tylko do odczytu
         "INSERT INTO candles_ref_versions (ts) VALUES (now())",
         "UPDATE candles_ref_versions SET close = 0",
         "DELETE FROM candles_ref_versions",

@@ -31,7 +31,7 @@ PUBLIC_TABLES = {
     # Rynek
     "assets", "instruments", "candles", "candles_ref", "trades_agg_1m", "funding_rates",
     "open_interest", "orderbook_top",
-    # Wersje ceny referencyjnej (0023, E4-16)
+    # Wersje ceny referencyjnej (0024, E4-16)
     "candles_ref_versions",
     # Jakość danych, cechy
     "dq_events", "dq_status", "feature_sets", "feature_values",

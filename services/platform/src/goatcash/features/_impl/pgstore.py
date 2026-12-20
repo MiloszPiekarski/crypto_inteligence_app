@@ -34,7 +34,7 @@ ORDER BY r.ts
 """
 
 # Replay (`known_at`): dla każdej świecy wersja z największą chwilą zapisu ≤ `known_at`
-# (`candles_ref_versions`, migracja 0023, E4-16), czyli dokładnie to, co platforma wiedziała
+# (`candles_ref_versions`, migracja 0024, E4-16), czyli dokładnie to, co platforma wiedziała
 # w tej chwili; świeca bez wersji do `known_at` nie istnieje w widoku.
 _REF_BARS_KNOWN = """
 SELECT DISTINCT ON (v.ts) v.ts, v.open, v.high, v.low, v.close, v.volume, v.version_at

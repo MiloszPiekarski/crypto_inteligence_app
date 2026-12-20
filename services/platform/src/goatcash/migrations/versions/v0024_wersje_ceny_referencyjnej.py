@@ -1,8 +1,8 @@
 """Wersje świec ceny referencyjnej `candles_ref_versions` (E4-16, rozmowa 03 ścieżki produktu).
 
-Revision ID: 0023
-Poprzednia: 0022
-Utworzono: 2026-12-19
+Revision ID: 0024
+Poprzednia: 0023
+Utworzono: 2026-12-19 (numer 0024 po scaleniu #403 z 0023)
 
 Upsert ceny referencyjnej nadpisuje wartości i `ingested_at` (`marketdata/_impl/pgstore.py`),
 więc odtworzenie „jak wiedzieliśmy wtedy” (`MarketView(as_of, known_at)`) sprzed poprawki
@@ -27,8 +27,8 @@ W dół: tabela i wyzwalacze usunięte, `candles_ref` bez zmian.
 
 from alembic import op
 
-revision = "0023"
-down_revision = "0022"
+revision = "0024"
+down_revision = "0023"
 branch_labels = None
 depends_on = None
 
