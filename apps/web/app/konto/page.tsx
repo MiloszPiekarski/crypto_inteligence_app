@@ -15,7 +15,12 @@ import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { LogowaniePasskey } from "@/components/konto/DrugiSkladnik";
 import { SekcjaBezpieczenstwo, SekcjaDane, SekcjaProfil } from "@/components/konto/Sekcje";
-import { KontoZablokowane, SekcjaAdmin, SekcjaZgody } from "@/components/konto/Ustawienia";
+import {
+  AdminWymagaSilnegoLogowania,
+  KontoZablokowane,
+  SekcjaAdmin,
+  SekcjaZgody,
+} from "@/components/konto/Ustawienia";
 import { pobierzKonto } from "@/lib/api";
 import {
   daneTokenu,
@@ -469,6 +474,8 @@ export default async function Konto({ searchParams }: Props) {
               <SekcjaBezpieczenstwo konto={konto} strefa={strefa} email={email} google={google} />
             ) : sekcja === "zgody" ? (
               <SekcjaZgody strefa={strefa} zablokowane={zablokowane} />
+            ) : sekcja === "admin" && !konto.silneLogowanie ? (
+              <AdminWymagaSilnegoLogowania haslo={konto.haslo} totp={konto.totp} />
             ) : sekcja === "admin" ? (
               <SekcjaAdmin
                 strefa={strefa}

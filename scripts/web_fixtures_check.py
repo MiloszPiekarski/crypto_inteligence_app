@@ -223,6 +223,9 @@ class TokenIssuer:
             "iat": now,
             "exp": now + 600,
             "sat": now,
+            # sposób logowania sesji jak z panelu po logowaniu z kodem TOTP (rola administratora
+            # tylko przy silnym logowaniu, ADR-0004 pkt 6)
+            "amr": "totp",
         }
         return jwt.encode(claims, self.key, algorithm="EdDSA", headers={"kid": "kontrola"})
 

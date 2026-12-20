@@ -473,7 +473,16 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ sub, email: `google.${kto.email}`, name: "Koza z Google" }),
   });
-  await page.getByRole("button", { name: "Połącz z Google" }).click();
+  // dołączone Google loguje bez TOTP, więc najpierw hasło konta (audyt 19.12.2026, A2):
+  // złe hasło nie prowadzi do Google
+  const laczenie = page.getByTestId("polaczenie-google");
+  await poHydratacji(laczenie);
+  await laczenie.getByLabel("Obecne hasło (potwierdzenie)").fill("to nie jest to hasło");
+  await laczenie.getByRole("button", { name: "Połącz z Google" }).click();
+  await expect(laczenie.locator('[data-stan="blad"]')).toHaveText("Hasło jest niepoprawne.");
+  await expect(page).toHaveURL(/sekcja=bezpieczenstwo$/);
+  await laczenie.getByLabel("Obecne hasło (potwierdzenie)").fill(HASLO);
+  await laczenie.getByRole("button", { name: "Połącz z Google" }).click();
   await expect(page).toHaveURL(/komunikat=google-polaczone/, { timeout: 20_000 });
   await gotowyWidok(page);
   await expect(page.locator('[data-google="polaczone"]')).toBeVisible();
@@ -493,6 +502,15 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   ]);
   expect(kopia.konto.logowanie.konta_google[0]?.identyfikator_google).toBe(sub);
   await expect(page.getByRole("button", { name: "Połącz z Google" })).toHaveCount(0);
+  // sesja z samego hasła na koncie z drugim składnikiem (Google) nie zmienia drugiego
+  // składnika (recenzja silnego logowania, R2): ani odłączenie Google, ani włączenie TOTP
+  const odlaczenie = page.getByRole("form", { name: "Odłączenie konta Google" });
+  await poHydratacji(odlaczenie);
+  await odlaczenie.getByRole("button", { name: "Odłącz Google" }).click();
+  await expect(odlaczenie.locator('[data-stan="blad"]')).toContainText(
+    "wymaga sesji z silnego logowania",
+  );
+  await expect(page.getByTestId("konta-google").locator("li")).toHaveCount(1);
   // logowanie przez Google prowadzi do tego samego konta
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await page.goto("/konto");
@@ -1320,6 +1338,30 @@ test("magazyn kont niedostępny: stany błędu profilu i zgód, bez sekcji admin
     await expect(page.locator('[data-sekcja="zgody"] [data-stan="blad"]')).toContainText(
       "Dane kont nie są skonfigurowane.",
     );
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("administrator po logowaniu samym hasłem: bez panelu, prośba o silne logowanie", async ({
+  page,
+}) => {
+  // ADR-0004 pkt 6 (audyt 19.12.2026, A1): rola z API to administrator, ale sesja powstała
+  // z hasła (link potwierdzający i logowanie hasłem bez TOTP), więc panel nie woła
+  // `/v1/admin/*`, a atrapa (jak API) odpowiada 403 na token takiej sesji
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await scenariusz("konto-admin");
+  try {
+    await page.goto("/konto?sekcja=admin");
+    await expect(page.locator("#tytul-sekcji")).toHaveText("Administrator");
+    const prosba = page.locator('[data-stan="silne-logowanie"]');
+    await expect(prosba).toContainText("Panel administratora wymaga silnego logowania");
+    await expect(prosba).toContainText("najpierw włącz weryfikację dwuetapową");
+    await expect(page.locator('[data-sekcja="admin"]')).toHaveCount(0);
+    expect((await zadaniaApi()).some((z) => z.sciezka.startsWith("/v1/admin/"))).toBe(false);
+    await stanWidoku(page, "konto-admin-silne-logowanie");
   } finally {
     await scenariusz("dane");
   }

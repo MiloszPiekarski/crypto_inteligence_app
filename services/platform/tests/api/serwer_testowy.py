@@ -54,7 +54,7 @@ def build(tokens: Path) -> Any:
             {
                 "user": ad.token(keys, ad.ALICE),
                 "other": ad.token(keys, ad.BOB),
-                "admin": ad.token(keys, ad.ADMIN),
+                "admin": ad.token(keys, ad.ADMIN, amr="totp"),
             }
         ),
         encoding="utf-8",
