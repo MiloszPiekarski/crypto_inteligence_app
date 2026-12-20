@@ -23,6 +23,7 @@ import {
 } from "@/lib/audyt";
 import { atrapaOidc } from "@/lib/oidc";
 import { konfiguracjaPoczty, type Poczta, wiadomosc, wyslijWTle } from "@/lib/poczta";
+import { czySposob, sposobSesji } from "@/lib/sposob-logowania";
 
 /** Logowanie (ADR-0004 „Zmiany” 07.12.2026, G6p2): Better Auth w panelu, Google OAuth (od
  * 08.12.2026 także e-mail i hasło, gdy jest poczta: `emailDostepny`),
@@ -344,6 +345,24 @@ export function opcje(env: NodeJS.ProcessEnv, dziennikAudytu?: Dziennik) {
       },
       session: {
         create: {
+          // sposób logowania sesji z trasy endpointu (wymóg 2FA roli administratora, ADR-0004
+          // pkt 6; `lib/sposob-logowania.ts`)
+          before: async (
+            sesja: { amr?: unknown } & Record<string, unknown>,
+            kontekst: GenericEndpointContext | null,
+          ) => ({
+            data: {
+              ...sesja,
+              amr: sposobSesji(
+                kontekst?.path,
+                sesja.amr,
+                (kontekst?.context.session?.session as { amr?: unknown } | undefined)?.amr,
+                // klucz w danych = wymiana sesji z przekazaną bieżącą sesją (przy logowaniu
+                // go nie ma: pole bez wartości domyślnej)
+                "amr" in sesja,
+              ),
+            },
+          }),
           after: async (sesja: { userId: string }, kontekst: GenericEndpointContext | null) => {
             const ctx = kontekst?.context;
             if (!ctx) return;
@@ -372,7 +391,13 @@ export function opcje(env: NodeJS.ProcessEnv, dziennikAudytu?: Dziennik) {
             },
           }
         : {},
-    session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24, freshAge: 60 * 60 * 24 },
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
+      freshAge: 60 * 60 * 24,
+      // kolumna `session.amr` z migracji 0023; ustawia ją tylko hak `session.create.before`
+      additionalFields: { amr: { type: "string", required: false, input: false } },
+    },
     account: {
       // tokeny Google w tabeli `account` szyfrowane sekretem (recenzja logowania panelu, F8)
       encryptOAuthTokens: true,
@@ -414,11 +439,16 @@ export function opcje(env: NodeJS.ProcessEnv, dziennikAudytu?: Dziennik) {
           issuer: adres,
           audience: AUDIENCE,
           expirationTime: "15m",
-          // tylko to, czego potrzebuje API: `sub` (identyfikator) i `sat` (świeżość sesji
-          // przy usuwaniu konta); bez e-maila i nazwy w tokenie
-          definePayload: ({ session }) => ({
-            sat: Math.floor(new Date(session.createdAt).getTime() / 1000),
-          }),
+          // tylko to, czego potrzebuje API: `sub` (identyfikator), `sat` (świeżość sesji
+          // przy usuwaniu konta) i `amr` (sposób logowania: rola administratora tylko przy
+          // silnym, ADR-0004 pkt 6); bez e-maila i nazwy w tokenie
+          definePayload: ({ session }) => {
+            const amr: unknown = (session as { amr?: unknown }).amr;
+            return {
+              sat: Math.floor(new Date(session.createdAt).getTime() / 1000),
+              amr: czySposob(amr) ? amr : "inne",
+            };
+          },
         },
       }),
       // atrapa OIDC tylko w testach; w produkcji lista dostawców jest pusta
