@@ -214,13 +214,30 @@ WORK_STAGES = {
 # Powrót do ścieżki produktu (ADR-0013, 16.12.2026): aktywna mapa `produkt`. Reguła
 # przejściowa: etykiety trwających rozmów (E19, Mózg AI, interfejs E12d) wymagają zaliczonej
 # pełnej bramki, która przechodnio poświadcza ich bramki pracy z mapy `praca`; docelowe wpisy
-# w komentarzu `gates/requirements.yaml`. Etapy E4–E18 poza E11 i E12d mają pełne zależności
-# z roadmapy.
+# w komentarzu `gates/requirements.yaml`. Od 20.12.2026 (reguła przyspieszenia) przejściowe są
+# też etapy E5–E13 i E15–E18; pełne zostają E4, E6, E12a i E14a–E14c.
 TRANSITIONAL = {
     "E11": ["G19a"],  # pełne: G5, G9 (G19a wymagała G9p, G11p; G11p: G5p, G9p)
     "E12d": ["G19b"],  # pełne: G6, G9, G10, G11 (G19b wymagała G12p3; G12p3: G6p2, G12p, G12p2)
     "E19a": ["G19a"],  # pełne: G9, G11
     "E19b": ["G19a", "G19b"],  # pełne: G12, G19a
+    # Reguła przyspieszenia (ADR-0013 „Zmiany” 20.12.2026, decyzja właściciela „nie czekamy az
+    # jakies bramki sie zrobia”): start rozmów 03–11 bez czekania na pełne bramki poprzednich
+    # etapów; kryteria pełnych bramek bez zmian, E14a–E14c (bot) pełne.
+    "E5": ["G19a"],
+    "E7": ["G19a"],
+    "E8": ["G19a"],
+    "E9": ["G19a"],
+    "E10": ["G19a"],
+    "E10a": ["G19a"],
+    "E11a": ["G19a"],
+    "E12b": ["G6", "G19b"],
+    "E12c": ["G6", "G19b"],
+    "E13": ["G6", "G19b"],
+    "E15": ["G6", "G19b"],
+    "E16": ["G6", "G19b"],
+    "E17": ["G6", "G19b"],
+    "E18": ["G6", "G19b"],
 }
 # Wpisy docelowe (pełne bramki), do których wraca każdy wpis przejściowy (ADR-0013 pkt 4).
 TARGET = {
@@ -228,6 +245,20 @@ TARGET = {
     "E12d": ["G6", "G9", "G10", "G11"],
     "E19a": ["G9", "G11"],
     "E19b": ["G12", "G19a"],
+    "E5": ["G4"],
+    "E7": ["G5"],
+    "E8": ["G5", "G7"],
+    "E9": ["G7", "G8"],
+    "E10": ["G4"],
+    "E10a": ["G10", "G7", "G5"],
+    "E11a": ["G9", "G11"],
+    "E12b": ["G6", "G9", "G10", "G11"],
+    "E12c": ["G6", "G9", "G10", "G11"],
+    "E13": ["G9", "G6", "G12"],
+    "E15": ["G12", "G13", "G14b"],
+    "E16": ["G15"],
+    "E17": ["G16"],
+    "E18": ["G16", "G13", "G11a"],
 }
 FULL_PRODUCT = {
     "E0": [],
@@ -235,25 +266,11 @@ FULL_PRODUCT = {
     "E2": ["G1"],
     "E3": ["G2"],
     "E4": ["G3"],
-    "E5": ["G4"],
     "E6": ["G2", "G3"],
-    "E7": ["G5"],
-    "E8": ["G5", "G7"],
-    "E9": ["G7", "G8"],
-    "E10": ["G4"],
-    "E10a": ["G10", "G7", "G5"],
-    "E11a": ["G9", "G11"],
     "E12a": ["G2"],
-    "E12b": ["G6", "G9", "G10", "G11"],
-    "E12c": ["G6", "G9", "G10", "G11"],
-    "E13": ["G9", "G6", "G12"],
     "E14a": ["G9", "G11", "G12"],
     "E14b": ["G14a", "G3"],
     "E14c": ["G14b", "G15"],
-    "E15": ["G12", "G13", "G14b"],
-    "E16": ["G15"],
-    "E17": ["G16"],
-    "E18": ["G16", "G13", "G11a"],
     "E19c": ["G19a"],
     **MOZG_AI,
 }
@@ -308,7 +325,9 @@ def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
 
     for stage, gates in TRANSITIONAL.items():
         latest = max(recorded(g) for g in gates)
-        for work_gate in reqs.maps["praca"][stage]:
+        # Etapy bez wpisu w mapie `praca` (E10a, E11a, E13, E15–E18: odłożone do produktu) nie
+        # mają bramek pracy do poświadczenia.
+        for work_gate in reqs.maps["praca"].get(stage, []):
             assert recorded(work_gate) <= latest, (stage, work_gate)
 
 
@@ -317,9 +336,9 @@ def test_repo_requirements_follow_adr_0008() -> None:
     assert set(reqs.maps["praca"]) == WORK_STAGES
     for stage in ("E10a", "E11a", "E13", "E14a", "E14b", "E14c", "E15", "E16", "E18"):
         assert stage not in reqs.maps["praca"], stage
-    # E5 w ścieżce pracy wymaga bramki pracy G4p, w produkcie pełnej G4.
+    # E5 w ścieżce pracy wymaga bramki pracy G4p, w produkcie pełnej G4 (do jej dowodu G19a).
     assert reqs.maps["praca"]["E5"] == ["G4p"]
-    assert reqs.maps["produkt"]["E5"] == ["G4"]
+    assert reqs.maps["produkt"]["E5"] == ["G19a"]  # przyspieszenie 20.12.2026; pełne: G4
     assert reqs.maps["praca"]["E12b"] == ["G6p", "G9p", "G11p"]
     # Rozszerzenie 07.12.2026: LLM po SHAP i ocenie E9; panel po zaliczonych bramkach pracy,
     # bez G6p2 i G10p (zamykają się z panelem i po kluczu właściciela, roadmapa R2).
@@ -614,8 +633,10 @@ def test_e12d_label_requires_g19b_in_product_track(monkeypatch: pytest.MonkeyPat
 
 def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.MonkeyPatch) -> None:
     """Etykiety otwartych PR-ów E19 i Mózgu AI (E11) oraz E19a–c przechodzą, gdy G19a i G19b
-    mają dowód; etap produktu bez pełnej bramki (E5: G4) jest czerwony (ADR-0013 pkt 4)."""
-    passed = {"G19a", "G19b", "G3", "G2"}
+    mają dowód (ADR-0013 pkt 4); od reguły przyspieszenia (20.12.2026) także etapy produktu
+    E5–E13 i E15–E18, gdy mają dowód G19a albo G6 i G19b. Bot (E14a–c) zostaje przy pełnych
+    bramkach, a bez dowodu bramki przejściowej etap jest czerwony."""
+    passed = {"G19a", "G19b", "G3", "G2", "G6"}
 
     def only_passed(gate: str, *_args: str) -> list[str]:
         return [] if gate in passed else ["brak dowodu"]
@@ -623,7 +644,15 @@ def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.Monk
     monkeypatch.setattr(gate_guard, "check_gate", only_passed)
     for label in ("E11", "E19a", "E19b", "E19c", "E12d", "E4", "E6"):
         assert gate_guard.main(["g", "--labels", label]) == 0, label
-    for label in ("E5", "E10", "E12b", "E13", "E14a"):
+    for label in ("E5", "E7", "E8", "E9", "E10", "E10a", "E11a", "E12b", "E13", "E15", "E18"):
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
+    for label in ("E14a", "E14b", "E14c", "E20b"):
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+    passed.discard("G6")
+    for label in ("E12b", "E13", "E16"):
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+    passed.discard("G19a")
+    for label in ("E5", "E9", "E11a"):
         assert gate_guard.main(["g", "--labels", label]) == 1, label
 
 

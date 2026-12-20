@@ -47,8 +47,23 @@
 # PR (E11: pierwszy PR rozmowy 06; E12d: pierwszy PR rozmowy 07). Każdy powrót: próbna
 # symulacja gate_guard dla otwartych PR-ów (docs/produkt/koordynacja.md) i niezależny recenzent;
 # test test_transitional_entries_end_when_targets_pass pada, gdy pełne bramki wpisu mają dowód,
-# a wpis nadal jest przejściowy. Etapy E4–E18 mają w mapie `produkt` pełne zależności poza
-# dwoma wyjątkami wyżej: E11 i E12d (podetap E12).
+# a wpis nadal jest przejściowy. Od 20.12.2026 przejściowe są też etapy E5–E13 i E15–E18
+# (reguła przyspieszenia niżej); pełne zostają E4, E6, E12a i E14a–E14c.
+#
+# REGUŁA PRZYSPIESZENIA (ADR-0013 „Zmiany” 20.12.2026; decyzja właściciela: „nie czekamy az
+# jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda
+# odemnie”). Rozmowy produktu 03–11 startują od razu, bez czekania na pełne bramki etapów
+# poprzednich. Wpisy etapów E5–E13 i E15–E18 w mapie `produkt` wymagają do tego czasu pełnych
+# bramek, które JUŻ mają dowód na `main` i które przechodnio poświadczają bramki pracy etapu
+# (ta sama zasada co wyżej): G19a (zaliczona 15.12.2026, po wszystkich bramkach pracy G4p…G12p3
+# i G8p2) dla etapów danych, modeli, fuzji, LLM i backtestu; G6 i G19b (bezpieczeństwo kont
+# i strona) dla etapów interfejsu, alertów, bezpieczeństwa, produkcji i Solany. Kryteria pełnych
+# bramek w testy.md się NIE zmieniają: etap jest zaliczony dopiero z dowodem `G<nr>.passed.json`
+# swojej pełnej bramki, a każdy wpis wraca do pełnego, gdy jego pełne bramki mają dowód (test
+# test_transitional_entries_end_when_targets_pass). E14a–E14c (bot, pieniądze; kroki M6–M7
+# Mózgu AI) zostają pełne: tryb papierowy i testnet bez zmian, decyzję o nich podejmuje rozmowa
+# Mózgu AI z właścicielem. Twarde stopy z CLAUDE.md (koszty, np. płatny serwer w E16, prawdziwy
+# handel, klucze właściciela) obowiązują bez zmian: etykieta nie daje zgody na wydatki.
 #
 # Mózg AI (ADR-0012, decyzja M11): wpisy E20a–E20c i E21a–E21c dodał PR kodu M1 rozmowy
 # Mózgu AI (17.12.2026; PR-y #350 i #355 szły jeszcze pod przejściowym E11), z niezależnym
@@ -96,31 +111,32 @@ produkt:
   E2: [G1]
   E3: [G2]
   E4: [G3]
-  E5: [G4]
+  E5: [G19a] # przyspieszenie (wyżej); pełne: [G4]
   E6: [G2, G3]
-  E7: [G5]
-  E8: [G5, G7]
-  E9: [G7, G8]
-  # Roadmapa: „G9 (narracja), G4 (newsy mogą ruszać od G4 równolegle)”. Automat wymaga G4;
-  # PR dotykający narracji (Narrator) wymaga też G9, co sprawdza przegląd PR.
-  E10: [G4]
-  E10a: [G10, G7, G5]
+  E7: [G19a] # przyspieszenie; pełne: [G5]
+  E8: [G19a] # przyspieszenie; pełne: [G5, G7]
+  E9: [G19a] # przyspieszenie; pełne: [G7, G8]
+  # Roadmapa: „G9 (narracja), G4 (newsy mogą ruszać od G4 równolegle)”. Automat wymaga G4
+  # (do jej dowodu G19a, reguła przyspieszenia); PR dotykający narracji (Narrator) wymaga też G9,
+  # co sprawdza przegląd PR.
+  E10: [G19a] # przyspieszenie; pełne: [G4]
+  E10a: [G19a] # przyspieszenie; pełne: [G10, G7, G5]
   E11: [G19a] # przejściowo (wyżej); pełne: [G5, G9]
-  E11a: [G9, G11]
+  E11a: [G19a] # przyspieszenie; pełne: [G9, G11]
   E12a: [G2]
-  E12b: [G6, G9, G10, G11]
+  E12b: [G6, G19b] # przyspieszenie; pełne: [G6, G9, G10, G11]
   # Rozszerzenie 07.12.2026: widoki AI i konta (roadmapa E12, „E12c”); w produkcie jak E12b.
-  E12c: [G6, G9, G10, G11]
+  E12c: [G6, G19b] # przyspieszenie; pełne: [G6, G9, G10, G11]
   # Frontend kinowy (ADR-0010, roadmapa „E12d”): w produkcie jak E12b i E12c.
   E12d: [G19b] # przejściowo (wyżej); pełne: [G6, G9, G10, G11]
-  E13: [G9, G6, G12]
+  E13: [G6, G19b] # przyspieszenie; pełne: [G9, G6, G12]
   E14a: [G9, G11, G12]
   E14b: [G14a, G3]
   E14c: [G14b, G15]
-  E15: [G12, G13, G14b]
-  E16: [G15]
-  E17: [G16]
-  E18: [G16, G13, G11a]
+  E15: [G6, G19b] # przyspieszenie; pełne: [G12, G13, G14b]
+  E16: [G6, G19b] # przyspieszenie; pełne: [G15] (koszty: twardy stop bez zmian)
+  E17: [G6, G19b] # przyspieszenie; pełne: [G16]
+  E18: [G6, G19b] # przyspieszenie; pełne: [G16, G13, G11a]
   E19a: [G19a] # przejściowo (wyżej); pełne: [G9, G11]
   E19b: [G19a, G19b] # przejściowo (wyżej); pełne: [G12, G19a]
   E19c: [G19a]

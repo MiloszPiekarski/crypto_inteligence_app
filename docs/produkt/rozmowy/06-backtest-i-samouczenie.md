@@ -76,6 +76,13 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
 
 ## 3. Warunek startu
 
+**Od 20.12.2026 (reguła przyspieszenia, ADR-0013 „Zmiany”, decyzja właściciela
+„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu; warunki startu niżej nie obowiązują. Etykieta etapu
+przechodzi `gate-guard` dzięki wpisowi przejściowemu w `gates/requirements.yaml`; zaliczenie
+etapu nadal wymaga pełnej bramki z kryteriami z `testy.md`. Pracujesz na tym, co dziś jest
+na `main` (dane i cechy z bramek pracy), i zapisujesz w pliku stanu, co trzeba będzie
+sprawdzić ponownie po zaliczeniu bramek poprzednich etapów. Twarde stopy bez zmian.
+
 **Po G9 i G20b** (krok M2 Mózgu AI) oraz gdy **nie ma otwartych PR-ów ścieżki sygnałów
 i Mózgu AI z etykietą `E11`** (`gh api …/pulls?state=open`). Twój **pierwszy PR przywraca
 w `gates/requirements.yaml` wpis `E11: [G5, G9]`** (koniec reguły przejściowej, ADR-0013 pkt 4):
@@ -87,6 +94,12 @@ rozmowę krótkim raportem. Wolno ci przygotować plan i dokumentację (bez PR z
 którego `gate-guard` by nie przepuścił).
 
 ## 4. Zakres
+
+**Uwaga z rozmowy 03 (#407, 19.12.2026):** `backtest/_impl/data.py` przy odtwarzaniu z
+`known_at` czyta bieżące `candles_ref`, a cechy czytają już `candles_ref_versions` (wersje ceny
+referencyjnej). Bez zaglądania w przyszłość, ale niespójnie: przełącz zapytanie na
+`candles_ref_versions` i daj kontu procesu api prawo SELECT na tej tabeli (rola w
+`infra/compose/staging/ensure-api-role.sh` w uzgodnieniu z jej właścicielem), z testem.
 
 1. **E11:** pełny DSL (uniwersum, wyjścia, wielkość pozycji, limity, short), tryb wektorowy
    (tylko jeśli potrzebny obok silnika M2; decyzja z pomiarem), kolejka arq z limitami

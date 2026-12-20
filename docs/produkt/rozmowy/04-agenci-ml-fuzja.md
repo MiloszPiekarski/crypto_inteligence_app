@@ -76,6 +76,13 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
 
 ## 3. Warunek startu
 
+**Od 20.12.2026 (reguła przyspieszenia, ADR-0013 „Zmiany”, decyzja właściciela
+„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu; warunki startu niżej nie obowiązują. Etykieta etapu
+przechodzi `gate-guard` dzięki wpisowi przejściowemu w `gates/requirements.yaml`; zaliczenie
+etapu nadal wymaga pełnej bramki z kryteriami z `testy.md`. Pracujesz na tym, co dziś jest
+na `main` (dane i cechy z bramek pracy), i zapisujesz w pliku stanu, co trzeba będzie
+sprawdzić ponownie po zaliczeniu bramek poprzednich etapów. Twarde stopy bez zmian.
+
 **Po zaliczeniu G5** (rozmowa 03). E8 po G7, E9 po G8. Tryb cienia, dryf i retrening (E8-6…E8-8)
 biorą mechanizm z kroku M6 Mózgu AI, więc G8 domykasz po G21c albo z uczciwym raportem, czego
 brakuje.

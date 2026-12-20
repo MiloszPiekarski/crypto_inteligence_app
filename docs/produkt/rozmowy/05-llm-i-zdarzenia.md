@@ -76,6 +76,13 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
 
 ## 3. Warunek startu
 
+**Od 20.12.2026 (reguła przyspieszenia, ADR-0013 „Zmiany”, decyzja właściciela
+„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu; warunki startu niżej nie obowiązują. Etykieta etapu
+przechodzi `gate-guard` dzięki wpisowi przejściowemu w `gates/requirements.yaml`; zaliczenie
+etapu nadal wymaga pełnej bramki z kryteriami z `testy.md`. Pracujesz na tym, co dziś jest
+na `main` (dane i cechy z bramek pracy), i zapisujesz w pliku stanu, co trzeba będzie
+sprawdzić ponownie po zaliczeniu bramek poprzednich etapów. Twarde stopy bez zmian.
+
 **Po G4 i po G21b** (krok M5 Mózgu AI: newsy z RSS, katalog zdarzeń, analityk LLM). Budżet LLM to
 **W3** (ADR-0012): do „tak” właściciela z kwotą pracujesz wyłącznie na atrapie i nagranych
 odpowiedziach. Zgłoszenia `tech-debt` warstwy LLM (punkt 4 zakresu) też czekają na start

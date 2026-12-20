@@ -76,6 +76,13 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
 
 ## 3. Warunek startu
 
+**Od 20.12.2026 (reguła przyspieszenia, ADR-0013 „Zmiany”, decyzja właściciela
+„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu; warunki startu niżej nie obowiązują. Etykieta etapu
+przechodzi `gate-guard` dzięki wpisowi przejściowemu w `gates/requirements.yaml`; zaliczenie
+etapu nadal wymaga pełnej bramki z kryteriami z `testy.md`. Pracujesz na tym, co dziś jest
+na `main` (dane i cechy z bramek pracy), i zapisujesz w pliku stanu, co trzeba będzie
+sprawdzić ponownie po zaliczeniu bramek poprzednich etapów. Twarde stopy bez zmian.
+
 **Po G6, G9, G10 i G11** (sprawdź `docs/gates/G6.passed.json`, `G9`, `G10`, `G11` na `main`).
 Wcześniej frontend zmienia tylko trwająca rozmowa interfejsu E12d (poprawki sceny pod
 etykietą `E12d`, reguła przejściowa: G19b); praca pełnego E12 przed tymi bramkami byłaby
