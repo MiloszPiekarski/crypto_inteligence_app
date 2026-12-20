@@ -142,7 +142,7 @@ def api_url(db_url: str) -> str:
         )
         admin.execute(
             "GRANT SELECT ON assets, instruments, candles_ref, dq_status, agents, evidence, "
-            f"forecast_outcomes, assessments, signals TO {API_ROLE}"
+            f"forecast_outcomes, assessments, signals, volatility_ledger TO {API_ROLE}"
         )
         admin.execute(f"ALTER ROLE {API_ROLE} SET default_transaction_read_only = on")
     params = conninfo_to_dict(db_url.replace("postgresql+psycopg://", "postgresql://"))
