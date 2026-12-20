@@ -6,6 +6,7 @@ uruchamia ten sam scenariusz na obu i porównuje wynik.
 
 from __future__ import annotations
 
+import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -172,6 +173,27 @@ class InMemoryStore:
         found = found[-limit:] if limit > 0 else []
         flagged = {c.ts_ms for c in found if (exchange, symbol, c.ts_ms) in self.flagged}
         return found, flagged
+
+    def sample_candles(self, n: int, seed: int, before_ms: int) -> list[Candle]:
+        """Losowe zapisane świece 1 h sprzed `before_ms` (weryfikacja E4-10)."""
+        pool = sorted(
+            (c for c in self.candles.values() if c.ts_ms < before_ms),
+            key=lambda c: (c.exchange, c.symbol, c.ts_ms),
+        )
+        # losowanie próbki do weryfikacji (nie kryptografia)
+        return random.Random(seed).sample(pool, min(n, len(pool)))  # noqa: S311
+
+    def hourly(self, exchange: str, symbol: str, time_range: TimeRange) -> list[Candle]:
+        return sorted(
+            (
+                c
+                for (ex, sym, ts), c in self.candles.items()
+                if ex == exchange
+                and sym == symbol
+                and time_range.start_ms <= ts < time_range.end_ms
+            ),
+            key=lambda c: c.ts_ms,
+        )
 
     def good_at(self, symbol: str, ts: Iterable[int]) -> dict[int, dict[str, Candle]]:
         wanted = set(ts)

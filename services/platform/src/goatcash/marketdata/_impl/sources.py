@@ -127,7 +127,9 @@ class _CcxtSpotSource:
     def _default_client(self) -> ccxt.Exchange:  # pragma: no cover (nadpisywane)
         raise NotImplementedError
 
-    def _fetch_page(self, exchange_symbol: str, interval: str, start_ms: int) -> list[object]:
+    def _fetch_page(
+        self, exchange_symbol: str, interval: str, start_ms: int, interval_ms: int
+    ) -> list[object]:
         """Jedna strona świec zaczynająca się od `start_ms` (surowe wiersze, dowolna kolejność)."""
         raise NotImplementedError  # pragma: no cover (nadpisywane)
 
@@ -199,7 +201,9 @@ class _CcxtSpotSource:
         cursor = time_range.start_ms
         while cursor < time_range.end_ms:
             start = cursor
-            rows = self._call(lambda s=start: self._fetch_page(exchange_symbol, interval, s))
+            rows = self._call(
+                lambda s=start: self._fetch_page(exchange_symbol, interval, s, interval_ms)
+            )
             for raw in rows:
                 row = cast(Sequence[object], raw)
                 candle = candle_from_row(
@@ -238,13 +242,15 @@ class OkxSource(_CcxtSpotSource):
 
     exchange_id = "okx"
     page_limit = 100
-    interval_param: ClassVar[Mapping[str, str]] = {"1h": "1H"}
+    # 4Hutc: świece 4 h wyrównane do UTC (`4H` OKX liczy od 00:00 czasu Hongkongu)
+    interval_param: ClassVar[Mapping[str, str]] = {"1h": "1H", "4h": "4Hutc"}
 
     def _default_client(self) -> ccxt.Exchange:
         return ccxt.okx({"enableRateLimit": True, "options": {"fetchMarkets": {"types": ["spot"]}}})
 
-    def _fetch_page(self, exchange_symbol: str, interval: str, start_ms: int) -> list[object]:
-        interval_ms = TIMEFRAME_MS["1h"]
+    def _fetch_page(
+        self, exchange_symbol: str, interval: str, start_ms: int, interval_ms: int
+    ) -> list[object]:
         response = _implicit(self._client, "publicGetMarketHistoryCandles")(
             {
                 "instId": exchange_symbol,
@@ -269,15 +275,16 @@ class BybitSource(_CcxtSpotSource):
 
     exchange_id = "bybit"
     page_limit = 1000
-    interval_param: ClassVar[Mapping[str, str]] = {"1h": "60"}
+    interval_param: ClassVar[Mapping[str, str]] = {"1h": "60", "4h": "240"}
 
     def _default_client(self) -> ccxt.Exchange:
         return ccxt.bybit(
             {"enableRateLimit": True, "options": {"fetchMarkets": {"types": ["spot"]}}}
         )
 
-    def _fetch_page(self, exchange_symbol: str, interval: str, start_ms: int) -> list[object]:
-        interval_ms = TIMEFRAME_MS["1h"]
+    def _fetch_page(
+        self, exchange_symbol: str, interval: str, start_ms: int, interval_ms: int
+    ) -> list[object]:
         response = _implicit(self._client, "publicGetV5MarketKline")(
             {
                 "category": "spot",
