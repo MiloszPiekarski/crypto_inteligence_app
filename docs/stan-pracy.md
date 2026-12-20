@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-19
+**Ostatnia aktualizacja:** 2026-12-20
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -249,6 +249,19 @@ i znak tylko na poziomie obietnicy ≥ 60%, który trzymał pewność w teście.
 recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`) kalibracja liczona na żywo z ostatnich
 90 dni `funding_rates`; do czasu, aż baza ma 90 dni rozliczeń (ingest po wdrożeniu uzupełnia
 historię do 120 dni), strona mówi, że prognozy nie ma. SELECT na `funding_rates` dla api.
+
+## Mózg AI: M2 i M3 bez czekania na bramki (20.12.2026, decyzja M51)
+
+Polecenie właściciela: „nie czekamy aż jakieś bramki się zrobią – lecimy dalej z robotą …
+jest zgoda ode mnie”. Etykiety `E20b` (M2, laboratorium) i `E20c` (M3, modele) mają wpis
+przejściowy [G19a] w obu mapach `gates/requirements.yaml`; wracają do [G20a] i [G20b] po
+dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal tylko z jego
+bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
+wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
+roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
+Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione). Dalej:
+M43 (czas odbioru i przepływ arkusza w Parquet, `VERSION` 2), potem kod M2 według
+`docs/mozg-ai/plan-m2.md`; G20a domykamy 24.12.2026 raportem tygodnia.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

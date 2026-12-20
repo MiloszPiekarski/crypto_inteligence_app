@@ -56,8 +56,13 @@
 # więc wpis tylko w `praca` dawałby „etap należy do ścieżki praca”) i z etykietami
 # w scripts/github-setup.sh (test test_requirements_cover_every_stage_label). Zależności według
 # tabeli „Ścieżka Mózgu AI” w roadmapie: E20a: [G19a], E20b: [G20a], E20c: [G20b],
-# E21a: [G20c], E21b: [G21a], E21c: [G21b]; to pełne bramki, więc reguła przejściowa ich
-# nie dotyczy. Krok M7 (bot) to E14b i E14c: ich zależności w tej mapie (G14a, G3; G14b, G15)
+# E21a: [G20c], E21b: [G21a], E21c: [G21b]. Wyjątek (decyzja M51, polecenie właściciela
+# 20.12.2026 „nie czekamy aż bramki się zrobią … jest zgoda ode mnie”): kroki M2 i M3 idą
+# równolegle z domykaniem poprzednich, więc E20b i E20c mają wpis przejściowy [G19a] (ten
+# sam wpis co E20a) w obu mapach; wracają do pełnych [G20a] i [G20b], gdy te bramki mają
+# dowód (test_transitional_entries_end_when_targets_pass). Zaliczenie kroku nadal wymaga jego
+# bramki; kolejność dowodów pilnuje test_mozg_ai_gate_proofs_follow_step_order.
+# Krok M7 (bot) to E14b i E14c: ich zależności w tej mapie (G14a, G3; G14b, G15)
 # uzgadnia rozmowa Mózgu AI przed M7 (docs/produkt/inwentaryzacja.md, E14).
 sciezka: produkt
 
@@ -84,8 +89,8 @@ praca:
   # Mózg AI (ADR-0012, decyzja M11; dodane w PR kodu M1 z niezależnym recenzentem,
   # docs/recenzje/mozg-ai-m1-bramki.md): zależności według tabeli „Ścieżka Mózgu AI”.
   E20a: [G19a]
-  E20b: [G20a]
-  E20c: [G20b]
+  E20b: [G19a] # przejściowo (decyzja M51); pełne: [G20a]
+  E20c: [G19a] # przejściowo (decyzja M51); pełne: [G20b]
   E21a: [G20c]
   E21b: [G21a]
   E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c
@@ -127,8 +132,8 @@ produkt:
   # Mózg AI (ADR-0012, decyzja M11; dodane w PR kodu M1 z niezależnym recenzentem,
   # docs/recenzje/mozg-ai-m1-bramki.md): zależności według tabeli „Ścieżka Mózgu AI”.
   E20a: [G19a]
-  E20b: [G20a]
-  E20c: [G20b]
+  E20b: [G19a] # przejściowo (decyzja M51); pełne: [G20a]
+  E20c: [G19a] # przejściowo (decyzja M51); pełne: [G20b]
   E21a: [G20c]
   E21b: [G21a]
   E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c
