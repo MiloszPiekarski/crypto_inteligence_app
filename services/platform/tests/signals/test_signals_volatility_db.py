@@ -1,5 +1,5 @@
 """Dziennik prognoz wahań w Postgresie (S27b): odczyt, rozliczenie kontem magazynu, niezmienność
-po rozliczeniu i odrzucenie zapisu po 00:15 UTC (migracja 0024). Marker `migration` (Docker)."""
+po rozliczeniu i odrzucenie zapisu po 00:15 UTC (migracja 0025). Marker `migration` (Docker)."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def url() -> Iterator[str]:
         u = pg.get_connection_url()
         cfg = Config(str(PLATFORM / "alembic.ini"))
         os.environ["GOATCASH_DATABASE_URL"] = u.replace("postgresql://", "postgresql+psycopg://")
-        command.upgrade(cfg, "0024")
+        command.upgrade(cfg, "0025")
         with psycopg.connect(u, autocommit=True) as c:
             c.execute(INSERT, ("BTC", -1, "open"))
             c.execute(INSERT, ("ETH", None, "abstain"))

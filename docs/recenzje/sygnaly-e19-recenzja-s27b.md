@@ -1,6 +1,6 @@
 # Recenzja S27b: prognoza wahań na żywo (`git diff 56c16c7 9c3c8e5`)
 
-Recenzent niezależny (osobny agent), 20.12.2026. Zakres: migracja 0023 (przenumerowana na 0024 po scaleniu #403), konta workera i api,
+Recenzent niezależny (osobny agent), 20.12.2026. Zakres: migracja 0023 (przenumerowana na 0025 po scaleniu #403 i #407), konta workera i api,
 `signals/_impl/volatility.py`, okablowanie workera, API, panel, atrapa, `ml/sygnaly/s27b_wahania.py --config`.
 Pliki czytane z commitu 9c3c8e5 (tymczasowy worktree, usunięty po recenzji).
 
@@ -204,7 +204,7 @@ z badaniem) jest poprawna i potwierdzona testami oraz własnymi próbami.
 | Ustalenie | Decyzja              | Co zmieniono                                                                                                                                                                                                                                                                                 |
 | --------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B1        | naprawiamy           | `live_state`: licznik dni do bieżącego dnia pętli (`enumerate`); test: 70 dni po 92%, potem 230 po 66% → „wyłączony” (stary kod: „potwierdzony”).                                                                                                                                            |
-| W1        | naprawiamy           | Kolumna `late` (migracja 0024, przy recenzji 0023): decyzja uzupełniona po końcu dnia z tych samych świec, twierdzenie = pudło, abstencja bez wpływu; tylko od pierwszego wpisu w dzienniku i najwyżej 3 dni wstecz; CHECK: zapis dopiero po końcu dnia; testy migracji, magazynu i zadania. |
+| W1        | naprawiamy           | Kolumna `late` (migracja 0025, przy recenzji 0023): decyzja uzupełniona po końcu dnia z tych samych świec, twierdzenie = pudło, abstencja bez wpływu; tylko od pierwszego wpisu w dzienniku i najwyżej 3 dni wstecz; CHECK: zapis dopiero po końcu dnia; testy migracji, magazynu i zadania. |
 | W2        | naprawiamy           | `live_from_day` w pliku typu (stały); API czyta dziennik od niego; `s27b_wahania.py odswiez` zmienia tylko współczynniki, datę i wersję (test; na tych samych danych te same współczynniki).                                                                                                 |
 | W3        | naprawiamy           | Powód: „nie przeszło preregistrowanego testu (trafność co najmniej 78% z korektą na sprawdzanie wielu par naraz)”.                                                                                                                                                                           |
 | W4        | naprawiamy           | Wyzwalacz: `created_at` i `settled_at` z `clock_timestamp()` dla każdego konta poza superużytkownikiem; test z kontem bez superużytkownika.                                                                                                                                                  |

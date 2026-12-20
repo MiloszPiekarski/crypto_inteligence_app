@@ -105,7 +105,7 @@ Para pokazuje twierdzenie, gdy jej trafność ≥ 78%, jej hipoteza przechodzi p
 
 ## Na żywo w aplikacji (S27b, wdrożenie)
 
-- Dziennik `volatility_ledger` (migracja 0024): decyzja dla 20 par zapisana przed faktem (baza
+- Dziennik `volatility_ledger` (migracja 0025): decyzja dla 20 par zapisana przed faktem (baza
   odrzuca zapis po 00:15 UTC dnia prognozy), rozliczenie po końcu dnia, niezmienne po
   rozliczeniu. Worker (`signals/_impl/volatility.py`) liczy zakres i cechy tą samą funkcją co
   badanie (test zgodności na tych samych świecach), ze świec Binance `ext_klines`.

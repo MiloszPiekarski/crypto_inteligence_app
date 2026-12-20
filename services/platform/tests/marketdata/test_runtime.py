@@ -97,10 +97,16 @@ def test_failure_of_one_pair_does_not_stop_others() -> None:
     ing, store, _ = setup(broken="ETH-USDT")
     logs: list[str] = []
     result = run_cycle(ing, store, lambda: 0, log=logs.append)
-    assert list(result.failed_pairs) == ["ETH-USDT"]
-    assert "SourceUnavailableError" in result.failed_pairs["ETH-USDT"]
-    assert any("ETH-USDT BŁĄD" in line for line in logs)
-    assert {sym for (_, sym, _) in store.candles} == {"BTC-USDT"}
+    # OKX nie odpowiada dla ETH: para idzie dalej z Bybit (audyt E4, ustalenie 4), błąd jest
+    # w wyniku cyklu i w logu, BTC bez zmian
+    assert list(result.failed_pairs) == ["ETH-USDT@okx"]
+    assert "SourceUnavailableError" in result.failed_pairs["ETH-USDT@okx"]
+    assert any("ETH-USDT@okx niedostępna" in line for line in logs)
+    assert {(ex, sym) for (ex, sym, _) in store.candles} == {
+        ("okx", "BTC-USDT"),
+        ("bybit", "BTC-USDT"),
+        ("bybit", "ETH-USDT"),
+    }
 
 
 def test_exchange_gap_is_described_and_status_ok() -> None:
