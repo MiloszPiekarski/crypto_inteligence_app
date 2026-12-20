@@ -819,6 +819,10 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      pełną rejestracją e-mailem, Helius przed rozmową 11), darmowe plany; odwracalne
      (unieważnienie klucza);
   7. przełącznik można cofnąć jednym PR-em (`sciezka: praca`).
+  8. kolejka scaleń GitHuba (merge queue) w rulesecie `main-protection`: rekomendacja „włączyć”,
+     bo przy 10+ równoległych rozmowach wymóg aktualnej gałęzi powoduje powtarzanie CI po każdym
+     scaleniu (np. #406: 5 razy); bezpłatne, odwracalne w ustawieniach rulesetu (konsola
+     właściciela: Settings → Rules → `main-protection` → „Require merge queue”).
 
 ## Aktualna ścieżka (do 16.12.2026): praca inżynierska (od 26.11.2026, ADR-0008; zakończona)
 

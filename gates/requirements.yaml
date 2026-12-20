@@ -41,10 +41,12 @@
 # - G19b zaliczona po G12p3 (a ta po G6p2, G12p, G12p2) i G19a, więc E12d (praca: G6p2, G12p,
 #   G12p2) wymaga G19b, a E19b (praca: G12p3, G19a) G19a i G19b.
 # Etykiety E12d używa tylko trwająca rozmowa interfejsu (poprawki sceny); praca pełnego E12
-# (rozmowa 07) startuje dopiero po G6, G9, G10, G11, pod etykietami E12b/E12c.
+# (rozmowa 07) idzie pod etykietami E12b/E12c (do 20.12.2026 dopiero po G6, G9, G10, G11; od
+# reguły przyspieszenia z wpisem przejściowym niżej).
 # Docelowe (pełne) wpisy są w komentarzu przy każdej linii. Wpis wraca do pełnego, gdy (1) jego
 # pełne bramki mają dowód albo (2) rozmowa produktu, która przejmuje etap, robi to w swoim
-# PR (E11: pierwszy PR rozmowy 06; E12d: pierwszy PR rozmowy 07). Każdy powrót: próbna
+# PR (do 20.12.2026: E11 w pierwszym PR rozmowy 06, E12d w pierwszym PR rozmowy 07; od reguły
+# przyspieszenia wpisy wracają do pełnych tylko po dowodzie pełnych bramek). Każdy powrót: próbna
 # symulacja gate_guard dla otwartych PR-ów (docs/produkt/koordynacja.md) i niezależny recenzent;
 # test test_transitional_entries_end_when_targets_pass pada, gdy pełne bramki wpisu mają dowód,
 # a wpis nadal jest przejściowy. Od 20.12.2026 przejściowe są też etapy E5–E13 i E15–E18
@@ -57,7 +59,11 @@
 # bramek, które JUŻ mają dowód na `main` i które przechodnio poświadczają bramki pracy etapu
 # (ta sama zasada co wyżej): G19a (zaliczona 15.12.2026, po wszystkich bramkach pracy G4p…G12p3
 # i G8p2) dla etapów danych, modeli, fuzji, LLM i backtestu; G6 i G19b (bezpieczeństwo kont
-# i strona) dla etapów interfejsu, alertów, bezpieczeństwa, produkcji i Solany. Kryteria pełnych
+# i strona) dla etapów interfejsu, alertów, bezpieczeństwa, produkcji i Solany. Uczciwie: etapy
+# bez wpisu w mapie `praca` (E10a, E11a, E13, E15–E18) nie mają bramek pracy do poświadczenia,
+# więc ich wpis to wyłącznie drzwi otwarte decyzją właściciela, nie poświadczenie gotowości.
+# Kolejność zaliczania pełnych bramek (dowód bramki etapu dopiero po dowodach bramek z jego
+# pełnego wpisu) pilnuje test test_stage_gate_not_before_its_targets. Kryteria pełnych
 # bramek w testy.md się NIE zmieniają: etap jest zaliczony dopiero z dowodem `G<nr>.passed.json`
 # swojej pełnej bramki, a każdy wpis wraca do pełnego, gdy jego pełne bramki mają dowód (test
 # test_transitional_entries_end_when_targets_pass). E14a–E14c (bot, pieniądze; kroki M6–M7

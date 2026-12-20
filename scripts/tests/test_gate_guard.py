@@ -314,6 +314,44 @@ def test_transitional_entries_end_when_targets_pass() -> None:
             )
 
 
+# Pełna bramka, którą zalicza etap (do testu kolejności zaliczania; E17 ma mini-bramki, a E12d
+# to poprawki sceny w ramach E12, więc nie mają tu wpisu).
+STAGE_GATE = {
+    "E5": "G5",
+    "E7": "G7",
+    "E8": "G8",
+    "E9": "G9",
+    "E10": "G10",
+    "E10a": "G10a",
+    "E11": "G11",
+    "E11a": "G11a",
+    "E12b": "G12",
+    "E12c": "G12",
+    "E13": "G13",
+    "E15": "G15",
+    "E16": "G16",
+    "E18": "G18",
+}
+
+
+def test_stage_gate_not_before_its_targets() -> None:
+    """Reguła przyspieszenia otwiera start etapów, nie kolejność zaliczania: dowód pełnej bramki
+    etapu może powstać dopiero po dowodach bramek z jego pełnego wpisu (recenzja przyspieszenia,
+    R1). gate_pass.py nie czyta map, więc pilnuje tego ten test."""
+    docs = gate_guard.ROOT / "docs/gates"
+
+    def recorded(gate: str) -> str:
+        return str(json.loads((docs / f"{gate}.passed.json").read_text())["recorded_at"])
+
+    assert set(STAGE_GATE) <= set(TARGET)
+    for stage, own in STAGE_GATE.items():
+        if not (docs / f"{own}.passed.json").is_file():
+            continue
+        for dep in TARGET[stage]:
+            assert (docs / f"{dep}.passed.json").is_file(), (stage, own, dep)
+            assert recorded(dep) <= recorded(own), (stage, own, dep)
+
+
 def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
     """Bramka przejściowa poświadcza bramki pracy etapu: każda bramka pracy z mapy `praca`
     tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej."""
@@ -654,6 +692,16 @@ def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.Monk
     passed.discard("G19a")
     for label in ("E5", "E9", "E11a"):
         assert gate_guard.main(["g", "--labels", label]) == 1, label
+    # Każdy wpis przejściowy: przechodzi przy wszystkich swoich bramkach i pada po usunięciu
+    # dowolnej z nich (recenzja przyspieszenia, R6).
+    for label, gates in TRANSITIONAL.items():
+        passed.clear()
+        passed.update(gates)
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
+        for gate in gates:
+            passed.clear()
+            passed.update(set(gates) - {gate})
+            assert gate_guard.main(["g", "--labels", label]) == 1, (label, gate)
 
 
 def test_gate_names_are_ascii_only() -> None:

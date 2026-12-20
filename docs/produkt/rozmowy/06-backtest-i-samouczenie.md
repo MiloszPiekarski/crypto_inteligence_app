@@ -77,16 +77,24 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
 ## 3. Warunek startu
 
 **Od 20.12.2026 (reguła przyspieszenia, ADR-0013 „Zmiany”, decyzja właściciela
-„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu; warunki startu niżej nie obowiązują. Etykieta etapu
-przechodzi `gate-guard` dzięki wpisowi przejściowemu w `gates/requirements.yaml`; zaliczenie
-etapu nadal wymaga pełnej bramki z kryteriami z `testy.md`. Pracujesz na tym, co dziś jest
-na `main` (dane i cechy z bramek pracy), i zapisujesz w pliku stanu, co trzeba będzie
-sprawdzić ponownie po zaliczeniu bramek poprzednich etapów. Twarde stopy bez zmian.
+„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu. Nie obowiązują tylko warunki startu **dotyczące pełnych bramek
+G4–G18** (etykieta etapu przechodzi `gate-guard` dzięki wpisowi przejściowemu w
+`gates/requirements.yaml`). Pozostałe warunki niżej obowiązują bez zmian: budżet LLM (W3)
+i praca na atrapie do jego zatwierdzenia, kroki Mózgu AI (M2, M5: budujesz tylko to, co od nich
+nie zależy, i niczego od nich nie przejmujesz), klucze i konta właściciela, `terraform apply`,
+DNS i wszystko, co kosztuje. Zaliczenie etapu nadal wymaga pełnej bramki z kryteriami
+z `testy.md`, a jej dowód dopiero po dowodach bramek, od których zależy. Pracujesz na tym, co
+dziś jest na `main`, i zapisujesz w pliku stanu, co sprawdzisz ponownie po zaliczeniu bramek
+poprzednich etapów. Do 24.12.2026 16:00 UTC obowiązuje zasada tygodnia pomiaru G20a
+(`koordynacja.md`, „CI i wdrożenie”): bez nowych usług, zadań cyklicznych, skanów i raportów
+na stagingu, scalenia poza pierwszymi 10 minutami godziny. Gałąź aktualizujesz względem `main`
+tuż przed scaleniem, przy zielonym CI (przy wielu rozmowach naraz każde scalenie wymusza
+ponowne CI innych).
 
-**Po G9 i G20b** (krok M2 Mózgu AI) oraz gdy **nie ma otwartych PR-ów ścieżki sygnałów
-i Mózgu AI z etykietą `E11`** (`gh api …/pulls?state=open`). Twój **pierwszy PR przywraca
-w `gates/requirements.yaml` wpis `E11: [G5, G9]`** (koniec reguły przejściowej, ADR-0013 pkt 4):
-symulacja `gate_guard` dla otwartych PR-ów (`koordynacja.md`) i niezależny recenzent.
+**Po G9 i G20b** (krok M2 Mózgu AI). Od reguły przyspieszenia (20.12.2026) wpis `E11` zostaje
+przejściowy (G19a) do dowodu G5 i G9; **nie przywracasz** pełnego `E11: [G5, G9]` w swoim PR
+(zablokowałby Twoje PR-y). Silnik minutowy M2 i rejestr prób należą do Mózgu AI: budujesz to,
+co od nich nie zależy.
 
 Jeśli warunek nie jest spełniony, nie piszesz kodu etapu: zapisujesz w swoim pliku stanu,
 czego brakuje (bramka, krok Mózgu AI, decyzja właściciela), i kończysz
@@ -136,8 +144,8 @@ osłabiasz; próg, którego nie da się osiągnąć, zostaje niezaliczony z uczc
 
 ## 7. Podział na PR-y (propozycja, popraw według faktów)
 
-1. **PR 1 (E11, kontrola bramek):** przywrócenie `E11: [G5, G9]` z recenzentem i symulacją
-   (mały, osobny).
+1. ~~PR 1 (E11, kontrola bramek): przywrócenie `E11: [G5, G9]`~~: nieaktualne od reguły
+   przyspieszenia (20.12.2026); wpis wraca do pełnego dopiero po dowodzie G5 i G9.
 2. **PR 2 (E11):** DSL, kolejka, szablony, strategie, fuzzing, `gates/G11.yaml`, dowód G11.
 3. **PR 3 (E11a):** `learning`, bandyta, strojenie, panel, `gates/G11a.yaml`, dowód.
 

@@ -223,6 +223,13 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   dodaj ją, gdy PR zmienia skrypty powłoki, `Makefile`, `gates/` albo joby bramek w `ci.yml`.
   Etykieta dodana po wypchnięciu nie uruchamia CI: dodaj ją przed ostatnim pushem albo
   uruchom `ci.yml` ręcznie na swojej gałęzi (`workflow_dispatch`, pełny przebieg).
+- **Wiele rozmów naraz (od reguły przyspieszenia 20.12.2026):** `main` wymaga gałęzi aktualnej
+  (strict), a pełne CI trwa ok. 45–60 min, więc każde scalenie wymusza ponowne CI otwartych
+  PR-ów. Zasady: gałąź aktualizujesz względem `main` dopiero, gdy Twoje CI jest zielone, tuż
+  przed scaleniem; zbierasz poprawki w jeden push; rozmowa, której CI kilka razy przegrało
+  wyścig, prosi rozmowę 01 o krótkie okno bez scaleń (jak dla #406). Właściciel może włączyć
+  kolejkę scaleń GitHuba (merge queue) w rulesecie `main-protection`, co usuwa wyścigi
+  (sprawa właściciela w `docs/stan-pracy.md`).
 - Kolejka macOS: konto ma 5 równoległych runnerów macOS, a `main` puszcza 4 joby macOS na
   przebieg (`gate-macos`), przebiegi na `main` idą jeden po drugim. Wdrożenie staging czeka
   na `ci-ok` swojego commitu najwyżej 120 min (`scripts/ci/wait-for-ci.sh`); gdy kilka
