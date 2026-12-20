@@ -141,8 +141,12 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   żywo). S27c: rekalibracja wachlarza, kalkulatora, zakresów w skrajnych wahaniach, strażnika.
   **Wynik S27b (20.12.2026): przechodzi** — 81% w teście 2024–2026 w obu wariantach, każdy rok
   ≥ 78,6%, 13 par (BTC, ETH, SOL, ATOM, AVAX w obu; AAVE, ADA, APT, LINK, TRX, UNI „spokojniej”;
-  DOT, NEAR „burzliwiej”). Następny krok: prognoza na stronie z dziennikiem na żywo (migracja,
-  worker do 00:15 UTC na świecach `ext_klines` Binance, API, panel, strażnik SPRT).
+  DOT, NEAR „burzliwiej”). **Na stronie** (gałąź `claude/E19-S27b-wahania-strona`, na #408):
+  dziennik `volatility_ledger` (migracja 0023), worker do 00:15 UTC na świecach `ext_klines`,
+  `GET /v1/assets/{id}/volatility`, panel „Jutro spokojniej czy burzliwiej?”, strażnik.
+  **Zadanie stałe:** co miesiąc odświeżyć `signals/config/wahania.json` (`uv run python
+  ml/sygnaly/s27b_wahania.py pobierz …` i `ocen … --config …`); po 45 dniach od 19.12.2026
+  (czyli od 02.02.2027) prognoza sama się wyłączy jako „model nieaktualny”.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez

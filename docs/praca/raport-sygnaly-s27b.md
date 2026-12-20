@@ -103,6 +103,24 @@ Para pokazuje twierdzenie, gdy jej trafność ≥ 78%, jej hipoteza przechodzi p
 | AAVE | 81,6% (n = 304, ✅) | 81,1% (n = 297)     | 56%      |
 | APT  | 82,6% (n = 288, ✅) | 80,3% (n = 294)     | 54%      |
 
+## Na żywo w aplikacji (S27b, wdrożenie)
+
+- Dziennik `volatility_ledger` (migracja 0023): decyzja dla 20 par zapisana przed faktem (baza
+  odrzuca zapis po 00:15 UTC dnia prognozy), rozliczenie po końcu dnia, niezmienne po
+  rozliczeniu. Worker (`signals/_impl/volatility.py`) liczy zakres i cechy tą samą funkcją co
+  badanie (test zgodności na tych samych świecach), ze świec Binance `ext_klines`.
+- `GET /v1/assets/{id}/volatility` i panel „Jutro spokojniej czy burzliwiej?” na stronie waluty:
+  twierdzenie tylko dla par i stron z ✅, z wynikiem tej pary w teście, wielkością efektu
+  i wynikiem na żywo; inaczej powód bez liczby.
+- **Odstępstwo od preregistracji (jawnie):** na żywo współczynniki pochodzą z pliku typu
+  `signals/config/wahania.json`, dopasowanego na danych do 18.12.2026 (`ml/sygnaly/s27b_wahania.py
+  ocen --config`), a nie z ponownego dopasowania co 30 dni w workerze. Plik starszy niż 45 dni
+  wyłącza prognozę („model nieaktualny”), więc odświeżenie co miesiąc jest obowiązkowe
+  (zadanie w `docs/stan-pracy.md`).
+- Strażnik: quasi-SPRT po dniach (H0 p = trafność testu ok. 80,6%, H1 p = 75%); przy wyniku jak
+  w teście „potwierdzone” wymaga zwykle ok. 200+ dni (dzień to jedna obserwacja), „wyłączone”
+  przy trafności bliżej 75% albo poniżej 72% po 30 dniach.
+
 ## Co dalej (z preregistracji)
 
 1. Prognoza na stronie waluty dla par i twierdzeń z ✅: trafność tej pary w teście z n, mediana

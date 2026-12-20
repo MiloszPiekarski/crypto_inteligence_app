@@ -368,6 +368,12 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("Za 7 dni");
   // decyzja S46: przed 30 dniami na żywo „Granica dotknięcia X%: … cena ani razu poniżej …”
   await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("cena ani razu poniżej");
+  // S27b: prognoza wahań na stronie BTC (atrapa: „spokojniej”, wynik testu BTC)
+  const wahania = page.getByTestId("prognoza-wahan");
+  await expect(wahania.getByTestId("wahania-wniosek")).toContainText(
+    "ceny BTC będą prawdopodobnie wahać się mniej niż wczoraj",
+  );
+  await expect(wahania).toContainText("nie kierunku");
   const kalkulator = page.getByTestId("kalkulator-stopu");
   await kalkulator.getByLabel("Stop w procentach od obecnej ceny").fill("5");
   await expect(kalkulator.getByTestId("kalkulator-wynik")).toContainText("5,0% poniżej");

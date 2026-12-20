@@ -126,6 +126,44 @@ function sygnalAktywa(symbol) {
   return plik(`signal-${symbol}`);
 }
 
+const TEKST_PORADY_API = plik("signal-BTC").disclaimer;
+
+// Prognoza wahań (S27b): BTC z twierdzeniem „spokojniej” (wynik testu BTC z pliku typu
+// `signals/config/wahania.json`), ETH z abstencją, reszta bez decyzji na dziś; „pusto”: brak
+// decyzji. Kształt z OpenAPI (`getAssetVolatility`), zgodność: web_fixtures_check.py.
+function wahania(symbol) {
+  const zywo = { days: 0, statements: 0, hits: 0, status: "testowy", reason: null };
+  const wspolne = {
+    asset: symbol,
+    target_day: null,
+    made_at: null,
+    side: null,
+    range_yesterday: null,
+    effect_median_ratio: null,
+    test: null,
+    live: zywo,
+    model_version: "s27b-20806",
+    disclaimer: TEKST_PORADY_API,
+  };
+  if (scenariusz === "pusto" || !["BTC", "ETH"].includes(symbol)) {
+    return { ...wspolne, state: "brak_decyzji" };
+  }
+  const dzien = {
+    target_day: "2026-12-06",
+    made_at: "2026-12-06T00:05:00Z",
+    range_yesterday: 0.112,
+  };
+  if (symbol === "ETH") return { ...wspolne, ...dzien, state: "abstencja" };
+  return {
+    ...wspolne,
+    ...dzien,
+    state: "prognoza",
+    side: "spokojniej",
+    effect_median_ratio: 0.6333,
+    test: { period_from: "2024-01-01", period_to: "2026-12-17", n: 249, accuracy: 0.8233 },
+  };
+}
+
 function przeglad() {
   const dane = plik("overview");
   if (scenariusz === "pusto") return { ...dane, items: [] };
@@ -816,7 +854,7 @@ async function trasa(metoda, url, cialo, naglowki) {
     }
   }
   const a = s.match(
-    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|outlook|evidence|candles|indicators|explanation|narrative|signal|future))?$/,
+    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|outlook|evidence|candles|indicators|explanation|narrative|signal|future|volatility))?$/,
   );
   if (a) {
     const symbol = SYMBOL[a[1]];
@@ -844,6 +882,8 @@ async function trasa(metoda, url, cialo, naglowki) {
         if (!["BTC", "ETH"].includes(symbol) || scenariusz === "pusto") return MALO_HISTORII;
         return { status: 200, cialo: plik(`future-${symbol}-${h}`) };
       }
+      case "volatility":
+        return { status: 200, cialo: wahania(symbol) };
       case "explanation":
       case "narrative":
         return aiAktywa(symbol, a[2]);
