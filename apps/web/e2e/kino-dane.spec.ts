@@ -141,7 +141,9 @@ test("Aktywo: perspektywa 24 h = liczby z API (/outlook), panel tylko przelicza 
   await expect(page.getByTestId("perspektywa-spadek")).toContainText(procent(p.drop.p, 0));
   await expect(page.getByTestId("perspektywa-wzrost")).toContainText(procent(p.rise.p, 0));
   const zm = page.getByTestId("perspektywa-zmiennosc");
-  await expect(zm).toContainText(`${liczba(p.volatility.ratio, 1)} raza większe niż zwykle`);
+  await expect(zm).toContainText(
+    `${liczba(p.volatility.ratio, 1)} raza większe niż typowo w ostatnich ${p.volatility.days} dniach`,
+  );
   await expect(zm).toContainText(
     `większe niż w ${procent(p.volatility.percentile, 0)} okresów 30-dniowych z ostatnich ${p.volatility.days} dni`,
   );

@@ -6,6 +6,7 @@ import {
   blokiTrafnosci,
   blokTrafnosci,
   KartaAgenta,
+  opisZakresu,
   porownanieBriera,
   trafnoscPoLudzku,
 } from "@/components/KartaAgenta";
@@ -458,7 +459,9 @@ describe("karta agenta", () => {
     // D13: zwroty proste exp(q) − 1, liczone niezależnie w Pythonie z danych dowodu:
     // q05 = −0,101306 → −9,63%, q95 = 0,103639 → 10,92%; VaR 1 − exp(−0,101306) = 9,634%
     // (agent zapisał też var_95_simple = 0,096343), CVaR 1 − exp(−0,151087) = 14,023%
-    expect(ryzyko).toContain("Zmiana ceny w 24 h w 9 na 10 przypadków: od −9,6% do 10,9%.");
+    expect(ryzyko).toContain(
+      "Zakres modelu na 24 h (miał obejmować 9 na 10 wyników, a obejmował 62%): od −9,6% do 10,9%.",
+    );
     expect(ryzyko).toContain(
       "W historii w jego zakresie „9 na 10” mieściło się 89% wyników (cel: ok. 90%). W prognozach sprawdzonych na żywo w jego zakresie „9 na 10” mieściło się 62% wyników",
     );
@@ -650,28 +653,32 @@ describe("stany", () => {
   });
 });
 
-describe("trafność agenta słowami (audyt 19.12.2026, C4)", () => {
+describe("trafność agenta słowami (audyt 19.12.2026, C4; S47)", () => {
   const blok = (brier: number) =>
     ({ n: 320, brier, brier_baseline_freq: 0.25, coverage_90: null }) as unknown as Parameters<
       typeof trafnoscPoLudzku
     >[0];
 
-  it("różnica poniżej 5% nie jest przewagą", () => {
+  it("niższy Brier bez testu istotności to nie „lepiej”", () => {
     expect(trafnoscPoLudzku(blok(0.2475), true)).toBe(
-      "W prognozach sprawdzonych na żywo ten agent zgadywał kierunek minimalnie lepiej niż zwykła częstość wzrostów (Brier niższy o 1,0%): za mało, żeby mówić o przewadze.",
+      "W prognozach sprawdzonych na żywo nie wykazano, że ten agent zgaduje kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o 1,0%, bez testu istotności).",
     );
-    expect(trafnoscPoLudzku(blok(0.2376))).toContain("minimalnie lepiej");
-  });
-
-  it("od 5% „lepiej”, ale z zastrzeżeniem o braku testu istotności", () => {
-    expect(trafnoscPoLudzku(blok(0.2375))).toBe(
-      "W historii ten agent zgadywał kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o 5,0%; bez testu istotności).",
-    );
+    expect(trafnoscPoLudzku(blok(0.2)) ?? "").not.toMatch(/zgadywał kierunek lepiej/);
   });
 
   it("poniżej 1% tak samo, wyższy Brier gorzej", () => {
     expect(trafnoscPoLudzku(blok(0.2499))).toContain("tak samo jak zwykła częstość");
     expect(trafnoscPoLudzku(blok(0.267), true)).toContain("gorzej niż zwykła częstość");
+  });
+});
+
+describe("zakres agenta „9 na 10” tylko przy zmierzonym pokryciu (S47)", () => {
+  it("87–93% w każdym pomiarze: „9 na 10”; inaczej zakres z tym, co obejmował", () => {
+    expect(opisZakresu([0.891, 0.9])).toBe("Zmiana ceny w 24 h w 9 na 10 przypadków:");
+    expect(opisZakresu([0.891, 0.853])).toBe(
+      "Zakres modelu na 24 h (miał obejmować 9 na 10 wyników, a obejmował 85%):",
+    );
+    expect(opisZakresu([])).toBe("Zakres modelu na 24 h (pokrycia jeszcze nie zmierzono):");
   });
 });
 

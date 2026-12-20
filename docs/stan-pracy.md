@@ -131,6 +131,18 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   95% w oknie rozliczenia i 5% po nim (zmierzone: zysk w 100% z 3171 wejść, najgorsze +0,08%;
   całość po rozliczeniu: najgorsze −2,69%). **Przed pierwszym prawdziwym wejściem:** cała
   kolejność na testnecie Deribit. Gałąź `claude/E19-S25-deribit-plan` (na S24).
+- **S27 (decyzja S47, 19.12.2026): „prawdziwe w ≥ 75%”.** Właściciel: każdy wynik prawdziwy
+  w ≥ 75%, research, niezależny audyt, praca bez pytań. Plan po audycie: `docs/praca/plan-75.md`.
+  S27a (gałąź `claude/E19-S27-trafnosc-75`, na S26): naprawa ingestu Deribit (HTTP 429 gubił
+  kontrakty ETH i BTC), ukrycie prognoz < 78% (wahania 64–66%, znak fundingu 68%), bez „lepiej
+  niż częstość” bez testu, zakres agenta „9 na 10” tylko przy pokryciu 87–93%. S27b: Q1 „jutro
+  spokojniej czy burzliwiej” (poglądowo 81% przy pokryciu 55% dni; większość daje reguła
+  średnia 30 dni + dzień tygodnia; okres testu już oglądany, więc „potwierdzone” po 100 dniach na
+  żywo). S27c: rekalibracja wachlarza, kalkulatora, zakresów w skrajnych wahaniach, strażnika.
+  **Wynik S27b (20.12.2026): przechodzi** — 81% w teście 2024–2026 w obu wariantach, każdy rok
+  ≥ 78,6%, 13 par (BTC, ETH, SOL, ATOM, AVAX w obu; AAVE, ADA, APT, LINK, TRX, UNI „spokojniej”;
+  DOT, NEAR „burzliwiej”). Następny krok: prognoza na stronie z dziennikiem na żywo (migracja,
+  worker do 00:15 UTC na świecach `ext_klines` Binance, API, panel, strażnik SPRT).
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez

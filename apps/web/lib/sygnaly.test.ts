@@ -199,12 +199,18 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     const t = pewnePrognozy(f24.confident, "BTC", 24);
     const b90 = f24.confident.bands.find((b) => b.level === 0.9);
     expect(b90).toBeDefined();
-    expect(t[0]).toContain("Wahania teraz: dużo niższe niż zwykle (poniżej 0,75 mediany");
+    expect(t[0]).toContain(
+      "Wahania teraz: dużo niższe niż w ostatnich 30 dniach (poniżej 0,75 ich mediany",
+    );
     expect(t[1]).toContain("Pasmo 90%: cena BTC za 24 godziny między");
     expect(t[1]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
     expect(t[1]).toContain(`w najgorszym roku w ${procent(b90?.worst_year ?? 0, 1)}`);
+    // S47: prognoza wahań z fikstury trafiała w teście poniżej 78%, więc jej nie ma
+    expect(f24.confident.volatility_accuracy ?? 0).toBeLessThan(0.78);
+    expect(t.some((x) => x.startsWith("W najbliższej dobie wahania"))).toBe(false);
+    const mocna = { ...f24.confident, volatility_accuracy: 0.8 };
     expect(
-      t.some((x) => x.startsWith("W najbliższej dobie wahania będą mniejsze niż mediana")),
+      pewnePrognozy(mocna, "BTC", 24).some((x) => x.startsWith("W najbliższej dobie wahania")),
     ).toBe(true);
     // każda pokazana prognoza trzymała pewność (reguła S27 liczona w API)
     const c = f24.confident;
@@ -536,7 +542,25 @@ describe("prognoza fundingu (S10b)", () => {
     expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
     expect(f.sign?.level).toBeLessThanOrEqual(0.95);
     const t = prognozaFundingu(f, "ETH", "UTC");
-    expect(t.some((x) => /^Znak kolejnej stawki \(poziom \d+%\): dodatnia/.test(x))).toBe(true);
+    // S47: znak trafiał w teście poniżej 78%, więc bez prognozy znaku, z jego wynikiem
+    expect(f.sign?.measured).toBeLessThan(0.78);
+    expect(t.some((x) => /^Znak kolejnej stawki \(poziom/.test(x))).toBe(false);
+    expect(t).toContainEqual(
+      expect.stringMatching(
+        /^Znaku kolejnej stawki nie podajemy: w teście taka prognoza trafiała w/,
+      ),
+    );
+    // znak z wynikiem ≥ 78% i ≥ 72% w każdym roku: pokazany
+    const mocny = { ...f, sign: f.sign ? { ...f.sign, measured: 0.8, worst_year: 0.75 } : null };
+    expect(
+      prognozaFundingu(mocny, "ETH", "UTC").some((x) => /^Znak kolejnej stawki \(poziom/.test(x)),
+    ).toBe(true);
+    const slabyRok = { ...f, sign: f.sign ? { ...f.sign, measured: 0.8, worst_year: 0.7 } : null };
+    expect(
+      prognozaFundingu(slabyRok, "ETH", "UTC").some((x) =>
+        /^Znak kolejnej stawki \(poziom/.test(x),
+      ),
+    ).toBe(false);
     const niska = prognozaFundingu({ ...f, sign: null, sign_omitted: "ponizej_60" }, "ETH", "UTC");
     expect(niska.some((x) => x.includes("szansa jest poniżej 60%"))).toBe(true);
     const bez = prognozaFundingu({ ...f, sign: null, sign_omitted: "brak_pomiaru" }, "ETH", "UTC");

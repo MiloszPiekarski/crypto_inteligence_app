@@ -1,0 +1,756 @@
+{
+  "m": 0.2,
+  "m_rule": null,
+  "grid": [
+    {
+      "n": 16122,
+      "hits": 11906,
+      "accuracy": 0.7384939833767523,
+      "p5": 0.7273341474828786,
+      "p_h0": 0.955,
+      "m": 0.05,
+      "coverage": 0.8804062909567497
+    },
+    {
+      "n": 13926,
+      "hits": 10664,
+      "accuracy": 0.7657618842452966,
+      "p5": 0.7537410061425055,
+      "p_h0": 0.017,
+      "m": 0.1,
+      "coverage": 0.7604849279161205
+    },
+    {
+      "n": 11927,
+      "hits": 9409,
+      "accuracy": 0.7888823677370672,
+      "p5": 0.7758006679531382,
+      "p_h0": 0.0,
+      "m": 0.15,
+      "coverage": 0.6513215377894277
+    },
+    {
+      "n": 9961,
+      "hits": 8075,
+      "accuracy": 0.8106615801626342,
+      "p5": 0.7974541837543985,
+      "p_h0": 0.0,
+      "m": 0.2,
+      "coverage": 0.543960244648318
+    },
+    {
+      "n": 8163,
+      "hits": 6788,
+      "accuracy": 0.8315570256033321,
+      "p5": 0.8178936834167161,
+      "p_h0": 0.0,
+      "m": 0.25,
+      "coverage": 0.4457732634338139
+    },
+    {
+      "n": 6526,
+      "hits": 5568,
+      "accuracy": 0.8532025743181122,
+      "p5": 0.8390223963203628,
+      "p_h0": 0.0,
+      "m": 0.3,
+      "coverage": 0.3563783311489733
+    },
+    {
+      "n": 5089,
+      "hits": 4438,
+      "accuracy": 0.8720770288858322,
+      "p5": 0.8572539136800224,
+      "p_h0": 0.0,
+      "m": 0.35,
+      "coverage": 0.2779051987767584
+    },
+    {
+      "n": 3963,
+      "hits": 3516,
+      "accuracy": 0.8872066616199848,
+      "p5": 0.8711445611509713,
+      "p_h0": 0.0,
+      "m": 0.4,
+      "coverage": 0.21641546526867628
+    },
+    {
+      "n": 3083,
+      "hits": 2772,
+      "accuracy": 0.8991242296464482,
+      "p5": 0.882793029652669,
+      "p_h0": 0.0,
+      "m": 0.45,
+      "coverage": 0.16835954565312364
+    },
+    {
+      "n": 2334,
+      "hits": 2132,
+      "accuracy": 0.9134532990574121,
+      "p5": 0.8954845339961816,
+      "p_h0": 0.0,
+      "m": 0.5,
+      "coverage": 0.12745740498034075
+    },
+    {
+      "n": 1762,
+      "hits": 1621,
+      "accuracy": 0.9199772985244041,
+      "p5": 0.8992532614008045,
+      "p_h0": 0.0,
+      "m": 0.55,
+      "coverage": 0.09622105723023154
+    },
+    {
+      "n": 1310,
+      "hits": 1211,
+      "accuracy": 0.9244274809160306,
+      "p5": 0.9011483223431123,
+      "p_h0": 0.0,
+      "m": 0.6,
+      "coverage": 0.07153778942769769
+    }
+  ],
+  "grid_rule": [
+    {
+      "n": 16937,
+      "hits": 11831,
+      "accuracy": 0.69852984589951,
+      "p5": 0.6828502151845195,
+      "p_h0": 1.0,
+      "m": 0.05,
+      "coverage": 0.924912625600699
+    },
+    {
+      "n": 15486,
+      "hits": 11016,
+      "accuracy": 0.7113521890740023,
+      "p5": 0.6943120341888541,
+      "p_h0": 0.9995,
+      "m": 0.1,
+      "coverage": 0.8456749672346002
+    },
+    {
+      "n": 14087,
+      "hits": 10259,
+      "accuracy": 0.7282600979626606,
+      "p5": 0.7100300827008376,
+      "p_h0": 0.9795,
+      "m": 0.15,
+      "coverage": 0.7692769768457842
+    },
+    {
+      "n": 12728,
+      "hits": 9439,
+      "accuracy": 0.74159333752357,
+      "p5": 0.7221167024734517,
+      "p_h0": 0.743,
+      "m": 0.2,
+      "coverage": 0.6950633464394932
+    },
+    {
+      "n": 11479,
+      "hits": 8640,
+      "accuracy": 0.752678804773935,
+      "p5": 0.7320004922898339,
+      "p_h0": 0.4045,
+      "m": 0.25,
+      "coverage": 0.6268567059851463
+    },
+    {
+      "n": 10231,
+      "hits": 7808,
+      "accuracy": 0.7631707555468674,
+      "p5": 0.7411581332947332,
+      "p_h0": 0.1685,
+      "m": 0.3,
+      "coverage": 0.5587046745303627
+    },
+    {
+      "n": 9102,
+      "hits": 7051,
+      "accuracy": 0.7746649088112503,
+      "p5": 0.7506116213026575,
+      "p_h0": 0.044,
+      "m": 0.35,
+      "coverage": 0.4970511140235911
+    },
+    {
+      "n": 8076,
+      "hits": 6319,
+      "accuracy": 0.7824418028727093,
+      "p5": 0.7563877909506702,
+      "p_h0": 0.0195,
+      "m": 0.4,
+      "coverage": 0.44102228047182174
+    },
+    {
+      "n": 7135,
+      "hits": 5601,
+      "accuracy": 0.7850035038542397,
+      "p5": 0.756972425063692,
+      "p_h0": 0.023,
+      "m": 0.45,
+      "coverage": 0.38963521188291833
+    },
+    {
+      "n": 6257,
+      "hits": 4925,
+      "accuracy": 0.7871184273613553,
+      "p5": 0.7562395638166453,
+      "p_h0": 0.021,
+      "m": 0.5,
+      "coverage": 0.34168851026649194
+    },
+    {
+      "n": 5519,
+      "hits": 4336,
+      "accuracy": 0.7856495741982243,
+      "p5": 0.7516195924121063,
+      "p_h0": 0.04,
+      "m": 0.55,
+      "coverage": 0.30138706858890346
+    },
+    {
+      "n": 4809,
+      "hits": 3756,
+      "accuracy": 0.7810355583281348,
+      "p5": 0.7435861073016665,
+      "p_h0": 0.083,
+      "m": 0.6,
+      "coverage": 0.2626146788990826
+    }
+  ],
+  "pairs": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "XRP",
+    "DOGE",
+    "ADA",
+    "LTC",
+    "LINK",
+    "DOT",
+    "AVAX",
+    "TRX",
+    "BCH",
+    "ATOM",
+    "XLM",
+    "UNI",
+    "ETC",
+    "FIL",
+    "NEAR",
+    "AAVE",
+    "APT"
+  ],
+  "test": {
+    "test_from_day": 19723,
+    "test_to_day": 20804,
+    "pair_days": 21640,
+    "coverage": 0.5548983364140481,
+    "coverage_pair": {
+      "AAVE": 0.555452865064695,
+      "ADA": 0.5425138632162662,
+      "APT": 0.5378927911275416,
+      "ATOM": 0.5351201478743068,
+      "AVAX": 0.5378927911275416,
+      "BCH": 0.577634011090573,
+      "BTC": 0.5942698706099815,
+      "DOGE": 0.5462107208872459,
+      "DOT": 0.5397412199630314,
+      "ETC": 0.5397412199630314,
+      "ETH": 0.5628465804066544,
+      "FIL": 0.5545286506469501,
+      "LINK": 0.544362292051756,
+      "LTC": 0.5637707948243993,
+      "NEAR": 0.5166358595194085,
+      "SOL": 0.5471349353049908,
+      "TRX": 0.6090573012939002,
+      "UNI": 0.5415896487985212,
+      "XLM": 0.5545286506469501,
+      "XRP": 0.5970425138632163
+    },
+    "aggregate": {
+      "spokojniej": {
+        "n": 5374,
+        "hits": 4357,
+        "accuracy": 0.8107554893933755,
+        "p5": 0.7891395771482721,
+        "p_h0": 0.0,
+        "base_rate": 0.5101201478743068,
+        "years": {
+          "2024": {
+            "n": 1816,
+            "accuracy": 0.8094713656387665
+          },
+          "2025": {
+            "n": 1835,
+            "accuracy": 0.8321525885558583
+          },
+          "2026": {
+            "n": 1723,
+            "accuracy": 0.7893209518282066
+          }
+        },
+        "effect_median_ratio": 0.6333116237540082,
+        "holm_reject": true,
+        "years_ok": true,
+        "nontrivial": true,
+        "passes": true
+      },
+      "burzliwiej": {
+        "n": 6634,
+        "hits": 5319,
+        "accuracy": 0.8017787157069641,
+        "p5": 0.785515290275221,
+        "p_h0": 0.0,
+        "base_rate": 0.48978743068391867,
+        "years": {
+          "2024": {
+            "n": 2196,
+            "accuracy": 0.8119307832422586
+          },
+          "2025": {
+            "n": 2163,
+            "accuracy": 0.8081368469717984
+          },
+          "2026": {
+            "n": 2275,
+            "accuracy": 0.7859340659340659
+          }
+        },
+        "effect_median_ratio": 1.4459405972821693,
+        "holm_reject": true,
+        "years_ok": true,
+        "nontrivial": true,
+        "passes": true
+      }
+    },
+    "pairs": {
+      "AAVE": {
+        "spokojniej": {
+          "n": 304,
+          "hits": 248,
+          "accuracy": 0.8157894736842105,
+          "p5": 0.7796001552795031,
+          "p_h0": 0.0015,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 297,
+          "hits": 241,
+          "accuracy": 0.8114478114478114,
+          "p5": 0.7718718540268457,
+          "p_h0": 0.005,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "ADA": {
+        "spokojniej": {
+          "n": 268,
+          "hits": 223,
+          "accuracy": 0.832089552238806,
+          "p5": 0.7909327353151951,
+          "p_h0": 0.001,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 319,
+          "hits": 255,
+          "accuracy": 0.799373040752351,
+          "p5": 0.7658776875298615,
+          "p_h0": 0.007,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "APT": {
+        "spokojniej": {
+          "n": 288,
+          "hits": 238,
+          "accuracy": 0.8263888888888888,
+          "p5": 0.7942185177320025,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 294,
+          "hits": 236,
+          "accuracy": 0.8027210884353742,
+          "p5": 0.7674345473160743,
+          "p_h0": 0.0045,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "ATOM": {
+        "spokojniej": {
+          "n": 257,
+          "hits": 212,
+          "accuracy": 0.8249027237354085,
+          "p5": 0.7871413451640498,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 322,
+          "hits": 261,
+          "accuracy": 0.8105590062111802,
+          "p5": 0.7808600266933601,
+          "p_h0": 0.0005,
+          "holm_reject": true,
+          "shown": true
+        }
+      },
+      "AVAX": {
+        "spokojniej": {
+          "n": 271,
+          "hits": 224,
+          "accuracy": 0.8265682656826568,
+          "p5": 0.7896672604657081,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 311,
+          "hits": 259,
+          "accuracy": 0.8327974276527331,
+          "p5": 0.801280060519191,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        }
+      },
+      "BCH": {
+        "spokojniej": {
+          "n": 271,
+          "hits": 217,
+          "accuracy": 0.8007380073800738,
+          "p5": 0.7664115422990074,
+          "p_h0": 0.0075,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 354,
+          "hits": 276,
+          "accuracy": 0.7796610169491526,
+          "p5": 0.7480095433825673,
+          "p_h0": 0.06,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "BTC": {
+        "spokojniej": {
+          "n": 249,
+          "hits": 205,
+          "accuracy": 0.8232931726907631,
+          "p5": 0.7851546358471074,
+          "p_h0": 0.001,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 394,
+          "hits": 329,
+          "accuracy": 0.8350253807106599,
+          "p5": 0.8004923111958098,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        }
+      },
+      "DOGE": {
+        "spokojniej": {
+          "n": 268,
+          "hits": 201,
+          "accuracy": 0.75,
+          "p5": 0.7121771217712177,
+          "p_h0": 0.51,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 323,
+          "hits": 254,
+          "accuracy": 0.7863777089783281,
+          "p5": 0.7507598784194529,
+          "p_h0": 0.0445,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "DOT": {
+        "spokojniej": {
+          "n": 267,
+          "hits": 209,
+          "accuracy": 0.7827715355805244,
+          "p5": 0.7407407407407407,
+          "p_h0": 0.0985,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 317,
+          "hits": 256,
+          "accuracy": 0.807570977917981,
+          "p5": 0.7777777777777778,
+          "p_h0": 0.0015,
+          "holm_reject": true,
+          "shown": true
+        }
+      },
+      "ETC": {
+        "spokojniej": {
+          "n": 258,
+          "hits": 207,
+          "accuracy": 0.8023255813953488,
+          "p5": 0.7642585551330798,
+          "p_h0": 0.015,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 326,
+          "hits": 252,
+          "accuracy": 0.7730061349693251,
+          "p5": 0.7339086127547666,
+          "p_h0": 0.1655,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "ETH": {
+        "spokojniej": {
+          "n": 265,
+          "hits": 226,
+          "accuracy": 0.8528301886792453,
+          "p5": 0.8178571428571428,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 344,
+          "hits": 289,
+          "accuracy": 0.8401162790697675,
+          "p5": 0.8084473306907313,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        }
+      },
+      "FIL": {
+        "spokojniej": {
+          "n": 290,
+          "hits": 230,
+          "accuracy": 0.7931034482758621,
+          "p5": 0.7567567567567568,
+          "p_h0": 0.0195,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 310,
+          "hits": 252,
+          "accuracy": 0.8129032258064516,
+          "p5": 0.7789115646258503,
+          "p_h0": 0.003,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "LINK": {
+        "spokojniej": {
+          "n": 281,
+          "hits": 239,
+          "accuracy": 0.8505338078291815,
+          "p5": 0.8135503700167105,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 308,
+          "hits": 249,
+          "accuracy": 0.8084415584415584,
+          "p5": 0.7714236957581668,
+          "p_h0": 0.0025,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "LTC": {
+        "spokojniej": {
+          "n": 255,
+          "hits": 205,
+          "accuracy": 0.803921568627451,
+          "p5": 0.7670607240994052,
+          "p_h0": 0.01,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 355,
+          "hits": 270,
+          "accuracy": 0.7605633802816901,
+          "p5": 0.7259887005649718,
+          "p_h0": 0.3245,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "NEAR": {
+        "spokojniej": {
+          "n": 286,
+          "hits": 230,
+          "accuracy": 0.8041958041958042,
+          "p5": 0.7684546096785587,
+          "p_h0": 0.0065,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 273,
+          "hits": 233,
+          "accuracy": 0.8534798534798534,
+          "p5": 0.8190816541212773,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        }
+      },
+      "SOL": {
+        "spokojniej": {
+          "n": 281,
+          "hits": 231,
+          "accuracy": 0.8220640569395018,
+          "p5": 0.7844490128338172,
+          "p_h0": 0.001,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 311,
+          "hits": 257,
+          "accuracy": 0.8263665594855305,
+          "p5": 0.7915402934548352,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        }
+      },
+      "TRX": {
+        "spokojniej": {
+          "n": 191,
+          "hits": 160,
+          "accuracy": 0.837696335078534,
+          "p5": 0.8051217948717949,
+          "p_h0": 0.0,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 468,
+          "hits": 341,
+          "accuracy": 0.7286324786324786,
+          "p5": 0.6970275642145728,
+          "p_h0": 0.873,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "UNI": {
+        "spokojniej": {
+          "n": 284,
+          "hits": 230,
+          "accuracy": 0.8098591549295775,
+          "p5": 0.7777777777777778,
+          "p_h0": 0.002,
+          "holm_reject": true,
+          "shown": true
+        },
+        "burzliwiej": {
+          "n": 302,
+          "hits": 247,
+          "accuracy": 0.8178807947019867,
+          "p5": 0.7801764705882354,
+          "p_h0": 0.0025,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "XLM": {
+        "spokojniej": {
+          "n": 264,
+          "hits": 205,
+          "accuracy": 0.7765151515151515,
+          "p5": 0.7370236597312722,
+          "p_h0": 0.1245,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 336,
+          "hits": 268,
+          "accuracy": 0.7976190476190477,
+          "p5": 0.7608664327778475,
+          "p_h0": 0.0205,
+          "holm_reject": false,
+          "shown": false
+        }
+      },
+      "XRP": {
+        "spokojniej": {
+          "n": 276,
+          "hits": 217,
+          "accuracy": 0.7862318840579711,
+          "p5": 0.7473605947955391,
+          "p_h0": 0.057,
+          "holm_reject": false,
+          "shown": false
+        },
+        "burzliwiej": {
+          "n": 370,
+          "hits": 294,
+          "accuracy": 0.7945945945945946,
+          "p5": 0.7526028243127147,
+          "p_h0": 0.0415,
+          "holm_reject": false,
+          "shown": false
+        }
+      }
+    },
+    "shown": {
+      "AAVE": ["spokojniej"],
+      "ADA": ["spokojniej"],
+      "APT": ["spokojniej"],
+      "ATOM": ["spokojniej", "burzliwiej"],
+      "AVAX": ["spokojniej", "burzliwiej"],
+      "BTC": ["spokojniej", "burzliwiej"],
+      "DOT": ["burzliwiej"],
+      "ETH": ["spokojniej", "burzliwiej"],
+      "LINK": ["spokojniej"],
+      "NEAR": ["burzliwiej"],
+      "SOL": ["spokojniej", "burzliwiej"],
+      "TRX": ["spokojniej"],
+      "UNI": ["spokojniej"]
+    },
+    "attribution": {},
+    "after_shock": {
+      "n": 1890,
+      "hits": 1616,
+      "accuracy": 0.855026455026455,
+      "p5": 0.8259631921364711,
+      "p_h0": 0.0
+    }
+  },
+  "verdict": "przechodzi: spokojniej, burzliwiej"
+}
