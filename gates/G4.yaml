@@ -1,0 +1,57 @@
+# Pełna bramka G4 (E4, ścieżka produktu, rozmowa 03). Kryteria: docs/dokumentacja/testy.md,
+# sekcja 3 (wiersz G4) i tabela „Testy” karty E4 w roadmapie. Uruchomienie: make gate G=4.
+#
+# Część w CI (`checks`): normalizacja na kasetach, DQ (200 wstrzykniętych błędów i knoty na
+# prawdziwych seriach przez Ingest), odporność (429, przerwanie, awaria jednej giełdy, historia
+# wstecz), logika danych (luki, kompletność 30 dni, cena referencyjna, wersje), test
+# kontraktowy i weryfikacja z giełdą na atrapach, baza z Timescale i Valkey, oraz uniwersum
+# zgodne z kryterium (150 par, 4 giełdy). Część na serwerze i na żywo (blok `evidence`, dowód
+# mixed): raport danych ze stagingu z weryfikacją z giełdą i codzienny test kontraktowy.
+# Bramka nie przejdzie, dopóki uniwersum ma mniej niż 150 par albo 4 giełdy (próg zmienia
+# tylko właściciel) i dopóki nie ma 72 h raportu ze stagingu (E4-13).
+gate: G4
+stage: E4
+criteria: >-
+  Kompletność ≥ 99,9% świec 1 h za ostatnie 30 dni dla 150 par z 4 giełd; DQ wykrywa ≥ 95%
+  wstrzykniętych błędów przy fałszywych alarmach < 1%; 72 h ciągłej pracy na stagingu bez
+  interwencji (brak luk niewyjaśnionych); 500 losowych świec identycznych z ponownym pobraniem;
+  agregaty zgodne z giełdą (close = 0, wolumen < 0,5%); odporność na 429, przerwy i awarię
+  giełdy bez utraty danych; codzienny test kontraktowy API giełd bez zmian schematu
+checks:
+  - id: normalization
+    name: "normalizacja na nagranych odpowiedziach giełd: 100% zgodności pól i typów"
+    run: make -s marketdata-normalization-test
+  - id: dq-injection
+    name: "DQ: 200 wstrzykniętych błędów (≥ 95%, fałszywe alarmy < 1%) i knoty jednej giełdy na prawdziwych seriach przez Ingest"
+    run: make -s marketdata-dq-test
+  - id: resilience
+    name: "429, błąd sieci, przerwanie i wznowienie, awaria jednej giełdy (uzupełnienie = stan bez awarii), historia wstecz od 2019"
+    run: make -s marketdata-resilience-test
+  - id: analytics
+    name: "luki, kompletność 30 dni, cena referencyjna, DQ niezależne od partii, candle.closed: wartości referencyjne i właściwości"
+    run: make -s marketdata-logic-test
+  - id: g4-tools
+    name: "test kontraktowy API (schemat, blokada regionu), weryfikacja 500 świec i agregatów 4 h, limit zapytań, dane makro: na atrapach"
+    run: make -s marketdata-g4-test
+  - id: database
+    name: "Postgres z Timescale i Valkey: magazyn = pamięć, wersje ceny referencyjnej, konto ingest z jawnymi uprawnieniami, wspólny limit zapytań w Valkey"
+    run: make -s marketdata-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+  - id: universe
+    name: "uniwersum zgodne z kryterium G4: co najmniej 150 par i 4 giełdy (dziś 20 par, 2 giełdy: bramka czerwona)"
+    run: make -s marketdata-universe-g4
+evidence:
+  workflows:
+    data-report:
+      workflow: .github/workflows/data-report.yml
+      job: data-report
+      events: [workflow_dispatch]
+      what: "baza staging: kompletność 30 dni ≥ 99,9%, 0 luk bez opisu, 500 świec identycznych z giełdą, agregaty 4 h zgodne (report --verify)"
+    marketdata-contract:
+      workflow: .github/workflows/marketdata-contract.yml
+      job: contract
+      events: [schedule, workflow_dispatch]
+      what: "codzienny test kontraktowy API giełd: schemat bez zmian (E4-14)"
+reports:
+  - docs/gates/G4.md
