@@ -353,8 +353,12 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   (ok. 30 serii na paczkę zamiast 5000); odrzucenia `err-mimir-max-active-series` trwały jeszcze
   kwadrans po wdrożeniu (stare serie), ostatnie o 09:19 UTC, potem żadnych. W tym samym PR limit
   zadania testów w `ci.yml` 60 min (pytest 44 min przerwał main po #380).
-- **Na serwerze 18.12.2026 rano:** historia OKX doszła do 01.2020; CPU serwera w ostatniej
-  godzinie p95 27% (p50 14%), procesu `stream` p95 16%.
+- **Na serwerze 18.12.2026 rano:** CPU serwera w ostatniej godzinie p95 27% (p50 14%), procesu
+  `stream` p95 16%. **Sprostowanie (audyt 19.12.2026):** wpis „historia OKX doszła do 01.2020”
+  był błędny. Logi `history_month` z miesiącami 2020–2022 dotyczyły 2 serii kontraktów
+  kwartalnych, a świece OKX spot i perp wszystkich 20 par zaczynają się od 2023. Jedna chwilowo
+  pusta odpowiedź OKX ustawiała `listed_after` i zatrzymywała starsze miesiące, choć API ma świece
+  od 2018 (sprawdzone 19.12.2026). Poprawka w PR z historią derywatów.
 - **Retencja archiwum surowego 30 dni (decyzja M42, „tak” właściciela 18.12.2026):** archiwum
   surowe rośnie o ok. 0,95 GB na dobę (zgłoszenie rozmowy 01 i 03), a bez usuwania prognoza
   12 mies. przekracza wolumen; `stream-compact` usuwa dni starsze niż 30 dni, tylko z gotowymi
@@ -376,6 +380,15 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 - **M2 w trybie przygotowania (18.12.2026):** plan i projekty decyzji M43–M48 w
   `docs/mozg-ai/plan-m2.md` (bez kodu kroku do zaliczenia G20a). Pilne po 24.12: czas odbioru
   w `trades_1m` i `book_1m` (M43) przed pierwszym usunięciem retencji, ok. 17.01.2027.
+- **Audyt i badanie 19.12.2026 (prośba właściciela o pełną analizę):** wyniki i plan w
+  `docs/mozg-ai/analiza-2026-12-19.md`. Najważniejsze dla M1:
+  - historia OKX od 2023 przez błąd `listed_after` (poprawka: pusty miesiąc potwierdzany w dwóch
+    przebiegach i trzech miesiącach z rzędu, stare manifesty naprawiane same);
+  - brak historii fundingu i OI z karty M1 pkt 5 (decyzja M45: `derivs_history.py`);
+  - WebSocket świec, transakcji i arkusza tylko ze spot (po G20a);
+  - czas odbioru w `trades_1m` i `book_1m` (M43, przed 17.01.2027);
+  - odstępstwa bez decyzji (DAI, status giełdy, `candle.closed`, histogram OTel, DefiLlama) do
+    zapisania przy zamknięciu G20a.
 - **Następne:** zapis do bazy (PR a2) odłożony do pierwszego kroku, który go potrzebuje
   (decyzja M41: G20a go nie wymaga, M2 czyta Parquet, a proces ładowania dociążyłby serwer
   w tygodniu pomiaru CPU). Raport tygodnia z `--require-pass` 24.12.2026 po 16:00 UTC

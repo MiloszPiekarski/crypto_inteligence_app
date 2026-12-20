@@ -536,3 +536,16 @@ def test_busy_hours_rank_hours_with_high_host_cpu() -> None:
         {"hour": "2026-12-01 01", "minutes": 2, "max": 90.0},
         {"hour": "2026-12-01 02", "minutes": 1, "max": 90.0},
     ]
+
+
+def test_gap_ranges_merge_consecutive_minutes_longest_first() -> None:
+    from goatcash.stream._impl.report import gap_ranges  # noqa: PLC0415
+
+    gaps = [T0 + i * MIN for i in (5, 6, 7, 20, 40, 41)]
+    assert gap_ranges(gaps) == [
+        [T0 + 5 * MIN, T0 + 7 * MIN],
+        [T0 + 40 * MIN, T0 + 41 * MIN],
+        [T0 + 20 * MIN, T0 + 20 * MIN],
+    ]
+    assert gap_ranges(gaps, limit=1) == [[T0 + 5 * MIN, T0 + 7 * MIN]]
+    assert gap_ranges([]) == []

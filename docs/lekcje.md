@@ -1474,3 +1474,14 @@ rozmowa dopisuje na końcu pliku).
   Job „3 testy” raz przekroczył limit 45 min przy 95% (na `main` 30–35 min); po ponowieniu
   przeszedł. Ten sam przebieg na `main` miał też jednorazowy błąd G12p3 na macOS (telefon
   `/rynek`), zielony na PR i na trzech wcześniejszych przebiegach `main`.
+- **Wymóg z ADR bez testu nie istnieje** (rozmowa 02, audyt 19.12.2026): „2FA wymagane dla
+  roli `admin`” (ADR-0004 pkt 6) było w ADR od początku, a G6 przeszła bez jego sprawdzenia,
+  bo test „0 zasobów administratora dla `user`” nie znał tego wymogu. Przy zamknięciu etapu
+  każdy punkt ADR etapu musi mieć test, który bez niego pada (tu: administrator z sesji samego
+  hasła, bez `amr`, ze starą sesją → 403, i mutacja „rola bez silnego logowania”).
+- **Silny składnik nie może powstać ze słabej sesji:** potwierdzenie tym samym hasłem przy
+  dodawaniu passkey albo TOTP daje z samego hasła silne logowanie (recenzja R2). Zmiana
+  drugiego składnika na koncie, które już go ma, tylko z silnej sesji.
+- **Przed wypchnięciem pełny `uv run pre-commit run --all-files`:** Biome formatuje też tabele
+  Markdown, a CI odrzuca plik zmieniony przez hook (PR #403, jedno zbędne koło CI). Lokalnie
+  brak `gitleaks` daje „Failed” bez znaczenia; ten krok sprawdza CI.
