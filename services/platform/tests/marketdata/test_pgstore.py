@@ -39,6 +39,7 @@ from goatcash.marketdata.api import (
     InMemoryStore,
     MarketStore,
     PostgresStore,
+    TimeRange,
     instrument_report,
     relay_outbox,
 )
@@ -242,3 +243,18 @@ def test_report_with_readonly_session_matches_memory(store: PostgresStore, db_ur
     assert all(r.unexplained == 0 for r in pg_rows)
     with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
         readonly.commit(CommitBatch(checkpoint=Checkpoint("x", "BTC-USDT", START)))
+
+
+def test_sample_and_hourly_reads_for_verification(store: PostgresStore, db_url: str) -> None:
+    """E4-10/E4-11: losowa próbka świec (powtarzalna dla tego samego ziarna) i odczyt 1 h
+    z bazy sesją tylko do odczytu."""
+    ing, _, _ = scenario(store)
+    ing.backfill_pair("BTC-USDT")
+    readonly = PostgresStore(connect(db_url, read_only=True))
+    first = readonly.sample_candles(50, seed=7, before_ms=NOW)
+    again = readonly.sample_candles(50, seed=7, before_ms=NOW)
+    assert len(first) == 50
+    assert [(c.exchange, c.ts_ms) for c in first] == [(c.exchange, c.ts_ms) for c in again]
+    assert all(c.ts_ms < NOW for c in first)
+    hourly = readonly.hourly("okx", "BTC-USDT", TimeRange(START, START + 24 * HOUR_MS))
+    assert [c.ts_ms for c in hourly] == [START + i * HOUR_MS for i in range(24)]
