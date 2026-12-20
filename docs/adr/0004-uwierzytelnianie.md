@@ -141,6 +141,36 @@ trafi na produkcję.
      konta (JSON) bez haseł i tokenów.
   7. **Recenzja niezależna** `docs/recenzje/rozszerzenie-recenzja-moje-konto.md` (R1–R11,
      wszystkie obsłużone w tym samym PR).
+- **19.12.2026 (pełny E6, rozmowa 02 ścieżki produktu; niezależny audyt E6, ustalenia A1–A5;
+  decyzja asystenta, zgoda ogólna właściciela 16.12.2026):** pkt 6 („2FA wymagane dla roli
+  `admin`”) nie był egzekwowany: API i panel sprawdzały tylko rolę. Teraz:
+  1. **Sposób logowania w sesji:** kolumna `session.amr` (migracja 0023), pole dodatkowe
+     Better Auth z `input: false`; ustawia je wyłącznie hak bazy `session.create.before`
+     z trasy endpointu (`apps/web/lib/sposob-logowania.ts`): `haslo`, `totp` (kod TOTP albo
+     zapasowy), `passkey` (z weryfikacją użytkownika), `google`, `link`, a każda inna trasa
+     `inne`. Wymiana sesji przez Better Auth (włączenie i wyłączenie TOTP, zmiana hasła)
+     zachowuje sposób bieżącej sesji (wyłączenie TOTP zmienia `totp` na `inne`). Sesje sprzed
+     migracji: `inne`, czyli słabe.
+  2. **Token:** JWT ma dodatkowo `amr`; API przyjmuje tylko tekst z listy (inna wartość,
+     tablica albo brak = słabe logowanie). Nazwa jak w RFC 8176, ale wartość to jeden tekst,
+     nie tablica (recenzja R6).
+  3. **Rola `admin` tylko z silnego logowania:** `require_role` przepuszcza administratora
+     tylko przy `amr` ∈ {`totp`, `passkey`, `google`} i sesji nie starszej niż 12 h od
+     logowania (`sat`; recenzja R4), inaczej 403 z prośbą o takie logowanie; panel pokazuje wtedy w sekcji „Administrator” tę prośbę zamiast danych.
+     Logowanie Google liczy się jako silne (decyzja 13 w `docs/produkt/stan/02.md`: drugi
+     składnik zapewnia konto Google, jak w warunku workflow `staging-admin.yml`); właściciel
+     może to zawęzić jednym zdaniem (wtedy administrator loguje się hasłem z TOTP albo
+     passkey).
+  4. **Dodanie sposobu logowania z potwierdzeniem:** połączenie z Google i ustawienie hasła
+     (jak wcześniej dodanie passkey) wymagają hasła konta, a na koncie bez hasła z TOTP kodu
+     z aplikacji (`apps/web/lib/potwierdzenie.ts`); bez tego świeżo przejęte ciasteczko
+     dołączało konto Google napastnika, które loguje bez TOTP. Usunięcie passkey wymaga
+     świeżej sesji i wysyła wiadomość na adres konta.
+  5. **Zmiana drugiego składnika tylko z silnej sesji** (recenzja R2): dodanie i usunięcie
+     TOTP, passkey i Google wymaga sesji z silnego logowania (≤ 12 h), gdy konto ma już silny
+     składnik albo rolę `admin`; inaczej samo hasło wystarczałoby do dodania własnego klucza
+     i silnej sesji. Zwykłe konto bez silnego składnika dodaje pierwszy po potwierdzeniu
+     hasłem. Recenzja: `docs/recenzje/produkt-02-silne-logowanie-recenzja.md`.
 
 ## Rozważane alternatywy
 

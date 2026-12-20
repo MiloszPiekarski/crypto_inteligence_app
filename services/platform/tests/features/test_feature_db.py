@@ -112,8 +112,8 @@ def loaded(db_url: str, refs: list[RefCandle], valkey: redis.Redis) -> str:
     valkey.flushall()  # pyright: ignore[reportUnknownMemberType]
     with psycopg.connect(db_url, autocommit=True) as admin, admin.transaction():
         admin.execute(
-            "TRUNCATE feature_values, feature_sets, candles_ref, event_outbox, instruments, "
-            "assets RESTART IDENTITY CASCADE"
+            "TRUNCATE feature_values, feature_sets, candles_ref, candles_ref_versions, "
+            "event_outbox, instruments, assets RESTART IDENTITY CASCADE"
         )
         for symbol in sorted(ASSETS, key=ASSETS.__getitem__):
             admin.execute("INSERT INTO assets (symbol, name) VALUES (%s, %s)", (symbol, symbol))
@@ -169,6 +169,35 @@ def test_ref_source_matches_memory(loaded: str, refs: list[RefCandle]) -> None:
             assert list(
                 pg.ref_bars(pair, close_until_ms=close_until, known_at_ms=known_at)
             ) == list(mem.ref_bars(pair, close_until_ms=close_until, known_at_ms=known_at))
+
+
+def test_replay_sees_the_version_known_then(loaded: str, refs: list[RefCandle]) -> None:
+    """E4-16: poprawiona świeca w replay sprzed poprawki ma starą wartość, nie lukę."""
+    pair = PostgresRefSource(_app(loaded)).pairs()[0]
+    first = min(
+        (r for r in refs if (r.base, r.quote) == (pair.base, pair.quote)), key=lambda r: r.ts_ms
+    )
+    ts = datetime.fromtimestamp(first.ts_ms / 1000, tz=UTC)
+    fixed_at_ms = _ingested(first) + 10 * H
+    with psycopg.connect(loaded, autocommit=True) as admin:
+        admin.execute(
+            "UPDATE candles_ref r SET close = close * 2, high = high * 2, "
+            "ingested_at = %s FROM assets b, assets q WHERE r.asset_id = b.asset_id "
+            "AND r.quote_asset_id = q.asset_id AND b.symbol = %s AND q.symbol = %s AND r.ts = %s",
+            (datetime.fromtimestamp(fixed_at_ms / 1000, tz=UTC), pair.base, pair.quote, ts),
+        )
+    pg = PostgresRefSource(_app(loaded))
+    until = _until(refs)
+
+    def bar(known_at: int | None) -> tuple[float, int] | None:
+        bars = pg.ref_bars(pair, close_until_ms=until, known_at_ms=known_at)
+        found = [b for b in bars if b.ts_ms == first.ts_ms]
+        return (found[0].close, found[0].ingested_at_ms) if found else None
+
+    assert bar(_ingested(first) - 1) is None  # przed pierwszym zapisem świecy nie ma
+    assert bar(fixed_at_ms - 1) == (float(first.close), _ingested(first))  # stara wersja
+    assert bar(fixed_at_ms) == (float(first.close) * 2, fixed_at_ms)  # poprawka od jej chwili
+    assert bar(None) == (float(first.close) * 2, fixed_at_ms)  # bez known_at: bieżąca
 
 
 def test_recompute_in_database_is_bit_identical(loaded: str, refs: list[RefCandle]) -> None:

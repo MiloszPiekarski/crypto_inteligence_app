@@ -96,8 +96,8 @@ def valkey() -> Iterator[redis.Redis]:
 def store(db_url: str) -> Iterator[PostgresStore]:
     with psycopg.connect(db_url, autocommit=True) as admin:
         admin.execute(
-            "TRUNCATE candles, candles_ref, dq_events, event_outbox, ingest_checkpoints, "
-            "instruments, assets RESTART IDENTITY CASCADE"
+            "TRUNCATE candles, candles_ref, candles_ref_versions, dq_events, event_outbox, "
+            "ingest_checkpoints, instruments, assets RESTART IDENTITY CASCADE"
         )
     conn = connect(ACCOUNT[db_url])  # konto goatcash_ingest, nie superużytkownik
     yield PostgresStore(conn)
@@ -198,9 +198,11 @@ def test_postgres_matches_memory_and_report_is_complete(store: PostgresStore, db
 def test_resume_from_checkpoint_in_postgres(store: PostgresStore, db_url: str) -> None:
     okx = gbm_series(2000, seed=5, t0=RESILIENCE_START)
     bybit = mirror(okx, exchange="bybit", seed=6)
+    # obie giełdy niedostępne w tym samym oknie: przerwanie i wznowienie od punktu kontrolnego
     failing = FakeSource("okx", okx, fail_on_call=lambda n: n == 3)
+    failing_b = FakeSource("bybit", bybit, fail_on_call=lambda n: n == 3)
     with pytest.raises(Exception, match="awaria testowa"):
-        resilience_ingest(store, failing, FakeSource("bybit", bybit)).backfill_pair("BTC-USDT")  # pyright: ignore[reportArgumentType]
+        resilience_ingest(store, failing, failing_b).backfill_pair("BTC-USDT")  # pyright: ignore[reportArgumentType]
     resilience_ingest(store, FakeSource("okx", okx), FakeSource("bybit", bybit)).backfill_pair(
         "BTC-USDT"
     )  # pyright: ignore[reportArgumentType]

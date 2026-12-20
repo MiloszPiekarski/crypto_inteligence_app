@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth";
 import { slabeHaslo } from "@/lib/hasla";
 import { kluczIp, kluczLinku, limiter, REGULY, type Regula } from "@/lib/limity";
+import { potwierdzTozsamosc, strazSkladnikow } from "@/lib/potwierdzenie";
 import { adresKlienta } from "@/lib/sesja";
 
 /** Akcje „Moje konto” i logowania e-mailem (ADR-0004 „Zmiany” 08.12.2026). Każda woła Better
@@ -136,6 +137,23 @@ function hasla(dane: FormData, email?: string): { haslo: string } | StanFormular
   const slabe = slabeHaslo(haslo, email);
   if (slabe) return blad(slabe);
   return { haslo };
+}
+
+/** Ponowne potwierdzenie z pól formularza `potwierdzenie-haslo` i `potwierdzenie-kod`. */
+function potwierdzenie(
+  z: { h: Headers; s: { session: { id: string }; user: object } },
+  dane: FormData,
+  liczProby = true,
+): Promise<string | null> {
+  return potwierdzTozsamosc(
+    {
+      h: z.h,
+      sesja: z.s.session.id,
+      totp: Boolean((z.s.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled),
+    },
+    { haslo: dane.get("potwierdzenie-haslo"), kod: dane.get("potwierdzenie-kod") },
+    liczProby,
+  );
 }
 
 async function sesja() {
@@ -365,6 +383,10 @@ export async function ustawHaslo(_p: StanFormularza, dane: FormData) {
   if ("rodzaj" in h) return h;
   const zaDuzo = limit([[REGULY.hasloSesja, z.s.session.id]]);
   if (zaDuzo) return zaDuzo;
+  // konto bez hasła z TOTP podaje kod (audyt 19.12.2026, A2; `lib/potwierdzenie.ts`); próbę
+  // policzył już `limit` wyżej (recenzja R3)
+  const nieudane = await potwierdzenie(z, dane, false);
+  if (nieudane) return blad(nieudane);
   try {
     await auth().api.setPassword({ body: { newPassword: h.haslo }, headers: z.h });
   } catch (e) {
@@ -409,13 +431,19 @@ export async function wylogujInne(_p: StanFormularza, _dane: FormData) {
   return ok("Pozostałe sesje zakończone.");
 }
 
-export async function polaczGoogle(_p: StanFormularza, _dane: FormData) {
+export async function polaczGoogle(_p: StanFormularza, dane: FormData) {
   if (!googleDostepne()) return blad("Logowanie przez Google jest wyłączone na tym serwerze.");
   const z = await sesja();
   if (!z) return BEZ_SESJI;
   if (!swieza(z.s)) return blad(NIESWIEZA_DODANIE);
   const zaDuzo = limit([[REGULY.kontoUzytkownik, z.s.user.id]]);
   if (zaDuzo) return zaDuzo;
+  // dołączone konto Google loguje bez TOTP: silna sesja przy koncie z drugim składnikiem
+  // (recenzja silnego logowania, R2), potem hasło albo kod (audyt 19.12.2026, A2)
+  const nieStraz = await strazSkladnikow(z.h);
+  if (nieStraz) return blad(nieStraz);
+  const nieudane = await potwierdzenie(z, dane);
+  if (nieudane) return blad(nieudane);
   let adres: string | undefined;
   try {
     // drugie konto Google nie jest dodawane (recenzja R2: ukryty dodatkowy sposób logowania)
@@ -445,6 +473,9 @@ export async function odlaczGoogle(_p: StanFormularza, dane: FormData) {
   const id = tekst(dane, "konto", 200);
   const zaDuzo = limit([[REGULY.obronaSesja, z.s.session.id]]);
   if (zaDuzo) return zaDuzo;
+  // Google to silny składnik: odłączenie tylko z silnej sesji (recenzja R2)
+  const nieStraz = await strazSkladnikow(z.h);
+  if (nieStraz) return blad(nieStraz);
   try {
     const konta = await auth().api.listUserAccounts({ headers: z.h });
     // tylko konto Google tego użytkownika, wskazane na liście (lista z sesji, nie z formularza)

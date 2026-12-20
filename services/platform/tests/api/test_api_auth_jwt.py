@@ -198,8 +198,12 @@ def test_any_tampered_byte_is_rejected(position: int, char: int) -> None:
     # Podpis obejmuje tekst nagłówka i ładunku, więc każda zmiana w nich daje 401. Tylko
     # w podpisie base64url ma bity „luzu” w ostatnim znaku: zmiana może nie zmienić bajtów
     # podpisu (recenzja B, ustalenie 1: wcześniej wyrocznia dekodowała też nagłówek i ładunek).
+    # Takiej niekanonicznej postaci tych samych bajtów PyJWT (od 2.15) nie przyjmuje (ścisłe
+    # base64url), więc dla niej 200 albo 401 to obie odpowiedzi bezpieczne; wymóg „inne bajty
+    # = 401” zostaje bez wyjątków (audyt 19.12.2026, A5: wcześniej test losowo padał na 401).
     same = i > good.rindex(".") and _decoded(tampered) == _decoded(good)
-    assert r.status_code == (200 if same else 401), (i, chr(char), r.status_code)
+    allowed = {200, 401} if same else {401}
+    assert r.status_code in allowed, (i, chr(char), r.status_code)
 
 
 def _decoded(token: str) -> tuple[bytes, ...] | None:

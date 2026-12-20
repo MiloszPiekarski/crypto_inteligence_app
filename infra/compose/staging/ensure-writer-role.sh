@@ -113,6 +113,8 @@ case "$KIND" in
   worker)
     CONNLIMIT=20
     GRANTS="assets=SELECT;candles_ref=SELECT;instruments=SELECT;dq_status=SELECT"
+    # E4-16: replay cech „jak wiedzieliśmy wtedy” czyta wersje ceny referencyjnej (migracja 0024)
+    GRANTS+=";candles_ref_versions=SELECT"
     GRANTS+=";feature_sets=SELECT,INSERT(name|version|definition|code_version)"
     GRANTS+=";feature_values=SELECT,INSERT(feature_set_id|asset_id|quote_asset_id|feature|as_of|data_cutoff|value|status),UPDATE(value|status|data_cutoff|ingested_at)"
     GRANTS+=";agents=SELECT,INSERT(name|kind|description),UPDATE(kind|description|active)"
