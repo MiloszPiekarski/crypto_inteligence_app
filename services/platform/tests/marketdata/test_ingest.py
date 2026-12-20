@@ -13,7 +13,7 @@ from typing import cast
 import pytest
 from md_helpers import FakeSource, gbm_series, mirror
 
-from goatcash.marketdata._impl.dq import GAP_EXCHANGE, GAP_OURS, OHLC_INCONSISTENT
+from goatcash.marketdata._impl.dq import GAP_EXCHANGE, GAP_OURS, OHLC_INCONSISTENT, DqEvent
 from goatcash.marketdata._impl.store import BACKFILL_JOB
 from goatcash.marketdata._impl.universe import Asset, Universe
 from goatcash.marketdata.api import (
@@ -250,3 +250,25 @@ def test_dq_verdict_does_not_depend_on_batching() -> None:
     assert 0 < len(okx_flagged) <= 5
     shifted = [ts for (_, _, ts) in batch.refs if START + 600 * H <= ts < START + 750 * H]
     assert len(shifted) >= 145
+
+
+def test_report_window_counts_only_recent_candles() -> None:
+    """Kryterium G4: kompletność za ostatnie 30 dni (audyt E4, ustalenie 7); braki z ostatnich
+    dni nie rozmywają się w długiej historii."""
+    ing, store, _ = scenario()
+    ing.backfill_pair("BTC-USDT")
+    ing.repair_gaps("BTC-USDT", "okx")
+    end = START + HOURS * H
+    since = end - 720 * H
+    lost = {since + i * H for i in range(5)}  # 5 świec utraconych w ostatnich 30 dniach
+    for ts in lost:
+        store.dq_events.append(DqEvent("okx", "BTC-USDT", ts, OHLC_INCONSISTENT, "rejected", {}))
+        del store.candles[("okx", "BTC-USDT", ts)]
+    full = instrument_report(store, "okx", "BTC-USDT", NOW)
+    recent = instrument_report(store, "okx", "BTC-USDT", NOW, since_ms=since)
+    assert recent.expected == 720
+    # w oknie (godziny 780–1500) są też luka giełdy 900 i odrzucona świeca 1200 ze scenariusza:
+    # dostępne 720 - 1 = 719, zapisane 719 - 1 - 5 = 713
+    assert recent.exchange_missing == 1
+    assert recent.completeness == pytest.approx(713 / 719)
+    assert full.completeness > recent.completeness
