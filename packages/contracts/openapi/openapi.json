@@ -712,9 +712,21 @@
             "type": "string"
           },
           "actor": {
-            "description": "identyfikator konta wykonującego (bez e-maila)",
+            "description": "identyfikator konta wykonującego",
             "title": "Actor",
             "type": "string"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "bieżący e-mail konta wykonującego (dziennik go nie przechowuje; brak dla konta usuniętego i wpisów spoza kont)",
+            "title": "Actor Email"
           },
           "at": {
             "format": "date-time",
@@ -740,6 +752,18 @@
               }
             ],
             "title": "Target"
+          },
+          "target_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "bieżący e-mail konta, którego wpis dotyczy (jak actor_email)",
+            "title": "Target Email"
           }
         },
         "required": [
@@ -4135,6 +4159,19 @@
             ],
             "description": "nazwa wyświetlana (opcjonalna)",
             "title": "Display Name"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "publiczny identyfikator konta (jak `actor` i `target` w dzienniku audytu i `id` na liście kont administratora)",
+            "title": "Id"
           },
           "language": {
             "default": "pl",

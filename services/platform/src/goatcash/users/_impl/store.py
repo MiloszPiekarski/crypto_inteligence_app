@@ -85,6 +85,8 @@ class Profile:
     timezone: str = "Europe/Warsaw"
     risk_profile: str | None = None
     blocked: bool = False
+    # publiczny identyfikator konta (jak na liście administratora i w dzienniku audytu)
+    public_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +116,10 @@ class AuditEntry:
     action: str
     target: str | None
     details: Mapping[str, Any]
+    # bieżący e-mail konta przy odczycie (dziennik e-maili nie przechowuje; konto usunięte
+    # albo wpis spoza kont, np. workflow właściciela: brak)
+    actor_email: str | None = None
+    target_email: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,8 +201,10 @@ class InMemoryAccountStore:
 
     def _profile(self, user_id: str) -> Profile:
         """Profil (zakładany przy pierwszym użyciu, jak `INSERT … ON CONFLICT DO NOTHING`)."""
-        self._public.setdefault(user_id, uuid.uuid5(uuid.NAMESPACE_URL, f"profile:{user_id}"))
-        return self._profiles.setdefault(user_id, Profile("user", self.clock()))
+        public = self._public.setdefault(
+            user_id, uuid.uuid5(uuid.NAMESPACE_URL, f"profile:{user_id}")
+        )
+        return self._profiles.setdefault(user_id, Profile("user", self.clock(), public_id=public))
 
     def _known(self, user_id: str) -> None:
         if user_id not in self.users:
@@ -316,8 +324,20 @@ class InMemoryAccountStore:
             def public(x: str | None) -> str | None:
                 return str(self._public[x]) if x in self._public else x
 
+            def email(x: str | None) -> str | None:
+                if x is None or x not in self.users:
+                    return None
+                return self.emails.get(x, f"{x}@example.test")
+
             out = [
-                replace(e, actor=public(e.actor) or e.actor, target=public(e.target)) for e in found
+                replace(
+                    e,
+                    actor=public(e.actor) or e.actor,
+                    target=public(e.target),
+                    actor_email=email(e.actor),
+                    target_email=email(e.target),
+                )
+                for e in found
             ]
         return sorted(out, key=lambda e: e.audit_id, reverse=True)[:limit]
 
@@ -374,7 +394,8 @@ INSERT INTO profiles (user_id, public_id) VALUES (%(u)s, %(p)s)
 ON CONFLICT (user_id) DO NOTHING
 """
 _PROFILE = """
-SELECT role, created_at, display_name, language, timezone, risk_profile, blocked_at IS NOT NULL
+SELECT role, created_at, display_name, language, timezone, risk_profile, blocked_at IS NOT NULL,
+       public_id
 FROM profiles WHERE user_id = %(u)s
 """
 _BLOCKED = "SELECT blocked_at IS NOT NULL FROM profiles WHERE user_id = %(u)s"
@@ -396,10 +417,12 @@ INSERT INTO audit_log (actor, action, target, details) VALUES (%(a)s, %(c)s, %(t
 # w dzienniku (konto usunięte nie ma już profilu, więc wpis pokazuje surowy identyfikator).
 _AUDIT_ENTRIES = """
 SELECT a.audit_id, a.at, COALESCE(pa.public_id::text, a.actor), a.action,
-       COALESCE(pt.public_id::text, a.target), a.details
+       COALESCE(pt.public_id::text, a.target), a.details, ua.email, ut.email
 FROM audit_log a
 LEFT JOIN profiles pa ON pa.user_id = a.actor
 LEFT JOIN profiles pt ON pt.user_id = a.target
+LEFT JOIN "user" ua ON ua.id = a.actor
+LEFT JOIN "user" ut ON ut.id = a.target
 WHERE %(b)s::bigint IS NULL OR a.audit_id < %(b)s::bigint
 ORDER BY a.audit_id DESC LIMIT %(l)s
 """
@@ -477,7 +500,7 @@ def _strategy(row: tuple[Any, ...]) -> StoredStrategy:
 
 
 def _profile_row(row: tuple[Any, ...]) -> Profile:
-    return Profile(row[0], row[1], row[2], row[3], row[4], row[5], bool(row[6]))
+    return Profile(row[0], row[1], row[2], row[3], row[4], row[5], bool(row[6]), row[7])
 
 
 def _admin_row(row: tuple[Any, ...]) -> AdminUser:
@@ -687,7 +710,7 @@ class PostgresAccountStore:
         params = {"b": before, "l": min(limit, MAX_AUDIT_PAGE)}
         return self._run(
             lambda c: [
-                AuditEntry(r[0], r[1], r[2], r[3], r[4], r[5])
+                AuditEntry(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7])
                 for r in c.execute(_AUDIT_ENTRIES, params)
             ]
         )

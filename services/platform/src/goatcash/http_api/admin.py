@@ -169,6 +169,8 @@ def audit_log(
                 "action": e.action,
                 "target": e.target,
                 "details": dict(e.details),
+                "actor_email": e.actor_email,
+                "target_email": e.target_email,
             }
         )
         for e in found

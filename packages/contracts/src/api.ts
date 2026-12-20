@@ -1060,9 +1060,14 @@ export interface components {
             action: string;
             /**
              * Actor
-             * @description identyfikator konta wykonującego (bez e-maila)
+             * @description identyfikator konta wykonującego
              */
             actor: string;
+            /**
+             * Actor Email
+             * @description bieżący e-mail konta wykonującego (dziennik go nie przechowuje; brak dla konta usuniętego i wpisów spoza kont)
+             */
+            actor_email?: string | null;
             /**
              * At
              * Format: date-time
@@ -1076,6 +1081,11 @@ export interface components {
             id: number;
             /** Target */
             target: string | null;
+            /**
+             * Target Email
+             * @description bieżący e-mail konta, którego wpis dotyczy (jak actor_email)
+             */
+            target_email?: string | null;
         };
         /** AuditList */
         AuditList: {
@@ -2732,6 +2742,11 @@ export interface components {
              * @description nazwa wyświetlana (opcjonalna)
              */
             display_name?: string | null;
+            /**
+             * Id
+             * @description publiczny identyfikator konta (jak `actor` i `target` w dzienniku audytu i `id` na liście kont administratora)
+             */
+            id?: string | null;
             /**
              * Language
              * @default pl

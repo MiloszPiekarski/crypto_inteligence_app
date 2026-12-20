@@ -479,6 +479,19 @@ def test_admin_flows_on_postgres(db_url: str, pg_client: ad.Api) -> None:
     # publiczne identyfikatory kont jak na liście administratora (recenzja panelu, R1)
     assert {e["target"] for e in items[:3]} == {bob}
     assert {e["actor"] for e in items[:3]} == {me}
+    # bieżące e-maile kont przy odczycie (złączenie z "user"; prawo SELECT konta api)
+    assert {e["actor_email"] for e in items[:3]} == {f"{ad.ADMIN}@example.test"}
+    assert {e["target_email"] for e in items[:3]} == {f"{ad.BOB}@example.test"}
+    # wiersze w bazie bez e-maili (złączenie tylko przy odczycie; recenzja N1)
+    stored = admin(db_url, "SELECT actor, target, details::text FROM audit_log")
+    assert stored
+    assert "@" not in str(stored)
+    # konto usunięte: wpisy o nim bez e-maila, zostaje sam identyfikator (recenzja N2)
+    assert pg_client.delete("/v1/me", headers=ta.B).status_code == 204
+    after = pg_client.get("/v1/admin/audit", headers=root).json()["items"]
+    about_bob = [e for e in after if e["target"] == ad.BOB]
+    assert about_bob
+    assert all(e["target_email"] is None for e in about_bob)
 
 
 def test_profile_and_consents_on_postgres(pg_client: ad.Api) -> None:

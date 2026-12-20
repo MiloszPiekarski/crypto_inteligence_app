@@ -104,10 +104,18 @@ class BlockInput(Model):
 class AuditItem(Model):
     id: int
     at: Timestamp
-    actor: str = Field(description="identyfikator konta wykonującego (bez e-maila)")
+    actor: str = Field(description="identyfikator konta wykonującego")
     action: str
     target: str | None
     details: dict[str, Any]
+    actor_email: str | None = Field(
+        default=None,
+        description="bieżący e-mail konta wykonującego (dziennik go nie przechowuje; brak dla "
+        "konta usuniętego i wpisów spoza kont)",
+    )
+    target_email: str | None = Field(
+        default=None, description="bieżący e-mail konta, którego wpis dotyczy (jak actor_email)"
+    )
 
 
 class AuditList(Model):

@@ -64,6 +64,14 @@ export function AdminWymagaSilnegoLogowania({ haslo, totp }: { haslo: boolean; t
   );
 }
 
+/** Konto we wpisie dziennika: bieżący e-mail (API łączy go przy odczycie; dziennik go nie
+ * przechowuje), a bez niego (konto usunięte, wpis właściciela z bazy) publiczny identyfikator.
+ * Identyfikator zostaje w podpowiedzi. */
+function KontoWpisu({ id, email }: { id: string; email?: string | null }) {
+  if (!email) return <code>{id}</code>;
+  return <span title={id}>{email}</span>;
+}
+
 /** Wiersze profilu z API w liście danych konta (sekcja „Profil”, `dl.dane-konta`). */
 export function WierszeProfilu({ p }: { p: Me }) {
   return (
@@ -321,7 +329,8 @@ export async function SekcjaAdmin({
   strefa: string;
   po: string | undefined;
   przed: number | undefined;
-  mojeId: string;
+  /** publiczny identyfikator konta z `/v1/me` (jak `actor` w dzienniku) */
+  mojeId: string | null;
 }) {
   const konto = await daneDlaApi();
   if (!konto) return SESJA_WYGASLA;
@@ -373,6 +382,10 @@ export async function SekcjaAdmin({
       ) : null}
 
       <h3>Dziennik audytu</h3>
+      <p className="drugorzedny">
+        Konta we wpisach: bieżący adres e-mail konta (dziennik adresów nie zapisuje, więc po zmianie
+        adresu starsze wpisy pokazują nowy); konto usunięte: sam identyfikator.
+      </p>
       {!audyt.ok ? (
         <StanBledu blad={audyt.blad} sekcja="Dziennik audytu" />
       ) : audyt.data.items.length === 0 ? (
@@ -397,10 +410,10 @@ export async function SekcjaAdmin({
                   <td>{czas(w.at, strefa)}</td>
                   <td>{opisWpisu(w)}</td>
                   <td>
-                    <code>{w.actor}</code>
-                    {w.actor === mojeId ? " (to konto)" : ""}
+                    <KontoWpisu id={w.actor} email={w.actor_email} />
+                    {mojeId && w.actor === mojeId ? " (to konto)" : ""}
                   </td>
-                  <td>{w.target ? <code>{w.target}</code> : "brak"}</td>
+                  <td>{w.target ? <KontoWpisu id={w.target} email={w.target_email} /> : "brak"}</td>
                 </tr>
               ))}
             </tbody>

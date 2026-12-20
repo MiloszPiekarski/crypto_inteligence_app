@@ -1420,6 +1420,15 @@ test("panel administratora: konta ze stronami, rola, blokada, dziennik audytu, 4
     await expect(audyt.nth(0)).toContainText("(to konto)");
     await expect(audyt.nth(2)).toContainText("Zmiana roli: z „użytkownik” na „tester Pro”");
     await expect(audyt.nth(5)).toContainText("Zmiana roli");
+    // konta we wpisach: bieżący e-mail zamiast identyfikatora (identyfikator w podpowiedzi);
+    // konto usunięte: sam identyfikator (zrzut właściciela 20.12.2026)
+    await expect(audyt.nth(0)).toContainText("uzytkownik.01@example.com");
+    await expect(audyt.nth(4)).toContainText("admin@example.com");
+    await expect(audyt.nth(4)).toContainText("uzytkownik.03@example.com");
+    await expect(audyt.nth(4).getByTitle("a0000000-0000-4000-8000-000000000003")).toHaveText(
+      "uzytkownik.03@example.com",
+    );
+    await expect(audyt.nth(3)).toContainText("a0000000-0000-4000-8000-000000000093");
     await expect(page.getByTestId("audyt")).toContainText("Zmiana profilu: język, strefa czasowa");
     // konto administratora bez formularzy
     const admin = page.locator('[data-konto="admin@example.com"]');

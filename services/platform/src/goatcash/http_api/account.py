@@ -116,6 +116,7 @@ def me(user: AnyUser, accounts: Store) -> Me:
 def _me(profile: Profile) -> Me:
     return Me.model_validate(
         {
+            "id": profile.public_id,
             "role": profile.role,
             "created_at": profile.created_at,
             "display_name": profile.display_name,
