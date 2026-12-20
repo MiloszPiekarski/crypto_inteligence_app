@@ -684,7 +684,7 @@ def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.Monk
         assert gate_guard.main(["g", "--labels", label]) == 0, label
     for label in ("E5", "E7", "E8", "E9", "E10", "E10a", "E11a", "E12b", "E13", "E15", "E18"):
         assert gate_guard.main(["g", "--labels", label]) == 0, label
-    for label in ("E14a", "E14b", "E14c", "E20b"):
+    for label in ("E14a", "E14b", "E14c", "E21a"):  # bot i M4+ zostają przy pełnych bramkach
         assert gate_guard.main(["g", "--labels", label]) == 1, label
     passed.discard("G6")
     for label in ("E12b", "E13", "E16"):
