@@ -34,7 +34,7 @@ checks:
     name: "archiwum surowe i proces stream (awaria = restart, odczyt odporny na ucięty człon), dzienne tabele Parquet = potok na żywo (te same świece i cechy, granice dnia, rozgrzewka), pliki stanu"
     run: make -s stream-archive-test
   - id: history
-    name: "historia 1 min z REST (OKX, Bybit, kontrakty kwartalne, dociąganie przyrostowe), raport 7 dni: dziury uzupełnione z REST, WS = REST (1e-9), progi, próbkowanie likwidacji, kod 1 przy niezaliczeniu"
+    name: "historia 1 min z REST (OKX, Bybit, kontrakty kwartalne, dociąganie przyrostowe, pusty miesiąc potwierdzany), funding i OI (M45, archiwa OKX), raport 7 dni: dziury uzupełnione z REST, WS = REST (1e-9), progi, próbkowanie likwidacji, kod 1 przy niezaliczeniu"
     run: make -s stream-history-test
   - id: news
     name: "ingest RSS i ogłoszeń OKX i Bybit bez LLM: 100% pól na kasetach, limit rozmiaru, błąd źródła nie zatrzymuje innych"

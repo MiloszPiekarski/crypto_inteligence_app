@@ -297,3 +297,29 @@ def test_malformed_source_is_counted_not_fatal(tmp_path: Path, kind: str, data: 
     asyncio.run(collector.poll(fetch, lambda: RX))
     assert dict(collector.errors) == {"zly": 1}
     assert collector.new_items["dobry"] == 2
+
+
+def test_okx_system_status_real_response_and_state_change_is_new_item() -> None:
+    """Status OKX (wejście „problemu giełdy”, karta M1): prawdziwa odpowiedź z 19.12.2026,
+    10 przerw; ta sama przerwa w innym stanie to nowy wpis (archiwum zna przebieg)."""
+    from goatcash.stream._impl.news import SOURCES, parse_okx_status  # noqa: PLC0415
+
+    data = (FIXTURES / "okx-system-status-completed-20261219.json").read_bytes()
+    raw = json.loads(data)["data"]
+    items = parse_okx_status(data, "okx-status", RX)
+    assert len(items) == len(raw) == 10
+    first = items[0]
+    assert first.title == raw[0]["title"]
+    assert first.published_ms == int(raw[0]["begin"])
+    assert (
+        first.category == f"status:completed:typ{raw[0]['maintType']}:usluga{raw[0]['serviceType']}"
+    )
+    assert first.received_at_ms == RX
+    changed = json.loads(data)
+    changed["data"][0]["state"] = "ongoing"
+    again = parse_okx_status(json.dumps(changed).encode(), "okx-status", RX)
+    assert again[0].item_id != first.item_id
+    assert again[1].item_id == items[1].item_id
+    assert any(s.name == "okx-status" and s.kind == "okx-status" for s in SOURCES)
+    with pytest.raises(NewsError):
+        parse_okx_status(b'{"code": "50011", "msg": "x", "data": []}', "okx-status", RX)
