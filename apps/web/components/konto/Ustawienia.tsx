@@ -42,6 +42,28 @@ export function KontoZablokowane() {
   );
 }
 
+/** Sekcja „Administrator” w sesji bez silnego logowania (ADR-0004 pkt 6: 2FA dla roli admin;
+ * API odpowiada wtedy 403 na każdą operację administratora). */
+export function AdminWymagaSilnegoLogowania({ haslo, totp }: { haslo: boolean; totp: boolean }) {
+  return (
+    <div className="stan" role="status" data-stan="silne-logowanie">
+      <div className="stos-maly">
+        <p className="stan__tytul">Panel administratora wymaga silnego logowania</p>
+        <p>
+          Ta sesja powstała bez drugiego składnika. Panel działa po zalogowaniu hasłem z kodem z
+          aplikacji uwierzytelniającej, kluczem passkey albo przez Google.
+          {haslo && !totp
+            ? " Konto z hasłem: najpierw włącz weryfikację dwuetapową w sekcji „Bezpieczeństwo”."
+            : ""}
+        </p>
+        <p>
+          <Link href="/konto?sekcja=bezpieczenstwo">Przejdź do sekcji „Bezpieczeństwo”</Link>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** Wiersze profilu z API w liście danych konta (sekcja „Profil”, `dl.dane-konta`). */
 export function WierszeProfilu({ p }: { p: Me }) {
   return (

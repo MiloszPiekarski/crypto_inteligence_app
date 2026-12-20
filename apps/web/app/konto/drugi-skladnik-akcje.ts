@@ -11,6 +11,7 @@ import type { StanFormularza } from "@/app/konto/konto-akcje";
 import { auth, SWIEZA_SESJA_MIN, WYSTAWCA_TOTP } from "@/lib/auth";
 import { kluczIp, limiter, REGULY } from "@/lib/limity";
 import { konfiguracjaPoczty, wiadomosc, wyslijWTle } from "@/lib/poczta";
+import { potwierdzTozsamosc as potwierdz, strazSkladnikow } from "@/lib/potwierdzenie";
 import { adresKlienta } from "@/lib/sesja";
 
 /** Drugi składnik i passkeys w „Moje konto” (pełny E6, rozmowa 02; E6-1, E6-2).
@@ -68,7 +69,11 @@ function haslo(dane: FormData): { password?: string } {
 
 /** Wiadomość na adres konta o zmianie drugiego składnika i kluczy (recenzja 02 C, R3:
  * przejęta świeża sesja nie doda klucza ani nie wyłączy TOTP po cichu). Tylko z pocztą. */
-function powiadom(email: string, rodzaj: "nowy-sposob" | "totp-wylaczony", zmiana?: string) {
+function powiadom(
+  email: string,
+  rodzaj: "nowy-sposob" | "totp-wylaczony" | "passkey-usuniety",
+  zmiana?: string,
+) {
   const poczta = konfiguracjaPoczty();
   const adres = process.env.BETTER_AUTH_URL ?? "";
   if (!poczta || !email) return;
@@ -101,6 +106,8 @@ export async function wlaczTotp(
 ): Promise<StanDrugiegoSkladnika> {
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
   try {
     const wynik = await auth().api.enableTwoFactor({
       body: { issuer: WYSTAWCA_TOTP, ...haslo(dane) },
@@ -135,6 +142,8 @@ export async function potwierdzTotp(
   if (!KOD.test(kod)) return blad("Kod ma 6 cyfr.");
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
   try {
     await auth().api.verifyTOTP({ body: { code: kod }, headers: sesja.h });
   } catch {
@@ -149,6 +158,8 @@ export async function potwierdzTotp(
 export async function wylaczTotp(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
   // konto z hasłem podaje hasło (recenzja 02 C, R2), konto bez hasła kod z aplikacji: inaczej
   // wyłączenie TOTP samą świeżą sesją omijało potwierdzenie przy dodaniu passkey (recenzja
   // audytu panelu, R1); ten sam limit prób co przy passkey
@@ -190,44 +201,20 @@ export async function kodLogowania(_p: StanFormularza, dane: FormData): Promise<
 
 // --- passkeys -------------------------------------------------------------------------------
 
-/** Ponowne potwierdzenie przed dodaniem passkey (recenzja 02 C, R3; decyzja asystenta, zgoda
- * ogólna właściciela 16.12.2026): konto z hasłem podaje hasło, konto bez hasła (tylko Google)
- * z włączonym TOTP podaje kod z aplikacji, konto bez hasła i bez TOTP nie ma czego podać,
- * więc zostaje świeża sesja i wiadomość na adres konta. Limit prób na sesję jak przy zmianie
- * hasła (`REGULY.hasloSesja`): przejęta sesja nie zgadnie hasła ani kodu. Rodzaj potwierdzenia
- * wybiera serwer z konta, nie formularz. */
+/** Ponowne potwierdzenie przed dodaniem passkey (`lib/potwierdzenie.ts`). */
 async function potwierdzTozsamosc(
   sesja: SwiezaSesja,
   dane: { haslo?: unknown; kod?: unknown },
 ): Promise<Blad | null> {
-  let maHaslo: boolean;
-  try {
-    const konta = await auth().api.listUserAccounts({ headers: sesja.h });
-    maHaslo = konta.some((k) => k.providerId === "credential");
-  } catch {
-    return AWARIA;
-  }
-  if (!maHaslo && !sesja.totp) return null;
-  if (limiter().sprawdz([[REGULY.hasloSesja, sesja.sesja]]) !== null) return ZA_DUZO;
-  if (maHaslo) {
-    const haslo = typeof dane.haslo === "string" ? dane.haslo.slice(0, 200) : "";
-    if (!haslo) return blad("Hasło jest wymagane.");
-    try {
-      await auth().api.verifyPassword({ body: { password: haslo }, headers: sesja.h });
-    } catch (e) {
-      return blednyKod(e) ?? AWARIA;
-    }
-    return null;
-  }
-  const kod = typeof dane.kod === "string" ? dane.kod.replace(/\s+/g, "").slice(0, 40) : "";
-  if (!KOD.test(kod)) return blad("Kod ma 6 cyfr.");
-  try {
-    // z sesją Better Auth tylko sprawdza kod (TOTP już potwierdzony: bez wymiany sesji)
-    await auth().api.verifyTOTP({ body: { code: kod }, headers: sesja.h });
-  } catch {
-    return ZLY_KOD;
-  }
-  return null;
+  const nieudane = await potwierdz(sesja, dane);
+  return nieudane === null ? null : blad(nieudane);
+}
+
+/** Zmiana drugiego składnika tylko z silnej sesji, gdy konto ma już silny składnik albo rolę
+ * administratora (`lib/potwierdzenie.ts`, recenzja silnego logowania, R2). */
+async function straz(sesja: SwiezaSesja): Promise<Blad | null> {
+  const nie = await strazSkladnikow(sesja.h);
+  return nie === null ? null : blad(nie);
 }
 
 /** Opcje rejestracji passkey (WebAuthn) dla zalogowanego użytkownika ze świeżą sesją, po
@@ -242,6 +229,8 @@ export async function opcjeNowegoPasskey(
 ): Promise<{ opcje: PublicKeyCredentialCreationOptionsJSON } | { blad: string }> {
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return { blad: sesja.blad.tekst };
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return { blad: nieStraz.tekst };
   const nieudane = await potwierdzTozsamosc(sesja, obiekt(potwierdzenie) ? potwierdzenie : {});
   if (nieudane) return { blad: nieudane.tekst };
   try {
@@ -297,6 +286,8 @@ export async function zapiszPasskey(
     return { blad: "Klucz nie został zapisany (weryfikacja nieudana)." };
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return { blad: sesja.blad.tekst };
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return { blad: nieStraz.tekst };
   try {
     await auth().api.verifyPasskeyRegistration({
       body: { response: odpowiedz, name: etykieta || "Klucz" },
@@ -310,15 +301,21 @@ export async function zapiszPasskey(
   return { ok: true };
 }
 
+/** Usunięcie klucza: świeża sesja i wiadomość na adres konta (audyt 19.12.2026, A3: stare
+ * przejęte ciasteczko nie usunie po cichu kluczy właściciela). */
 export async function usunPasskey(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
   const id = dane.get("id");
   if (typeof id !== "string" || !id || id.length > 200) return AWARIA;
-  const h = await headers();
+  const sesja = await swiezaSesja();
+  if ("blad" in sesja) return sesja.blad;
+  const nieStraz = await straz(sesja);
+  if (nieStraz) return nieStraz;
   try {
-    await auth().api.deletePasskey({ body: { id }, headers: h });
+    await auth().api.deletePasskey({ body: { id }, headers: sesja.h });
   } catch {
     return AWARIA;
   }
+  powiadom(sesja.email, "passkey-usuniety");
   revalidatePath("/konto");
   return { rodzaj: "ok", tekst: "Klucz usunięty." };
 }
