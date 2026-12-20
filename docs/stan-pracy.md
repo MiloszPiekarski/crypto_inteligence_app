@@ -141,8 +141,29 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   żywo). S27c: rekalibracja wachlarza, kalkulatora, zakresów w skrajnych wahaniach, strażnika.
   **Wynik S27b (20.12.2026): przechodzi** — 81% w teście 2024–2026 w obu wariantach, każdy rok
   ≥ 78,6%, 13 par (BTC, ETH, SOL, ATOM, AVAX w obu; AAVE, ADA, APT, LINK, TRX, UNI „spokojniej”;
-  DOT, NEAR „burzliwiej”). Następny krok: prognoza na stronie z dziennikiem na żywo (migracja,
-  worker do 00:15 UTC na świecach `ext_klines` Binance, API, panel, strażnik SPRT).
+  DOT, NEAR „burzliwiej”). **Na stronie** (gałąź `claude/E19-S27b-wahania-strona`, na #408):
+  dziennik `volatility_ledger` (migracja 0025), worker do 00:15 UTC na świecach `ext_klines`,
+  `GET /v1/assets/{id}/volatility`, panel „Jutro spokojniej czy burzliwiej?”, strażnik.
+  **Zadanie stałe:** co miesiąc odświeżyć `signals/config/wahania.json` (`uv run python
+  ml/sygnaly/s27b_wahania.py pobierz …` i `ocen … --config …`); po 45 dniach od 19.12.2026
+  (czyli od 02.02.2027) prognoza sama się wyłączy jako „model nieaktualny”.
+  **S27c (20.12.2026): pomiar kalibracji** (`docs/praca/raport-sygnaly-s27c-pomiar.md`, Binance
+  1 h, 20 par, wybór 2021–2023, test 2024–2026, bootstrap po dniach): trzymają ±3 pkt VaR 95%
+  (4,8%) i zakres 90% agenta Ryzyko (90,3%; „skrajne wahania” 90,0%); nie trzymają: wachlarz
+  ścieżek 24 h / 7 dni (87,0% / 84,7%, w koszykach 71–96%), szanse dotknięcia w koszykach (do
+  13,8 / 19,2 pkt), panel „Co może się stać” („8 na 10” = 86,2%, szanse ruchu > 5% zawyżone
+  o 4,5–6,2 pkt). Rekalibracja (mapa PIT w komórce koszyk wahań × stan rynku) w teście schodzi do
+  ±3 pkt (wachlarz 90,2% / 90,9%). **Podział:** wachlarz i dotknięcia (`signals/_impl/paths.py`,
+  E19) robi ta ścieżka (gałąź `claude/E19-S27c-kalibracja`); panel „Co może się stać” i gęste
+  mnożniki agenta Ryzyko (`http_api/outlook.py`, `agents/`) należą do rozmowy 04 (jeszcze nie
+  ruszyła): propozycja liczb w `docs/praca/raport-sygnaly-s27c/propozycja_risk_dense.json`.
+  Zastrzeżenia z pomiaru: stan rynku z parametrów HMM znających okres testu (powtórzyć na
+  etykietach z walk-forward przed wdrożeniem), wariant wybrany po obejrzeniu testu.
+  **Wdrożone na gałęzi S27c:** mapa R2 i T1b tylko w koszyku wahań (bez stanu rynku, więc bez
+  etykiet znających okres testu): `signals/config/future_recal.json`, `simulate(…, recalibrate=True)`
+  w `GET …/future` (pole `recalibrated`), blok „sprawdzone” liczony `ml/sygnaly/s27c_sprawdzenie.py`
+  z pliku pomiaru, teksty „pasmo 90% (skalibrowane)” i błąd szans zamiast „dolnej granicy”.
+  Zostaje: warunkowo w stanach rynku przy 7 dniach do 9,7 pkt (pomiar na etykietach z walk-forward).
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez

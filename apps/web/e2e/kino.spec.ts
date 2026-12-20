@@ -349,7 +349,9 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(plan.getByTestId("plan-pewnosc")).toHaveText("66%");
   await expect(plan.getByTestId("plan-kroki").locator("li")).toHaveCount(5);
   const przyszlosc = page.getByTestId("przyszlosc");
-  await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("9 na 10 symulacji");
+  await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText(
+    "w paśmie 90% (skalibrowanym)",
+  );
   // S10a: pewne prognozy z najgorszym rokiem i pominiętymi, 30 dni wprost bez prognoz
   await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("w najgorszym roku");
   await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("pomijamy");
@@ -368,6 +370,15 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("Za 7 dni");
   // decyzja S46: przed 30 dniami na żywo „Granica dotknięcia X%: … cena ani razu poniżej …”
   await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("cena ani razu poniżej");
+  // S27b: prognoza wahań na stronie BTC (atrapa: „spokojniej”, wynik testu BTC)
+  const wahania = page.getByTestId("prognoza-wahan");
+  await expect(wahania.getByTestId("wahania-wniosek")).toContainText(
+    "ceny BTC będą prawdopodobnie wahać się mniej niż wczoraj",
+  );
+  await expect(wahania.getByRole("heading")).toHaveText(
+    "Dziś spokojniej czy burzliwiej niż wczoraj?",
+  );
+  await expect(wahania).toContainText("nie kierunku");
   const kalkulator = page.getByTestId("kalkulator-stopu");
   await kalkulator.getByLabel("Stop w procentach od obecnej ceny").fill("5");
   await expect(kalkulator.getByTestId("kalkulator-wynik")).toContainText("5,0% poniżej");

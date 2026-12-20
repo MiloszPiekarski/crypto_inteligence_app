@@ -902,6 +902,7 @@ def asset_future(
             ts_ms=[b.ts_ms for b in bars],
             highs=[float(b.high) for b in bars],
             lows=[float(b.low) for b in bars],
+            recalibrate=True,  # S27c: pasma i szanse dotknięcia z mapy koszyka wahań
         )
     except ValueError as exc:
         raise HTTPException(
@@ -925,6 +926,7 @@ def asset_future(
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
+        recalibrated=f.recal_bucket is not None,
         confident=_confident(f, bars[-1].ts_ms + 3_600_000, forecast_live(request)),
         funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,

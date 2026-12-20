@@ -103,6 +103,34 @@ Para pokazuje twierdzenie, gdy jej trafność ≥ 78%, jej hipoteza przechodzi p
 | AAVE | 81,6% (n = 304, ✅) | 81,1% (n = 297)     | 56%      |
 | APT  | 82,6% (n = 288, ✅) | 80,3% (n = 294)     | 54%      |
 
+## Na żywo w aplikacji (S27b, wdrożenie)
+
+- Dziennik `volatility_ledger` (migracja 0025): decyzja dla 20 par zapisana przed faktem (baza
+  odrzuca zapis po 00:15 UTC dnia prognozy), rozliczenie po końcu dnia, niezmienne po
+  rozliczeniu. Worker (`signals/_impl/volatility.py`) liczy zakres i cechy tą samą funkcją co
+  badanie (test zgodności na tych samych świecach), ze świec Binance `ext_klines`.
+- `GET /v1/assets/{id}/volatility` i panel „Jutro spokojniej czy burzliwiej?” na stronie waluty:
+  twierdzenie tylko dla par i stron z ✅, z wynikiem tej pary w teście, wielkością efektu
+  i wynikiem na żywo; inaczej powód bez liczby.
+- **Odstępstwo od preregistracji (jawnie):** na żywo współczynniki pochodzą z pliku typu
+  `signals/config/wahania.json`, dopasowanego na danych do 18.12.2026 (`ml/sygnaly/s27b_wahania.py
+  ocen --config`), a nie z ponownego dopasowania co 30 dni w workerze. Plik starszy niż 45 dni
+  wyłącza prognozę („model nieaktualny”), więc odświeżenie co miesiąc jest obowiązkowe:
+  `s27b_wahania.py odswiez --dir … --config … --koniec RRRR-MM-DD` zmienia tylko współczynniki,
+  datę dopasowania i wersję; wynik testu, pary z zaliczeniem i początek pracy na żywo
+  (`live_from_day`) zostają, więc strażnik liczy dalej (recenzja S27b, W2). Wynik testu dotyczy
+  procedury z ponownymi dopasowaniami, nie tych konkretnych współczynników (recenzja D9).
+- **Decyzja niezapisana do 00:15** (świece spóźnione, awaria): po końcu dnia worker liczy ją
+  z tych samych świec i zapisuje jako `late`; twierdzenie liczy się jak pudło (preregistracja:
+  „później: void, pudło”), abstencja bez wpływu. Dni sprzed pierwszego wpisu w dzienniku się nie
+  liczą (recenzja S27b, W1).
+- Chwile zapisu i rozliczenia ustawia baza z `clock_timestamp()`, więc długa transakcja otwarta
+  przed 00:15 nie zapisze decyzji po fakcie (recenzja S27b, W4).
+- Strażnik: quasi-SPRT po dniach (H0 p = trafność testu ok. 80,6%, H1 p = 75%). Dzień to jedna
+  obserwacja, więc przy wyniku jak w teście „potwierdzone” wymaga ok. 330 dni, a wyłączenie przy
+  trafności 75% ok. 315 dni; w praktyce szybciej działa próg 72% po 30 dniach (recenzja D5).
+  „Potwierdzone” nie zapada z mocą wsteczną (recenzja S27b, B1).
+
 ## Co dalej (z preregistracji)
 
 1. Prognoza na stronie waluty dla par i twierdzeń z ✅: trafność tej pary w teście z n, mediana

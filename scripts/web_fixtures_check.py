@@ -115,6 +115,7 @@ def calls() -> list[Call]:
         ("listSignalHistory", "GET", "/v1/signals/history", None),
         ("getAssetSignal", "GET", f"/v1/assets/{UNKNOWN}/signal", None),
         ("getAssetFuture", "GET", f"/v1/assets/{UNKNOWN}/future", None),
+        ("getAssetVolatility", "GET", f"/v1/assets/{UNKNOWN}/volatility", None),
         # S16: tryb cienia (hipotezy obserwowane na żywo, karta „Sygnały”)
         ("getShadowMode", "GET", "/v1/signals/shadow", None),
         # Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo (karta „Mózg AI”)
@@ -131,6 +132,7 @@ def calls() -> list[Call]:
             ("getAssetSignal", "GET", f"/v1/assets/{asset}/signal", None),
             ("getAssetFuture", "GET", f"/v1/assets/{asset}/future?horizon=24h", None),
             ("getAssetFuture", "GET", f"/v1/assets/{asset}/future?horizon=7d", None),
+            ("getAssetVolatility", "GET", f"/v1/assets/{asset}/volatility", None),
         ]
         for tf in ("1h", "4h", "1d"):
             out += [

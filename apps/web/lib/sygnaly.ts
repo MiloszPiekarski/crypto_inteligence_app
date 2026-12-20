@@ -294,12 +294,20 @@ export function sprawdzenieSlowami(c: FutureChart["checked"], godziny: number): 
   );
 }
 
-/** Zastrzeżenie przy kalkulatorze stopu: szansa wybicia stopu pod ceną bywała w teście
- * zaniżona (recenzja S24, W2), więc to dolna granica. */
-export function zastrzezenieStopu(c: FutureChart["checked"]): string {
+/** Zastrzeżenie przy kalkulatorze stopu. Po kalibracji w koszyku wahań (S27c, decyzja S47)
+ * szanse zgadzały się z rzeczywistością w ±3 pkt, więc podajemy błąd z testu; bez kalibracji
+ * (koszyk nieznany) szansa bywała zaniżona (recenzja S24, W2), więc to dolna granica. */
+export function zastrzezenieStopu(c: FutureChart["checked"], skalibrowane = true): string {
+  if (!skalibrowane) {
+    return (
+      "Dla tej pary nie ma kalibracji (nieznany poziom wahań), a bez niej szansa dotknięcia " +
+      "poziomu pod ceną bywała w teście zaniżona, więc traktuj ją jako dolną granicę."
+    );
+  }
   return (
-    `W teście na prawdziwych cenach szansa dotknięcia poziomu pod ceną była zaniżona nawet o ` +
-    `${liczba(100 * c.down_underestimate_max, 1)} pkt proc., więc traktuj ją jako dolną granicę.`
+    `Szanse są skalibrowane na prawdziwych cenach: w teście różniły się od rzeczywistych średnio ` +
+    `o ${liczba(100 * c.touch_mean_abs_error, 1)} pkt proc., pod ceną najwyżej o ` +
+    `${liczba(100 * c.down_underestimate_max, 1)} pkt proc.`
   );
 }
 

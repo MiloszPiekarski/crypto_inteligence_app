@@ -172,6 +172,8 @@ class InMemorySignalStore:
         self.guard: dict[tuple[int, str], LiveStat] = {}
         # dziennik trybu cienia (S16) dla testów API
         self.shadow: list[StoredDecision] = []
+        # dziennik prognoz wahań (S27b) dla testów API: wiersze `volatility.LedgerRow`
+        self.volatility: list[Any] = []
 
     def insert(self, s: StoredSignal, *, now_ms: int) -> bool:
         _check_lag(s, now_ms)
@@ -199,6 +201,10 @@ class InMemorySignalStore:
     def forecast_guard(self) -> dict[tuple[int, str], LiveStat]:
         """Stan strażnika prognoz (S14), jak `read_guard` dla bazy."""
         return dict(self.guard)
+
+    def volatility_rows(self, since_day: int) -> list[Any]:
+        """Dziennik prognoz wahań (S27b) od `since_day`, jak `PostgresVolatilityStore.rows`."""
+        return [r for r in self.volatility if r.target_day >= since_day]
 
     def shadow_decisions(self, hypothesis: str) -> list[StoredDecision]:
         """Decyzje trybu cienia (S16), jak `shadow_decisions` dla bazy."""

@@ -1,0 +1,275 @@
+{
+  "version": "s27b-20806",
+  "source": "ml/sygnaly/s27b_wahania.py, preregistracja S27b (#405)",
+  "exchange": "binance",
+  "coef": [
+    -0.13790464788559076, 0.2711367097881839, 0.32925653764398494, 0.2936813346839437,
+    -0.149042085829753, -0.06772470199864566, -0.12528387570636368, -0.1111433521669791,
+    -0.45976231258039035, -0.23677820771073155
+  ],
+  "features": ["1", "x", "m5", "m22", "wt", "sr", "czw", "pt", "sob", "nd"],
+  "m": 0.2,
+  "fitted_until_day": 20806,
+  "max_model_age_days": 45,
+  "test_from_day": 19723,
+  "test_to_day": 20804,
+  "live_from_day": 20807,
+  "aggregate": {
+    "spokojniej": {
+      "n": 5374,
+      "accuracy": 0.8107554893933755,
+      "p5": 0.7891395771482721,
+      "effect_median_ratio": 0.6333116237540082,
+      "passes": true
+    },
+    "burzliwiej": {
+      "n": 6634,
+      "accuracy": 0.8017787157069641,
+      "p5": 0.785515290275221,
+      "effect_median_ratio": 1.4459405972821693,
+      "passes": true
+    }
+  },
+  "pairs": {
+    "BTC": {
+      "spokojniej": {
+        "n": 249,
+        "accuracy": 0.8232931726907631,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 394,
+        "accuracy": 0.8350253807106599,
+        "shown": true
+      }
+    },
+    "ETH": {
+      "spokojniej": {
+        "n": 265,
+        "accuracy": 0.8528301886792453,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 344,
+        "accuracy": 0.8401162790697675,
+        "shown": true
+      }
+    },
+    "SOL": {
+      "spokojniej": {
+        "n": 281,
+        "accuracy": 0.8220640569395018,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 311,
+        "accuracy": 0.8263665594855305,
+        "shown": true
+      }
+    },
+    "XRP": {
+      "spokojniej": {
+        "n": 276,
+        "accuracy": 0.7862318840579711,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 370,
+        "accuracy": 0.7945945945945946,
+        "shown": false
+      }
+    },
+    "DOGE": {
+      "spokojniej": {
+        "n": 268,
+        "accuracy": 0.75,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 323,
+        "accuracy": 0.7863777089783281,
+        "shown": false
+      }
+    },
+    "ADA": {
+      "spokojniej": {
+        "n": 268,
+        "accuracy": 0.832089552238806,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 319,
+        "accuracy": 0.799373040752351,
+        "shown": false
+      }
+    },
+    "LTC": {
+      "spokojniej": {
+        "n": 255,
+        "accuracy": 0.803921568627451,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 355,
+        "accuracy": 0.7605633802816901,
+        "shown": false
+      }
+    },
+    "LINK": {
+      "spokojniej": {
+        "n": 281,
+        "accuracy": 0.8505338078291815,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 308,
+        "accuracy": 0.8084415584415584,
+        "shown": false
+      }
+    },
+    "DOT": {
+      "spokojniej": {
+        "n": 267,
+        "accuracy": 0.7827715355805244,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 317,
+        "accuracy": 0.807570977917981,
+        "shown": true
+      }
+    },
+    "AVAX": {
+      "spokojniej": {
+        "n": 271,
+        "accuracy": 0.8265682656826568,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 311,
+        "accuracy": 0.8327974276527331,
+        "shown": true
+      }
+    },
+    "TRX": {
+      "spokojniej": {
+        "n": 191,
+        "accuracy": 0.837696335078534,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 468,
+        "accuracy": 0.7286324786324786,
+        "shown": false
+      }
+    },
+    "BCH": {
+      "spokojniej": {
+        "n": 271,
+        "accuracy": 0.8007380073800738,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 354,
+        "accuracy": 0.7796610169491526,
+        "shown": false
+      }
+    },
+    "ATOM": {
+      "spokojniej": {
+        "n": 257,
+        "accuracy": 0.8249027237354085,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 322,
+        "accuracy": 0.8105590062111802,
+        "shown": true
+      }
+    },
+    "XLM": {
+      "spokojniej": {
+        "n": 264,
+        "accuracy": 0.7765151515151515,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 336,
+        "accuracy": 0.7976190476190477,
+        "shown": false
+      }
+    },
+    "UNI": {
+      "spokojniej": {
+        "n": 284,
+        "accuracy": 0.8098591549295775,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 302,
+        "accuracy": 0.8178807947019867,
+        "shown": false
+      }
+    },
+    "ETC": {
+      "spokojniej": {
+        "n": 258,
+        "accuracy": 0.8023255813953488,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 326,
+        "accuracy": 0.7730061349693251,
+        "shown": false
+      }
+    },
+    "FIL": {
+      "spokojniej": {
+        "n": 290,
+        "accuracy": 0.7931034482758621,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 310,
+        "accuracy": 0.8129032258064516,
+        "shown": false
+      }
+    },
+    "NEAR": {
+      "spokojniej": {
+        "n": 286,
+        "accuracy": 0.8041958041958042,
+        "shown": false
+      },
+      "burzliwiej": {
+        "n": 273,
+        "accuracy": 0.8534798534798534,
+        "shown": true
+      }
+    },
+    "AAVE": {
+      "spokojniej": {
+        "n": 304,
+        "accuracy": 0.8157894736842105,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 297,
+        "accuracy": 0.8114478114478114,
+        "shown": false
+      }
+    },
+    "APT": {
+      "spokojniej": {
+        "n": 288,
+        "accuracy": 0.8263888888888888,
+        "shown": true
+      },
+      "burzliwiej": {
+        "n": 294,
+        "accuracy": 0.8027210884353742,
+        "shown": false
+      }
+    }
+  }
+}

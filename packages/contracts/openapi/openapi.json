@@ -3743,6 +3743,11 @@
             "title": "Quantiles",
             "type": "array"
           },
+          "recalibrated": {
+            "description": "pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej",
+            "title": "Recalibrated",
+            "type": "boolean"
+          },
           "sigma_1h": {
             "description": "bieżąca zmienność godzinowa (EWMA)",
             "exclusiveMinimum": 0.0,
@@ -3782,6 +3787,7 @@
           "paths",
           "touch",
           "checked",
+          "recalibrated",
           "confident",
           "funding",
           "note",
@@ -6664,6 +6670,232 @@
         "title": "TradeSignal",
         "type": "object"
       },
+      "VolatilityForecast": {
+        "additionalProperties": false,
+        "description": "Prognoza wahań na dzień UTC (S27b, decyzja S47): czy zakres ceny (najwyższa do\nnajniższej) będzie mniejszy, czy większy niż wczoraj. Prognoza wahań, nie kierunku ceny.",
+        "properties": {
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "effect_median_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "w teście: mediana zakres dnia / zakres dnia poprzedniego przy tym twierdzeniu",
+            "title": "Effect Median Ratio"
+          },
+          "live": {
+            "$ref": "#/components/schemas/VolatilityLive"
+          },
+          "made_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "chwila decyzji (przed 00:15 UTC)",
+            "title": "Made At"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "range_yesterday": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "zakres dnia poprzedniego ln(najwyższa / najniższa)",
+            "title": "Range Yesterday"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "spokojniej",
+                  "burzliwiej"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "twierdzenie (tylko w stanie `prognoza`)",
+            "title": "Side"
+          },
+          "state": {
+            "description": "prognoza: twierdzenie pokazane; abstencja: model nie widzi wyraźnej zmiany; para_bez_zaliczenia: twierdzenie tej pary nie przeszło testu; brak_decyzji: brak decyzji na dziś (przed 00:15 UTC albo brak świec); model_nieaktualny; wylaczona: strażnik na żywo",
+            "enum": [
+              "prognoza",
+              "abstencja",
+              "para_bez_zaliczenia",
+              "brak_decyzji",
+              "model_nieaktualny",
+              "wylaczona"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "target_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dzień UTC, którego dotyczy decyzja",
+            "title": "Target Day"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VolatilityTest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik tej pary i strony w teście"
+          }
+        },
+        "required": [
+          "asset",
+          "state",
+          "target_day",
+          "made_at",
+          "side",
+          "range_yesterday",
+          "effect_median_ratio",
+          "test",
+          "live",
+          "model_version",
+          "disclaimer"
+        ],
+        "title": "VolatilityForecast",
+        "type": "object"
+      },
+      "VolatilityLive": {
+        "additionalProperties": false,
+        "description": "Wynik na żywo z dziennika (wszystkie pary; dzień jako obserwacja).",
+        "properties": {
+          "days": {
+            "description": "dni z co najmniej jednym rozliczonym twierdzeniem",
+            "minimum": 0.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "hits": {
+            "minimum": 0.0,
+            "title": "Hits",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "powód wyłączenia (null: brak)",
+            "title": "Reason"
+          },
+          "statements": {
+            "minimum": 0.0,
+            "title": "Statements",
+            "type": "integer"
+          },
+          "status": {
+            "description": "testowy do 100 dni na żywo; potwierdzony po teście sekwencyjnym; wyłączony przy trafności bliżej 75% albo poniżej 72% po 30 dniach",
+            "enum": [
+              "testowy",
+              "potwierdzony",
+              "wyłączony"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "statements",
+          "hits",
+          "status",
+          "reason"
+        ],
+        "title": "VolatilityLive",
+        "type": "object"
+      },
+      "VolatilityTest": {
+        "additionalProperties": false,
+        "description": "Wynik twierdzenia w preregistrowanym teście S27b dla tej pary (dzień t).",
+        "properties": {
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trafność w teście (null: brak twierdzeń)",
+            "title": "Accuracy"
+          },
+          "n": {
+            "description": "twierdzenia tej pary i strony w teście",
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_from",
+          "period_to",
+          "n",
+          "accuracy"
+        ],
+        "title": "VolatilityTest",
+        "type": "object"
+      },
       "VolatilityVsNorm": {
         "additionalProperties": false,
         "description": "Prognozowane wahania 24 h agenta Ryzyko na tle zmienności dziennej pary.",
@@ -8427,6 +8659,85 @@
           }
         },
         "summary": "Sygnał waluty",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
+    "/v1/assets/{asset_id}/volatility": {
+      "get": {
+        "description": "Prognoza wahań na dzień UTC (S27b): zakres ceny mniejszy albo większy niż wczoraj.\n\nPrognoza wahań, nie kierunku ceny. To nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getAssetVolatility",
+        "parameters": [
+          {
+            "description": "publiczny identyfikator aktywa",
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "description": "publiczny identyfikator aktywa",
+              "examples": [
+                "2aa59170-4043-1bce-2e3f-7dec46717990"
+              ],
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolatilityForecast"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Jutro spokojniej czy burzliwiej",
         "tags": [
           "signals"
         ]

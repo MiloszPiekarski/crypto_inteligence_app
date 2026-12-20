@@ -87,6 +87,7 @@ class WorkerWiring:
     shadow: Any = None  # ShadowJob (S16, decyzja S34): tryb cienia hipotez kierunkowych
     shadow_h2: Any = None  # H2Job (S18): H2 w trybie cienia, model miesiąca i decyzja 06:00
     shadow_h3: Any = None  # H3Job (S20): H3 w trybie cienia, decyzja 00:00 ze stablecoinów
+    volatility: Any = None  # VolatilityJob (S27b, decyzja S47): prognoza wahań do 00:15
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -167,6 +168,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         shadow_job(signals, universe),
         shadow_h2_job(signals, universe),
         shadow_h3_job(signals, universe),
+        volatility_job(signals, universe),
     )
 
 
@@ -271,6 +273,50 @@ def shadow_h3_job(signals: Any, universe: list[Any]) -> Any:
         PostgresShadowStore(conn),
         PostgresH2Data(conn),
         quote=load_universe().quote.symbol,
+    )
+
+
+def volatility_job(signals: Any, universe: list[Any]) -> Any:
+    """Prognoza wahań (S27b, decyzja S47) na połączeniu dziennika sygnałów: decyzja 00:00–00:15
+    UTC na świecach Binance (`ext_klines`, jak w teście) i rozliczenie. Zła konfiguracja
+    wyłącza tylko prognozę wahań."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        PostgresH2Data,
+        PostgresVolatilityStore,
+        VolatilityJob,
+        load_volatility,
+    )
+
+    try:
+        cfg = load_volatility()
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: prognoza wahań wyłączona")
+        return None
+    conn = signals.store.connection
+    return VolatilityJob(
+        cfg,
+        PostgresVolatilityStore(conn),
+        PostgresH2Data(conn),
+        [p.base for p in universe],
+        quote=load_universe().quote.symbol,
+    )
+
+
+def volatility_step(w: WorkerWiring, now: int) -> None:
+    """Prognoza wahań (S27b): błąd nie blokuje sygnałów ani trybu cienia; zapis decyzji jest
+    idempotentny, rozliczenie wraca w następnej godzinie."""
+    if w.volatility is None:
+        return
+    try:
+        r = w.volatility.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: prognoza wahań")
+        return
+    print(
+        f"worker: prognoza wahań: twierdzenia {r.recorded}, abstencje {r.abstained}, "
+        f"rozliczone {r.settled}, brak danych: {', '.join(r.missing) or 'nie'}"
+        f"{' (' + r.reason + ')' if r.reason else ''}"
     )
 
 
@@ -492,6 +538,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 shadow_step(w, int(time.time() * 1000))
                 shadow_h2_step(w, int(time.time() * 1000))
                 shadow_h3_step(w, int(time.time() * 1000))
+                volatility_step(w, int(time.time() * 1000))
                 notify_step(w, now)
                 if carry_ok:
                     schedule.done(now)
@@ -505,6 +552,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 shadow_step(w, int(time.time() * 1000))
                 shadow_h2_step(w, int(time.time() * 1000))
                 shadow_h3_step(w, int(time.time() * 1000))
+                volatility_step(w, int(time.time() * 1000))
         else:
             if w.forecasts is not None and w.forecasts.retry_due(now):
                 forecast_step(w, now)  # pary bez świecy decyzji: ponowienie (S14, W3)
@@ -514,6 +562,8 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 shadow_h2_step(w, now)  # dane spóźnione: ponowienie do 06:50 (S18)
             if w.shadow_h3 is not None and w.shadow_h3.retry_due(now):
                 shadow_h3_step(w, now)  # błąd w oknie decyzji: ponowienie do 00:50 (S20)
+            if w.volatility is not None and w.volatility.retry_due(now):
+                volatility_step(w, now)  # świece spóźnione: ponowienie do 00:15 (S27b)
         HEARTBEAT.touch()
     narrations.close()
     return 0
