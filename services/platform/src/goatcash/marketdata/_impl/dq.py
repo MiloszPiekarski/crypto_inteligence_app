@@ -94,6 +94,10 @@ class _SourceState:
     run_close: Decimal | None = None
 
 
+# Knot musi odstawać bardziej niż zamknięcie o co najmniej 0,1 punktu procentowego.
+WICK_MARGIN = Decimal("0.001")
+
+
 def row_errors(candle: Candle) -> list[str]:
     """Błędy pojedynczej świecy, niezależne od innych świec."""
     errors: list[str] = []
@@ -251,7 +255,13 @@ class PairDq:
         returns: Mapping[str, float | None],
         result: DqResult,
     ) -> set[str]:
-        """Odchylenie > 3% od drugiej giełdy: oznaczamy tę, która bardziej odskoczyła."""
+        """Odchylenie > 3% od drugiej giełdy: oznaczamy tę, która bardziej odskoczyła.
+
+        Zamknięcie jak dotąd, a od audytu E4 (ustalenie 5, 19.12.2026) także cena najwyższa
+        i najniższa: knot jednej giełdy przy spójnym OHLC przesuwał cenę referencyjną (średnia
+        dwóch źródeł), a z nią zmienność Parkinsona, ATR, Donchiana i ADX. Na prawdziwych
+        kasetach OKX i Bybit (5 par × 2000 h) największa różnica high i low to 1,17%.
+        """
         deviating: set[str] = set()
         for ex, candle in survivors.items():
             for other_ex, other in peers.items():
@@ -259,6 +269,17 @@ class PairDq:
                     continue
                 dev = relative_deviation(candle.close, other.close)
                 if dev <= self.config.max_deviation:
+                    wick = self._wick_outlier(candle, other, dev)
+                    if wick is None:
+                        continue
+                    field_name, wick_dev, mine_is_extreme = wick
+                    # Knot z kontekstu (już zapisany) albo bardziej skrajny: oznaczamy tę świecę.
+                    if mine_is_extreme or other_ex not in survivors:
+                        deviating.add(ex)
+                        details = {"other": other_ex, "deviation": f"{wick_dev:.6f}"}
+                        details["field"] = field_name
+                        result.events.append(_event(candle, CROSS_DEVIATION, "flagged", details))
+                        break
                     continue
                 mine = returns.get(ex)
                 # Świeca z kontekstu jest już sprawdzona i zapisana: traktujemy ją jak spokojną.
@@ -270,6 +291,23 @@ class PairDq:
                     result.events.append(_event(candle, CROSS_DEVIATION, "flagged", details))
                     break
         return deviating
+
+    def _wick_outlier(
+        self, candle: Candle, other: Candle, close_dev: Decimal
+    ) -> tuple[str, Decimal, bool] | None:
+        """Knot jednej giełdy: high albo low odchylone ponad próg i wyraźnie bardziej niż
+        zamknięcie (równe przesunięcie całej świecy ocenia reguła zamknięcia).
+
+        Zwraca (pole, odchylenie, czy ta świeca jest skrajniejsza) albo None.
+        """
+        floor = max(self.config.max_deviation, close_dev + WICK_MARGIN)
+        high_dev = relative_deviation(candle.high, other.high)
+        if high_dev > floor:
+            return "high", high_dev, candle.high > other.high
+        low_dev = relative_deviation(candle.low, other.low)
+        if low_dev > floor:
+            return "low", low_dev, candle.low < other.low
+        return None
 
     def _is_spike(
         self,
