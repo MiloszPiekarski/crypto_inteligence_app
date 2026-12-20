@@ -1,0 +1,212 @@
+"""Prognoza wahań na żywo (S27b, decyzja S47; `signals/_impl/volatility.py`).
+
+- plik typu z wyniku testu: 10 współczynników, próg, 13 par z zaliczeniem;
+- ta sama funkcja zakresu i ten sam projekt cech co w badaniu (`ml/sygnaly/s27b_wahania.py`);
+- decyzja tylko w oknie 00:00–00:15 UTC, raz na parę i dzień, bez kompletu 22 dni brak decyzji,
+  model nieaktualny wyłącza decyzję;
+- rozliczenie po końcu dnia, brak świec po 2 dniach = pudło;
+- strażnik: wyłączenie przy trafności bliżej 75%, potwierdzenie dopiero po 100 dniach.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import polars as pl
+import pytest
+
+from goatcash.signals._impl.h2 import Klines
+from goatcash.signals.api import (
+    Decision,
+    InMemoryVolatilityStore,
+    LedgerRow,
+    VolatilityJob,
+    day_ranges,
+    decide,
+    live_state,
+    load_volatility,
+)
+
+ROOT = Path(__file__).resolve().parents[4]
+DAY = 86_400_000
+H = 3_600_000
+CFG = load_volatility()
+
+
+def _research() -> Any:
+    path = ROOT / "ml" / "sygnaly" / "s27b_wahania.py"
+    spec = importlib.util.spec_from_file_location("s27b_wahania_live", path)
+    assert spec
+    assert spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["s27b_wahania_live"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _klines(
+    days: range, vol: dict[int, float], skip: frozenset[tuple[int, int]] = frozenset()
+) -> Klines:
+    rows: list[list[float]] = []
+    for d in days:
+        for h in range(24):
+            if (d, h) in skip:
+                continue
+            hi = 100.0 * math.exp(vol[d]) if h == 12 else 100.1
+            rows.append([d * DAY + h * H, 100.0, hi, 100.0, 100.0, 1.0, 0.5])
+    return Klines.of(rows)
+
+
+def _vol(days: range, seed: int = 7) -> dict[int, float]:
+    rng = np.random.default_rng(seed)
+    return {d: float(math.exp(rng.normal(-3.4, 0.45))) for d in days}
+
+
+class FakeData:
+    def __init__(
+        self, vol: dict[int, float], skip: frozenset[tuple[int, int]] = frozenset()
+    ) -> None:
+        self.vol, self.skip = vol, skip
+        self.calls: list[tuple[str, int, int]] = []
+
+    def klines(self, source: str, base: str, quote: str, since_ms: int, until_ms: int) -> Klines:
+        assert (source, quote) == ("binance", "USDT")
+        self.calls.append((base, since_ms, until_ms))
+        days = range(since_ms // DAY, until_ms // DAY)
+        return _klines(range(days.start, days.stop), {d: self.vol.get(d, 0.03) for d in days},
+                       self.skip)  # fmt: skip
+
+
+def test_config_from_preregistered_test() -> None:
+    assert len(CFG.coef) == 10
+    assert CFG.m == 0.2
+    shown = {p for p, d in CFG.pairs.items() if any(t.shown for t in d.values())}
+    assert len(shown) == 13
+    assert {"BTC", "ETH", "SOL"} <= shown
+    assert all(a["passes"] for a in CFG.aggregate.values())
+    assert 0.78 <= CFG.test_accuracy() < 0.85
+
+
+def test_same_range_and_design_as_research() -> None:
+    m = _research()
+    days = range(20_700, 20_760)
+    vol = _vol(days)
+    k = _klines(days, vol, skip=frozenset({(20_730, 3)}))
+    live = day_ranges(k)
+    candles = pl.DataFrame(
+        {"pair": "BTC", "ts": k.ts.tolist(), "high": k.high.tolist(), "low": k.low.tolist()}
+    )
+    res = {int(d): r for d, r in m.daily_ranges(candles).select("day", "r").iter_rows()}
+    assert live.keys() == res.keys()
+    for d, r in res.items():
+        assert (live[d] is None) == (r is None)
+        if r is not None:
+            assert live[d] == pytest.approx(r, rel=1e-12)
+    # projekt cech i prognoza: ten sam wynik co `_design @ coef` badania
+    feats = m.features(m.daily_ranges(candles))
+    row = feats.filter(pl.col("day") == 20_758)
+    xhat_research = float((m._design(row) @ np.array(CFG.coef))[0])  # pyright: ignore[reportPrivateUsage]
+    d = decide(CFG, live, 20_758)
+    assert d is not None
+    assert d.xhat == pytest.approx(xhat_research, rel=1e-12)
+    assert d.target_day == 20_759
+    assert decide(CFG, live, 20_740) is None  # dziura w dniu 20730 w oknie 22 dni
+
+
+def test_decision_side_from_threshold() -> None:
+    days = range(20_700, 20_730)
+    base = dict.fromkeys(days, 0.03)
+    calm = decide(CFG, base | {20_729: 0.12}, 20_729)  # szok dziś → jutro spokojniej
+    assert calm is not None
+    assert calm.side == -1
+    assert calm.delta <= -CFG.m
+    storm = decide(CFG, base | {20_729: 0.004}, 20_729)  # bardzo spokojnie → burzliwiej
+    assert storm is not None
+    assert storm.side == 1
+
+
+def test_job_window_idempotent_stale_and_missing() -> None:
+    day = CFG.fitted_until_day + 2
+    vol = _vol(range(day - 40, day + 5)) | {day - 1: 0.12}
+    store = InMemoryVolatilityStore()
+    job = VolatilityJob(CFG, store, FakeData(vol), ["BTC", "ETH"])
+    assert job.run(day * DAY - 60_000).reason == "poza oknem decyzji"  # 23:59 dnia t
+    r = job.run(day * DAY + 5 * 60_000)
+    assert r.recorded + r.abstained == 2
+    assert store.decided(day) == {"BTC", "ETH"}
+    again = job.run(day * DAY + 6 * 60_000)
+    assert again.recorded + again.abstained == 0
+    assert not job.retry_due(day * DAY + 6 * 60_000)
+    assert job.run(day * DAY + 16 * 60_000).reason == "poza oknem decyzji"
+    stale_day = CFG.fitted_until_day + CFG.max_model_age_days + 1
+    stale = VolatilityJob(CFG, InMemoryVolatilityStore(), FakeData(vol), ["BTC"])
+    assert stale.run(stale_day * DAY + 60_000).reason == "model nieaktualny"
+    holes = FakeData(vol, skip=frozenset({(day - 5, 0)}))
+    miss = VolatilityJob(CFG, InMemoryVolatilityStore(), holes, ["BTC"])
+    out = miss.run(day * DAY + 60_000)
+    assert out.missing == ["BTC"]
+    assert miss.retry_due(day * DAY + 2 * 60_000)
+    assert not miss.retry_due(day * DAY + 2 * 60_000 + 30_000)  # najwyżej raz na minutę
+    assert miss.retry_due(day * DAY + 3 * 60_000 + 1)
+
+
+def test_store_rejects_late_decision() -> None:
+    s = InMemoryVolatilityStore()
+    d = Decision(20_800, 0.03, -3.5, -0.3, -1)
+    with pytest.raises(ValueError, match="00:00–00:15"):
+        s.insert("s27b-20806", "BTC", d, 20_800 * DAY + 15 * 60_000)
+
+
+def test_settlement_hit_miss_and_void() -> None:
+    day = CFG.fitted_until_day + 2
+    vol = _vol(range(day - 40, day + 5)) | {day - 1: 0.12, day: 0.02}
+    store = InMemoryVolatilityStore()
+    job = VolatilityJob(CFG, store, FakeData(vol), ["BTC"])
+    job.run(day * DAY + 60_000)
+    row = store.rows(day)[0]
+    assert row.side == -1  # po szoku: spokojniej
+    assert job.run(day * DAY + 2 * H).settled == 0  # dzień jeszcze trwa
+    assert job.run((day + 1) * DAY + 20 * 60_000).settled == 1
+    assert store.rows(day)[0].status == "hit"
+    # brak kompletu świec dnia prognozy: czekamy dobę, potem pudło
+    store2 = InMemoryVolatilityStore()
+    holes = FakeData(vol, skip=frozenset({(day, 7)}))
+    job2 = VolatilityJob(CFG, store2, holes, ["BTC"])
+    job2.run(day * DAY + 60_000)
+    assert job2.run((day + 1) * DAY + 20 * 60_000).settled == 0
+    assert job2.run((day + 2) * DAY + 20 * 60_000).settled == 1
+    assert store2.rows(day)[0].status == "miss"
+    assert store2.rows(day)[0].r_next is None
+
+
+def _rows(days: int, acc: float, per_day: int = 10) -> list[LedgerRow]:
+    out: list[LedgerRow] = []
+    rng = np.random.default_rng(1)
+    for d in range(days):
+        for i in range(per_day):
+            ok = bool(rng.random() < acc)
+            out.append(LedgerRow(len(out), f"P{i}", 30_000 + d, 0, 0.05, -3.0, -1,
+                                 "hit" if ok else "miss", 0.04 if ok else 0.06))  # fmt: skip
+    return out
+
+
+def test_live_guard() -> None:
+    st = live_state(CFG, [])
+    assert (st.status, st.days) == ("testowy", 0)
+    # bardzo dobry wynik przekracza granicę H0 wcześnie, ale „potwierdzony” dopiero po 100 dniach
+    assert live_state(CFG, _rows(60, 0.95)).status == "testowy"
+    assert live_state(CFG, _rows(110, 0.95)).status == "potwierdzony"
+    # wynik jak w teście (ok. 82%): obserwacja = dzień, więc potwierdzenie trwa dłużej
+    assert live_state(CFG, _rows(120, 0.82)).status == "testowy"
+    assert live_state(CFG, _rows(300, 0.82)).status == "potwierdzony"
+    bad = live_state(CFG, _rows(60, 0.70))
+    assert bad.status == "wyłączony"
+    assert bad.reason is not None
+    # abstencje i otwarte decyzje nie liczą się do wyniku
+    extra = [*_rows(5, 0.8), LedgerRow(999, "X", 30_100, 0, 0.05, -3.0, None, "abstain")]
+    assert live_state(CFG, extra).days == 5

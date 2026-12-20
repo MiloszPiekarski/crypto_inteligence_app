@@ -152,6 +152,10 @@ case "$KIND" in
     # zapisany raz (bez UPDATE i DELETE, wyzwalacz w bazie), SELECT: odczyt i ON CONFLICT
     GRANTS+=";ext_klines=SELECT;ext_daily=SELECT;ext_daily_values=SELECT"
     GRANTS+=";shadow_models=SELECT,INSERT(hypothesis|config_version|month|features|model|calibration|n_fit|n_cal|sha256)"
+    # Prognoza wahań (S27b, decyzja S47): decyzja zapisana raz (bez created_at: chwila zapisu
+    # z bazy, CHECK przed 00:15 UTC dnia prognozy; bez r_next i settled_at), UPDATE tylko wyniku
+    # rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
+    GRANTS+=";volatility_ledger=SELECT,INSERT(config_version|asset|target_day|made_at|r_today|xhat|side|status),UPDATE(status|r_next)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

@@ -8,7 +8,7 @@ na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawd
   `candles_ref`, `dq_status` (E6), `agents`, `evidence`, `forecast_outcomes` (E7), `assessments`
   (E9), `narratives` (rozszerzenie 07.12.2026), `signals` (E19a), `carry_signals` (S9)
   i `funding_rates` (S10b), `futures_basis` (S12a), `carry_models` (S11), `forecast_guard`
-  (S14; bez `forecast_ledger`), `shadow_ledger` (S16), sesja tylko
+  (S14; bez `forecast_ledger`), `shadow_ledger` (S16), `volatility_ledger` (S27b), sesja tylko
   do odczytu, `statement_timeout`, limit połączeń;
 - brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
 - drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
@@ -65,6 +65,7 @@ MARKET = {
     "carry_models",
     "forecast_guard",
     "shadow_ledger",
+    "volatility_ledger",
 }
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.

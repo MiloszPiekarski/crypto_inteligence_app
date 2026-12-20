@@ -119,6 +119,19 @@ def features(daily: pl.DataFrame) -> pl.DataFrame:
 # --- model i reguła ----------------------------------------------------------------------
 
 
+def fit(feats: pl.DataFrame, before_day: int) -> np.ndarray:
+    """Współczynniki HAR z wierszy, których dzień t+1 < `before_day` (jak przy dopasowaniu)."""
+    train = feats.filter(
+        pl.col("x").is_not_null()
+        & pl.col("m5").is_not_null()
+        & pl.col("m22").is_not_null()
+        & pl.col("x_next").is_not_null()
+        & (pl.col("day") + 1 < before_day)
+    )
+    coef, *_ = np.linalg.lstsq(_design(train), train["x_next"].to_numpy(), rcond=None)
+    return coef
+
+
 def _design(f: pl.DataFrame) -> np.ndarray:
     dow = f["dow_next"].to_numpy()
     cols = [np.ones(f.height), f["x"].to_numpy(), f["m5"].to_numpy(), f["m22"].to_numpy()]
@@ -418,6 +431,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     b = sub.add_parser("ocen")
     b.add_argument("--dir", type=Path, required=True)
     b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--config", type=Path, help="plik typu dla aplikacji (S27b)")
     args = ap.parse_args(argv)
     if args.cmd == "pobierz":
         s15 = _mod("dane_s15")
@@ -429,9 +443,58 @@ def main(argv: Sequence[str] | None = None) -> None:
             path.write_text(json.dumps(s15.binance(p, DATA_END_MS)))
             print(p, flush=True)
         return
-    res = run(load(args.dir))
+    candles = load(args.dir)
+    res = run(candles)
     args.out.write_text(json.dumps(_json(res), ensure_ascii=False, indent=1))
     print(res["verdict"])
+    if args.config is not None and res.get("m") is not None:
+        args.config.write_text(
+            json.dumps(_json(app_config(candles, res)), ensure_ascii=False, indent=1) + "\n"
+        )
+
+
+def app_config(candles: pl.DataFrame, res: dict[str, Any]) -> dict[str, Any]:
+    """Plik typu dla aplikacji (S27b): współczynniki modelu dopasowane na wszystkich dniach
+    z celem w danych, próg, wynik testu każdej pary i twierdzenia (tylko z oceny)."""
+    feats = features(daily_ranges(candles))
+    end_day = DATA_END_MS // DAY
+    coef = fit(feats, end_day)
+    t = res["test"]
+    pairs = {
+        p: {
+            name: {
+                "n": v["n"],
+                "accuracy": v["accuracy"],
+                "shown": v["shown"],
+            }
+            for name, v in t["pairs"].get(p, {}).items()
+        }
+        for p in PAIRS
+    }
+    agg = {
+        name: {
+            "n": a["n"],
+            "accuracy": a["accuracy"],
+            "p5": a["p5"],
+            "effect_median_ratio": a["effect_median_ratio"],
+            "passes": a["passes"],
+        }
+        for name, a in t["aggregate"].items()
+    }
+    return {
+        "version": f"s27b-{end_day}",
+        "source": "ml/sygnaly/s27b_wahania.py, preregistracja S27b (#405)",
+        "exchange": "binance",
+        "coef": [float(c) for c in coef],
+        "features": ["1", "x", "m5", "m22", "wt", "sr", "czw", "pt", "sob", "nd"],
+        "m": res["m"],
+        "fitted_until_day": end_day,
+        "max_model_age_days": 45,
+        "test_from_day": t["test_from_day"],
+        "test_to_day": t["test_to_day"],
+        "aggregate": agg,
+        "pairs": pairs,
+    }
 
 
 if __name__ == "__main__":

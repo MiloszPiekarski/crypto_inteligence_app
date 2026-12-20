@@ -51,6 +51,7 @@ from goatcash.http_api import (
     readlimit,
     security,
     signals,
+    volatility,
 )
 from goatcash.http_api.narrative import NarrativeReader
 from goatcash.http_api.schemas import Health
@@ -383,6 +384,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(chat.router)
     v1.include_router(generator.router)
     v1.include_router(signals.router)
+    v1.include_router(volatility.router)
     v1.include_router(brain.router)
     v1.include_router(admin.router)
     app.include_router(v1)

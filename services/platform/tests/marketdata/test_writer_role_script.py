@@ -91,6 +91,8 @@ EXPECTED_TABLES = {
         "ext_daily_values",
         "ext_klines",
         "shadow_models",
+        # Prognoza wahań (S27b): dziennik decyzji
+        "volatility_ledger",
     },
 }
 
@@ -240,6 +242,14 @@ REWRITES = {
         "INSERT INTO futures_basis (ingested_at) VALUES (now())",
         "SELECT count(*) FROM futures_basis",
         # S17: świece zapisane raz; pierwsza wartość dzienna i chwile ustawia baza
+        # Prognoza wahań (S27b): treści decyzji i chwili zapisu nie da się przepisać ani podać,
+        # rozliczenia nie da się wpisać przy zapisie, decyzji nie da się usunąć
+        "UPDATE volatility_ledger SET side = side",
+        "UPDATE volatility_ledger SET made_at = made_at",
+        "UPDATE volatility_ledger SET settled_at = now()",
+        "INSERT INTO volatility_ledger (created_at) VALUES (now())",
+        "INSERT INTO volatility_ledger (r_next) VALUES (0.1)",
+        "DELETE FROM volatility_ledger",
         "UPDATE ext_klines SET close = 1",
         "DELETE FROM ext_klines",
         "INSERT INTO ext_klines (ingested_at) VALUES (now())",
