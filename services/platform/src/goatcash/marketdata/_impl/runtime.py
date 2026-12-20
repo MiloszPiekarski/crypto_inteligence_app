@@ -31,6 +31,7 @@ from typing import Any, cast
 import psycopg
 
 from goatcash.marketdata._impl.events import EVENT_TYPE, OutboxStore, relay_outbox
+from goatcash.marketdata._impl.gaps import ClassifiedGap
 from goatcash.marketdata._impl.ingest import Ingest, InstrumentReport, instrument_report
 from goatcash.marketdata._impl.store import InstrumentStatus, MarketStore
 from goatcash.marketdata._impl.types import HOUR_MS, ms_to_datetime
@@ -99,12 +100,24 @@ def run_cycle(
     for symbol in ing.universe.symbols:
         try:
             written = ing.backfill_pair(symbol)
-            parts = [p for ex in ing.exchanges for p in ing.repair_gaps(symbol, ex)]
         except Exception as exc:  # para wraca w następnym cyklu, pozostałe działają dalej
             result.failed_pairs[symbol] = f"{type(exc).__name__}: {exc}"
             log(f"ingest: {symbol} BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
             on_progress()
             continue
+        for key, error in ing.source_failures.items():
+            if key.startswith(f"{symbol}@"):
+                result.failed_pairs[key] = error
+                log(f"ingest: {key} niedostępna, para dalej z pozostałymi giełdami: {error[:300]}")
+        parts: list[ClassifiedGap] = []
+        for ex in ing.exchanges:
+            # luki jednej giełdy niezależnie od drugiej (audyt E4, ustalenie 4): awaria jednej
+            # nie blokuje uzupełnień ani statusu pozostałych
+            try:
+                parts += ing.repair_gaps(symbol, ex)
+            except Exception as exc:
+                result.failed_pairs[f"{symbol}@{ex}"] = f"{type(exc).__name__}: {exc}"
+                log(f"ingest: {symbol} {ex} luki BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
         result.written += written
         result.repaired_parts += len(parts)
         now = ing.now_ms()
