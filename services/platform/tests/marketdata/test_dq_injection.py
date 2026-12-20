@@ -211,3 +211,59 @@ def test_real_two_exchange_series_under_1_percent_false_alarms() -> None:
     assert total > 19_000
     print(f"OKX + Bybit prawdziwe dane: {flagged}/{total} oznaczonych ({flagged / total:.3%})")
     assert flagged / total < 0.01
+
+
+def _wick(c: Candle, rng: random.Random) -> Candle:
+    """Knot jednej giełdy przy spójnym OHLC: high w górę albo low w dół o 4–45% (ponad próg
+    3%; knoty poniżej progu reguła z założenia przepuszcza)."""
+    factor = Decimal(str(round(rng.uniform(0.04, 0.45), 4)))
+    if rng.random() < 0.5:
+        return replace(c, high=c.high * (1 + factor))
+    return replace(c, low=c.low * (1 - factor))
+
+
+def test_wick_on_one_exchange_detected_through_ingest_and_ref_price_unaffected() -> None:
+    """Audyt E4, ustalenie 5: knot jednej giełdy na prawdziwych seriach OKX i Bybit (5 par),
+    przez pełną ścieżkę `Ingest`: wykrycie ≥ 95%, fałszywe alarmy < 1%, a cena referencyjna
+    w chwili knota bierze high i low z giełdy bez knota."""
+    from md_helpers import FakeSource  # noqa: PLC0415
+    from test_resilience import ingest  # noqa: PLC0415
+
+    from goatcash.marketdata.api import InMemoryStore  # noqa: PLC0415
+
+    rng = random.Random(41)
+    injected: set[tuple[str, int]] = set()
+    total = alarms = detected = 0
+    for symbol in SERIES_PAIRS:
+        okx_src, _ = replay_source("okx", [f"series_{symbol}"])
+        bybit_src, _ = replay_source("bybit", [f"series_{symbol}"])
+        okx = okx_src.candles(symbol, "1h", series_window())
+        bybit = bybit_src.candles(symbol, "1h", series_window())
+        times = sorted({c.ts_ms for c in okx} & {c.ts_ms for c in bybit})[WARMUP_H::50]
+        hits = {t: rng.choice(("okx", "bybit")) for t in times}
+        okx = [_wick(c, rng) if hits.get(c.ts_ms) == "okx" else c for c in okx]
+        bybit = [_wick(c, rng) if hits.get(c.ts_ms) == "bybit" else c for c in bybit]
+        clean = {
+            (c.exchange, c.ts_ms): c for c in (*okx, *bybit) if hits.get(c.ts_ms) != c.exchange
+        }
+        store = InMemoryStore()
+        if symbol != "BTC-USDT":  # uniwersum testu ma jedną parę: symbol podmieniony na BTC
+            okx = [replace(c, symbol="BTC-USDT") for c in okx]
+            bybit = [replace(c, symbol="BTC-USDT") for c in bybit]
+        ingest(store, FakeSource("okx", okx), FakeSource("bybit", bybit), 1000).backfill_pair(
+            "BTC-USDT"
+        )
+        flagged = {(e.exchange, e.ts_ms) for e in store.dq_events if e.decision == "flagged"}
+        wanted = {(ex, t) for t, ex in hits.items()}
+        detected += len(wanted & flagged)
+        injected |= {(symbol, t) for t in hits}
+        alarms += len(flagged - wanted)
+        total += len(okx) + len(bybit) - len(wanted)
+        for t, ex in hits.items():
+            ref = store.refs[("BTC", "USDT", t)]
+            other = clean[("bybit" if ex == "okx" else "okx", t)]
+            assert (ref.high, ref.low) == (other.high, other.low), (symbol, t)
+    print(f"knoty: wykryte {detected}/{len(injected)}, fałszywe alarmy {alarms}/{total}")
+    assert len(injected) >= 150
+    assert detected / len(injected) >= 0.95
+    assert alarms / total < 0.01
