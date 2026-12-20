@@ -374,6 +374,10 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert "for u in stream stream-history stream-compact; do" in remote
     assert 'grep -E "^$u-[0-9]+ +[|] " "$g"' in remote
     assert "tail -n 160" not in remote
+    # derywaty (M45) i likwidacje REST (M50) w oknie stream-history; history_month osobno
+    for event in ("derivs_pass", "liq_rest_poll", "news_poll"):
+        assert event in remote
+    assert 'grep "history_month" | tail -n 12' in remote
     assert remote.count('exit "$s"') == 4
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
