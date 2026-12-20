@@ -51,6 +51,7 @@ from goatcash.http_api import (
     readlimit,
     security,
     signals,
+    stream_ws,
     volatility,
 )
 from goatcash.http_api.narrative import NarrativeReader
@@ -387,6 +388,8 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(volatility.router)
     v1.include_router(brain.router)
     v1.include_router(admin.router)
+    v1.include_router(stream_ws.router)
+    stream_ws.install(app.state)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.
