@@ -17,7 +17,9 @@ Pełny E6 (rozmowa 02 ścieżki produktu):
 - konto zablokowane przez administratora (`profiles.blocked_at`) dostaje 403 na każdym
   endpoincie z logowaniem (`current_user`, `optional_user`), także z ważnym tokenem;
 - `require_role(...)`: rola z bazy (`profiles.role`), nie z tokena (ADR-0004 pkt 3); brak
-  roli = 403 (endpointy administratora);
+  roli = 403 (endpointy administratora); rola `admin` działa tylko z sesji silnego logowania
+  (`amr` w tokenie: TOTP, passkey, Google; ADR-0004 pkt 6, audyt 19.12.2026, A1), inaczej 403
+  z prośbą o takie logowanie;
 - limit odczytu `read` per IP na każdym `GET /v1/*` poza `/v1/health` (`readlimit.py`) dla
   zapytań z adresem klienta od Caddy; dane rynkowe, które panel pobiera z serwera bez tego
   nagłówka, są poza limitem (ochrona wejścia panelu: E15, recenzja 02 B, R5).
@@ -64,6 +66,15 @@ NOT_FOUND = "Nie znaleziono zasobu na tym koncie."
 LIMITS_DOWN = "Limity zapytań są chwilowo niedostępne; spróbuj za chwilę."
 BLOCKED = "Konto zablokowane przez administratora."
 FORBIDDEN_ROLE = "Brak uprawnień do tego zasobu."
+STRONG_LOGIN_REQUIRED = (
+    "Panel administratora wymaga silnego logowania: hasło z kodem z aplikacji, klucz passkey "
+    "albo konto Google. Zaloguj się ponownie jednym z tych sposobów."
+)
+# role, które działają tylko z sesji silnego logowania (ADR-0004 pkt 6: 2FA dla roli admin)
+# i nie starszej niż 12 h od logowania (`sat`; sesja Better Auth przesuwa się bez końca,
+# recenzja silnego logowania, R4; ta sama wartość co `SILNA_SESJA_MAKS_S` w panelu)
+STRONG_LOGIN_ROLES = frozenset({"admin"})
+STRONG_LOGIN_MAX_AGE_S = 12 * 3600
 WWW_AUTHENTICATE = 'Bearer realm="goatcash-api"'
 WWW_AUTHENTICATE_INVALID = 'Bearer realm="goatcash-api", error="invalid_token"'
 
@@ -186,7 +197,9 @@ OptionalUser = Annotated[Identity | None, Depends(optional_user)]
 
 def require_role(*roles: str) -> Callable[..., Identity]:
     """Zależność: zalogowany użytkownik z jedną z ról (rola z bazy, nie z tokena); inaczej
-    403 bez szczegółów. Bez magazynu kont: 503 (roli nie da się sprawdzić)."""
+    403 bez szczegółów. Rola z `STRONG_LOGIN_ROLES` liczy się tylko przy sesji silnego
+    logowania (`Identity.strong`), inaczej 403 z prośbą o takie logowanie. Bez magazynu kont:
+    503 (roli nie da się sprawdzić)."""
     allowed = frozenset(roles)
 
     def with_role(request: Request, user: CurrentUser) -> Identity:
@@ -199,9 +212,20 @@ def require_role(*roles: str) -> Callable[..., Identity]:
             raise _unauthorized(invalid=True) from exc
         if role not in allowed:
             raise HTTPException(403, FORBIDDEN_ROLE)
+        if role in STRONG_LOGIN_ROLES and not _strong_recent(user):
+            raise HTTPException(403, STRONG_LOGIN_REQUIRED)
         return user
 
     return with_role
+
+
+def _strong_recent(user: Identity) -> bool:
+    """Silne logowanie (`amr`) w sesji nie starszej niż `STRONG_LOGIN_MAX_AGE_S`; wiek liczony
+    do `iat` tokena (token żyje najwyżej 15 min, więc to prawie „teraz”, bez drugiego zegara).
+    Brak `sat` (wartość odrzucona przez weryfikator) = sesja nieznanego wieku: nie."""
+    if not user.strong or user.session_at is None:
+        return False
+    return user.issued_at - user.session_at <= STRONG_LOGIN_MAX_AGE_S
 
 
 def require_owner(resource: StoredStrategy | None, user: Identity) -> StoredStrategy:

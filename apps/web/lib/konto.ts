@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { auth, DOSTAWCA, logowanieDostepne } from "@/lib/auth";
+import { SILNA_SESJA_MAKS_S, silne } from "@/lib/sposob-logowania";
 
 /** Dane „Moje konto” z Better Auth (sesja panelu): profil, sposoby logowania i sesje. Bez
  * tokenów: przeglądarka dostaje identyfikator sesji, a nie jej token (sekret ciasteczka). */
@@ -24,6 +25,9 @@ export type Konto = {
   /** połączone konta Google (identyfikator wiersza Better Auth i data połączenia; bez `sub`) */
   kontaGoogle: { id: string; od: string }[];
   sesjaOd: string;
+  /** bieżąca sesja z silnego logowania (TOTP, passkey, Google; `lib/sposob-logowania.ts`):
+   * warunek panelu administratora (ADR-0004 pkt 6) */
+  silneLogowanie: boolean;
   sesje: SesjaKonta[];
   /** weryfikacja dwuetapowa (TOTP) włączona (pełny E6) */
   totp: boolean;
@@ -85,6 +89,10 @@ export async function pobierzKontoPanelu(): Promise<Konto | null> {
         .filter((k) => k.providerId === DOSTAWCA)
         .map((k) => ({ id: k.id, od: iso(k.createdAt) })),
       sesjaOd: iso(s.session.createdAt),
+      // ten sam warunek co w API (`require_role`): silny sposób i sesja nie starsza niż 12 h
+      silneLogowanie:
+        silne((s.session as { amr?: unknown }).amr) &&
+        Date.now() - new Date(s.session.createdAt).getTime() <= SILNA_SESJA_MAKS_S * 1000,
       sesje: sesje
         .filter((x) => new Date(x.expiresAt).getTime() > teraz)
         .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())

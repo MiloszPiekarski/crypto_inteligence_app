@@ -439,7 +439,7 @@ def test_strategy_limit_holds_across_connections(
 def make_db_admin(db_url: str, client: ad.Api) -> dict[str, str]:
     """Administrator jak na stagingu: rolę nadaje właściciel bazy (krok z runbooka)."""
     add_user(db_url, ad.ADMIN)
-    token = ad.bearer(ad.token(KEYS, ad.ADMIN))
+    token = ad.bearer(ad.token(KEYS, ad.ADMIN, amr="totp"))
     assert client.get("/v1/me", headers=token).status_code == 200
     admin(db_url, "UPDATE profiles SET role = 'admin' WHERE user_id = %s", (ad.ADMIN,))
     return token

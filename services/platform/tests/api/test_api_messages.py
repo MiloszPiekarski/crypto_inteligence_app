@@ -33,7 +33,7 @@ def english_details() -> list[str]:
     accounts = ad.store()
     ad.make_admin(accounts)
     c = ad.Api(ad.app(ad.JwksSource([KEYS]), accounts=accounts))
-    token = ad.bearer(ad.token(KEYS, ad.ADMIN))
+    token = ad.bearer(ad.token(KEYS, ad.ADMIN, amr="totp"))
     spec: dict[str, Any] = c.app.openapi()
     found: list[str] = []
     for path, ops in spec["paths"].items():

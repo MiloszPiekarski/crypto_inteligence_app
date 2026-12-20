@@ -30,6 +30,43 @@ import type { Me } from "@/lib/typy";
 const OPIS_HASLA = `Od ${HASLO_MIN} do ${HASLO_MAX} znaków; bez haseł z list wycieków.`;
 const SWIEZE = `Dodanie sposobu logowania wymaga logowania z ostatnich ${SWIEZA_SESJA_MIN} minut; o zmianie informuje wiadomość na adres konta.`;
 
+/** Ponowne potwierdzenie przed dodaniem sposobu logowania (`lib/potwierdzenie.ts`; audyt
+ * 19.12.2026, A2): konto z hasłem podaje hasło, konto bez hasła z TOTP kod z aplikacji, konto
+ * bez obu nie ma pola (wystarcza świeża sesja). Rodzaj sprawdza też serwer. */
+function PolePotwierdzenia({
+  formularz,
+  haslo,
+  totp,
+}: {
+  formularz: string;
+  haslo: boolean;
+  totp: boolean;
+}) {
+  if (haslo)
+    return (
+      <Pole
+        formularz={formularz}
+        nazwa="potwierdzenie-haslo"
+        etykieta="Obecne hasło (potwierdzenie)"
+        typ="password"
+        autouzupelnianie="current-password"
+        maks={HASLO_MAX}
+      />
+    );
+  if (totp)
+    return (
+      <Pole
+        formularz={formularz}
+        nazwa="potwierdzenie-kod"
+        etykieta="Kod z aplikacji uwierzytelniającej (potwierdzenie)"
+        autouzupelnianie="one-time-code"
+        min={6}
+        maks={6}
+      />
+    );
+  return null;
+}
+
 function PolaNowegoHasla({ formularz }: { formularz: string }) {
   return (
     <>
@@ -183,6 +220,7 @@ export function SekcjaBezpieczenstwo({
             e-mail.
           </p>
           <PolaNowegoHasla formularz="ustawienie" />
+          <PolePotwierdzenia formularz="ustawienie" haslo={false} totp={konto.totp} />
           <p className="drugorzedny">{SWIEZE}</p>
         </FormularzKonta>
       ) : (
@@ -237,7 +275,10 @@ export function SekcjaBezpieczenstwo({
               akcja={polaczGoogle}
               etykieta="Połączenie z Google"
               przycisk="Połącz z Google"
-            />
+              testId="polaczenie-google"
+            >
+              <PolePotwierdzenia formularz="google" haslo={konto.haslo} totp={konto.totp} />
+            </FormularzKonta>
           </>
         ) : (
           <p className="drugorzedny">Logowanie przez Google jest wyłączone na tym serwerze.</p>
