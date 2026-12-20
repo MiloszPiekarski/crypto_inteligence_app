@@ -15,6 +15,7 @@ import { LinaAgentow } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { PerspektywaCeny } from "@/components/PerspektywaCeny";
 import { PlanTransakcji } from "@/components/PlanTransakcji";
+import { PrognozaWahan } from "@/components/PrognozaWahan";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { OpisStozka, StozekScenariuszy } from "@/components/StozekScenariuszy";
 import { WyjasnienieShap } from "@/components/WyjasnienieShap";
@@ -35,6 +36,7 @@ import {
   pobierzPrzyszlosc,
   pobierzSwiece,
   pobierzSygnalAktywa,
+  pobierzWahania,
   pobierzWskazniki,
   pobierzWyjasnienie,
 } from "@/lib/api";
@@ -106,6 +108,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     sygnal,
     przyszloscDzien,
     przyszloscTydzien,
+    wahania,
     ...metryki
   ] = await Promise.all([
     pobierzAktywo(id),
@@ -122,6 +125,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     pobierzSygnalAktywa(id),
     pobierzPrzyszlosc(id, "24h"),
     pobierzPrzyszlosc(id, "7d"),
+    pobierzWahania(id),
     ...KOLEJNOSC_AGENTOW.map((n) => pobierzMetryki(n)),
   ]);
 
@@ -260,6 +264,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             perspektywa={perspektywa.ok ? perspektywa.data : null}
           />
         ) : null}
+
+        {wahania.ok ? <PrognozaWahan dane={wahania.data} symbol={a.symbol} /> : null}
 
         <section
           className="kino-panel kino-panel--stozek"

@@ -366,6 +366,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/volatility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jutro spokojniej czy burzliwiej
+         * @description Prognoza wahań na dzień UTC (S27b): zakres ceny mniejszy albo większy niż wczoraj.
+         *
+         *     Prognoza wahań, nie kierunku ceny. To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getAssetVolatility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backtests": {
         parameters: {
             query?: never;
@@ -2506,6 +2528,11 @@ export interface components {
             /** Quantiles */
             quantiles: components["schemas"]["FutureLevel"][];
             /**
+             * Recalibrated
+             * @description pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej
+             */
+            recalibrated: boolean;
+            /**
              * Sigma 1H
              * @description bieżąca zmienność godzinowa (EWMA)
              */
@@ -3878,6 +3905,111 @@ export interface components {
             type_status: "testowy" | "potwierdzony";
         };
         /**
+         * VolatilityForecast
+         * @description Prognoza wahań na dzień UTC (S27b, decyzja S47): czy zakres ceny (najwyższa do
+         *     najniższej) będzie mniejszy, czy większy niż wczoraj. Prognoza wahań, nie kierunku ceny.
+         */
+        VolatilityForecast: {
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Effect Median Ratio
+             * @description w teście: mediana zakres dnia / zakres dnia poprzedniego przy tym twierdzeniu
+             */
+            effect_median_ratio: number | null;
+            live: components["schemas"]["VolatilityLive"];
+            /**
+             * Made At
+             * @description chwila decyzji (przed 00:15 UTC)
+             */
+            made_at: string | null;
+            /** Model Version */
+            model_version: string;
+            /**
+             * Range Yesterday
+             * @description zakres dnia poprzedniego ln(najwyższa / najniższa)
+             */
+            range_yesterday: number | null;
+            /**
+             * Side
+             * @description twierdzenie (tylko w stanie `prognoza`)
+             */
+            side: ("spokojniej" | "burzliwiej") | null;
+            /**
+             * State
+             * @description prognoza: twierdzenie pokazane; abstencja: model nie widzi wyraźnej zmiany; para_bez_zaliczenia: twierdzenie tej pary nie przeszło testu; brak_decyzji: brak decyzji na dziś (przed 00:15 UTC albo brak świec); model_nieaktualny; wylaczona: strażnik na żywo
+             * @enum {string}
+             */
+            state: "prognoza" | "abstencja" | "para_bez_zaliczenia" | "brak_decyzji" | "model_nieaktualny" | "wylaczona";
+            /**
+             * Target Day
+             * @description dzień UTC, którego dotyczy decyzja
+             */
+            target_day: string | null;
+            /** @description wynik tej pary i strony w teście */
+            test: components["schemas"]["VolatilityTest"] | null;
+        };
+        /**
+         * VolatilityLive
+         * @description Wynik na żywo z dziennika (wszystkie pary; dzień jako obserwacja).
+         */
+        VolatilityLive: {
+            /**
+             * Days
+             * @description dni z co najmniej jednym rozliczonym twierdzeniem
+             */
+            days: number;
+            /** Hits */
+            hits: number;
+            /**
+             * Reason
+             * @description powód wyłączenia (null: brak)
+             */
+            reason: string | null;
+            /** Statements */
+            statements: number;
+            /**
+             * Status
+             * @description testowy do 100 dni na żywo; potwierdzony po teście sekwencyjnym; wyłączony przy trafności bliżej 75% albo poniżej 72% po 30 dniach
+             * @enum {string}
+             */
+            status: "testowy" | "potwierdzony" | "wyłączony";
+        };
+        /**
+         * VolatilityTest
+         * @description Wynik twierdzenia w preregistrowanym teście S27b dla tej pary (dzień t).
+         */
+        VolatilityTest: {
+            /**
+             * Accuracy
+             * @description trafność w teście (null: brak twierdzeń)
+             */
+            accuracy: number | null;
+            /**
+             * N
+             * @description twierdzenia tej pary i strony w teście
+             */
+            n: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+        };
+        /**
          * VolatilityVsNorm
          * @description Prognozowane wahania 24 h agenta Ryzyko na tle zmienności dziennej pary.
          */
@@ -5032,6 +5164,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetSignal"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAssetVolatility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolatilityForecast"];
                 };
             };
             /** @description Nie znaleziono */

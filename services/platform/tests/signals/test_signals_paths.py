@@ -443,3 +443,40 @@ def test_confident_view_applies_macro_filter_only_with_event_or_unknown_calendar
                     assert shown <= {b.level for b in getattr(quiet, kind)}
                 if hours == 24:
                     assert v.ceilings == v.touch_ceilings == ()
+
+
+def test_recalibration_reads_band_from_bucket_map_and_maps_touch() -> None:
+    """S27c (decyzja S47): pasma czytane na poziomach z mapy koszyka wahań, szanse dotknięcia
+    przez mapę zmierzoną; bez `recalibrate` wynik bez zmian (dziennik prognoz, testy)."""
+    from goatcash.signals._impl.paths import (  # noqa: PLC0415
+        _recal_doc,  # pyright: ignore[reportPrivateUsage]
+        recal_map,
+    )
+
+    closes = _closes(1500, 9, 0.01)
+    raw = simulate(closes, 24, seed=4)
+    cal = simulate(closes, 24, seed=4, recalibrate=True)
+    assert raw.recal_bucket is None
+    m = recal_map(24, raw.sigma_h, raw.vol_daily_median_30d)
+    assert m is not None
+    bucket, cell = m
+    assert cal.recal_bucket == bucket
+    assert raw.paths == cal.paths  # te same ścieżki, inne odczytanie
+    levels = cell["levels"]
+    assert levels != list(LEVELS_NOMINAL)
+    # dolna granica pasma czytana na poziomie z mapy: szerzej albo węziej niż surowe 5%
+    assert (cal.quantiles[0][-1] < raw.quantiles[0][-1]) == (levels[0] < 0.05)
+    knots: list[float] = _recal_doc()["touch_knots_p"]
+    mapped: list[float] = cell["touch_down"]
+    want = float(np.interp(raw.touch_down[3], knots, mapped))
+    assert cal.touch_down[3] == pytest.approx(want)
+    assert all(0.0 <= p <= 1.0 for p in (*cal.touch_down, *cal.touch_up))
+    # mapa: poziomy rosnące, szanse rosnące po węzłach (monotoniczność)
+    for h in ("24", "168"):
+        for c in _recal_doc()["horizons"][h].values():
+            assert c["levels"] == sorted(c["levels"])
+            assert c["touch_down"] == sorted(c["touch_down"])
+            assert c["touch_up"] == sorted(c["touch_up"])
+
+
+LEVELS_NOMINAL = (0.05, 0.25, 0.5, 0.75, 0.95)

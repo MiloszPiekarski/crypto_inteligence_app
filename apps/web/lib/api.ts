@@ -335,6 +335,16 @@ export const pobierzPerspektywe = cache((id: string) =>
   ),
 );
 
+/** Prognoza wahań na dzień UTC (S27b, decyzja S47). */
+export const pobierzWahania = cache((id: string) =>
+  wywolaj(() =>
+    klient().GET("/v1/assets/{asset_id}/volatility", {
+      ...odczyt(),
+      params: { path: { asset_id: id } },
+    }),
+  ),
+);
+
 export const pobierzWyjasnienie = cache((id: string) =>
   wywolaj(() =>
     klient().GET("/v1/assets/{asset_id}/explanation", {

@@ -180,14 +180,17 @@ describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", (
   it("podaje zmierzone pokrycie i błąd szans, nie ogólne „9 na 10”", () => {
     const f = przyszlosc as unknown as FutureChart;
     const t = sprawdzenieSlowami(f.checked, 24);
-    expect(t).toContain("01.01.2024–04.12.2026");
+    expect(t).toContain("01.01.2024–17.12.2026");
     expect(t).toContain(`w ${procent(f.checked.coverage_90, 0)} przypadków (cel 90%)`);
     expect(t).toContain(`w wąskim w ${procent(f.checked.coverage_50, 0)}`);
     expect(t).toContain("po 24 godzinach");
     expect(t).toContain(`${f.checked.pairs} par`);
     expect(t).toContain("niedoszacowany");
     expect(t).not.toContain(".."); // skrót „pkt proc.” kończy zdanie, bez drugiej kropki
-    expect(zastrzezenieStopu(f.checked)).toContain("dolną granicę");
+    // S27c: po kalibracji błąd z testu zamiast „dolnej granicy”; bez kalibracji dolna granica
+    expect(zastrzezenieStopu(f.checked, true)).toContain("Szanse są skalibrowane");
+    expect(zastrzezenieStopu(f.checked, true)).not.toContain("dolną granicę");
+    expect(zastrzezenieStopu(f.checked, false)).toContain("dolną granicę");
   });
 });
 

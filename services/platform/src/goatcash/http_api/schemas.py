@@ -1225,11 +1225,72 @@ class FutureChart(Model):
     paths: list[list[Price]] = Field(description="przykładowe ścieżki (100)")
     touch: list[TouchChance]
     checked: FutureCheck
+    recalibrated: bool = Field(
+        description="pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: "
+        "surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej"
+    )
     confident: ConfidentForecast
     funding: FundingForecast | None = Field(
         description="funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru)"
     )
     note: str
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class VolatilityTest(Model):
+    """Wynik twierdzenia w preregistrowanym teście S27b dla tej pary (dzień t)."""
+
+    period_from: date
+    period_to: date
+    n: int = Field(ge=0, description="twierdzenia tej pary i strony w teście")
+    accuracy: float | None = Field(description="trafność w teście (null: brak twierdzeń)")
+
+
+class VolatilityLive(Model):
+    """Wynik na żywo z dziennika (wszystkie pary; dzień jako obserwacja)."""
+
+    days: int = Field(ge=0, description="dni z co najmniej jednym rozliczonym twierdzeniem")
+    statements: int = Field(ge=0)
+    hits: int = Field(ge=0)
+    status: Literal["testowy", "potwierdzony", "wyłączony"] = Field(
+        description="testowy do 100 dni na żywo; potwierdzony po teście sekwencyjnym; wyłączony "
+        "przy trafności bliżej 75% albo poniżej 72% po 30 dniach"
+    )
+    reason: str | None = Field(description="powód wyłączenia (null: brak)")
+
+
+class VolatilityForecast(Model):
+    """Prognoza wahań na dzień UTC (S27b, decyzja S47): czy zakres ceny (najwyższa do
+    najniższej) będzie mniejszy, czy większy niż wczoraj. Prognoza wahań, nie kierunku ceny."""
+
+    asset: Symbol
+    state: Literal[
+        "prognoza",
+        "abstencja",
+        "para_bez_zaliczenia",
+        "brak_decyzji",
+        "model_nieaktualny",
+        "wylaczona",
+    ] = Field(
+        description="prognoza: twierdzenie pokazane; abstencja: model nie widzi wyraźnej zmiany; "
+        "para_bez_zaliczenia: twierdzenie tej pary nie przeszło testu; brak_decyzji: brak "
+        "decyzji na dziś (przed 00:15 UTC albo brak świec); model_nieaktualny; wylaczona: "
+        "strażnik na żywo"
+    )
+    target_day: date | None = Field(description="dzień UTC, którego dotyczy decyzja")
+    made_at: Timestamp | None = Field(description="chwila decyzji (przed 00:15 UTC)")
+    side: Literal["spokojniej", "burzliwiej"] | None = Field(
+        description="twierdzenie (tylko w stanie `prognoza`)"
+    )
+    range_yesterday: float | None = Field(
+        description="zakres dnia poprzedniego ln(najwyższa / najniższa)"
+    )
+    effect_median_ratio: float | None = Field(
+        description="w teście: mediana zakres dnia / zakres dnia poprzedniego przy tym twierdzeniu"
+    )
+    test: VolatilityTest | None = Field(description="wynik tej pary i strony w teście")
+    live: VolatilityLive
+    model_version: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 
 

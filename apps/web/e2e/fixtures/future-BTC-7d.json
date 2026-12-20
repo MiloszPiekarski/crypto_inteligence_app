@@ -4848,17 +4848,18 @@
   ],
   "checked": {
     "period_from": "2024-01-01",
-    "period_to": "2026-12-04",
-    "cases": 21233,
+    "period_to": "2026-12-17",
+    "cases": 21540,
     "pairs": 20,
-    "coverage_90": 0.8494,
-    "coverage_50": 0.5068,
-    "touch_mean_abs_error": 0.0172,
-    "down_underestimate_max": 0.0581,
-    "up_underestimate_max": 0.002,
-    "rare_predicted": 0.0222,
-    "rare_realized": 0.076
+    "coverage_90": 0.9054,
+    "coverage_50": 0.4774,
+    "touch_mean_abs_error": 0.0109,
+    "down_underestimate_max": 0.038,
+    "up_underestimate_max": 0.004,
+    "rare_predicted": 0.0697,
+    "rare_realized": 0.0513
   },
+  "recalibrated": true,
   "confident": {
     "bands": [
       {

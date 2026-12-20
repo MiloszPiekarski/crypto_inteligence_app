@@ -119,6 +119,19 @@ def features(daily: pl.DataFrame) -> pl.DataFrame:
 # --- model i reguła ----------------------------------------------------------------------
 
 
+def fit(feats: pl.DataFrame, before_day: int) -> np.ndarray:
+    """Współczynniki HAR z wierszy, których dzień t+1 < `before_day` (jak przy dopasowaniu)."""
+    train = feats.filter(
+        pl.col("x").is_not_null()
+        & pl.col("m5").is_not_null()
+        & pl.col("m22").is_not_null()
+        & pl.col("x_next").is_not_null()
+        & (pl.col("day") + 1 < before_day)
+    )
+    coef, *_ = np.linalg.lstsq(_design(train), train["x_next"].to_numpy(), rcond=None)
+    return coef
+
+
 def _design(f: pl.DataFrame) -> np.ndarray:
     dow = f["dow_next"].to_numpy()
     cols = [np.ones(f.height), f["x"].to_numpy(), f["m5"].to_numpy(), f["m22"].to_numpy()]
@@ -353,7 +366,7 @@ def evaluate(pred: pl.DataFrame, m: float, m_rule: float | None, last_t: int) ->
 # --- uruchomienie -------------------------------------------------------------------------
 
 
-def load(dirpath: Path) -> pl.DataFrame:
+def load(dirpath: Path, end_ms: int = DATA_END_MS) -> pl.DataFrame:
     frames: list[pl.DataFrame] = []
     for p in PAIRS:
         rows = json.loads((dirpath / f"bn_{p}.json").read_text())
@@ -368,7 +381,7 @@ def load(dirpath: Path) -> pl.DataFrame:
             )
         )
     df = pl.concat(frames)
-    return df.filter((pl.col("ts") >= START_DAY * DAY) & (pl.col("ts") < DATA_END_MS))
+    return df.filter((pl.col("ts") >= START_DAY * DAY) & (pl.col("ts") < end_ms))
 
 
 def run(candles: pl.DataFrame) -> dict[str, Any]:
@@ -418,7 +431,24 @@ def main(argv: Sequence[str] | None = None) -> None:
     b = sub.add_parser("ocen")
     b.add_argument("--dir", type=Path, required=True)
     b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--config", type=Path, help="plik typu dla aplikacji (S27b)")
+    c = sub.add_parser("odswiez", help="nowe współczynniki do pliku typu (wynik testu bez zmian)")
+    c.add_argument("--dir", type=Path, required=True)
+    c.add_argument("--config", type=Path, required=True)
+    c.add_argument("--koniec", required=True, help="pierwszy dzień UTC poza danymi, RRRR-MM-DD")
     args = ap.parse_args(argv)
+    if args.cmd == "odswiez":
+        end_day = int(np.datetime64(args.koniec, "D").astype(np.int64))
+        doc = json.loads(args.config.read_text())
+        args.config.write_text(
+            json.dumps(
+                _json(refresh(doc, load(args.dir, end_day * DAY), end_day)),
+                ensure_ascii=False,
+                indent=1,
+            )
+            + "\n"
+        )
+        return
     if args.cmd == "pobierz":
         s15 = _mod("dane_s15")
         args.out.mkdir(parents=True, exist_ok=True)
@@ -429,9 +459,73 @@ def main(argv: Sequence[str] | None = None) -> None:
             path.write_text(json.dumps(s15.binance(p, DATA_END_MS)))
             print(p, flush=True)
         return
-    res = run(load(args.dir))
+    candles = load(args.dir)
+    res = run(candles)
     args.out.write_text(json.dumps(_json(res), ensure_ascii=False, indent=1))
     print(res["verdict"])
+    if args.config is not None and res.get("m") is not None:
+        args.config.write_text(
+            json.dumps(_json(app_config(candles, res)), ensure_ascii=False, indent=1) + "\n"
+        )
+
+
+def refresh(doc: dict[str, Any], candles: pl.DataFrame, end_day: int) -> dict[str, Any]:
+    """Comiesięczne odświeżenie (recenzja S27b, W2): tylko współczynniki, data dopasowania
+    i wersja; wynik testu, pary z zaliczeniem i początek pracy na żywo bez zmian (strażnik na
+    żywo liczy dalej od `live_from_day`)."""
+    if end_day <= int(doc["fitted_until_day"]):
+        raise ValueError("odświeżenie tylko na nowszych danych")
+    coef = fit(features(daily_ranges(candles)), end_day)
+    return doc | {
+        "version": f"s27b-{end_day}",
+        "coef": [float(c) for c in coef],
+        "fitted_until_day": end_day,
+    }
+
+
+def app_config(candles: pl.DataFrame, res: dict[str, Any]) -> dict[str, Any]:
+    """Plik typu dla aplikacji (S27b): współczynniki modelu dopasowane na wszystkich dniach
+    z celem w danych, próg, wynik testu każdej pary i twierdzenia (tylko z oceny)."""
+    feats = features(daily_ranges(candles))
+    end_day = DATA_END_MS // DAY
+    coef = fit(feats, end_day)
+    t = res["test"]
+    pairs = {
+        p: {
+            name: {
+                "n": v["n"],
+                "accuracy": v["accuracy"],
+                "shown": v["shown"],
+            }
+            for name, v in t["pairs"].get(p, {}).items()
+        }
+        for p in PAIRS
+    }
+    agg = {
+        name: {
+            "n": a["n"],
+            "accuracy": a["accuracy"],
+            "p5": a["p5"],
+            "effect_median_ratio": a["effect_median_ratio"],
+            "passes": a["passes"],
+        }
+        for name, a in t["aggregate"].items()
+    }
+    return {
+        "version": f"s27b-{end_day}",
+        "source": "ml/sygnaly/s27b_wahania.py, preregistracja S27b (#405)",
+        "exchange": "binance",
+        "coef": [float(c) for c in coef],
+        "features": ["1", "x", "m5", "m22", "wt", "sr", "czw", "pt", "sob", "nd"],
+        "m": res["m"],
+        "fitted_until_day": end_day,
+        "max_model_age_days": 45,
+        "test_from_day": t["test_from_day"],
+        "test_to_day": t["test_to_day"],
+        "live_from_day": end_day + 1,
+        "aggregate": agg,
+        "pairs": pairs,
+    }
 
 
 if __name__ == "__main__":

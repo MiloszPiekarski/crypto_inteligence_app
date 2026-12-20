@@ -54,6 +54,33 @@ class FuturePaths:
     touch_down: tuple[float, ...]  # P(min ≤ cena·(1−x)) dla TOUCH_GRID
     touch_up: tuple[float, ...]  # P(max ≥ cena·(1+x))
     vol_daily_median_30d: float = math.nan  # mediana σ 1 h z 30 kolejnych dób (prognoza wahań)
+    recal_bucket: str | None = None  # koszyk wahań mapy rekalibracji (S27c); None: bez mapy
+
+
+@cache
+def _recal_doc() -> dict[str, Any]:
+    """Mapa rekalibracji wachlarza i szans dotknięcia (S27c, decyzja S47;
+    `docs/praca/raport-sygnaly-s27c-pomiar.md`, warianty R2 i T1b): w każdym koszyku wahań
+    poziomy kwantyli, na których czytamy pasma (np. „90%” z poziomów 0,0095 i 0,9865 zamiast
+    0,05 i 0,95), i mapa surowej szansy dotknięcia z symulacji na szansę zmierzoną."""
+    text = files("goatcash.signals").joinpath("config/future_recal.json").read_text("utf-8")
+    return cast(dict[str, Any], json.loads(text))
+
+
+def recal_map(hours: int, sigma_h: float, vol_median: float) -> tuple[str, dict[str, Any]] | None:
+    """Koszyk wahań i jego mapa; None, gdy koszyk nieznany albo brak mapy (wtedy bez zmian)."""
+    doc = _recal_doc()
+    b = bucket_of(sigma_h, vol_median, cast(list[float], doc["bucket_edges"]))
+    m = cast(dict[str, Any], doc["horizons"].get(str(hours), {})).get(b) if b else None
+    return None if b is None or m is None else (b, cast(dict[str, Any], m))
+
+
+def _recal_touch(
+    raw: Sequence[float], knots: Sequence[float], mapped: Sequence[float]
+) -> tuple[float, ...]:
+    """Surowa szansa z symulacji → szansa zmierzona (interpolacja liniowa po węzłach mapy)."""
+    out = np.interp(np.asarray(raw), np.asarray(knots), np.asarray(mapped))
+    return tuple(float(min(max(v, 0.0), 1.0)) for v in out)
 
 
 def ewma_sigma(returns: np.ndarray, lam: float = EWMA_LAMBDA) -> float:
@@ -106,10 +133,14 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
     ts_ms: Sequence[int] | None = None,
     highs: Sequence[float] | None = None,
     lows: Sequence[float] | None = None,
+    recalibrate: bool = False,
 ) -> FuturePaths:
     """Ścieżki z zamknięć 1 h rosnąco (ostatnie = cena teraz). Z `ts_ms` (początki świec)
     zwroty tylko między kolejnymi godzinami (zwrot przez lukę pominięty); z `highs` i `lows`
-    dotknięcie poziomów z knotów świec."""
+    dotknięcie poziomów z knotów świec. `recalibrate` (S27c, wykres na stronie): pasma czytane
+    na poziomach z mapy koszyka wahań i szanse dotknięcia przez mapę zmierzoną na świecach
+    (symulacja trzyma zmienność stałą, a ta wraca do średniej: w spokoju pasmo było za wąskie,
+    w burzy za szerokie)."""
     if hours not in (24, 168):
         raise ValueError("horyzont 24 h albo 168 h")
     arr = np.asarray(closes, dtype=np.float64)
@@ -139,13 +170,19 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
     prices = price * np.exp(log_paths)
     step = 1 if hours == 24 else 4  # noqa: PLR2004
     idx = np.arange(0, hours + 1, step)
-    q = np.quantile(prices[:, idx], LEVELS, axis=0)
+    recal = recal_map(hours, sigma, vol_median) if recalibrate else None
+    levels = LEVELS if recal is None else tuple(float(v) for v in recal[1]["levels"])
+    q = np.quantile(prices[:, idx], levels, axis=0)
     # najniższa i najwyższa cena w godzinie = poprzednie zamknięcie ścieżki + knot tej godziny
     before = log_paths[:, :-1]
     low = price * np.exp(np.minimum((before + down_w[pick]).min(axis=1), 0.0))
     high = price * np.exp(np.maximum((before + up_w[pick]).max(axis=1), 0.0))
     down = tuple(float((low <= price * (1 - x)).mean()) for x in TOUCH_GRID)
     up = tuple(float((high >= price * (1 + x)).mean()) for x in TOUCH_GRID)
+    if recal is not None:
+        knots = cast(list[float], _recal_doc()["touch_knots_p"])
+        down = _recal_touch(down, knots, cast(list[float], recal[1]["touch_down"]))
+        up = _recal_touch(up, knots, cast(list[float], recal[1]["touch_up"]))
     shown = prices[:N_SHOWN][:, idx]
     return FuturePaths(
         hours=hours,
@@ -158,6 +195,7 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
         touch_down=down,
         touch_up=up,
         vol_daily_median_30d=vol_median,
+        recal_bucket=None if recal is None else recal[0],
     )
 
 

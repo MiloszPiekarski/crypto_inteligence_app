@@ -163,7 +163,7 @@ function Kalkulator({ f }: { f: FutureChart }) {
             Przez {f.horizon_hours} h sam zwykły ruch ceny dotknie stopu {procent(ruch)} poniżej
             ceny z szansą <strong>{szansaSlowami(dol)}</strong>, a stopu {procent(ruch)} powyżej
             (pozycja krótka) z szansą <strong>{szansaSlowami(gora)}</strong>. Stop bliżej niż ten
-            szum wybije pozycję przypadkiem. {zastrzezenieStopu(f.checked)}
+            szum wybije pozycję przypadkiem. {zastrzezenieStopu(f.checked, f.recalibrated)}
           </>
         ) : (
           "Wpisz liczbę większą od 0 i mniejszą od 100."
@@ -244,8 +244,10 @@ export function WykresPrzyszlosci({
       </ul>
       <Wykres f={f} sygnal={sygnal} />
       <p data-testid="przyszlosc-opis">
-        Za {f.horizon_hours === 24 ? "24 godziny" : "7 dni"} cena {f.asset} w 9 na 10 symulacji
-        mieściła się między <span className="liczby">{cenaZLiczby(koniec(0))}</span> a{" "}
+        {/* S27c: pasmo z mapy kalibracji (w teście ok. 90%), nie surowe „9 na 10 symulacji” */}
+        Za {f.horizon_hours === 24 ? "24 godziny" : "7 dni"} cena {f.asset}{" "}
+        {f.recalibrated ? "w paśmie 90% (skalibrowanym)" : "w 9 na 10 symulacji"} mieściła się
+        między <span className="liczby">{cenaZLiczby(koniec(0))}</span> a{" "}
         <span className="liczby">{cenaZLiczby(koniec(4))}</span> USDT, a w połowie między{" "}
         <span className="liczby">{cenaZLiczby(koniec(1))}</span> a{" "}
         <span className="liczby">{cenaZLiczby(koniec(3))}</span> USDT (start: cena{" "}
