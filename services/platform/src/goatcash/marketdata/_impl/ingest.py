@@ -256,20 +256,22 @@ class InstrumentReport:
 
 
 def instrument_report(
-    store: MarketStore, exchange: str, symbol: str, now_ms: int
+    store: MarketStore, exchange: str, symbol: str, now_ms: int, since_ms: int | None = None
 ) -> InstrumentReport:
     """Raport: oczekiwane od pierwszej świecy udostępnionej przez giełdę do punktu kontrolnego.
 
     Każda brakująca świeca musi być opisana: luka po stronie giełdy (potwierdzona ponownym
-    zapytaniem) albo świeca odrzucona przez DQ; reszta to `unexplained`.
+    zapytaniem) albo świeca odrzucona przez DQ; reszta to `unexplained`. `since_ms`: tylko
+    świece od tej chwili (kryterium G4: kompletność za ostatnie 30 dni).
     """
     cp = store.checkpoint(BACKFILL_JOB, symbol)
     first = store.first_ts(exchange, symbol)
     end = cp.cursor_ms if cp else 0
     if first is None or cp is None:
         return InstrumentReport(exchange, symbol, None, end, 0, 0, 0, (), 0, 0.0, True)
-    span = TimeRange(first, end)
-    expected = range(first, end, HOUR_MS)
+    start = first if since_ms is None else max(first, since_ms)
+    span = TimeRange(start, max(start, end))
+    expected = range(start, end, HOUR_MS)
     present = store.present_ts(exchange, symbol, span)
     # Świeca z luki giełdy, która później się pojawiła, liczy się jako zapisana, nie brakująca.
     gap_ts = (
