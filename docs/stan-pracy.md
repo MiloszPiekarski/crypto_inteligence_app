@@ -818,6 +818,14 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   - **Mózg AI:** scalony #434 (M51); otwarty #459 (M43, laboratorium M2 z G20b, początek M3);
   - **E19:** #453 (S26b, dziennik carry kwartalnego);
   - **Codex:** szkic #414.
+- **21.12.2026, 19:00 UTC:** 5-godzinny limit użycia konta zatrzymał między 14:59 a 16:35 UTC
+  rozmowy 02, 03, 04, 07, 09, 10 i Mózg AI; same się nie wznowiły, więc o 18:50 dostały
+  wiadomość od 01. 02, 03, 04, 06, 07 i Mózg AI potwierdziły wznowienie. Kolejka macOS:
+  26 jobów macOS z PR-ów w kolejce, CI `main` czekało ponad 2 h, wdrożenie 4b43f2a odpadło na
+  limicie 120 min; nowa zasada „`macos` tylko na ostatni przebieg” (`koordynacja.md`, „CI
+  i wdrożenie”). 03 czeka na zgodę właściciela na scalanie kolejki 8 PR-ów (blokada trybu
+  automatycznego sesji, nie obchodzimy jej). #452 (E7) wchodzi po 24.12 16:00 UTC, bo dokłada
+  pracy do cogodzinnego przebiegu workera; narrator bierze `BASELINES` z fuzji (#448).
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:

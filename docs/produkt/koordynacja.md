@@ -252,6 +252,19 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   scaleń przyjdzie naraz, wdrożenie starszego commitu może się poddać, a następne wdroży
   już nowszy stan (tak było 16.12.2026 po #345). Sprawdź, czy staging ma commit, którego
   oczekujesz, zanim uznasz wdrożenie za zrobione.
+- **Etykieta `macos` tylko na ostatni przebieg (od 21.12.2026, do odwołania przez 01):**
+  21.12 o 19:00 UTC w kolejce czekało 26 jobów macOS z PR-ów. CI na `main` czekało na macOS
+  ponad 2 h, więc wdrożenie 4b43f2a odpadło na limicie 120 min. Zasady:
+  (1) `macos` dodajesz dopiero na ostatni przebieg przed scaleniem: gałąź aktualna względem
+  `main`, reszta CI zielona, scalasz zaraz po nim;
+  (2) PR, który na coś czeka (decyzję właściciela, termin, inny PR, recenzję), jest bez
+  `macos`; zdejmując etykietę, anulujesz czekający przebieg `ci` swojego PR
+  (`gh api -X POST repos/MiloszPiekarski/crypto_inteligence_app/actions/runs/<id>/cancel`),
+  i tylko swój;
+  (3) jeśli macOS przeszło na commicie, a potem tylko scalasz `main` (bez zmian w skryptach
+  powłoki, `Makefile`, `gates/`, jobach bramek ani e2e na WebKit), nie powtarzasz macOS,
+  tylko zapisujesz to w swoim pliku stanu.
+  Pełne bramki macOS biegną i tak na każdym przebiegu `main`.
 
 ## Dependabot
 
