@@ -107,3 +107,27 @@ def test_shutdown_socket_ends_blocked_read() -> None:
         assert got == [b""]
         assert a.fileno() != -1
         _shutdown_socket(type("C", (), {"pgconn": _Pg(-1)})())  # type: ignore[arg-type]
+
+
+def test_reconnect_uses_remaining_time_as_connect_timeout() -> None:
+    """Uwaga rozmowy 03 (#465): po przerwaniu zawieszonego połączenia nowe połączenie dostaje
+    `connect_timeout` = pozostały czas backtestu (najmniej 2 s, najwyżej 5 s), a bez limitu
+    backtestu zwykłe 5 s."""
+    timeouts: list[int] = []
+
+    def timed(t: int) -> Any:
+        timeouts.append(t)
+        return HangingConn(hang=False)
+
+    session = _Session(lambda: HangingConn(hang=False), connect_timed=timed)  # type: ignore[arg-type, return-value]
+    now = time.monotonic()
+    assert session.rows("SELECT 1", {}, now + 3.2, time.monotonic) == [(1,)]
+    session.conn = None
+    session.rows("SELECT 1", {}, now + 30, time.monotonic)
+    session.conn = None
+    session.rows("SELECT 1", {}, now + 0.5, time.monotonic)
+    assert timeouts == [4, 5, 2]
+    session.conn = None
+    with pytest.raises(BacktestTimeoutError):
+        session.rows("SELECT 1", {}, now - 1, lambda: now)
+    assert timeouts == [4, 5, 2]
