@@ -84,6 +84,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/brain/data-status",  # Mózg AI, M39: tests/api/test_api_brain.py
         "/v1/assets/{asset_id}/signal",
         "/v1/assets/{asset_id}/future",
+        "/v1/strategies/templates",  # E11 (rozmowa 06): tests/api/test_api_backtests_dsl.py
     }
 
 
