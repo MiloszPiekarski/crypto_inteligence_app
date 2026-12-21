@@ -452,9 +452,12 @@ jobs:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
         # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
         # (gates/G20a.yaml, blok evidence)
-        # 12: frontend pełny (rozmowa produktu 07, gates/G12.yaml); w toku do sesji
-        # z użytkownikami i Lighthouse ≥ 90
-        gate: ["20a", "12"]
+        # Lista wielowierszowa (rozmowa 09, 21.12.2026): każda rozmowa dopisuje i usuwa własny
+        # wiersz, więc równoległe rozmowy z bramką w toku nie zmieniają tej samej linii.
+        gate:
+          - "20a"
+          # 12: rozmowa 07 ścieżki produktu (E12, docs/produkt/stan/07.md), od PR 1 (20.12.2026)
+          - "12"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
