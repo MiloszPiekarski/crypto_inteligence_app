@@ -254,6 +254,19 @@ recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`) kalibracja liczona na ż
 90 dni `funding_rates`; do czasu, aż baza ma 90 dni rozliczeń (ingest po wdrożeniu uzupełnia
 historię do 120 dni), strona mówi, że prognozy nie ma. SELECT na `funding_rates` dla api.
 
+## Mózg AI: M2 i M3 bez czekania na bramki (20.12.2026, decyzja M51)
+
+Polecenie właściciela: „nie czekamy aż jakieś bramki się zrobią – lecimy dalej z robotą …
+jest zgoda ode mnie”. Etykiety `E20b` (M2, laboratorium) i `E20c` (M3, modele) mają wpis
+przejściowy [G19a] w obu mapach `gates/requirements.yaml`; wracają do [G20a] i [G20b] po
+dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal tylko z jego
+bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
+wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
+roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
+Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione). Dalej:
+M43 (czas odbioru i przepływ arkusza w Parquet, `VERSION` 2), potem kod M2 według
+`docs/mozg-ai/plan-m2.md`; G20a domykamy 24.12.2026 raportem tygodnia.
+
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 
 Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:
