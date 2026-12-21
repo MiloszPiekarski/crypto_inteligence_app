@@ -380,7 +380,7 @@ class PostgresAlertStore:
                 " FROM s WHERE d.delivery_id = s.delivery_id"
                 " RETURNING d.delivery_id, d.attempts, d.channel_id, d.alert_event_id)"
                 " SELECT u.delivery_id, u.attempts, c.channel_id, c.user_id, c.kind, c.address,"
-                " c.language, e.messages FROM u"
+                " c.language, e.messages, c.public_id FROM u"
                 " JOIN notification_channels c ON c.channel_id = u.channel_id"
                 " JOIN alert_events e ON e.alert_event_id = u.alert_event_id"
                 " ORDER BY u.delivery_id",
@@ -396,7 +396,7 @@ class PostgresAlertStore:
         )
         out: list[Claimed] = []
         for r in rows:
-            ch = Channel(int(r[2]), str(r[3]), r[4], str(r[5]), str(r[6]))
+            ch = Channel(int(r[2]), str(r[3]), r[4], str(r[5]), str(r[6]), str(r[8]))
             msgs = _messages_from(r[7]) or {"pl": Message("GoatCash", "Alert")}
             msg = pick_message(msgs, ch.language)
             out.append(Claimed(int(r[0]), ch, msg, int(r[1]), now_ms + lease_ms))

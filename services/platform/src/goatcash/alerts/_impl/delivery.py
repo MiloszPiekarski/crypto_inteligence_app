@@ -64,6 +64,7 @@ class Channel:
     kind: ChannelKind
     address: str  # chat id Telegrama, adres e-mail, adres subskrypcji push
     language: str = "pl"
+    public_id: str = ""  # identyfikator publiczny (link wypisania z e-maili)
 
 
 @dataclass(frozen=True, slots=True)

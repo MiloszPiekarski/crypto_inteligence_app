@@ -528,3 +528,22 @@ def test_old_alert_not_claimed_in_memory() -> None:
     store = _store(("telegram",))
     _fire(store)
     assert store.claim(10, T0 + 2 * 24 * 3_600_000, ("telegram",)) == []
+
+
+def test_unsubscribe_link_verifies_in_api() -> None:
+    import uuid  # noqa: PLC0415
+
+    from goatcash.alerts._impl.channels import unsubscribe_links  # noqa: PLC0415  # pyright: ignore[reportPrivateUsage]
+    from goatcash.alerts.api import verify_unsubscribe_token  # noqa: PLC0415
+
+    secret = "s" * 40
+    assert unsubscribe_links({}) is None
+    assert unsubscribe_links({"GOATCASH_ALERTS_UNSUBSCRIBE_SECRET": "krotki"}) is None
+    link = unsubscribe_links({"GOATCASH_ALERTS_UNSUBSCRIBE_SECRET": secret})
+    assert link is not None
+    pid = uuid.uuid4()
+    url = link(Channel(1, "u", "email", "a@b", public_id=str(pid)))
+    assert url is not None
+    assert url.startswith("https://app.goatcash.app/v1/alerts/unsubscribe?token=")
+    assert verify_unsubscribe_token(secret, url.split("token=")[1]) == pid
+    assert link(Channel(1, "u", "email", "a@b")) is None  # bez identyfikatora: bez nagłówka
