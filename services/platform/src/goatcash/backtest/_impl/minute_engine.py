@@ -15,6 +15,8 @@ Zasady (karta M2, G20b):
 - **Stop** (market po przekroczeniu): uruchamia dotknięcie w minucie po aktywacji, cena
   odniesienia = gorsza ze stopu i otwarcia (luka), potem poślizg jak przy market.
 - **Limit** wypełnia się po cenie limitu z prowizją maker, gdy cena minuty przejdzie przez limit.
+- **reduce_only:** zlecenie tylko zmniejsza pozycję; przy płaskiej pozycji (albo w tę samą
+  stronę) czeka, a większe od pozycji jest przycinane do niej.
 - **OCO:** zlecenia z tą samą grupą `oco` anulują się nawzajem po wypełnieniu jednego. Gdy
   w jednej minucie uruchomiłby się stop i limit z tej samej grupy, wygrywa stop („świeca
   z obiema barierami = stop”).
@@ -27,7 +29,7 @@ from __future__ import annotations
 import heapq
 import itertools
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Literal, Protocol
 
@@ -114,6 +116,7 @@ class Order:
     qty: Decimal
     price: Decimal | None = None  # limit albo stop
     oco: str | None = None
+    reduce_only: bool = False  # tylko zmniejsza pozycję (nigdy jej nie otwiera ani nie odwraca)
     tag: str = ""
 
 
@@ -278,6 +281,14 @@ class MinuteEngine:
             if live not in self.orders:  # anulowane przez OCO w tej minucie
                 continue
             order = live.order
+            if order.reduce_only:
+                pos = self.book.position(order.instrument).qty
+                closable = (pos > 0 and order.side == "sell") or (pos < 0 and order.side == "buy")
+                if not closable:
+                    continue  # nie ma czego zmniejszać: zlecenie czeka (np. na wejście)
+                if order.qty > abs(pos):
+                    order = replace(order, qty=abs(pos))
+                    live.order = order
             if order.kind == "market":
                 price, qty, model = self._market_price(live, bar.open, bar.ts_ms)
                 self._execute(live, price, qty, model, bar.ts_ms)

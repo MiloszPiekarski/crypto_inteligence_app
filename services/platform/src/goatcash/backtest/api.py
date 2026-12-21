@@ -1,5 +1,6 @@
 """Publiczny interfejs modułu backtest (roadmapa E11, ścieżka pracy: ADR-0008, bramka G11p)."""
 
+from goatcash.backtest._impl.baselines import MeanReversion, TrendBreakout
 from goatcash.backtest._impl.config import (
     SLIPPAGE,
     TAKER_FEE,
@@ -85,6 +86,14 @@ from goatcash.backtest._impl.minute_engine import (
     Order,
     SqrtParams,
 )
+from goatcash.backtest._impl.registry import (
+    RegistryError,
+    Trial,
+    TrialRegistry,
+    code_hash,
+    module_sources,
+    run_trial,
+)
 from goatcash.backtest._impl.strategies import (
     EMA_WARMUP_PERIODS,
     FLAT,
@@ -138,6 +147,7 @@ __all__ = [
     "InMemoryAssessmentSource",
     "InMemoryBacktestData",
     "MarketFill",
+    "MeanReversion",
     "Metrics",
     "MinuteEngine",
     "MonteCarloResult",
@@ -146,6 +156,7 @@ __all__ = [
     "PboResult",
     "PostgresBacktestData",
     "Prefix",
+    "RegistryError",
     "Run",
     "SqrtParams",
     "Strategy",
@@ -153,8 +164,12 @@ __all__ = [
     "Tape",
     "Target",
     "Trade",
+    "TrendBreakout",
+    "Trial",
+    "TrialRegistry",
     "build_strategy",
     "cagr",
+    "code_hash",
     "drawdowns",
     "dsr",
     "expected_max_sharpe",
@@ -164,6 +179,7 @@ __all__ = [
     "market_fill_from_book",
     "market_fill_sqrt",
     "max_drawdown",
+    "module_sources",
     "moments",
     "monte_carlo_drawdown",
     "pbo_cscv",
@@ -171,6 +187,7 @@ __all__ = [
     "profit_factor",
     "psr",
     "run_backtest",
+    "run_trial",
     "sharpe",
     "simulate",
     "sortino",
