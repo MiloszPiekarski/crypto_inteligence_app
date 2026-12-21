@@ -49,8 +49,10 @@ CREATE FUNCTION trade_outcomes_append_only() RETURNS trigger LANGUAGE plpgsql AS
 BEGIN
     IF TG_OP = 'INSERT' THEN
         -- cechy: obiekt JSON liczb (nazwa cechy → wartość z chwili decyzji)
-        IF EXISTS (SELECT FROM jsonb_each(NEW.features) e
-                   WHERE jsonb_typeof(e.value) <> 'number') THEN
+        -- wyzwalacz BEFORE działa przed CHECK: wartość nie-obiekt zostawia ograniczeniu CHECK
+        IF jsonb_typeof(NEW.features) = 'object'
+           AND EXISTS (SELECT FROM jsonb_each(NEW.features) e
+                       WHERE jsonb_typeof(e.value) <> 'number') THEN
             RAISE EXCEPTION 'trade_outcomes: cechy to obiekt JSON liczb';
         END IF;
         IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
