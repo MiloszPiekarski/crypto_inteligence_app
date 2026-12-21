@@ -187,6 +187,11 @@ test("nagłówki bezpieczeństwa i CSP z nonce; brak naruszeń CSP na widokach",
   expect(naglowki["cross-origin-opener-policy"]).toBe("same-origin");
   expect(naglowki["cross-origin-resource-policy"]).toBe("same-origin");
   expect(naglowki["x-powered-by"]).toBeUndefined();
+  // staging bez indeksowania: panel testów działa bez GOATCASH_INDEXING (domyślnie `deny`)
+  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
+    "content",
+    "noindex, nofollow",
+  );
   const drugi = await page.request.get("/");
   expect(drugi.headers()["content-security-policy"]).not.toBe(csp);
   for (const adres of [`/aktywa/${BTC}`, "/metody", "/laboratorium"]) {
