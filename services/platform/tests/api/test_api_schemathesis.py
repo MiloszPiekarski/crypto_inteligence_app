@@ -67,7 +67,7 @@ APP = create_app(
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
-E11_OPERATIONS = {"runBacktest"}
+E11_OPERATIONS = {"runBacktest", "exportBacktestCsv", "listStrategyTemplates"}
 E12_OPERATIONS = {"listIndicators"}
 # Poprawki interfejsu 10.12.2026 (E12d): perspektywa ceny na 24 h liczona w API (decyzja D5).
 E12D_OPERATIONS = {"getOutlook"}

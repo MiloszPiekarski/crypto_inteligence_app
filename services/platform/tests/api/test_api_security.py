@@ -158,7 +158,8 @@ AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/admin")
 
 def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     """CORS w Starlette dotyczy całej aplikacji: zapytanie wstępne POST przechodzi dla każdej
-    ścieżki, ale metody inne niż GET ma tylko `/v1/backtests` (anonimowo) i ścieżki tylko dla
+    ścieżki, ale metody inne niż GET ma tylko `/v1/backtests` i `/v1/backtests/csv` (anonimowo,
+    to samo obliczenie bez zapisu; rozmowa 06) i ścieżki tylko dla
     zalogowanych (`AUTH_ONLY_WRITES`); reszta: 405."""
     response = request(
         "OPTIONS",
@@ -169,8 +170,12 @@ def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     spec: dict[str, Any] = create_app(reader()).openapi()
     paths: dict[str, dict[str, Any]] = spec["paths"]
     posts = sorted(p for p, ops in paths.items() if set(ops) - {"get"})
-    assert [p for p in posts if not p.startswith(AUTH_ONLY_WRITES)] == ["/v1/backtests"]
+    assert [p for p in posts if not p.startswith(AUTH_ONLY_WRITES)] == [
+        "/v1/backtests",
+        "/v1/backtests/csv",
+    ]
     assert set(spec["paths"]["/v1/backtests"]) == {"post"}
+    assert set(spec["paths"]["/v1/backtests/csv"]) == {"post"}
     assert request("POST", "/v1/assets").status_code == 405
     # Authorization nie przechodzi przez CORS, więc przeglądarka nie wyśle tokena do tych ścieżek
     response = request(

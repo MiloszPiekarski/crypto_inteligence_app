@@ -111,6 +111,7 @@ def test_preview_is_valid_backtest_request_and_runs_only_on_confirmation() -> No
         "slow": 21,
         "stop_loss": 0.04,
         "take_profit": None,
+        "direction": "long",  # wartość domyślna pełnego DSL (E11, rozmowa 06)
     }
     assert "costs.taker_fee" in body["defaults"]
     assert "strategy.take_profit" in body["defaults"]

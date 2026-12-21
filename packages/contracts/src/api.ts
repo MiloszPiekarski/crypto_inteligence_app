@@ -399,14 +399,36 @@ export interface paths {
         put?: never;
         /**
          * Backtest strategii
-         * @description Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny
-         *     łącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
+         * @description Backtest strategii DSL (kup i trzymaj, przecięcie EMA, RSI, próg oceny łącznej E9,
+         *     rebalans; wyjścia SL, TP, trailing stop, limit czasu; wielkość pozycji; limity; pozycje
+         *     krótkie) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
          *     następnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503
          *     z `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)
          *     per użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik
          *     historyczny w formie informacyjnej; to nie jest porada inwestycyjna.
          */
         post: operations["runBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backtests/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest strategii: eksport CSV
+         * @description Ten sam backtest co `POST /v1/backtests` (te same limity), wynik jako CSV (UTF-8,
+         *     separator przecinek, liczby w zapisie Pythona). To nie jest porada inwestycyjna.
+         */
+        post: operations["exportBacktestCsv"];
         delete?: never;
         options?: never;
         head?: never;
@@ -718,6 +740,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/strategies/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Szablony strategii
+         * @description Szablony strategii DSL do `POST /v1/backtests`: 5 strategii referencyjnych i przykłady
+         *     łączenia bloków. Parametry to punkt startu do prób, nie rekomendacja.
+         */
+        get: operations["listStrategyTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/strategy-drafts": {
         parameters: {
             query?: never;
@@ -937,6 +980,13 @@ export interface components {
          */
         AssessmentThreshold: {
             /**
+             * Direction
+             * @description kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)
+             * @default long
+             * @enum {string}
+             */
+            direction: "long" | "short" | "long_short";
+            /**
              * Enter Above
              * @description próg wejścia na `p_up` oceny
              * @default 0.55
@@ -1123,8 +1173,10 @@ export interface components {
              * @enum {string}
              */
             equity_resolution: "1h" | "1d";
+            exits: components["schemas"]["Exits"];
             /** Initial Capital */
             initial_capital: number;
+            limits: components["schemas"]["Limits"];
             /**
              * Notes
              * @description uwagi do wyniku (język opisowy)
@@ -1135,14 +1187,21 @@ export interface components {
              * @example BTC
              */
             quote: string;
+            /**
+             * Regimes
+             * @description wyniki per reżim rynku (E11-8)
+             */
+            regimes: components["schemas"]["BacktestRegime"][];
             result: components["schemas"]["BacktestRun"];
+            /** Sizing */
+            sizing: (components["schemas"]["FixedFraction"] | components["schemas"]["VolatilityTarget"] | components["schemas"]["FixedRisk"]) | null;
             /**
              * Start
              * Format: date-time
              */
             start: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /** BacktestCoverage */
         BacktestCoverage: {
@@ -1170,6 +1229,16 @@ export interface components {
              * @description decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną bez `p_up` (tylko strategia oceny E9)
              */
             decisions_without_assessment: number | null;
+            /**
+             * Entries Without Size
+             * @description sygnały wejścia pominięte: za krótka historia zmienności (sizing)
+             */
+            entries_without_size: number;
+            /**
+             * Halted At
+             * @description chwila wyłącznika obsunięcia albo likwidacji (potem bez transakcji)
+             */
+            halted_at: string | null;
             /**
              * History Bars
              * @description świece przed startem (rozgrzewka wskaźników)
@@ -1224,6 +1293,43 @@ export interface components {
             win_rate: number | null;
         };
         /**
+         * BacktestRegime
+         * @description Wynik w reżimie rynku (reguła: średnia 200 h i jej zmiana w 24 h, z danych sprzed
+         *     decyzji; opis w dokumentacji API).
+         */
+        BacktestRegime: {
+            /**
+             * Benchmark Return
+             * @description zwrot złożony kup-i-trzymaj w tych godzinach
+             */
+            benchmark_return: number;
+            /**
+             * Hours
+             * @description godziny testu w tym reżimie
+             */
+            hours: number;
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "wzrostowy" | "spadkowy" | "boczny" | "brak_historii";
+            /**
+             * Strategy Return
+             * @description zwrot złożony strategii w tych godzinach
+             */
+            strategy_return: number;
+            /**
+             * Trades
+             * @description transakcje otwarte w tym reżimie
+             */
+            trades: number;
+            /**
+             * Win Rate
+             * @description trafność tych transakcji; null bez transakcji
+             */
+            win_rate: number | null;
+        };
+        /**
          * BacktestRequest
          * @description Backtest jednej strategii na świecach 1 h aktywa w zakresie [start, end).
          */
@@ -1242,12 +1348,21 @@ export interface components {
              * @example 2025-07-01T00:00:00Z
              */
             end: string;
+            /** @description wyjścia: SL, TP, trailing stop, limit czasu (E11, pełny DSL) */
+            exits?: components["schemas"]["Exits"] | null;
             /**
              * Initial Capital
              * @description kapitał początkowy (w walucie kwotowania)
              * @default 10000
              */
             initial_capital: number;
+            /** @description limity: maks. ekspozycja, wyłącznik obsunięcia */
+            limits?: components["schemas"]["Limits"] | null;
+            /**
+             * Sizing
+             * @description wielkość pozycji (domyślnie cały kapitał)
+             */
+            sizing?: (components["schemas"]["FixedFraction"] | components["schemas"]["VolatilityTarget"] | components["schemas"]["FixedRisk"]) | null;
             /**
              * Start
              * Format: date-time
@@ -1256,7 +1371,7 @@ export interface components {
              */
             start: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /** BacktestRun */
         BacktestRun: {
@@ -1303,7 +1418,7 @@ export interface components {
              * Exit Reason
              * @enum {string}
              */
-            exit_reason: "signal" | "stop_loss" | "take_profit" | "end_of_test";
+            exit_reason: "signal" | "stop_loss" | "take_profit" | "trailing_stop" | "time_limit" | "drawdown_stop" | "liquidation" | "end_of_test";
             /**
              * Exit Ts
              * Format: date-time
@@ -1315,8 +1430,17 @@ export interface components {
              * @description zysk netto transakcji po kosztach
              */
             pnl: number;
-            /** Quantity */
+            /**
+             * Quantity
+             * @description ilość przy otwarciu (dodatnia także dla krótkiej)
+             */
             quantity: number;
+            /**
+             * Side
+             * @description pozycja długa albo krótka
+             * @enum {string}
+             */
+            side: "long" | "short";
             /**
              * Trade Return
              * @description zwrot netto transakcji (ułamek)
@@ -2233,6 +2357,13 @@ export interface components {
          */
         EmaCross: {
             /**
+             * Direction
+             * @description kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)
+             * @default long
+             * @enum {string}
+             */
+            direction: "long" | "short" | "long_short";
+            /**
              * Fast
              * @description okres szybkiej EMA (świece 1 h)
              * @default 12
@@ -2330,6 +2461,68 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "invalidated" | "expired" | "settled";
+        };
+        /**
+         * Exits
+         * @description Wyjścia z pozycji (poza sygnałem strategii): poziomy od ceny otwarcia świecy wejścia,
+         *     sprawdzane na high/low od świecy wejścia, najpierw strata (konserwatywnie).
+         */
+        Exits: {
+            /**
+             * Max Hold Hours
+             * @description limit czasu trzymania: wyjście na otwarciu świecy po tylu godzinach
+             */
+            max_hold_hours?: number | null;
+            /**
+             * Stop Loss
+             * @description stały SL: ułamek ceny wejścia (0,05 = 5%)
+             */
+            stop_loss?: number | null;
+            /**
+             * Take Profit
+             * @description stały TP: ułamek ceny wejścia (0,1 = 10%)
+             */
+            take_profit?: number | null;
+            /**
+             * Trailing Stop
+             * @description trailing stop: ułamek od najkorzystniejszej ceny od wejścia
+             */
+            trailing_stop?: number | null;
+        };
+        /**
+         * FixedFraction
+         * @description Stały ułamek kapitału na pozycję (1 = cały kapitał, jak w ścieżce pracy).
+         */
+        FixedFraction: {
+            /**
+             * Fraction
+             * @description ułamek kapitału na pozycję
+             * @default 1
+             */
+            fraction: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fixed_fraction";
+        };
+        /**
+         * FixedRisk
+         * @description Stałe ryzyko: ułamek = `risk` / SL (przy SL traci się ok. `risk` kapitału); wymaga
+         *     stałego SL w `exits`.
+         */
+        FixedRisk: {
+            /**
+             * Risk
+             * @description ułamek kapitału tracony przy SL (0,01 = 1%)
+             * @default 0.01
+             */
+            risk: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fixed_risk";
         };
         /**
          * ForecastExplanation
@@ -2693,6 +2886,25 @@ export interface components {
              * @description liczba świec przed pierwszą zwróconą, użytych do rozgrzewki
              */
             warmup: number;
+        };
+        /**
+         * Limits
+         * @description Limity ryzyka: maks. ekspozycja (|wartość pozycji| / kapitał przy wejściu, bez dźwigni)
+         *     i wyłącznik: po obsunięciu kapitału o `max_drawdown_stop` pozycja jest zamykana i backtest
+         *     nie otwiera nowych.
+         */
+        Limits: {
+            /**
+             * Max Drawdown Stop
+             * @description wyłącznik przy obsunięciu kapitału (ułamek)
+             */
+            max_drawdown_stop?: number | null;
+            /**
+             * Max Exposure
+             * @description maks. ekspozycja (ułamek)
+             * @default 1
+             */
+            max_exposure: number;
         };
         /**
          * MacroEventOut
@@ -3238,6 +3450,36 @@ export interface components {
              */
             threshold_annual: number;
         };
+        /**
+         * Rebalance
+         * @description Rebalans do stałego udziału aktywa w kapitale (reszta w walucie kwotowania) co
+         *     `every_hours` godzin, tylko gdy udział odbiega od celu o więcej niż `band`.
+         */
+        Rebalance: {
+            /**
+             * Band
+             * @description tolerancja: rebalans przy |udział − cel| > band
+             * @default 0
+             */
+            band: number;
+            /**
+             * Every Hours
+             * @description odstęp rebalansu (godziny)
+             * @default 168
+             */
+            every_hours: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rebalance";
+            /**
+             * Weight
+             * @description docelowy udział aktywa w kapitale (ułamek)
+             * @default 0.5
+             */
+            weight: number;
+        };
         /** RegimeMetrics */
         RegimeMetrics: {
             /** Brier */
@@ -3294,6 +3536,44 @@ export interface components {
              */
             role: "user" | "pro_tester";
         };
+        /**
+         * Rsi
+         * @description RSI Wildera (jak cecha `rsi` w `fs-1p`, TA-Lib): RSI ≤ `oversold` → pozycja długa,
+         *     RSI ≥ `overbought` → wyjście (przy `short` i `long_short` pozycja krótka); pomiędzy
+         *     progami bez zmiany.
+         */
+        Rsi: {
+            /**
+             * Direction
+             * @description kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)
+             * @default long
+             * @enum {string}
+             */
+            direction: "long" | "short" | "long_short";
+            /**
+             * Overbought
+             * @description próg wykupienia (RSI)
+             * @default 70
+             */
+            overbought: number;
+            /**
+             * Oversold
+             * @description próg wyprzedania (RSI)
+             * @default 30
+             */
+            oversold: number;
+            /**
+             * Period
+             * @description okres RSI
+             * @default 14
+             */
+            period: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rsi";
+        };
         /** SavedStrategy */
         SavedStrategy: {
             costs: components["schemas"]["Costs"];
@@ -3314,7 +3594,7 @@ export interface components {
              */
             name: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /**
          * SavedStrategyInput
@@ -3329,7 +3609,7 @@ export interface components {
              */
             name: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /** SavedStrategyList */
         SavedStrategyList: {
@@ -3796,6 +4076,42 @@ export interface components {
              */
             sentence: string;
         };
+        /**
+         * StrategyTemplate
+         * @description Szablon strategii DSL do `POST /v1/backtests` (E11-9).
+         */
+        StrategyTemplate: {
+            /**
+             * Description
+             * @description opis zasad strategii (język opisowy)
+             */
+            description: string;
+            exits: components["schemas"]["Exits"] | null;
+            /**
+             * Id
+             * @description stały identyfikator szablonu
+             */
+            id: string;
+            limits: components["schemas"]["Limits"] | null;
+            /** Name */
+            name: string;
+            /**
+             * Reference
+             * @description jedna z 5 strategii referencyjnych bramki G11
+             */
+            reference: boolean;
+            /** Sizing */
+            sizing: (components["schemas"]["FixedFraction"] | components["schemas"]["VolatilityTarget"] | components["schemas"]["FixedRisk"]) | null;
+            /** Strategy */
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
+        };
+        /** StrategyTemplates */
+        StrategyTemplates: {
+            /** Disclaimer */
+            disclaimer: string;
+            /** Templates */
+            templates: components["schemas"]["StrategyTemplate"][];
+        };
         /** TouchChance */
         TouchChance: {
             /**
@@ -3997,6 +4313,37 @@ export interface components {
              * @enum {string}
              */
             status: "testowy" | "potwierdzony" | "wyłączony";
+        };
+        /**
+         * VolatilityTarget
+         * @description Targetowanie zmienności: ułamek = cel / zmienność zrealizowana (log-zwroty 1 h z okna
+         *     `lookback` świec przed wejściem, annualizacja √8760), najwyżej `max_fraction`; liczony
+         *     przy wejściu i stały do wyjścia.
+         */
+        VolatilityTarget: {
+            /**
+             * Lookback
+             * @description okno zmienności (świece 1 h)
+             * @default 720
+             */
+            lookback: number;
+            /**
+             * Max Fraction
+             * @description maks. ułamek kapitału
+             * @default 1
+             */
+            max_fraction: number;
+            /**
+             * Target Volatility
+             * @description docelowa zmienność roczna (0,5 = 50%)
+             * @default 0.5
+             */
+            target_volatility: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "volatility_target";
         };
         /**
          * VolatilityTest
@@ -5374,6 +5721,105 @@ export interface operations {
             };
         };
     };
+    exportBacktestCsv: {
+        parameters: {
+            query?: {
+                /** @description trades: wszystkie transakcje z reżimem wejścia; equity: krzywa kapitału co godzinę (strategia i kup-i-trzymaj) z reżimem */
+                table?: "trades" | "equity";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestRequest"];
+            };
+        };
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getBrainDataStatus: {
         parameters: {
             query?: never;
@@ -6568,6 +7014,35 @@ export interface operations {
             };
             /** @description Usługa chwilowo niedostępna */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStrategyTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyTemplates"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

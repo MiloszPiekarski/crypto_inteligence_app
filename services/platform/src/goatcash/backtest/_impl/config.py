@@ -160,6 +160,10 @@ StrategyConfig = Annotated[
 ]
 # 26 304 h = 3 lata z dniem przestępnym (najdłuższy zakres backtestu, D10)
 MAX_HOLD_HOURS = 26_304
+# Granice przed walidatorem w typie: przy `Whole | None` z `Field(ge=…, le=…)` pydantic zapisywał
+# w JSON Schema surowe `ge`/`le` zamiast `minimum`/`maximum` (Schemathesis: poprawne dane
+# odrzucone); kolejność „ograniczenia, potem BeforeValidator” daje poprawny schemat.
+HoldHours = Annotated[int, Field(ge=1, le=MAX_HOLD_HOURS, strict=False), BeforeValidator(_whole)]
 
 
 class Exits(_Model):
@@ -178,11 +182,8 @@ class Exits(_Model):
         lt=1,
         description="trailing stop: ułamek od najkorzystniejszej ceny od wejścia",
     )
-    max_hold_hours: Whole | None = Field(
+    max_hold_hours: HoldHours | None = Field(
         default=None,
-        ge=1,
-        le=MAX_HOLD_HOURS,
-        strict=False,
         description="limit czasu trzymania: wyjście na otwarciu świecy po tylu godzinach",
     )
 

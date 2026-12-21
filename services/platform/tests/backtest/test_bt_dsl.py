@@ -59,6 +59,11 @@ def _same(got: tuple[Trade, ...], want: list[DslTrade]) -> None:
         assert g.pnl == pytest.approx(w.pnl, rel=1e-8, abs=1e-6)
 
 
+def _same_capital(got: float, want: float) -> None:
+    """Kapitał końcowy: różnica < 0,01% (po likwidacji kapitał 0: różnica < 1e-6)."""
+    assert abs(got - want) <= max(TOL * abs(want), 1e-6)
+
+
 def _run(bars: list[RefBar], cfg: StrategyConfig, **kw: object):
     return run_backtest(
         source(bars),
@@ -97,7 +102,7 @@ def test_rsi_matches_reference(direction: str) -> None:
     assert len(trades) >= 8
     assert {t.reason for t in trades} >= {"stop_loss", "take_profit"}
     _same(res.run.trades, trades)
-    assert abs(res.run.final_capital / final - 1) < TOL
+    _same_capital(res.run.final_capital, final)
 
 
 def test_rsi_equals_talib() -> None:
@@ -118,6 +123,7 @@ def test_rsi_equals_talib() -> None:
 
 def test_rsi_flat_window_is_neutral() -> None:
     r = RsiValue(3)
+    v = None
     for _ in range(6):
         v = r.update(100.0)
     assert v == 50.0
@@ -129,13 +135,13 @@ def test_fixed_stops_on_buy_and_hold_match_reference() -> None:
     bars = random_bars(8, N, vol=0.01, drift=0.0003)
     res = _run(bars, BuyAndHold(), exits=Exits(stop_loss=0.05, take_profit=0.08))
     trades, final = reference_dsl(
-        bars, start_ms=START, end_ms=END, history_bars=1, wanted=["long"] * N,
+        bars, start_ms=START, end_ms=END, history_bars=1, wanted=list[str | None](["long"] * N),
         stop_loss=0.05, take_profit=0.08,
     )  # fmt: skip
     _same(res.run.trades, trades)
     assert len(trades) == 1
     assert trades[0].reason in ("stop_loss", "take_profit")
-    assert abs(res.run.final_capital / final - 1) < TOL
+    _same_capital(res.run.final_capital, final)
 
 
 @pytest.mark.parametrize(
@@ -148,7 +154,7 @@ def test_rebalance_matches_reference(weight: float, every: int, band: float) -> 
         bars, start_ms=START, end_ms=END, history_bars=0, rebalance=(weight, every, band)
     )
     _same(res.run.trades, trades)
-    assert abs(res.run.final_capital / final - 1) < TOL
+    _same_capital(res.run.final_capital, final)
     # udział po każdym rebalansie = cel (wycena po otwarciu, po kosztach)
     assert res.run.trades[0].exit_reason == "end_of_test"
 
@@ -221,7 +227,7 @@ def test_ema_short_trailing_fraction_matches_reference(direction: str) -> None:
     assert {t.reason for t in trades} >= {"trailing_stop"}
     assert {t.side for t in trades} >= {"short"}
     _same(res.run.trades, trades)
-    assert abs(res.run.final_capital / final - 1) < TOL
+    _same_capital(res.run.final_capital, final)
 
 
 def test_time_limit_matches_reference() -> None:
@@ -236,7 +242,7 @@ def test_time_limit_matches_reference() -> None:
     assert "time_limit" in {t.reason for t in trades}
     assert all(t.exit_bar_ms - t.entry_bar_ms <= 12 * H for t in trades)
     _same(res.run.trades, trades)
-    assert abs(res.run.final_capital / final - 1) < TOL
+    _same_capital(res.run.final_capital, final)
 
 
 @settings(max_examples=25, deadline=None)
@@ -270,7 +276,7 @@ def test_rsi_random_params_match_reference(  # noqa: PLR0913, PLR0917
         stop_loss=stop, take_profit=take,
     )  # fmt: skip
     _same(res.run.trades, trades)
-    assert abs(res.run.final_capital / final - 1) < TOL
+    _same_capital(res.run.final_capital, final)
 
 
 def test_volatility_target_size() -> None:

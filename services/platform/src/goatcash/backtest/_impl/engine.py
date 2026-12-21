@@ -40,8 +40,12 @@ Porównanie z kup-i-trzymaj: ten sam przebieg ze strategią kup i trzymaj i tymi
 
 from __future__ import annotations
 
+import hashlib
 import math
+import struct
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
@@ -558,6 +562,55 @@ def data_start_ms(strategy: StrategyConfig, start_ms: int, sizing: Sizing | None
     )
 
 
+# Wersja kodu silnika w kluczu cache: zmiana zasad symulacji = nowa wartość (E11-7).
+ENGINE_VERSION = "e11-dsl-1"
+CACHE_SIZE = 32
+
+
+class ResultCache:
+    """Cache wyników identycznych backtestów w procesie (E11-7; decyzja w
+    `docs/produkt/stan/06.md`): klucz = skrót konfiguracji, wczytanych świec i ocen oraz
+    wersji kodu (`ENGINE_VERSION`), więc poprawka danych albo zmiana silnika daje nowy klucz.
+    Oszczędza symulację (czytanie danych zostaje). LRU, najwyżej `CACHE_SIZE` wyników."""
+
+    def __init__(self, size: int = CACHE_SIZE) -> None:
+        self._size = size
+        self._data: OrderedDict[str, BacktestResult] = OrderedDict()
+        self._lock = threading.Lock()
+        self.hits = 0
+
+    def get(self, key: str) -> BacktestResult | None:
+        with self._lock:
+            found = self._data.get(key)
+            if found is not None:
+                self._data.move_to_end(key)
+                self.hits += 1
+            return found
+
+    def put(self, key: str, value: BacktestResult) -> None:
+        with self._lock:
+            self._data[key] = value
+            self._data.move_to_end(key)
+            while len(self._data) > self._size:
+                self._data.popitem(last=False)
+
+
+def cache_key(
+    config: tuple[object, ...],
+    candles: Sequence[Candle],
+    points: Sequence[AssessmentPoint],
+) -> str:
+    h = hashlib.sha256(ENGINE_VERSION.encode())
+    h.update(repr(config).encode())
+    for c in candles:
+        h.update(struct.pack("<q5d", c.ts_ms, c.open, c.high, c.low, c.close, c.volume))
+    for p in points:
+        h.update(
+            struct.pack("<qqd", p.as_of_ms, p.known_at_ms, math.nan if p.p_up is None else p.p_up)
+        )
+    return h.hexdigest()
+
+
 def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
     source: RefCandleSource,
     pair: Pair,
@@ -574,6 +627,7 @@ def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
     exits: Exits | None = None,
     sizing: Sizing | None = None,
     limits: Limits | None = None,
+    cache: ResultCache | None = None,
 ) -> BacktestResult:
     """Backtest strategii na parze w zakresie [start, end) (pełne godziny UTC, ms)."""
     if start_ms % HOUR_MS or end_ms % HOUR_MS:
@@ -606,6 +660,13 @@ def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
         for p in points:
             if p.known_at_ms > end_ms:
                 raise LookAheadError(f"{pair}: ocena {p.as_of_ms} zapisana po końcu testu")
+    key = None
+    if cache is not None:
+        config = (pair, start_ms, end_ms, strategy, costs, initial_capital, exits, sizing, limits)
+        key = cache_key(config, loaded, points)
+        hit = cache.get(key)
+        if hit is not None:
+            return hit
     stop, take = exits.stop_loss, exits.take_profit
     if isinstance(strategy, EmaCross):
         stop = stop if stop is not None else strategy.stop_loss
@@ -636,7 +697,7 @@ def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
         **common,  # pyright: ignore[reportArgumentType]
     )
     bars = len(candles) - first
-    return BacktestResult(
+    result = BacktestResult(
         pair=pair,
         start_ms=start_ms,
         end_ms=end_ms,
@@ -657,3 +718,6 @@ def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
         candles=tuple(candles[first:]),
         regime_history=regime_history,
     )
+    if cache is not None and key is not None:
+        cache.put(key, result)
+    return result

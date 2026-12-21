@@ -462,6 +462,17 @@
         "additionalProperties": false,
         "description": "Sygnał oceny łącznej E9 z progiem (histereza): pozycja długa od `p_up ≥ enter_above`,\nzamknięta przy `p_up ≤ exit_below` albo przy braku aktualnej oceny.",
         "properties": {
+          "direction": {
+            "default": "long",
+            "description": "kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)",
+            "enum": [
+              "long",
+              "short",
+              "long_short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
           "enter_above": {
             "default": 0.55,
             "description": "próg wejścia na `p_up` oceny",
@@ -843,9 +854,15 @@
             "title": "Equity Resolution",
             "type": "string"
           },
+          "exits": {
+            "$ref": "#/components/schemas/Exits"
+          },
           "initial_capital": {
             "title": "Initial Capital",
             "type": "number"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
           },
           "notes": {
             "description": "uwagi do wyniku (język opisowy)",
@@ -863,8 +880,45 @@
             "title": "Quote",
             "type": "string"
           },
+          "regimes": {
+            "description": "wyniki per reżim rynku (E11-8)",
+            "items": {
+              "$ref": "#/components/schemas/BacktestRegime"
+            },
+            "title": "Regimes",
+            "type": "array"
+          },
           "result": {
             "$ref": "#/components/schemas/BacktestRun"
+          },
+          "sizing": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fixed_fraction": "#/components/schemas/FixedFraction",
+                    "fixed_risk": "#/components/schemas/FixedRisk",
+                    "volatility_target": "#/components/schemas/VolatilityTarget"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FixedFraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VolatilityTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FixedRisk"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sizing"
           },
           "start": {
             "format": "date-time",
@@ -876,7 +930,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -889,6 +945,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -902,10 +964,14 @@
           "strategy",
           "costs",
           "initial_capital",
+          "exits",
+          "sizing",
+          "limits",
           "equity_resolution",
           "coverage",
           "result",
           "benchmark",
+          "regimes",
           "notes",
           "disclaimer"
         ],
@@ -950,6 +1016,25 @@
             "description": "decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną bez `p_up` (tylko strategia oceny E9)",
             "title": "Decisions Without Assessment"
           },
+          "entries_without_size": {
+            "description": "sygnały wejścia pominięte: za krótka historia zmienności (sizing)",
+            "minimum": 0.0,
+            "title": "Entries Without Size",
+            "type": "integer"
+          },
+          "halted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "chwila wyłącznika obsunięcia albo likwidacji (potem bez transakcji)",
+            "title": "Halted At"
+          },
           "history_bars": {
             "description": "świece przed startem (rozgrzewka wskaźników)",
             "minimum": 0.0,
@@ -977,7 +1062,9 @@
           "data_start",
           "data_end",
           "decisions",
-          "decisions_without_assessment"
+          "decisions_without_assessment",
+          "entries_without_size",
+          "halted_at"
         ],
         "title": "BacktestCoverage",
         "type": "object"
@@ -1097,6 +1184,66 @@
         "title": "BacktestMetrics",
         "type": "object"
       },
+      "BacktestRegime": {
+        "additionalProperties": false,
+        "description": "Wynik w reżimie rynku (reguła: średnia 200 h i jej zmiana w 24 h, z danych sprzed\ndecyzji; opis w dokumentacji API).",
+        "properties": {
+          "benchmark_return": {
+            "description": "zwrot złożony kup-i-trzymaj w tych godzinach",
+            "title": "Benchmark Return",
+            "type": "number"
+          },
+          "hours": {
+            "description": "godziny testu w tym reżimie",
+            "minimum": 0.0,
+            "title": "Hours",
+            "type": "integer"
+          },
+          "regime": {
+            "enum": [
+              "wzrostowy",
+              "spadkowy",
+              "boczny",
+              "brak_historii"
+            ],
+            "title": "Regime",
+            "type": "string"
+          },
+          "strategy_return": {
+            "description": "zwrot złożony strategii w tych godzinach",
+            "title": "Strategy Return",
+            "type": "number"
+          },
+          "trades": {
+            "description": "transakcje otwarte w tym reżimie",
+            "minimum": 0.0,
+            "title": "Trades",
+            "type": "integer"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trafność tych transakcji; null bez transakcji",
+            "title": "Win Rate"
+          }
+        },
+        "required": [
+          "regime",
+          "hours",
+          "strategy_return",
+          "benchmark_return",
+          "trades",
+          "win_rate"
+        ],
+        "title": "BacktestRegime",
+        "type": "object"
+      },
       "BacktestRequest": {
         "additionalProperties": false,
         "description": "Backtest jednej strategii na świecach 1 h aktywa w zakresie [start, end).",
@@ -1119,6 +1266,17 @@
             "title": "End",
             "type": "string"
           },
+          "exits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wyjścia: SL, TP, trailing stop, limit czasu (E11, pełny DSL)"
+          },
           "initial_capital": {
             "default": 10000.0,
             "description": "kapitał początkowy (w walucie kwotowania)",
@@ -1126,6 +1284,47 @@
             "maximum": 1000000000.0,
             "title": "Initial Capital",
             "type": "number"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Limits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "limity: maks. ekspozycja, wyłącznik obsunięcia"
+          },
+          "sizing": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fixed_fraction": "#/components/schemas/FixedFraction",
+                    "fixed_risk": "#/components/schemas/FixedRisk",
+                    "volatility_target": "#/components/schemas/VolatilityTarget"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FixedFraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VolatilityTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FixedRisk"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wielkość pozycji (domyślnie cały kapitał)",
+            "title": "Sizing"
           },
           "start": {
             "description": "początek testu: pełna godzina",
@@ -1141,7 +1340,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -1154,6 +1355,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -1237,6 +1444,10 @@
               "signal",
               "stop_loss",
               "take_profit",
+              "trailing_stop",
+              "time_limit",
+              "drawdown_stop",
+              "liquidation",
               "end_of_test"
             ],
             "title": "Exit Reason",
@@ -1254,8 +1465,18 @@
             "type": "number"
           },
           "quantity": {
+            "description": "ilość przy otwarciu (dodatnia także dla krótkiej)",
             "title": "Quantity",
             "type": "number"
+          },
+          "side": {
+            "description": "pozycja długa albo krótka",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Side",
+            "type": "string"
           },
           "trade_return": {
             "description": "zwrot netto transakcji (ułamek)",
@@ -1272,6 +1493,7 @@
           "exit_fill",
           "exit_reason",
           "quantity",
+          "side",
           "pnl",
           "trade_return"
         ],
@@ -3148,6 +3370,17 @@
         "additionalProperties": false,
         "description": "Przecięcie EMA: wejście, gdy szybka EMA przetnie wolną od dołu, wyjście, gdy od góry;\nopcjonalnie stały SL i TP liczone od ceny otwarcia świecy wejścia.",
         "properties": {
+          "direction": {
+            "default": "long",
+            "description": "kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)",
+            "enum": [
+              "long",
+              "short",
+              "long_short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
           "fast": {
             "default": 12,
             "description": "okres szybkiej EMA (świece 1 h)",
@@ -3383,6 +3616,120 @@
           "status"
         ],
         "title": "Evidence",
+        "type": "object"
+      },
+      "Exits": {
+        "additionalProperties": false,
+        "description": "Wyjścia z pozycji (poza sygnałem strategii): poziomy od ceny otwarcia świecy wejścia,\nsprawdzane na high/low od świecy wejścia, najpierw strata (konserwatywnie).",
+        "properties": {
+          "max_hold_hours": {
+            "anyOf": [
+              {
+                "maximum": 26304.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "limit czasu trzymania: wyjście na otwarciu świecy po tylu godzinach",
+            "title": "Max Hold Hours"
+          },
+          "stop_loss": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stały SL: ułamek ceny wejścia (0,05 = 5%)",
+            "title": "Stop Loss"
+          },
+          "take_profit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stały TP: ułamek ceny wejścia (0,1 = 10%)",
+            "title": "Take Profit"
+          },
+          "trailing_stop": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trailing stop: ułamek od najkorzystniejszej ceny od wejścia",
+            "title": "Trailing Stop"
+          }
+        },
+        "title": "Exits",
+        "type": "object"
+      },
+      "FixedFraction": {
+        "additionalProperties": false,
+        "description": "Stały ułamek kapitału na pozycję (1 = cały kapitał, jak w ścieżce pracy).",
+        "properties": {
+          "fraction": {
+            "default": 1.0,
+            "description": "ułamek kapitału na pozycję",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "type": {
+            "const": "fixed_fraction",
+            "default": "fixed_fraction",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "FixedFraction",
+        "type": "object"
+      },
+      "FixedRisk": {
+        "additionalProperties": false,
+        "description": "Stałe ryzyko: ułamek = `risk` / SL (przy SL traci się ok. `risk` kapitału); wymaga\nstałego SL w `exits`.",
+        "properties": {
+          "risk": {
+            "default": 0.01,
+            "description": "ułamek kapitału tracony przy SL (0,01 = 1%)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.1,
+            "title": "Risk",
+            "type": "number"
+          },
+          "type": {
+            "const": "fixed_risk",
+            "default": "fixed_risk",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "FixedRisk",
         "type": "object"
       },
       "ForecastExplanation": {
@@ -4083,6 +4430,36 @@
           "items"
         ],
         "title": "Indicators",
+        "type": "object"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "description": "Limity ryzyka: maks. ekspozycja (|wartość pozycji| / kapitał przy wejściu, bez dźwigni)\ni wyłącznik: po obsunięciu kapitału o `max_drawdown_stop` pozycja jest zamykana i backtest\nnie otwiera nowych.",
+        "properties": {
+          "max_drawdown_stop": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wyłącznik przy obsunięciu kapitału (ułamek)",
+            "title": "Max Drawdown Stop"
+          },
+          "max_exposure": {
+            "default": 1.0,
+            "description": "maks. ekspozycja (ułamek)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Max Exposure",
+            "type": "number"
+          }
+        },
+        "title": "Limits",
         "type": "object"
       },
       "MacroEventOut": {
@@ -5292,6 +5669,47 @@
         "title": "QuarterlyPlan",
         "type": "object"
       },
+      "Rebalance": {
+        "additionalProperties": false,
+        "description": "Rebalans do stałego udziału aktywa w kapitale (reszta w walucie kwotowania) co\n`every_hours` godzin, tylko gdy udział odbiega od celu o więcej niż `band`.",
+        "properties": {
+          "band": {
+            "default": 0.0,
+            "description": "tolerancja: rebalans przy |udział − cel| > band",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Band",
+            "type": "number"
+          },
+          "every_hours": {
+            "default": 168,
+            "description": "odstęp rebalansu (godziny)",
+            "maximum": 8760.0,
+            "minimum": 1.0,
+            "title": "Every Hours",
+            "type": "integer"
+          },
+          "type": {
+            "const": "rebalance",
+            "default": "rebalance",
+            "title": "Type",
+            "type": "string"
+          },
+          "weight": {
+            "default": 0.5,
+            "description": "docelowy udział aktywa w kapitale (ułamek)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "Rebalance",
+        "type": "object"
+      },
       "RegimeMetrics": {
         "additionalProperties": false,
         "properties": {
@@ -5434,6 +5852,58 @@
         "title": "RoleInput",
         "type": "object"
       },
+      "Rsi": {
+        "additionalProperties": false,
+        "description": "RSI Wildera (jak cecha `rsi` w `fs-1p`, TA-Lib): RSI ≤ `oversold` → pozycja długa,\nRSI ≥ `overbought` → wyjście (przy `short` i `long_short` pozycja krótka); pomiędzy\nprogami bez zmiany.",
+        "properties": {
+          "direction": {
+            "default": "long",
+            "description": "kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)",
+            "enum": [
+              "long",
+              "short",
+              "long_short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "overbought": {
+            "default": 70.0,
+            "description": "próg wykupienia (RSI)",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Overbought",
+            "type": "number"
+          },
+          "oversold": {
+            "default": 30.0,
+            "description": "próg wyprzedania (RSI)",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Oversold",
+            "type": "number"
+          },
+          "period": {
+            "default": 14,
+            "description": "okres RSI",
+            "maximum": 500.0,
+            "minimum": 2.0,
+            "title": "Period",
+            "type": "integer"
+          },
+          "type": {
+            "const": "rsi",
+            "default": "rsi",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "Rsi",
+        "type": "object"
+      },
       "SavedStrategy": {
         "additionalProperties": false,
         "properties": {
@@ -5466,7 +5936,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -5479,6 +5951,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -5517,7 +5995,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -5530,6 +6010,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -6441,6 +6927,144 @@
         "title": "StrategySentence",
         "type": "object"
       },
+      "StrategyTemplate": {
+        "additionalProperties": false,
+        "description": "Szablon strategii DSL do `POST /v1/backtests` (E11-9).",
+        "properties": {
+          "description": {
+            "description": "opis zasad strategii (język opisowy)",
+            "title": "Description",
+            "type": "string"
+          },
+          "exits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "description": "stały identyfikator szablonu",
+            "title": "Id",
+            "type": "string"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Limits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reference": {
+            "description": "jedna z 5 strategii referencyjnych bramki G11",
+            "title": "Reference",
+            "type": "boolean"
+          },
+          "sizing": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fixed_fraction": "#/components/schemas/FixedFraction",
+                    "fixed_risk": "#/components/schemas/FixedRisk",
+                    "volatility_target": "#/components/schemas/VolatilityTarget"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FixedFraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VolatilityTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FixedRisk"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sizing"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "strategy",
+          "exits",
+          "sizing",
+          "limits",
+          "reference"
+        ],
+        "title": "StrategyTemplate",
+        "type": "object"
+      },
+      "StrategyTemplates": {
+        "additionalProperties": false,
+        "properties": {
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyTemplate"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates",
+          "disclaimer"
+        ],
+        "title": "StrategyTemplates",
+        "type": "object"
+      },
       "TouchChance": {
         "additionalProperties": false,
         "properties": {
@@ -6889,6 +7513,47 @@
           "reason"
         ],
         "title": "VolatilityLive",
+        "type": "object"
+      },
+      "VolatilityTarget": {
+        "additionalProperties": false,
+        "description": "Targetowanie zmienności: ułamek = cel / zmienność zrealizowana (log-zwroty 1 h z okna\n`lookback` świec przed wejściem, annualizacja √8760), najwyżej `max_fraction`; liczony\nprzy wejściu i stały do wyjścia.",
+        "properties": {
+          "lookback": {
+            "default": 720,
+            "description": "okno zmienności (świece 1 h)",
+            "maximum": 8760.0,
+            "minimum": 24.0,
+            "title": "Lookback",
+            "type": "integer"
+          },
+          "max_fraction": {
+            "default": 1.0,
+            "description": "maks. ułamek kapitału",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Max Fraction",
+            "type": "number"
+          },
+          "target_volatility": {
+            "default": 0.5,
+            "description": "docelowa zmienność roczna (0,5 = 50%)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 5.0,
+            "title": "Target Volatility",
+            "type": "number"
+          },
+          "type": {
+            "const": "volatility_target",
+            "default": "volatility_target",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "VolatilityTarget",
         "type": "object"
       },
       "VolatilityTest": {
@@ -8782,7 +9447,7 @@
     },
     "/v1/backtests": {
       "post": {
-        "description": "Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny\nłącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)\nper użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik\nhistoryczny w formie informacyjnej; to nie jest porada inwestycyjna.",
+        "description": "Backtest strategii DSL (kup i trzymaj, przecięcie EMA, RSI, próg oceny łącznej E9,\nrebalans; wyjścia SL, TP, trailing stop, limit czasu; wielkość pozycji; limity; pozycje\nkrótkie) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)\nper użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik\nhistoryczny w formie informacyjnej; to nie jest porada inwestycyjna.",
         "operationId": "runBacktest",
         "requestBody": {
           "content": {
@@ -8887,6 +9552,136 @@
           }
         },
         "summary": "Backtest strategii",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
+    "/v1/backtests/csv": {
+      "post": {
+        "description": "Ten sam backtest co `POST /v1/backtests` (te same limity), wynik jako CSV (UTF-8,\nseparator przecinek, liczby w zapisie Pythona). To nie jest porada inwestycyjna.",
+        "operationId": "exportBacktestCsv",
+        "parameters": [
+          {
+            "description": "trades: wszystkie transakcje z reżimem wejścia; equity: krzywa kapitału co godzinę (strategia i kup-i-trzymaj) z reżimem",
+            "in": "query",
+            "name": "table",
+            "required": false,
+            "schema": {
+              "default": "trades",
+              "description": "trades: wszystkie transakcje z reżimem wejścia; equity: krzywa kapitału co godzinę (strategia i kup-i-trzymaj) z reżimem",
+              "enum": [
+                "trades",
+                "equity"
+              ],
+              "title": "Table",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacktestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Backtest strategii: eksport CSV",
         "tags": [
           "backtest"
         ]
@@ -10288,6 +11083,38 @@
         "summary": "Tryb cienia",
         "tags": [
           "signals"
+        ]
+      }
+    },
+    "/v1/strategies/templates": {
+      "get": {
+        "description": "Szablony strategii DSL do `POST /v1/backtests`: 5 strategii referencyjnych i przykłady\nłączenia bloków. Parametry to punkt startu do prób, nie rekomendacja.",
+        "operationId": "listStrategyTemplates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyTemplates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          }
+        },
+        "summary": "Szablony strategii",
+        "tags": [
+          "backtest"
         ]
       }
     },

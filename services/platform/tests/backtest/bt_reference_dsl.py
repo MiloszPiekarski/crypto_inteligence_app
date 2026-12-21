@@ -8,8 +8,8 @@ Napisane osobno od silnika (bez kodu modułu `backtest`):
   ilość · cena = udział · kapitał” (silnik rozwiązuje go wzorem zamkniętym), na liczbach
   `float` z tolerancją 1e-13 względnie;
 - reguły wyjść zapisane wprost z karty E11: najpierw SL albo trailing stop, potem TP, potem
-  likwidacja; po wyjściu przez SL, TP, trailing albo czas ponowne wejście w tym samym
-  kierunku dopiero po innym sygnale.
+  likwidacja pozycji krótkiej (kapitał przy high ≤ 0; potem bez handlu); po wyjściu przez SL,
+  TP, trailing albo czas ponowne wejście w tym samym kierunku dopiero po innym sygnale.
 """
 
 from __future__ import annotations
@@ -133,10 +133,11 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
     trades: list[DslTrade] = []
     side: str | None = None
     entry = 0
-    stop = take = None
+    lv: dict[str, float | None] = {"stop": None, "take": None}  # poziomy SL i TP
     extreme = 0.0
     blocked: str | None = None
     due: int | None = None
+    halted = False
     eq_prev = capital
 
     def close(ms: int, price: float, reason: str) -> None:
@@ -147,11 +148,11 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
         side = None
 
     def open_(s: str, w: float, ms: int, o: float) -> None:
-        nonlocal side, entry, stop, take, extreme
+        nonlocal side, entry, extreme
         side, entry, extreme = s, ms, o
         sg = 1 if s == "long" else -1
-        stop = None if stop_loss is None else o * (1 - sg * stop_loss)
-        take = None if take_profit is None else o * (1 + sg * take_profit)
+        lv["stop"] = None if stop_loss is None else o * (1 - sg * stop_loss)
+        lv["take"] = None if take_profit is None else o * (1 + sg * take_profit)
         acc.fill_to(sg * w, o)
 
     for k in range(first, len(rows)):
@@ -172,7 +173,7 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
                         acc.fill_to(w_target, o)
         else:
             assert wanted is not None
-            target = wanted[k - 1] if k > 0 else None
+            target = wanted[k - 1] if k > 0 and not halted else None
             if target is not None and target == blocked:
                 target = None
             elif target is not None:
@@ -183,6 +184,7 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
                     close(t, o, "signal")
                 if want is not None and side is None:
                     open_(want, fraction, t, o)
+        stop, take = lv["stop"], lv["take"]
         if side == "long":
             tr = None if trailing is None else extreme * (1 - trailing)
             lvl = [x for x in (stop, tr) if x is not None]
@@ -207,6 +209,10 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
             elif take is not None and b.low <= take:
                 close(t, take, "take_profit")
                 blocked = "short"
+            elif acc.cash + acc.q * b.high <= 0:  # kapitał spadłby do zera: likwidacja
+                close(t, max(o, acc.cash / -acc.q), "liquidation")
+                acc.cash = max(acc.cash, 0.0)
+                halted = True
             else:
                 extreme = min(extreme, b.low)
         eq_prev = acc.cash + acc.q * b.close
