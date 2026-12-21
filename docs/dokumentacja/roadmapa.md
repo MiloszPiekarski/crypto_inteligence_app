@@ -2205,7 +2205,8 @@ Każda pozycja backlogu przed rozpoczęciem dostaje w tym dokumencie własną ka
 
 ## E18. Skaner tokenów on-chain (Solana)
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku (ścieżka produktu, rozmowa 11, od 20.12.2026; stan i decyzje:
+`docs/produkt/stan/11.md`); G18 niezaliczona: brak dowodów z kluczem RPC
 
 Etap kończy się, gdy dla każdego nowego tokena z pump.fun platforma w ciągu ok. 10 sekund pokazuje, kto naprawdę go trzyma, jakie portfele są powiązane i jak bardzo spadłaby cena, gdyby sprzedali. Ocena ryzyka jest rozliczana w Forecast Ledger jak każda inna prognoza. Moduł jest **wyłącznie informacyjny**: nie ma przycisku "kup" ani automatycznego snajpowania, bo na pump.fun ok. 96% traderów traci lub zarabia mniej niż 500 USD miesięcznie ([OurCryptoTalk](https://ourcryptotalk.com/news/pump-fun-96-percent-traders-losing-money)).
 
