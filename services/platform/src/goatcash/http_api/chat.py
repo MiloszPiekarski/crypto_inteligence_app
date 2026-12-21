@@ -48,6 +48,7 @@ from goatcash.llm.api import (
     MemoryGuard,
     NarrationInput,
     ValkeyGuard,
+    backups_from_env,
     load_config,
     provider_from_env,
     universe_validator,
@@ -80,7 +81,7 @@ def gateway_from_env() -> Gateway:
         client = redis.Redis.from_url(  # pyright: ignore[reportUnknownMemberType]
             url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5
         )
-        return Gateway(provider, load_config(), ValkeyGuard(client))  # pyright: ignore[reportArgumentType]
+        return Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env())  # pyright: ignore[reportArgumentType]
     return Gateway(None, load_config(), MemoryGuard())
 
 
