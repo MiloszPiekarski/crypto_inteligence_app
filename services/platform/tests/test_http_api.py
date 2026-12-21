@@ -80,6 +80,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/signals",
         "/v1/signals/history",
         "/v1/signals/shadow",  # S16: tests/api/test_api_shadow.py
+        "/v1/signals/quarterly-ledger",  # S26b: tests/api/test_api_quarterly_ledger.py
         "/v1/assets/{asset_id}/volatility",  # S27b: tests/api/test_api_volatility.py
         "/v1/brain/data-status",  # Mózg AI, M39: tests/api/test_api_brain.py
         "/v1/assets/{asset_id}/signal",

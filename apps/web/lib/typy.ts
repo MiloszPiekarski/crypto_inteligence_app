@@ -70,3 +70,5 @@ export type AdminUserList = S["AdminUserList"];
 export type AssignableRole = S["RoleInput"]["role"];
 export type AuditItem = S["AuditItem"];
 export type AuditList = S["AuditList"];
+export type QuarterlyLedger = S["QuarterlyLedger"];
+export type QuarterlyLedgerEntry = S["QuarterlyLedgerEntry"];

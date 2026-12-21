@@ -174,6 +174,7 @@ class InMemorySignalStore:
         self.shadow: list[StoredDecision] = []
         # dziennik prognoz wahań (S27b) dla testów API: wiersze `volatility.LedgerRow`
         self.volatility: list[Any] = []
+        self.quarterly: list[Any] = []  # dziennik kwartalny (S26b), LedgerEntry
 
     def insert(self, s: StoredSignal, *, now_ms: int) -> bool:
         _check_lag(s, now_ms)
@@ -201,6 +202,10 @@ class InMemorySignalStore:
     def forecast_guard(self) -> dict[tuple[int, str], LiveStat]:
         """Stan strażnika prognoz (S14), jak `read_guard` dla bazy."""
         return dict(self.guard)
+
+    def quarterly_entries(self, limit: int) -> list[Any]:
+        """Dziennik kwartalny (S26b), jak `PostgresQuarterlyLedger.entries`."""
+        return sorted(self.quarterly, key=lambda e: e.as_of_ms, reverse=True)[:limit]
 
     def volatility_rows(self, since_day: int) -> list[Any]:
         """Dziennik prognoz wahań (S27b) od `since_day`, jak `PostgresVolatilityStore.rows`."""

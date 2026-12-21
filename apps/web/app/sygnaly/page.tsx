@@ -4,6 +4,7 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu } from "@/components/Stany";
 import {
   pobierzAktywa,
+  pobierzDziennikKwartalny,
   pobierzDziennikSygnalow,
   pobierzPrzeglad,
   pobierzSygnaly,
@@ -22,6 +23,7 @@ import {
   cienSlowami,
   czynnosc,
   dataDnia,
+  dziennikKwartalnySlowami,
   GIELDA_KWARTALNA,
   krokiCarry,
   krokiKwartalne,
@@ -34,12 +36,13 @@ import {
   POWODY,
   powodyTypu,
   STAN_CIENIA,
+  STAN_KWARTALNY,
   STATUS_TYPU,
   STATUSY,
   trafnoscTypu,
   wynikProcent,
 } from "@/lib/sygnaly";
-import type { ShadowMode, SignalsNow, TradeSignal } from "@/lib/typy";
+import type { QuarterlyLedger, ShadowMode, SignalsNow, TradeSignal } from "@/lib/typy";
 
 // Sygnały (E19b, ADR-0011; zakładka na tle Trafności modeli): sygnały aktywne i otwarte,
 // dziennik z wynikiem (każdy sygnał zapisany przed faktem), typy sygnałów ze statusem
@@ -277,13 +280,72 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
   );
 }
 
+/** Dziennik kontraktów z datą wygaśnięcia (S26b): sygnały zapisane przed faktem i wyniki. */
+function DziennikKwartalny({ d, strefa }: { d: QuarterlyLedger; strefa: string }) {
+  return (
+    <>
+      <p className="drugorzedny" data-testid="kwartalny-opis">
+        {d.note}
+      </p>
+      {!d.available ? (
+        <p className="drugorzedny" data-testid="kwartalny-niedostepny">
+          Dziennik jest chwilowo niedostępny; wpisy wrócą przy następnym odświeżeniu.
+        </p>
+      ) : (
+        <p data-testid="kwartalny-podsumowanie">{dziennikKwartalnySlowami(d)}</p>
+      )}
+      {d.entries.length > 0 ? (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
+        <section className="przewijanie" tabIndex={0} aria-label="Wpisy dziennika kontraktów">
+          <table data-testid="tabela-kwartalna">
+            <caption>Wpisy od najnowszego; wynik po kosztach na nominał jednej nogi.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Zapis</th>
+                <th scope="col">Kontrakt</th>
+                <th scope="col">Zamknięte przy wejściu</th>
+                <th scope="col">Wygasa</th>
+                <th scope="col">Stan</th>
+                <th scope="col">Wynik</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.entries.map((e) => (
+                <tr key={`${e.exchange}-${e.contract}`}>
+                  <td>{czas(e.recorded_at, strefa)}</td>
+                  <th scope="row">
+                    {e.contract} ({e.exchange === "deribit" ? "Deribit" : "Binance"})
+                  </th>
+                  <td className="liczby">
+                    {procent(e.locked, 2)} ({procent(e.annual, 1)} rocznie)
+                  </td>
+                  <td>{czas(e.expiry, strefa)}</td>
+                  <td>{STAN_KWARTALNY[e.status]}</td>
+                  <td className="liczby">
+                    {e.realized === null || e.realized === undefined ? (
+                      <Brak />
+                    ) : (
+                      procent(e.realized, 2)
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 export default async function Sygnaly() {
-  const [teraz, dziennik, aktywa, przeglad, cien] = await Promise.all([
+  const [teraz, dziennik, aktywa, przeglad, cien, kwartalny] = await Promise.all([
     pobierzSygnaly(),
     pobierzDziennikSygnalow(),
     pobierzAktywa(),
     pobierzPrzeglad(),
     pobierzTrybCienia(),
+    pobierzDziennikKwartalny(),
   ]);
   const strefa = await strefaZadania();
   const wp = przeglad.ok ? wiersze(przeglad.data.items, new Date()) : [];
@@ -531,6 +593,17 @@ export default async function Sygnaly() {
               </table>
             </section>
           ) : null}
+        </section>
+
+        <section className="kino-panel stos" data-kino-panel aria-labelledby="kwartalny-tytul">
+          <h2 id="kwartalny-tytul" className="kino-h3">
+            Dziennik: kontrakty z datą wygaśnięcia
+          </h2>
+          {!kwartalny.ok ? (
+            <StanBledu blad={kwartalny.blad} sekcja="Dziennik kontraktów z datą wygaśnięcia" />
+          ) : (
+            <DziennikKwartalny d={kwartalny.data} strefa={strefa} />
+          )}
         </section>
 
         <section className="kino-panel stos" data-kino-panel aria-labelledby="cien-tytul">

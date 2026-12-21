@@ -695,6 +695,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/signals/quarterly-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dziennik kontraktów z datą wygaśnięcia
+         * @description Sygnały „kup spot, sprzedaj kontrakt z datą wygaśnięcia” zapisane przed faktem
+         *     i rozliczone po wygaśnięciu (S26b).
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getQuarterlyLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/signals/shadow": {
         parameters: {
             query?: never;
@@ -3103,6 +3126,107 @@ export interface components {
             q75: number;
             /** Q95 */
             q95: number;
+        };
+        /**
+         * QuarterlyLedger
+         * @description Dziennik sygnałów „kontrakt z datą wygaśnięcia” (S26b): każdy sygnał zapisany przed
+         *     faktem i rozliczony po wygaśnięciu, także straty i brak danych.
+         */
+        QuarterlyLedger: {
+            /**
+             * Available
+             * @description false: dziennik niedostępny (bez zer udających stan)
+             */
+            available: boolean;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Entries
+             * @description od najnowszego, najwyżej 200
+             */
+            entries: components["schemas"]["QuarterlyLedgerEntry"][];
+            /** Note */
+            note: string;
+            /**
+             * Positive
+             * @description rozliczone z wynikiem > 0
+             */
+            positive: number;
+            /** Settled */
+            settled: number;
+            /** Void */
+            void: number;
+        };
+        /**
+         * QuarterlyLedgerEntry
+         * @description Wpis dziennika „kontrakt z datą wygaśnięcia” (S26b): plan zapisany przed faktem i wynik
+         *     po wygaśnięciu.
+         */
+        QuarterlyLedgerEntry: {
+            /**
+             * Annual
+             * @description `locked` w skali roku
+             */
+            annual: number;
+            /**
+             * As Of
+             * Format: date-time
+             * @description zamknięcie świecy, z której są ceny wejścia
+             */
+            as_of: string;
+            /**
+             * Base
+             * @example BTC
+             */
+            base: string;
+            /** Contract */
+            contract: string;
+            /**
+             * Contract Type
+             * @enum {string}
+             */
+            contract_type: "linear" | "inverse";
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "binance" | "deribit";
+            /**
+             * Expiry
+             * Format: date-time
+             */
+            expiry: string;
+            /** Future */
+            future: number;
+            /**
+             * Locked
+             * @description zysk zamknięty przy wejściu (premia po kosztach)
+             */
+            locked: number;
+            /**
+             * Realized
+             * @description wynik po kosztach na nominał jednej nogi
+             */
+            realized: number | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description chwila zapisu w bazie (≤ 2 h po cenach)
+             */
+            recorded_at: string;
+            /** Settled At */
+            settled_at: string | null;
+            /** Spot */
+            spot: number;
+            /**
+             * Status
+             * @description open: przed rozliczeniem; settled: wynik; void: brak cen po wygaśnięciu
+             * @enum {string}
+             */
+            status: "open" | "settled" | "void";
         };
         /**
          * QuarterlyPlan
@@ -6517,6 +6641,44 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getQuarterlyLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarterlyLedger"];
                 };
             };
             /** @description Za dużo zapytań */

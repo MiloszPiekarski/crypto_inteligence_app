@@ -118,6 +118,7 @@ def calls() -> list[Call]:
         ("getAssetVolatility", "GET", f"/v1/assets/{UNKNOWN}/volatility", None),
         # S16: tryb cienia (hipotezy obserwowane na żywo, karta „Sygnały”)
         ("getShadowMode", "GET", "/v1/signals/shadow", None),
+        ("getQuarterlyLedger", "GET", "/v1/signals/quarterly-ledger", None),
         # Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo (karta „Mózg AI”)
         ("getBrainDataStatus", "GET", "/v1/brain/data-status", None),
     ]

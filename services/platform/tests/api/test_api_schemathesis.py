@@ -102,8 +102,9 @@ ADMIN_USER = ad.make_admin(ACCOUNTS)
 E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
 # E19a (ADR-0011): sygnały transakcyjne i dziennik.
 E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAssetFuture"}
-# S16 (decyzja S34): tryb cienia hipotez kierunkowych; S27b (decyzja S47): prognoza wahań
-E19_SHADOW = {"getShadowMode", "getAssetVolatility"}
+# S16 (decyzja S34): tryb cienia hipotez kierunkowych; S27b (decyzja S47): prognoza wahań;
+# S26b: dziennik kontraktów z datą wygaśnięcia
+E19_SHADOW = {"getShadowMode", "getAssetVolatility", "getQuarterlyLedger"}
 # Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo
 E20_BRAIN = {"getBrainDataStatus"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).

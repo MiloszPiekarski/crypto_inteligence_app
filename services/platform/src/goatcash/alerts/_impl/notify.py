@@ -28,7 +28,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from goatcash.signals.api import CARRY_ENTER_WINDOW_MS, StoredCarry, StoredSignal
+from goatcash.signals.api import CARRY_ENTER_WINDOW_MS, LedgerEntry, StoredCarry, StoredSignal
 
 DISCLAIMER = "To nie jest porada inwestycyjna."
 TOKEN_ENV = "GOATCASH_TELEGRAM_BOT_TOKEN"  # noqa: S105 (nazwa zmiennej, nie wartość)
@@ -387,6 +387,59 @@ def enqueue_carry(store: NotificationStore, carries: Sequence[StoredCarry]) -> i
         )
         for c in carries
     )
+
+
+QUARTERLY_ENTER_MS = 2 * 3_600_000  # plan z cen najwyżej 2 h po zamknięciu świecy (S26b)
+
+
+def _data(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, UTC).strftime("%d.%m.%Y %H:%M UTC")
+
+
+def quarterly_message(e: LedgerEntry) -> str:
+    """Treść powiadomienia dziennika kwartalnego (S26b): plan albo wynik po wygaśnięciu."""
+    gielda = e.exchange.capitalize()
+    if e.status == "open":
+        noga = (
+            f"SPRZEDAJ kontrakt {e.contract} o tej samej wartości w USD (kontrakt odwrotny, "
+            f"rozliczany w {e.base})"
+            if e.contract_type == "inverse"
+            else f"SPRZEDAJ kontrakt {e.contract} na tę samą ilość {e.base}"
+        )
+        body = (
+            f"KONTRAKT Z DATĄ WYGAŚNIĘCIA {e.base} na {gielda}: KUP {e.base} na spot i {noga}, "
+            f"zleceniami z limitem, najpóźniej do {_czas(e.as_of_ms + QUARTERLY_ENTER_MS)}.\n"
+            f"Zysk zamknięty przy wejściu (premia po kosztach): {_proc(e.locked)} na nominał "
+            f"jednej nogi, {_proc(e.annual)} w skali roku. Trzymaj obie nogi do wygaśnięcia "
+            f"{_data(e.expiry_ms)}; spot sprzedaj w oknie rozliczenia.\n"
+            f"Ryzyko: giełda (kontrahent), zablokowany kapitał do wygaśnięcia, podatki."
+        )
+    elif e.status == "settled":
+        wynik = "" if e.realized is None else f": wynik {_proc(e.realized)} po kosztach"
+        body = (
+            f"KONTRAKT {e.contract} ({gielda}) rozliczony po wygaśnięciu{wynik} (zamknięty przy "
+            f"wejściu: {_proc(e.locked)}, na nominał jednej nogi)."
+        )
+    else:
+        body = f"KONTRAKT {e.contract} ({gielda}): nierozliczony (brak cen po wygaśnięciu)."
+    return f"{body}\n{DISCLAIMER}"
+
+
+def enqueue_quarterly(store: NotificationStore, entries: Sequence[LedgerEntry], now_ms: int) -> int:
+    """Powiadomienie na każdy (wpis dziennika kwartalnego, status), idempotentnie: plan tylko
+    w 2 h od cen (później nie otwierać), wynik ważny dobę od rozliczenia."""
+    out = 0
+    for e in entries:
+        if e.entry_id is None:
+            continue
+        if e.status == "open":
+            expires = e.as_of_ms + QUARTERLY_ENTER_MS
+        else:
+            expires = (e.settled_ms or now_ms) + CLOSED_TTL_MS
+        out += int(
+            store.enqueue(f"quarterly:{e.entry_id}:{e.status}", quarterly_message(e), expires)
+        )
+    return out
 
 
 def enqueue_brief(

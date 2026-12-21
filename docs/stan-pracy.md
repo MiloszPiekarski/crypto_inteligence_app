@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-19
+**Ostatnia aktualizacja:** 2026-12-21
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -173,8 +173,12 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   potwierdzonej przewagi, „pewność” dopiero po 30 dniach na żywo, etykieta „typ testowy” nad
   planem, zastrzeżenie przy poziomie ryzyka, staging bez indeksowania, carry: zwrot na całym
   kapitale i akapit ryzyk (giełda, kraj, podatek), zasady preregistracji ze zgłoszeniem GitHub
-  (`docs/praca/preregistracja-zasady.md`). **PR 2:** dziennik i powiadomienia sygnałów
-  kwartalnych. **Czeka na właściciela:** sekret `telegram` w SOPS
+  (`docs/praca/preregistracja-zasady.md`). **PR 2 (S26b, 21.12.2026):** dziennik sygnałów
+  „kontrakt z datą wygaśnięcia” (`quarterly_ledger`, migracja 0027): pierwszy sygnał każdego
+  kontraktu zapisany przed faktem (≤ 2 h po cenach, chwila z bazy), rozliczenie po wygaśnięciu na
+  świecy kończącej się w chwili wygaśnięcia albo `void` po 48 h bez cen; worker co godzinę,
+  powiadomienia (plan w 2 h od cen, wynik po rozliczeniu), `GET /v1/signals/quarterly-ledger`,
+  panel „Dziennik: kontrakty z datą wygaśnięcia” na `/sygnaly`. **Czeka na właściciela:** sekret `telegram` w SOPS
   (bez niego powiadomienia nie wychodzą) i decyzja o zaleceniach F9–F12 audytu.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
