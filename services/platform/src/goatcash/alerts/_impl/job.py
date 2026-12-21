@@ -37,11 +37,13 @@ from goatcash.alerts._impl.guard import (
 )
 from goatcash.alerts._impl.messages import render_all
 from goatcash.alerts._impl.rules import Rule
+from goatcash.alerts._impl.telegram import TelegramBot
 
 log = logging.getLogger("goatcash.alerts")
 ENABLED_ENV = "GOATCASH_ALERTS_ENABLED"
 DATABASE_URL_ENV = "GOATCASH_ALERTS_DATABASE_URL"
 EVAL_EVERY_MS = 30_000
+POLL_EVERY_MS = 5_000
 
 
 class JobStore(AlertStore, Protocol):
@@ -92,6 +94,8 @@ class AlertsJob:
     source: SnapshotSource
     senders: Mapping[str, Sender]
     last_eval_ms: int = -(10**15)
+    bot: TelegramBot | None = None
+    last_poll_ms: int = -(10**15)
 
     def evaluate(self, now_ms: int) -> tuple[int, int, int]:
         snaps = self.source.snapshots()
@@ -125,6 +129,12 @@ class AlertsJob:
                 self.last_eval_ms = now_ms
             except Exception:
                 log.exception("alerty: przebieg reguł")
+        if self.bot is not None and now_ms - self.last_poll_ms >= POLL_EVERY_MS:
+            self.last_poll_ms = now_ms
+            try:
+                self.bot.poll(now_ms)
+            except Exception:
+                log.exception("alerty: bot Telegrama")
         try:
             out = deliver(self.store, self.senders, now_ms, clock=clock)
         except Exception:
@@ -159,4 +169,7 @@ def alerts_job_from_env(environ: Mapping[str, str] | None = None) -> AlertsJob |
         return psycopg.connect(url, connect_timeout=5)
 
     senders: dict[str, Sender] = {str(k): v for k, v in senders_from_env(env).items()}
-    return AlertsJob(PostgresAlertStore(connect), PostgresSnapshotSource(connect), senders)
+    store = PostgresAlertStore(connect)
+    token = env.get("GOATCASH_TELEGRAM_BOT_TOKEN", "").strip()
+    bot = TelegramBot(token, store) if token and token.isprintable() else None
+    return AlertsJob(store, PostgresSnapshotSource(connect), senders, bot=bot)

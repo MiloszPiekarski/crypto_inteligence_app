@@ -192,3 +192,30 @@ def test_latency_p95_with_1000_rules_and_exactly_once(urls: tuple[str, str]) -> 
     keys = Counter(k for _, k in sent)
     assert all(n == 1 for n in keys.values())  # 0 duplikatów
     assert len(keys) == 3 * N_USERS
+
+
+def test_telegram_link_with_alerts_account(urls: tuple[str, str]) -> None:
+    from goatcash.alerts.api import code_hash  # noqa: PLC0415
+
+    db_url, alerts_url = urls
+    admin(db_url, """INSERT INTO "user" (id, name, email) VALUES ('tg1', 'tg1', 'tg1@x.pl')""")
+    admin(
+        db_url,
+        "INSERT INTO telegram_link_codes (code_hash, user_id, expires_at) "
+        "VALUES (%s, 'tg1', now() + interval '10 minutes')",
+        (code_hash("AB2CD3EF"),),
+    )
+    store = PostgresAlertStore(lambda: psycopg.connect(alerts_url))
+    now = int(time.time() * 1000)
+    assert store.link_telegram(code_hash("AB2CD3EF"), "555", now) == "tg1"
+    assert store.link_telegram(code_hash("AB2CD3EF"), "666", now) is None  # jednorazowy
+    assert store.chat_user("555") == "tg1"
+    assert store.unlink_telegram("555") is True
+    assert store.chat_user("555") is None
+    store.save_telegram_offset(77)
+    assert store.telegram_offset() == 77
+    rows = admin(
+        db_url,
+        "SELECT verified, disabled_reason FROM notification_channels WHERE address = '555'",
+    )
+    assert rows == [(True, "wypisany")]

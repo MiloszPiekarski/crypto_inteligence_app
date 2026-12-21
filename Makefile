@@ -249,7 +249,7 @@ alerts-rules-test: ## Alerty E13: tabela przypadków każdego typu reguły z his
 	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_rules.py
 
 alerts-delivery-test: ## Alerty E13: dokładnie raz w pamięci (podwójne zdarzenie, awaria workera, test właściwości), awaria kanału, kanały na atrapie HTTP (G13, F-27)
-	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py services/platform/tests/alerts/test_alerts_telegram.py
 
 alerts-db-test: ## Alerty E13 na Postgresie: dokładnie raz przy dwóch workerach i restarcie w trakcie wysyłki, wyłączenie kanału, migracja 0026 (G13, F-27)
 	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py services/platform/tests/migrations/test_migration_0027.py

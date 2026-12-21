@@ -95,6 +95,7 @@ from goatcash.alerts._impl.rules import (
 )
 from goatcash.alerts._impl.source import PostgresSnapshotSource
 from goatcash.alerts._impl.store import PostgresAlertStore
+from goatcash.alerts._impl.telegram import TelegramBot, code_hash
 
 __all__ = [
     "BRIEF_HOUR_UTC",
@@ -174,9 +175,11 @@ __all__ += [
     "Plan",
     "PostgresSnapshotSource",
     "Settings",
+    "TelegramBot",
     "TickStats",
     "alerts_enabled",
     "alerts_job_from_env",
+    "code_hash",
     "digest_due",
     "digest_notice",
     "evaluate_all",

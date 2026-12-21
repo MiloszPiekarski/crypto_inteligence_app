@@ -276,6 +276,85 @@ class PostgresAlertStore:
         )
         return {str(r[0]): frozenset(str(x) for x in r[1]) for r in rows}
 
+    # --- bot Telegrama (telegram.py) ---
+
+    def telegram_offset(self) -> int:
+        row = (
+            self._c()
+            .execute("SELECT value FROM alert_cursor WHERE name = 'telegram_updates'")
+            .fetchone()
+        )
+        return 0 if row is None else int(row[0])
+
+    def save_telegram_offset(self, offset: int) -> None:
+        self._c().execute(
+            "INSERT INTO alert_cursor (name, value) VALUES ('telegram_updates', %s) "
+            "ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value",
+            (offset,),
+        )
+
+    def link_telegram(self, code_hash: str, chat_id: str, now_ms: int) -> str | None:
+        """Kod ważny i nieużyty → zużyty, kanał czatu zweryfikowany albo ponownie włączony;
+        atomowo (UPDATE … WHERE used_at IS NULL: drugi /start z tym samym kodem nic nie robi)."""
+        conn = self._c()
+        with conn.transaction():
+            row = conn.execute(
+                "UPDATE telegram_link_codes SET used_at = %s WHERE code_hash = %s "
+                "AND used_at IS NULL AND expires_at > %s RETURNING user_id",
+                (_ts(now_ms), code_hash, _ts(now_ms)),
+            ).fetchone()
+            if row is None:
+                return None
+            user = str(row[0])
+            conn.execute(
+                "INSERT INTO notification_channels "
+                "(public_id, user_id, kind, address, verified, language) "
+                "SELECT gen_random_uuid(), %s, 'telegram', %s, true, "
+                "coalesce((SELECT language FROM profiles WHERE user_id = %s), 'pl') "
+                "ON CONFLICT (user_id, kind, address) DO NOTHING",
+                (user, chat_id, user),
+            )
+            conn.execute(
+                "UPDATE notification_channels SET disabled_at = NULL, disabled_reason = NULL, "
+                "failures = 0 WHERE user_id = %s AND kind = 'telegram' AND address = %s "
+                "AND disabled_at IS NOT NULL",
+                (user, chat_id),
+            )
+            return user
+
+    def chat_user(self, chat_id: str) -> str | None:
+        row = (
+            self._c()
+            .execute(
+                "SELECT user_id FROM notification_channels WHERE kind = 'telegram' "
+                "AND address = %s AND verified AND disabled_at IS NULL LIMIT 1",
+                (chat_id,),
+            )
+            .fetchone()
+        )
+        return None if row is None else str(row[0])
+
+    def rule_count(self, user_id: str) -> int:
+        row = (
+            self._c()
+            .execute("SELECT count(*) FROM alert_rules WHERE user_id = %s AND active", (user_id,))
+            .fetchone()
+        )
+        return 0 if row is None else int(row[0])
+
+    def unlink_telegram(self, chat_id: str) -> bool:
+        rows = (
+            self._c()
+            .execute(
+                "UPDATE notification_channels SET disabled_at = now(), "
+                "disabled_reason = 'wypisany' WHERE kind = 'telegram' AND address = %s "
+                "AND disabled_at IS NULL RETURNING channel_id",
+                (chat_id,),
+            )
+            .fetchall()
+        )
+        return bool(rows)
+
     # --- dostarczenia ---
 
     def claim(
