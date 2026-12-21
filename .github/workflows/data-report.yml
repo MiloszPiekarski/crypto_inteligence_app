@@ -45,12 +45,12 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n' > ~/.ssh/config
-      - name: raport danych z bazy staging (kryteria G4p)
+      - name: raport danych z bazy staging (kryteria G4p) i weryfikacja z giełdą (E4-10, E4-11)
         run: |
           # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); pipefail: kod raportu.
           set -o pipefail
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose exec -T ingest python -m goatcash.marketdata report' \
+            'cd /srv/goatcash/compose && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose exec -T ingest python -m goatcash.marketdata report --verify' \
             | tee "$RUNNER_TEMP/raport.md"
       - name: raport w zakładce Summary
         if: always()
