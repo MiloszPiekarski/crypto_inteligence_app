@@ -169,15 +169,32 @@ case "$KIND" in
     GRANTS="profiles=SELECT,INSERT(user_id|public_id),UPDATE(display_name|language|timezone|risk_profile|role|blocked_at|updated_at)"
     GRANTS+=";watchlists=SELECT,INSERT(public_id|user_id|name|asset_ids),UPDATE(asset_ids)"
     GRANTS+=";strategies=SELECT,INSERT(public_id|user_id|name|definition),UPDATE(name|definition),DELETE"
-    # e-mail: lista kont w panelu administratora (pełny E6)
-    GRANTS+=";user=SELECT(id|email),DELETE"
-    GRANTS+=";assets=SELECT(asset_id|public_id)"
+    # e-mail: lista kont w panelu administratora (pełny E6); od E13 także `emailVerified`
+    # (kanał e-mail alertów zweryfikowany tylko przy potwierdzonym adresie konta)
+    GRANTS+=";user=SELECT(id|email|emailVerified),DELETE"
+    # symbol: aktywo reguły alertu (E13)
+    GRANTS+=";assets=SELECT(asset_id|public_id|symbol)"
     # zgody (historia, bez UPDATE i DELETE; kasuje je tylko kaskada usunięcia konta) i dziennik
     # audytu (tylko dopisywanie i odczyt w panelu administratora; UPDATE i DELETE odrzuca też
     # wyzwalacz z v0001); blokada konta nie usuwa sesji (bez praw do `session`), API odpowiada
     # zablokowanemu kontu 403
     GRANTS+=";consents=SELECT,INSERT(user_id|kind|version|granted)"
     GRANTS+=";audit_log=SELECT,INSERT(actor|action|target|details)"
+    # Alerty E13 (rozmowa 08, `goatcash/alerts/_impl/userstore.py`, router `/v1/alerts`):
+    # reguły (bez UPDATE user_id, public_id i asset_id: reguły nie da się przepiąć na innego
+    # użytkownika ani aktywo), stan reguły tylko usuwany przy zmianie warunku (zapisuje go
+    # worker; recenzja PR 1, U4), kanały (UPDATE wyłączenia i licznika tylko przy ponownym
+    # włączeniu, powiązaniu Telegrama i wypisaniu; adres bez UPDATE), ustawienia, kody
+    # powiązania Telegrama (skrót kodu; UPDATE tylko used_at, bez DELETE: kasuje je kaskada
+    # usunięcia konta), skrzynka (odczyt bez `payload` i `dedup_key`, UPDATE tylko read_at;
+    # zdarzenia zapisuje worker). ON CONFLICT … DO UPDATE wymaga UPDATE kolumn celu; WHERE
+    # i RETURNING: SELECT
+    GRANTS+=";alert_rules=SELECT,INSERT(public_id|user_id|asset_id|condition|cooldown|active),UPDATE(condition|cooldown|active|updated_at),DELETE"
+    GRANTS+=";alert_rule_state=SELECT(alert_rule_id),DELETE"
+    GRANTS+=";notification_channels=SELECT,INSERT(public_id|user_id|kind|address|verified|language),UPDATE(verified|language|disabled_at|disabled_reason|failures),DELETE"
+    GRANTS+=";alert_settings=SELECT,INSERT(user_id|timezone|quiet_from|quiet_to|hourly_limit|digest|digest_hour),UPDATE(timezone|quiet_from|quiet_to|hourly_limit|digest|digest_hour|updated_at)"
+    GRANTS+=";telegram_link_codes=SELECT,INSERT(code_hash|user_id|expires_at|created_at),UPDATE(used_at)"
+    GRANTS+=";alert_events=SELECT(alert_event_id|user_id|kind|triggered_at|read_at|messages),UPDATE(read_at)"
     ;;
   panel)
     # UPDATE tylko kolumn, które Better Auth zmienia (#230, recenzja wdrożenia logowania R10;

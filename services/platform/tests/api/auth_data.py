@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from jwt.algorithms import OKPAlgorithm
 
+from goatcash.alerts.api import InMemoryAlertUserStore
 from goatcash.http_api.app import create_app
 from goatcash.marketdata.api import asset_public_id
 from goatcash.users.api import InMemoryAccountStore, Jwks, RateLimitStore, Verifier
@@ -140,13 +141,25 @@ def app(
     accounts: InMemoryAccountStore | None = None,
     ratelimit: RateLimitStore | None = None,
 ) -> FastAPI:
+    accounts = accounts if accounts is not None else store()
     return create_app(
         reader(),
         backtest_data=backtest_data(),
         clock=clock,
         verifier=verifier(source) if source is not None else None,
-        accounts=accounts if accounts is not None else store(),
+        accounts=accounts,
         ratelimit=ratelimit,
+        alert_users=alert_store(accounts),
+    )
+
+
+ASSET_SYMBOLS = frozenset({"BTC", "ETH", "SOL", "DOGE"})
+
+
+def alert_store(accounts: InMemoryAccountStore) -> InMemoryAlertUserStore:
+    """Magazyn alertów (E13) na tych samych kontach i e-mailach co magazyn kont testu."""
+    return InMemoryAlertUserStore(
+        users=accounts.users, assets=set(ASSET_SYMBOLS), emails=accounts.emails
     )
 
 
