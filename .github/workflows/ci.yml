@@ -453,7 +453,10 @@ jobs:
         # (gates/G20a.yaml, blok evidence); 20b: krok M2 (E20b, decyzja M51), raport
         # laboratorium na historii (gates/G20b.yaml, blok evidence); 20c: krok M3 (E20c),
         # raport zamrożonego okresu (gates/G20c.yaml, blok evidence)
-        gate: ["20a", "20b", "20c"]
+        gate:
+          - "20a"
+          - "20b"
+          - "20c"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
