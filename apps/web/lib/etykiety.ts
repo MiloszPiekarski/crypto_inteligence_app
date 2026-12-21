@@ -14,15 +14,13 @@ export const AGENCI: Record<string, OpisAgenta> = {
     etykieta: "Trend",
     krotko: "średnie EMA, ADX, filtr Kalmana, kanał Donchiana i momentum",
     odniesienie: false,
-    poLudzku:
-      "Sprawdza, czy cena ostatnio rośnie, czy spada, i jak wyraźny jest ten ruch.",
+    poLudzku: "Sprawdza, czy cena ostatnio rośnie, czy spada, i jak wyraźny jest ten ruch.",
   },
   risk: {
     etykieta: "Ryzyko i zmienność",
     krotko: "zmienność (GARCH), VaR i scenariusze",
     odniesienie: false,
-    poLudzku:
-      "Szacuje, jak mocno cena może się wahać i ile można stracić w złym dniu.",
+    poLudzku: "Szacuje, jak mocno cena może się wahać i ile można stracić w złym dniu.",
   },
   regime: {
     etykieta: "Stan rynku",
@@ -35,22 +33,19 @@ export const AGENCI: Record<string, OpisAgenta> = {
     etykieta: "Historyczny (analogie)",
     krotko: "k najbliższych sąsiadów w bibliotece sytuacji z historii",
     odniesienie: false,
-    poLudzku:
-      "Szuka najbardziej podobnych sytuacji w historii i sprawdza, co działo się po nich.",
+    poLudzku: "Szuka najbardziej podobnych sytuacji w historii i sprawdza, co działo się po nich.",
   },
   ml_forecaster: {
     etykieta: "Model ML",
     krotko: "prognoza przedziału zwrotu (LightGBM)",
     odniesienie: false,
-    poLudzku:
-      "Model uczenia maszynowego: z 19 cech ceny i obrotów ocenia możliwy zakres zmian.",
+    poLudzku: "Model uczenia maszynowego: z 19 cech ceny i obrotów ocenia możliwy zakres zmian.",
   },
   mean_reversion: {
     etykieta: "Powrót do średniej",
     krotko: "proces Ornsteina-Uhlenbecka: uczciwa wartość i półokres powrotu",
     odniesienie: false,
-    poLudzku:
-      "Sprawdza, czy cena wyraźnie wraca do swojej średniej; jeśli nie, nie zgaduje (50%).",
+    poLudzku: "Sprawdza, czy cena wyraźnie wraca do swojej średniej; jeśli nie, nie zgaduje (50%).",
   },
   levels: {
     etykieta: "Poziomy",
@@ -81,13 +76,7 @@ export const AGENCI: Record<string, OpisAgenta> = {
   },
 };
 
-export const KOLEJNOSC_AGENTOW = [
-  "trend",
-  "risk",
-  "regime",
-  "historical",
-  "ml_forecaster",
-];
+export const KOLEJNOSC_AGENTOW = ["trend", "risk", "regime", "historical", "ml_forecaster"];
 
 /** Etykieta agenta; nieznana nazwa zostaje pokazana jawnie jako nazwa techniczna. */
 export function agent(nazwa: string): string {
@@ -164,10 +153,7 @@ export function powodWyjscia(kod: string): string {
 
 /** Werdykt kierunku w 24 h z API (`direction`; decyzja właściciela 09.12.2026): strona tylko
  * przy przewadze zmierzonej na historii, inaczej „brak przewagi”. Znak jak przy zmianie ceny. */
-export const WERDYKT: Record<
-  Direction,
-  { tekst: string; znak: string; klasa: string }
-> = {
+export const WERDYKT: Record<Direction, { tekst: string; znak: string; klasa: string }> = {
   up: { tekst: "przewaga wzrostu", znak: "▲", klasa: "kierunek-wzrost" },
   down: { tekst: "przewaga spadku", znak: "▼", klasa: "kierunek-spadek" },
   no_edge: { tekst: "brak przewagi", znak: "■", klasa: "kierunek-neutralny" },

@@ -19,14 +19,7 @@ agents:
       z regresji logistycznej dopasowanej na historii.
     horizons: ["1d"]
     required_features:
-      [
-        ema_20_dist,
-        ema_50_slope_24h,
-        adx_14,
-        vol_realized_24h,
-        donchian_pos_168h,
-        ret_log_168h,
-      ]
+      [ema_20_dist, ema_50_slope_24h, adx_14, vol_realized_24h, donchian_pos_168h, ret_log_168h]
     hyperparameters:
       c: 1.0
       kalman_q_over_r: 0.01
