@@ -282,8 +282,8 @@ def _ranges(pairs: int, days: range, seed: int) -> dict[str, dict[int, float | N
 def test_fit_coef_equals_research_fit() -> None:
     """Ta sama metoda co `fit(features(daily_ranges(...)))` w skrypcie badania (polars)."""
     research = _research()
-    days = range(20_000, 20_450)
-    ranges = _ranges(8, days, seed=3)
+    days = range(18_400, 20_700)  # 20 par × 2 300 dni: ponad `MIN_FIT_ROWS`
+    ranges = _ranges(20, days, seed=3)
     daily = pl.DataFrame(
         {
             "pair": [p for p, rg in ranges.items() for _ in rg],
@@ -292,8 +292,8 @@ def test_fit_coef_equals_research_fit() -> None:
         },
         schema={"pair": pl.String, "day": pl.Int64, "r": pl.Float64},
     ).with_columns(pl.col("r").log().alias("x"))
-    want = research.fit(research.features(daily), 20_420)
-    got = fit_coef(ranges, 20_420)
+    want = research.fit(research.features(daily), 20_680)
+    got = fit_coef(ranges, 20_680)
     assert np.allclose(got, want, rtol=1e-9, atol=1e-12)
     with pytest.raises(ValueError, match="za mało"):
         fit_coef({"P0": dict.fromkeys(range(20000, 20030), 0.03)}, 20_030)
@@ -345,3 +345,55 @@ def test_api_model_age_from_ledger_version() -> None:
     assert forecast(CFG, "BTC", [row], late).state == "abstencja"
     assert forecast(CFG, "BTC", [row], late).model_version == f"s27b-{f + 60}"
     assert forecast(CFG, "BTC", [], late).state == "model_nieaktualny"
+
+
+def test_refit_waits_for_full_previous_day_then_is_reproducible() -> None:
+    """Recenzja S27f, W6: o 00:05 dnia dopasowania świeca 23:00 dnia poprzedniego jednej pary
+    jeszcze nie dotarła: model czeka (bez decyzji), a po jej dotarciu dopasowanie jest takie,
+    jakie da każdy późniejszy restart (te same, już kompletne świece)."""
+    r = CFG.fitted_until_day + 30
+    vol = _vol(range(18_200, r + 2), seed=11)
+    late = FakeData(vol, skip=frozenset({(r - 1, 23)}))
+    store = InMemoryVolatilityStore()
+    job = VolatilityJob(CFG, store, late, ["BTC"])
+    out = job.run(r * DAY + 5 * 60_000)
+    assert out.reason.startswith("model czeka na świece")
+    assert store.data == []
+    assert job.retry_due(r * DAY + 6 * 60_000)
+    job.data = FakeData(vol)  # świeca dotarła
+    out = job.run(r * DAY + 7 * 60_000)
+    assert out.reason == ""
+    restarted = VolatilityJob(CFG, InMemoryVolatilityStore(), FakeData(vol), ["BTC"])
+    assert restarted.model(r, r * DAY + 3 * DAY).coef == job.model(r).coef
+    # po 6 h czekania dopasowanie bez brakującej świecy (zapisane raz, więc powtarzalne)
+    stuck = VolatilityJob(CFG, InMemoryVolatilityStore(), late, ["BTC"])
+    assert stuck.model(r, r * DAY + 7 * H).version == f"s27b-{r}"
+
+
+def test_late_fill_skips_model_when_nothing_missing_and_version_of_shown_decision() -> None:
+    """Recenzja D8: `_late` nie dopasowuje modelu, gdy decyzje są; D7: API podaje wersję
+    pokazanej decyzji, a wersje w innym formacie pomija."""
+    from goatcash.http_api.volatility import forecast  # noqa: PLC0415
+
+    f = CFG.fitted_until_day
+    day = f + 61
+    data = FakeData(_vol(range(day - 40, day + 1)))
+    store = InMemoryVolatilityStore()
+    for t in range(day - 3, day):
+        d = decide(
+            CFG, day_ranges(data.klines("binance", "BTC", "USDT", (t - 22) * DAY, t * DAY)), t - 1
+        )
+        assert d is not None
+        store.insert("s27b-x", "BTC", d, t * DAY + 60_000)
+    job = VolatilityJob(CFG, store, NoHistory(data.vol), ["BTC"])
+    job._late(day, day * DAY + 20 * 60_000)  # pyright: ignore[reportPrivateUsage]
+    assert job._models == {}  # pyright: ignore[reportPrivateUsage]
+    row = LedgerRow(1, "BTC", day, day * DAY + 60_000, 0.05, -3.0, None, "abstain",
+                    version=f"s27b-{f}")  # fmt: skip
+    newer = LedgerRow(2, "ETH", day, day * DAY + 60_000, 0.05, -3.0, None, "abstain",
+                      version=f"s27b-{f + 30}")  # fmt: skip
+    odd = LedgerRow(3, "SOL", day, day * DAY + 60_000, 0.05, -3.0, None, "abstain",
+                    version="s27b-20806b")  # fmt: skip
+    got = forecast(CFG, "BTC", [row, newer, odd], day)
+    assert got.model_version == f"s27b-{f}"
+    assert fitted_day(CFG, [odd]) == f

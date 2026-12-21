@@ -55,7 +55,8 @@ GUARD_MIN = 0.72
 CONFIG = "wahania.json"
 FIT_START_DAY = 18_262  # 2020-01-01: początek danych w teście S27b
 REFIT_DAYS = 30
-MIN_FIT_ROWS = 2_000
+MIN_FIT_ROWS = 30_000  # pełne dane: ok. 20 par × 2 500 dni ≈ 45–50 tys. (recenzja S27f, D6)
+FIT_GRACE_MS = 6 * HOUR_MS  # na pełny dzień r−1 czekamy najwyżej 6 h po północy (recenzja W6)
 REFIT_RETRY_MS = HOUR_MS
 
 Side = Literal[-1, 1]
@@ -222,10 +223,27 @@ def fit_coef(
     return tuple(float(c) for c in coef)
 
 
+class ModelPending(Exception):  # noqa: N818 (stan, nie błąd)
+    """Dopasowanie czeka na komplet świec dnia przed dniem dopasowania (recenzja S27f, W6)."""
+
+
+def unfinished_pairs(ranges: Mapping[str, Mapping[int, float | None]], r: int) -> list[str]:
+    """Pary, które miały pełny dzień r−2, a dnia r−1 jeszcze nie (świeca 23:00 dociera
+    z opóźnieniem cyklu ingestu). Dopasowanie bez nich dałoby po restarcie inne współczynniki
+    pod tą samą wersją `s27b-r` (recenzja W6)."""
+    return sorted(
+        p for p, rg in ranges.items() if rg.get(r - 2) is not None and rg.get(r - 1) is None
+    )
+
+
 def fitted_day(cfg: VolatilityConfig, rows: Sequence[LedgerRow]) -> int:
     """Najnowszy dzień dopasowania: z wersji decyzji w dzienniku (worker dopasowuje co 30 dni)
-    albo z pliku typu."""
-    days = [int(r.version[5:]) for r in rows if r.version.startswith("s27b-")]
+    albo z pliku typu; wersje w innym formacie pomijamy (recenzja D7)."""
+    days = [
+        int(r.version[5:])
+        for r in rows
+        if r.version.startswith("s27b-") and r.version[5:].isdigit()
+    ]
     return max([cfg.fitted_until_day, *days])
 
 
@@ -370,11 +388,14 @@ class VolatilityJob:
     _next_retry_ms: int = 0
     _models: dict[int, VolatilityConfig] = field(default_factory=dict[int, VolatilityConfig])
     _refit_after_ms: int = 0
+    _pending: int | None = None
 
     def model(self, day: int, now_ms: int | None = None) -> VolatilityConfig:
         """Model dla decyzji na dzień `day`: plik typu, a od `fitted_until_day` + 30 dopasowanie
         co 30 dni na świecach z bazy (pamięć procesu; po błędzie ponowienie najwcześniej za
-        godzinę, do tego czasu poprzedni model)."""
+        godzinę, do tego czasu poprzedni model). Do 6 h po północy dnia dopasowania czeka na
+        komplet dnia poprzedniego (`ModelPending`, ponowienie co minutę; recenzja W6): świece
+        zapisuje się raz, więc po restarcie to samo dopasowanie daje te same współczynniki."""
         r = refit_day(self.cfg, day)
         if r <= self.cfg.fitted_until_day:
             return self.cfg
@@ -383,6 +404,8 @@ class VolatilityJob:
         earlier = [k for k in self._models if k < r]
         fallback = self._models[max(earlier)] if earlier else self.cfg
         if now_ms is not None and now_ms < self._refit_after_ms:
+            if self._pending == r:
+                raise ModelPending(f"s27b-{r}")
             return fallback
         try:
             ranges = {
@@ -391,13 +414,21 @@ class VolatilityJob:
                 )
                 for p in self.cfg.pairs
             }
+            waiting = unfinished_pairs(ranges, r)
+            if waiting and now_ms is not None and now_ms < r * DAY_MS + FIT_GRACE_MS:
+                self._pending = r
+                self._refit_after_ms = now_ms + RETRY_EVERY_MS
+                raise ModelPending(", ".join(waiting))
             coef = fit_coef(ranges, r)
+        except ModelPending:
+            raise
         except Exception:
             logging.getLogger("goatcash.signals").exception("prognoza wahań: dopasowanie modelu")
             self._refit_after_ms = (now_ms or 0) + REFIT_RETRY_MS
             return fallback
         fitted = replace(self.cfg, version=f"s27b-{r}", coef=coef, fitted_until_day=r)
         self._models[r] = fitted
+        self._pending = None
         return fitted
 
     def run(self, now_ms: int) -> VolatilityRun:
@@ -407,9 +438,17 @@ class VolatilityJob:
         rec = abst = 0
         missing: list[str] = []
         reason = ""
+        cfg: VolatilityConfig | None = None
         if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS:
             reason = "poza oknem decyzji"
-        elif (cfg := self.model(day, now_ms)).stale(day):
+        else:
+            try:
+                cfg = self.model(day, now_ms)
+            except ModelPending as exc:
+                reason = f"model czeka na świece ({exc})"
+        if cfg is None:
+            pass
+        elif cfg.stale(day):
             reason = "model nieaktualny"
         else:
             done = self.store.decided(day)
@@ -444,10 +483,15 @@ class VolatilityJob:
             return 0  # prognoza jeszcze nie działała: dni sprzed startu się nie liczą
         first = max(self.cfg.live_from_day, started, day - LATE_DAYS)
         for target in range(first, day):
-            cfg = self.model(target, now_ms)
+            done = self.store.decided(target)
+            if not set(self.bases) - done:
+                continue  # komplet: bez dopasowania modelu (recenzja D8)
+            try:
+                cfg = self.model(target, now_ms)
+            except ModelPending:
+                continue
             if cfg.stale(target):
                 continue
-            done = self.store.decided(target)
             for base in self.bases:
                 if base in done:
                     continue
@@ -462,10 +506,14 @@ class VolatilityJob:
         """W oknie decyzji, gdy brakuje decyzji którejś pary (świece spóźnione); najwyżej raz na
         minutę (pętla workera kręci się co sekundę)."""
         day = now_ms // DAY_MS
-        if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS or self.model(day, now_ms).stale(day):
+        if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS or now_ms < self._next_retry_ms:
             return False
-        if now_ms < self._next_retry_ms:
-            return False
+        try:
+            if self.model(day, now_ms).stale(day):
+                return False
+        except ModelPending:
+            self._next_retry_ms = now_ms + RETRY_EVERY_MS
+            return True
         self._next_retry_ms = now_ms + RETRY_EVERY_MS
         return bool(set(self.bases) - self.store.decided(day))
 

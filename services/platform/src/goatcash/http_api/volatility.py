@@ -112,7 +112,8 @@ def forecast(
             status=live.status,
             reason=live.reason,
         ),
-        model_version=f"s27b-{fitted_day(cfg, rows)}",
+        # wersja pokazanej decyzji; bez decyzji najnowsza z dziennika (recenzja S27f, D7)
+        model_version=d.version if d is not None and d.version else f"s27b-{fitted_day(cfg, rows)}",
         disclaimer=DISCLAIMER,
     )
 
