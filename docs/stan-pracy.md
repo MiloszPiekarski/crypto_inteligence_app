@@ -741,7 +741,7 @@ na chaty”. Tę sekcję prowadzi rozmowa koordynacyjna (01); rozmowy produktu 0
 stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
 
 - **Dokumenty:** inwentaryzacja `docs/produkt/inwentaryzacja.md` (181 punktów; przeliczone
-  19.12.2026: 30 ✅, 35 🔀 przejętych przez E19 albo Mózg AI, 108 ⬜, 7 ♻️, 1 ❌; 16.12 było
+  20.12.2026: 31 ✅, 35 🔀 przejętych przez E19 albo Mózg AI, 107 ⬜, 7 ♻️, 1 ❌; 16.12 było
   15 ✅ i 123 ⬜; stan pełnych bramek G4–G18),
   ADR-0013, koordynacja `docs/produkt/koordynacja.md` (aktywne rozmowy, podział 02–11 z grafem
   bramek, migracje, pliki wspólne, CI, Dependabot, „Zanim zaczniesz”), prompty
@@ -790,6 +790,14 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   03, 05; etykiety PR-ów rozmowy 01 i plan powrotu `E11` w `koordynacja.md`, „Etykiety PR”.
   Plik `.claude/settings.json` (lista dozwolonych poleceń) zablokowany przez tryb Auto dla
   asystenta: dodaje go właściciel.
+- **Reguła przyspieszenia (20.12.2026, decyzja właściciela „nie czekamy az jakies bramki sie
+  zrobia - lecimy dalej z robota … jest zgoda odemnie”):** rozmowy 04–11 uruchomione od razu,
+  obok 02, 03, E19, Mózgu AI i Codexa; wpisy przejściowe E5–E13 i E15–E18 w
+  `gates/requirements.yaml` (G19a; G6 i G19b), kryteria pełnych bramek bez zmian, E14 i E20–E21
+  bez zmian, twarde stopy bez zmian; ADR-0013 „Zmiany”, `koordynacja.md`, prompty 03–11,
+  niezależna recenzja `docs/recenzje/produkt-przyspieszenie-recenzja.md`. Po S27b (#408) jest
+  pierwsza prognoza ≥ 75% (wahania, 81% w teście, do potwierdzenia na żywo); kierunku nadal nie
+  (`docs/produkt/jakosc-wynikow.md`).
 - **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
   1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
   2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
@@ -811,6 +819,10 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      pełną rejestracją e-mailem, Helius przed rozmową 11), darmowe plany; odwracalne
      (unieważnienie klucza);
   7. przełącznik można cofnąć jednym PR-em (`sciezka: praca`).
+  8. kolejka scaleń GitHuba (merge queue) w rulesecie `main-protection`: rekomendacja „włączyć”,
+     bo przy 10+ równoległych rozmowach wymóg aktualnej gałęzi powoduje powtarzanie CI po każdym
+     scaleniu (np. #406: 5 razy); bezpłatne, odwracalne w ustawieniach rulesetu (konsola
+     właściciela: Settings → Rules → `main-protection` → „Require merge queue”).
 
 ## Aktualna ścieżka (do 16.12.2026): praca inżynierska (od 26.11.2026, ADR-0008; zakończona)
 
