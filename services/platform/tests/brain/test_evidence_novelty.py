@@ -1,0 +1,114 @@
+"""Dowód historyczny, ACI i detektor nowości (krok M3; tabela wartości referencyjnych G20c:
+shrinkage = wzór zamknięty do 1e-9, bootstrap stacjonarny = `arch` (5. percentyl ± 0,01 R),
+ACI: pokrycie 80% i brak użycia nierozliczonych wyników, nowość: ≥ 95% spoza rozkładu
+(przesunięcie 5σ) przy ≤ 5% fałszywych)."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+from arch.bootstrap import StationaryBootstrap  # pyright: ignore[reportMissingTypeStubs]
+
+from goatcash.brain.api import (
+    AdaptiveConformal,
+    NoveltyDetector,
+    bootstrap_p_value,
+    holm_levels,
+    holm_reject,
+    lower_bound,
+    shrunk_mean,
+    stationary_bootstrap_means,
+)
+
+
+def test_shrunk_mean_closed_form() -> None:
+    values = [1.0, -0.5, 2.0, 0.25]
+    # normalny prior N(0, σ²/k): Σx / (n + k)
+    assert shrunk_mean(values, prior_n=6) == pytest.approx(2.75 / 10, abs=1e-12)
+    assert shrunk_mean(values, prior_n=0) == pytest.approx(sum(values) / 4, abs=1e-12)
+    assert shrunk_mean([], prior_n=5) == 0.0
+    big = [0.3] * 10_000
+    assert shrunk_mean(big, prior_n=30) == pytest.approx(0.3 * 10_000 / 10_030, rel=1e-12)
+
+
+def test_stationary_bootstrap_matches_arch_fifth_percentile() -> None:
+    rng = np.random.default_rng(3)
+    # seria z autokorelacją (AR(1)) i średnią 0,1 R
+    x = np.empty(600)
+    x[0] = 0.0
+    for t in range(1, 600):
+        x[t] = 0.4 * x[t - 1] + rng.normal(0, 1)
+    x = x + 0.1
+    ours = lower_bound(x.tolist(), alpha=0.05, block=10, reps=20_000, seed=1)
+    bs = StationaryBootstrap(10, x, seed=7)
+    ref_means = np.array(
+        [float(np.mean(data[0][0])) for data in bs.bootstrap(20_000)]  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportUnknownVariableType]
+    )
+    ref = float(np.quantile(ref_means, 0.05))
+    assert ours == pytest.approx(ref, abs=0.01)
+    means = stationary_bootstrap_means(x.tolist(), block=10, reps=2_000, seed=1)
+    assert float(means.mean()) == pytest.approx(float(x.mean()), abs=0.02)
+    assert 0.0 <= bootstrap_p_value(means) <= 1.0
+
+
+def test_holm_hand_example() -> None:
+    p = [0.01, 0.04, 0.03, 0.005]
+    # posortowane: 0,005 (4), 0,01 (3), 0,03 (2), 0,04 (1) → poziomy 0,0125, 0,0167, 0,025, 0,05
+    assert holm_levels(p) == pytest.approx([0.05 / 3, 0.05, 0.05 / 2, 0.05 / 4])
+    assert holm_reject(p) == [True, False, False, True]  # 0,03 > 0,025 zatrzymuje procedurę
+    assert holm_reject([0.001, 0.2]) == [True, False]
+
+
+def test_aci_reaches_target_coverage_on_exchangeable_and_drifting_data() -> None:
+    rng = np.random.default_rng(5)
+    for drift in (0.0, 0.002):
+        aci = AdaptiveConformal(alpha=0.2, gamma=0.005)
+        # model kwantylowy celowo za wąski (q10–q90 dla σ = 0,6), dane σ = 1 z dryfem
+        aci.calibrate([-0.77] * 200, [0.77] * 200, rng.normal(0, 1, 200).tolist())
+        hits: list[bool] = []
+        for t in range(6_000):
+            y = rng.normal(drift * t, 1.0)
+            hits.append(aci.settle(-0.77, 0.77, y))
+        coverage = float(np.mean(hits[1_000:]))
+        assert 0.77 <= coverage <= 0.83, (drift, coverage)
+
+
+def test_aci_does_not_use_unsettled_outcomes() -> None:
+    aci = AdaptiveConformal(alpha=0.2, gamma=0.01)
+    aci.calibrate([0.0] * 50, [1.0] * 50, np.linspace(-1, 2, 50).tolist())
+    before = (aci.alpha_t, aci.interval(0.0, 1.0), len(aci.scores))
+    for _ in range(100):  # same zapytania o przedział (wyniki nierozliczone): bez zmian
+        aci.interval(0.0, 1.0)
+    assert (aci.alpha_t, aci.interval(0.0, 1.0), len(aci.scores)) == before
+    aci.settle(0.0, 1.0, 5.0)  # rozliczony, poza przedziałem → α_t maleje, przedział szerszy
+    assert aci.alpha_t == pytest.approx(0.2 + 0.01 * (0.2 - 1.0))
+    lo, hi = aci.interval(0.0, 1.0)
+    assert hi - lo > before[1][1] - before[1][0]
+
+
+def test_novelty_detects_5_sigma_shift_with_few_false_alarms() -> None:
+    rng = np.random.default_rng(9)
+    train = rng.normal(0, 1, size=(4_000, 8))
+    det = NoveltyDetector(false_rate=0.02, seed=1).fit(train)
+    same = rng.normal(0, 1, size=(4_000, 8))
+    shifted = rng.normal(0, 1, size=(2_000, 8))
+    shifted[:, 0] += 5.0
+    false_rate = float(det.is_novel(same).mean())
+    detected = float(det.is_novel(shifted).mean())
+    assert false_rate <= 0.05, false_rate
+    assert detected >= 0.95, detected
+    with pytest.raises(RuntimeError):
+        NoveltyDetector().is_novel(same)
+    assert not math.isnan(det.threshold)
+
+
+def test_novelty_detects_joint_shift_of_all_features() -> None:
+    """Przesunięcie całego wektora o 5σ (norma) też jest wykrywane (składnik Isolation Forest
+    i z-score razem)."""
+    rng = np.random.default_rng(10)
+    train = rng.normal(0, 1, size=(4_000, 8))
+    det = NoveltyDetector(false_rate=0.02, seed=2).fit(train)
+    shifted = rng.normal(0, 1, size=(2_000, 8)) + 5.0 / math.sqrt(8)
+    assert float(det.is_novel(shifted).mean()) >= 0.5
