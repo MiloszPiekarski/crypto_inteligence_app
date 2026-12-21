@@ -240,3 +240,13 @@ M15–M24 (karta E20), w `testy.md` 3c i tutaj (punkty 6, 7, 9 i zasada pewnośc
 - **Sprawdzenie, że decyzja była dobra:** bramki G20a–G20c i G21a–G21c z dowodami; po M6 tabela
   progów z sekcji „Oczekiwany wynik” spełniona w paper tradingu (≥ 4 tygodnie, ≥ 100
   transakcji), albo uczciwy raport, że nie jest.
+
+## Zmiany
+
+- **20.12.2026, decyzja M51 (polecenie właściciela: „nie czekamy aż jakieś bramki się zrobią
+  – lecimy dalej z robotą … jest zgoda ode mnie”):** kroki M2 i M3 powstają równolegle
+  z domykaniem M1, wbrew zdaniu „następny krok zaczyna się dopiero, gdy bramka poprzedniego
+  ma dowód” (pkt 1). Etykiety `E20b` i `E20c` mają wpis przejściowy [G19a], który wraca do
+  [G20a] i [G20b] po ich dowodach. Zaliczenie kroku nadal wymaga jego bramki, kolejność
+  dowodów G20a → G20b → G20c pilnuje test, a karty A/B (E21a) dalej wymagają G20c. Opis:
+  karta E20 w roadmapie (M51), recenzja `docs/recenzje/mozg-ai-m51-bramki.md`.
