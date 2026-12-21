@@ -58,6 +58,12 @@ dev = [
   # z 27.08.2026). Tylko testy, nie trafiają do obrazu.
   "arch==9.0.0",
   "statsmodels==0.15.0",
+  # Mózg AI M3 (E20c): niezależne wzorce w testach oceny okazji (tabela wartości referencyjnych
+  # G20c): Venn-Abers (pakiet venn-abers 1.5.4 z 12.08.2026), conformal EnbPI (MAPIE 1.6.0
+  # z 19.10.2026) i predykcja konformalna (crepes 0.9.1 z 12.06.2026). Tylko testy.
+  "venn-abers==1.5.4",
+  "mapie==1.6.0",
+  "crepes==0.9.1",
 ]
 
 # ---------------- ruff (lint + format) ----------------

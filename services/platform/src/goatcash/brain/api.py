@@ -1,5 +1,14 @@
 """Publiczny interfejs modułu brain (Mózg AI, krok M3, etap E20c; ADR-0012)."""
 
+from goatcash.brain._impl.calibration import Isotonic, VennAbersCalibrator
+from goatcash.brain._impl.classes import (
+    Assessment,
+    ClassThresholds,
+    MetaLabeler,
+    Verdict,
+    auc,
+    classify,
+)
 from goatcash.brain._impl.ensemble import (
     LEVELS,
     EnsembleConfig,
@@ -31,16 +40,24 @@ __all__ = [
     "KNOWN_AFTER_MS",
     "LEVELS",
     "AdaptiveConformal",
+    "Assessment",
     "Candidate",
+    "ClassThresholds",
     "Costs",
     "EnsembleConfig",
     "EnsemblePrediction",
+    "Isotonic",
+    "MetaLabeler",
     "MinuteBars",
     "NoveltyDetector",
     "QuantileEnsemble",
     "RLabel",
     "ScanParams",
+    "VennAbersCalibrator",
+    "Verdict",
+    "auc",
     "bootstrap_p_value",
+    "classify",
     "episodes",
     "holm_levels",
     "holm_reject",

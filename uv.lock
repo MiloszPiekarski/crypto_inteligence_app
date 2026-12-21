@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -455,6 +455,20 @@ wheels = [
 ]
 
 [[package]]
+name = "crepes"
+version = "0.9.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/67/5c/926ea5b808fd8cc8b3cdda9c90d08897340d295bf2ece2d6fa8b1c3b5012/crepes-0.9.1.tar.gz", hash = "sha256:14255bfeef3d3cb76fefa78f9cef1d05ecf106dfae6f2bf76096eb7f5524c099", size = 51094, upload-time = "2026-06-12T12:44:32.82Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a7/d0/f30abace5048356fec034784f20afe1daa84a3d40cddd7812351b2d004a1/crepes-0.9.1-py3-none-any.whl", hash = "sha256:d1e0c4c212c72883f2be3d3b58242782040c5c40295453f561112d23deb29fd2", size = 44612, upload-time = "2026-06-12T12:44:31.312Z" },
+]
+
+[[package]]
 name = "cryptography"
 version = "50.0.2"
 source = { registry = "https://pypi.org/simple" }
@@ -635,12 +649,14 @@ source = { virtual = "." }
 dev = [
     { name = "ansible-lint" },
     { name = "arch" },
+    { name = "crepes" },
     { name = "goatcash-executor" },
     { name = "goatcash-platform" },
     { name = "httpx" },
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "jsonschema" },
+    { name = "mapie" },
     { name = "pre-commit" },
     { name = "pyright" },
     { name = "pytest" },
@@ -653,6 +669,7 @@ dev = [
     { name = "statsmodels" },
     { name = "ta-lib" },
     { name = "testcontainers" },
+    { name = "venn-abers" },
 ]
 
 [package.metadata]
@@ -661,12 +678,14 @@ dev = [
 dev = [
     { name = "ansible-lint", specifier = ">=26.10.1,<26.11" },
     { name = "arch", specifier = "==9.0.0" },
+    { name = "crepes", specifier = "==0.9.1" },
     { name = "goatcash-executor", editable = "services/executor" },
     { name = "goatcash-platform", editable = "services/platform" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "hypothesis", specifier = ">=6.140" },
     { name = "import-linter", specifier = ">=2.4" },
     { name = "jsonschema", specifier = ">=4.25" },
+    { name = "mapie", specifier = "==1.6.0" },
     { name = "pre-commit", specifier = ">=4.3" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=8.4" },
@@ -679,6 +698,7 @@ dev = [
     { name = "statsmodels", specifier = "==0.15.0" },
     { name = "ta-lib", specifier = "==0.8.3.post1" },
     { name = "testcontainers", specifier = ">=4.10" },
+    { name = "venn-abers", specifier = "==1.5.4" },
 ]
 
 [[package]]
@@ -1119,6 +1139,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/5a/09/e07c4b5579a79f4b16f8d4f29f6c54514ac787c4ad506b8c4f28a0e6b0bf/mako-1.4.3.tar.gz", hash = "sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a", size = 412799, upload-time = "2026-09-22T20:54:31.509Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl", hash = "sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f", size = 80164, upload-time = "2026-09-22T20:54:33.128Z" },
+]
+
+[[package]]
+name = "mapie"
+version = "1.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b3/a0/4aa8f92e3423cb9f8478608b6da89cfa0477b367039035c6102cc2d1cc33/mapie-1.6.0.tar.gz", hash = "sha256:471631634184c4cc22641b8a72572df5b5e281e237b0c00ec6c1c668b78767c2", size = 13478928, upload-time = "2026-10-19T09:08:17.127Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/67/d2/c2a652d10310b8e10731bcff875d0dd1b2fe1e682e73579ef33f428ad6ba/mapie-1.6.0-py3-none-any.whl", hash = "sha256:6bb6b217f33f1301913d230efab68b8b6ec3c0dcdf1e7ad28ccce73435f71dfb", size = 573257, upload-time = "2026-10-19T09:08:14.985Z" },
 ]
 
 [[package]]
@@ -2277,6 +2311,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/90/60/97362554ac21e20e81bcef1150cb2a7e4ffdaf8ea1e5b2e8bf7a053caa18/uvloop-0.22.1-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:e047cc068570bac9866237739607d1313b9253c3051ad84738cbb095be0537b2", size = 4131970, upload-time = "2025-10-16T22:16:34.015Z" },
     { url = "https://files.pythonhosted.org/packages/99/39/6b3f7d234ba3964c428a6e40006340f53ba37993f46ed6e111c6e9141d18/uvloop-0.22.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:512fec6815e2dd45161054592441ef76c830eddaad55c8aa30952e6fe1ed07c0", size = 4296343, upload-time = "2025-10-16T22:16:35.149Z" },
 ]
+
+[[package]]
+name = "venn-abers"
+version = "1.5.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "scikit-learn" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cb/30/3988e57974170121201bf1e21815c9ee30e605d0661369a9fad7aa732165/venn_abers-1.5.4.tar.gz", hash = "sha256:a6bf5383e618ce42d0ecb2335bba0d6b104ecbe979041f10019b57572364bc69", size = 20808, upload-time = "2026-08-12T04:57:37.42Z" }
 
 [[package]]
 name = "virtualenv"
