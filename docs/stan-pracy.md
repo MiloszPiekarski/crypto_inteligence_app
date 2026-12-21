@@ -3,7 +3,29 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-20
+**Ostatnia aktualizacja:** 2026-12-21
+
+## Audyt 21.12.2026: PR-y #438 (S27d), #446 (S27e), #453 (S26b), #456 (S27f)
+
+Niezależny audyt (dwa osobne agenty; `docs/recenzje/sygnaly-e19-recenzja-s26b.md`
+i `…-s27d-s27e-s27f.md`), wszystkie ustalenia krytyczne i ważne poprawione w tych samych PR-ach:
+
+- **#453 (dziennik kwartalny):** świeca wyjścia (kończąca się w chwili wygaśnięcia) nie
+  trafiała do `futures_basis`, więc każdy wpis dostałby `void`. Teraz ingest pamięta kontrakty
+  i ponawia ją do 48 h, rozliczenie liczy wyzwalacz bazy z `futures_basis` (`void` dopiero po
+  48 h bez cen), Deribit wzorem S24. Migracja **0026** (test numerów bez luk); #435 i #445,
+  scalone później, przenumerują swoje.
+- **#438 (panel 24 h):** zmierzony o każdej godzinie (24 pliki `ryzyko.py … <godzina>`),
+  kwantyle z w (godzina, koszyk), mapy spadku i wzrostu w koszyku, liczba szansy tylko
+  3–12,5% (każda komórka w ±3 pkt, największy błąd 1,6 pkt), granice w koszyku, dni FOMC/CPI
+  bez zakresu.
+- **#446 (stany rynku):** `reliable` z obu pomiarów (walk-forward i etykiety produkcji; rynek
+  boczny i kryzys bez szans dotknięcia), brak świeżego stanu = bez szans, bez pasma 50%
+  w stanie niepotwierdzonym.
+- **#456 (model wahań):** dopasowanie czeka na pełny dzień (powtarzalne po restarcie), próg
+  30 000 wierszy, wersja pokazanej decyzji w API.
+
+Scala właściciel (squash, auto). G20a pada też na `main` i nie blokuje.
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
