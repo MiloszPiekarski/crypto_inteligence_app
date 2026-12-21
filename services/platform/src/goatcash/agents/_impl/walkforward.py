@@ -26,6 +26,7 @@ from typing import Any, cast
 
 from goatcash.agents._impl.agents import Agent, AgentSpec, RiskAgent, RiskForecast, risk_forecast
 from goatcash.agents._impl.calibrate import fit_regime, fit_trend, risk_params
+from goatcash.agents._impl.derivatives import DerivativesCache, attach_derivatives
 from goatcash.agents._impl.evidence import Evidence, iso, ms_to_dt
 from goatcash.agents._impl.panel import (
     DAY_MS,
@@ -239,6 +240,7 @@ def run_walk_forward(  # noqa: PLR0913 (cały przebieg w jednym miejscu, jawnie)
     code_version: str,
     config: WalkForwardConfig | None = None,
     validate: Validator | None = None,
+    derivatives: DerivativesCache | None = None,
 ) -> WalkForwardResult:
     cfg = config or WalkForwardConfig()
     require_unique_bases(pairs)
@@ -247,6 +249,9 @@ def run_walk_forward(  # noqa: PLR0913 (cały przebieg w jednym miejscu, jawnie)
     view = MarketView(source, until_ms)
     digest = data_hash(view, pairs)
     panel = Panel.from_view(view, pairs)
+    if derivatives is not None:  # agent Derivatives (E7 pełne): funding do granicy danych
+        derivatives.refresh(until_ms)
+        panel = attach_derivatives(panel, derivatives)
     firsts = [h.first_as_of_ms for h in panel.histories.values() if h.n > 0]
     if not firsts:
         raise ValueError("brak danych")
