@@ -48,6 +48,14 @@ from goatcash.backtest._impl.fills import (
     market_fill_sqrt,
     stop_reference,
 )
+from goatcash.backtest._impl.lab import (
+    CRASH_WINDOWS,
+    FAMILIES,
+    lab_from_args,
+    lab_report,
+)
+from goatcash.backtest._impl.lab import render_markdown as lab_markdown
+from goatcash.backtest._impl.lab import summarize as lab_summarize
 from goatcash.backtest._impl.lab_stats import (
     MonteCarloResult,
     PboResult,
@@ -117,7 +125,9 @@ __all__ = [
     "ASSESSMENTS_SQL",
     "ASSESSMENT_MAX_AGE_MS",
     "CANDLES_SQL",
+    "CRASH_WINDOWS",
     "EMA_WARMUP_PERIODS",
+    "FAMILIES",
     "FLAT",
     "LONG",
     "PERIODS_PER_YEAR",
@@ -182,7 +192,11 @@ __all__ = [
     "dsr",
     "expected_max_sharpe",
     "history_start_ms",
+    "lab_from_args",
+    "lab_markdown",
     "lab_max_drawdown",
+    "lab_report",
+    "lab_summarize",
     "limit_fills",
     "market_fill_from_book",
     "market_fill_sqrt",

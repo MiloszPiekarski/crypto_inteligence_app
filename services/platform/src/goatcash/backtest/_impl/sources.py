@@ -13,7 +13,7 @@ samej liczby). Test odtworzenia (G20b) sprawdza to na kasecie ze stagingu.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 
 import polars as pl
@@ -48,22 +48,22 @@ def _market(market: str) -> Market:
 
 
 def _bars(frame: pl.DataFrame, known: Callable[[dict[str, object]], int]) -> list[Bar]:
-    bars: list[Bar] = []
+    return list(_iter_bars(frame, known))
+
+
+def _iter_bars(frame: pl.DataFrame, known: Callable[[dict[str, object]], int]) -> Iterator[Bar]:
     for row in frame.sort("ts_ms").iter_rows(named=True):
         inst = Instrument(str(row["exchange"]), str(row["symbol"]), _market(str(row["market"])))
-        bars.append(
-            Bar(
-                inst,
-                int(row["ts_ms"]),
-                _d(row["open"]),
-                _d(row["high"]),
-                _d(row["low"]),
-                _d(row["close"]),
-                _d(row["volume"]),
-                known(row),
-            )
+        yield Bar(
+            inst,
+            int(row["ts_ms"]),
+            _d(row["open"]),
+            _d(row["high"]),
+            _d(row["low"]),
+            _d(row["close"]),
+            _d(row["volume"]),
+            known(row),
         )
-    return bars
 
 
 def bars_from_candles_1m(frame: pl.DataFrame) -> list[Bar]:
@@ -73,4 +73,9 @@ def bars_from_candles_1m(frame: pl.DataFrame) -> list[Bar]:
 
 def bars_from_history(frame: pl.DataFrame) -> list[Bar]:
     """Świece z historii REST: znane od `ts + 65 s` (decyzja M44)."""
-    return _bars(frame, lambda row: int(str(row["ts_ms"])) + ARCHIVE_KNOWN_AFTER_MS)
+    return list(iter_bars_from_history(frame))
+
+
+def iter_bars_from_history(frame: pl.DataFrame) -> Iterator[Bar]:
+    """Jak `bars_from_history`, leniwie (lata minut bez listy obiektów w pamięci)."""
+    return _iter_bars(frame, lambda row: int(str(row["ts_ms"])) + ARCHIVE_KNOWN_AFTER_MS)

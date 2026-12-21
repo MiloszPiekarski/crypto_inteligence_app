@@ -28,7 +28,8 @@ from __future__ import annotations
 
 import heapq
 import itertools
-from collections.abc import Callable, Iterable, Sequence
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Literal, Protocol
@@ -178,7 +179,7 @@ class EngineResult:
 _KIND_RANK = {"FundingEvent": 0, "BookEvent": 1, "Bar": 2}
 
 
-def _order_key(event: Event) -> tuple[int, int, str, str, str, int]:
+def order_key(event: Event) -> tuple[int, int, str, str, str, int]:
     inst = event.instrument
     ts = event.ts_ms if isinstance(event, Bar | FundingEvent) else event.known_at_ms
     rank = _KIND_RANK[type(event).__name__]
@@ -195,6 +196,8 @@ class MinuteEngine:
         sqrt_params: dict[Instrument, SqrtParams] | None = None,
         crash_windows: Iterable[tuple[int, int]] = (),
         book_max_age_ms: int = 2 * MINUTE_MS,
+        history_limit: int | None = None,
+        equity_every_ms: int = MINUTE_MS,
     ) -> None:
         if latency_ms < 0:
             raise ValueError("opóźnienie nie może być ujemne")
@@ -204,9 +207,14 @@ class MinuteEngine:
         self.sqrt_params = sqrt_params or {}
         self.crash_windows = list(crash_windows)
         self.book_max_age_ms = book_max_age_ms
+        # długie przebiegi (lata minut): ograniczona historia w pamięci, kapitał rzadziej
+        self.history_limit = history_limit
+        if equity_every_ms < MINUTE_MS or equity_every_ms % MINUTE_MS:
+            raise ValueError("odstęp zapisu kapitału: wielokrotność minuty")
+        self.equity_every_ms = equity_every_ms
         self.now_ms = 0
         self.orders: list[_Live] = []
-        self.history: dict[Instrument, list[Bar]] = {}
+        self.history: dict[Instrument, deque[Bar]] = {}
         self.books: dict[Instrument, BookEvent] = {}
         self.fills: list[ExecutedFill] = []
         self.unfilled = ZERO
@@ -313,32 +321,54 @@ class MinuteEngine:
                 if limit_fills(order.side, order.price, bar.low, bar.high):
                     self._execute(live, order.price, order.qty, "limit", bar.ts_ms)
 
+    @staticmethod
+    def _ordered(events: Iterable[Event], *, presorted: bool) -> Iterator[tuple[int, Event]]:
+        if presorted:
+            last: tuple[int, int, str, str, str, int] | None = None
+            for event in events:
+                key = order_key(event)
+                if last is not None and key < last:
+                    raise ValueError(f"zdarzenia nie są posortowane: {key} po {last}")
+                last = key
+                yield key[0], event
+            return
+        counter = itertools.count()
+        heap = [(*order_key(e), next(counter), e) for e in events]
+        heapq.heapify(heap)
+        while heap:
+            item = heapq.heappop(heap)
+            yield item[0], item[-1]
+
     def run(
         self,
         events: Iterable[Event],
         strategy: EventStrategy,
         on_minute_end: Callable[[int], None] | None = None,
+        *,
+        presorted: bool = False,
     ) -> EngineResult:
         """Przepuść zdarzenia (w dowolnej kolejności) w kolejności `known_at_ms`.
 
         Remis chwili poznania rozstrzyga stały klucz (rodzaj: funding, arkusz, świeca; potem
-        instrument i minuta), nie kolejność wejścia: na żywo i w backteście ta sama kolejność."""
-        counter = itertools.count()
-        heap = [(*_order_key(e), next(counter), e) for e in events]
-        heapq.heapify(heap)
+        instrument i minuta), nie kolejność wejścia: na żywo i w backteście ta sama kolejność.
+        `presorted`: zdarzenia już w tej kolejności (np. lata minut z Parquet, leniwie):
+        bez kopca i bez trzymania wszystkich w pamięci; zła kolejność to błąd."""
         ctx = Context(self)
         equity: list[tuple[int, Decimal]] = []
         marks: dict[Instrument, Decimal] = {}
-        while heap:
-            known, *_, event = heapq.heappop(heap)
+        for known, event in self._ordered(events, presorted=presorted):
             self.now_ms = known
             if isinstance(event, Bar):
                 # wypełnienia minuty dzieją się w niej, czyli przed jej poznaniem przez strategię
                 self._on_bar(event)
-                self.history.setdefault(event.instrument, []).append(event)
+                hist = self.history.get(event.instrument)
+                if hist is None:
+                    hist = self.history[event.instrument] = deque(maxlen=self.history_limit)
+                hist.append(event)
                 marks[event.instrument] = event.close
                 end = event.ts_ms + MINUTE_MS
-                equity.append((end, self.book.equity(marks)))
+                if end % self.equity_every_ms == 0:
+                    equity.append((end, self.book.equity(marks)))
                 if on_minute_end is not None:
                     on_minute_end(end)
             elif isinstance(event, BookEvent):

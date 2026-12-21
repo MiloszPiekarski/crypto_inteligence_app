@@ -7,6 +7,8 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from goatcash.backtest.api import (
     Bar,
@@ -182,3 +184,30 @@ def test_mean_reversion_buys_spike_down_and_exits_at_mean() -> None:
     (trip,) = res.book.trips
     assert trip.direction == "long"
     assert trip.gross_pnl > 0
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    values=st.lists(st.integers(1, 10_000), min_size=1, max_size=300),
+    size=st.integers(1, 50),
+)
+def test_incremental_windows_equal_naive(values: list[int], size: int) -> None:
+    from goatcash.backtest._impl.baselines import Extreme, RollingWindow  # noqa: PLC0415
+
+    hi, lo = Extreme(size, largest=True), Extreme(size, largest=False)
+    win = RollingWindow(size)
+    for i, v in enumerate(values):
+        dv = D(v) / 100
+        hi.push(dv)
+        lo.push(dv)
+        win.push(dv)
+        tail = [D(x) / 100 for x in values[max(0, i + 1 - size) : i + 1]]
+        assert hi.value == max(tail)
+        assert lo.value == min(tail)
+        assert win.total == sum(tail, D(0))
+        mean, sd = win.mean_std()
+        f = [float(x) for x in tail]
+        m = sum(f) / len(f)
+        assert mean == pytest.approx(m, rel=1e-12)
+        want = (sum((x - m) ** 2 for x in f) / len(f)) ** 0.5
+        assert sd == pytest.approx(want, rel=1e-6, abs=1e-9 * m)
