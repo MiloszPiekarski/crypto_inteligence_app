@@ -7,8 +7,9 @@ Utworzono: 2026-12-21 (numer do przenumerowania przy scaleniu, docs/produkt/koor
 `trade_outcomes`: zbiór uczący decyzji z backtestów (E11), paper tradingu (M6) i Ledgera
 sygnałów (E19), w jednym kształcie (`goatcash.learning.api.TradeOutcome`): źródło, strategia,
 para, strona, chwila decyzji (otwarcie świecy wejścia) i wyjścia, reżim, cechy z chwili decyzji
-(obiekt JSON liczb, sprawdzany wyzwalaczem), zwrot po kosztach i etykieta (1 zysk/TP, −1 strata/SL, 0). Tylko do
-dopisywania (wyzwalacze na wiersz i na TRUNCATE): wynik transakcji się nie zmienia. Chwilę zapisu ustawia baza.
+(obiekt JSON liczb, sprawdzany wyzwalaczem), zwrot po kosztach i etykieta (1 zysk/TP,
+−1 strata/SL, 0). Tylko do dopisywania (wyzwalacze na wiersz i na TRUNCATE): wynik transakcji
+się nie zmienia. Chwilę zapisu ustawia baza.
 
 `goatcash_learning` (NOLOGIN, rola grupowa jak w 0001): SELECT i INSERT tylko na
 `trade_outcomes`, żadnego prawa zapisu gdzie indziej, w szczególności do tabel limitów ryzyka
