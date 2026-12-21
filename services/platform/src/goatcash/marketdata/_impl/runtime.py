@@ -39,6 +39,10 @@ from goatcash.marketdata._impl.universe import Universe
 
 MIN_COMPLETENESS = 0.999
 WINDOW_30D_MS = 30 * 24 * HOUR_MS
+# G4 „72 h ciągłej pracy bez interwencji”: w tym oknie żadnej brakującej świecy bez opisu
+# i żadnej luki naszej (świeca uzupełniona dopiero po interwencji też jest w porządku tylko,
+# jeśli detektor sam ją uzupełnił; brak w bazie = problem)
+WINDOW_72H_MS = 72 * HOUR_MS
 CYCLE_OFFSET_MS = 2 * 60_000  # 2 min po pełnej godzinie: giełdy zamykają świecę z opóźnieniem
 HEARTBEAT = Path(os.environ.get("GOATCASH_HEARTBEAT", "/tmp/goatcash-ingest.heartbeat"))  # noqa: S108
 
@@ -216,6 +220,7 @@ class ReportRow:
     unexplained: int
     completeness: float
     completeness_30d: float
+    missing_72h: int
     stale: bool
     missing_refs: int
     problems: tuple[str, ...]
@@ -230,6 +235,10 @@ def report_rows(store: MarketStore, universe: Universe, now_ms: int) -> list[Rep
             # kryterium G4: kompletność świec 1 h za ostatnie 30 dni (audyt E4, ustalenie 7);
             # za całą historię wynik byłby zawyżony przez długą, kompletną przeszłość
             recent = instrument_report(store, ex, symbol, now_ms, since_ms=now_ms - WINDOW_30D_MS)
+            last72 = instrument_report(store, ex, symbol, now_ms, since_ms=now_ms - WINDOW_72H_MS)
+            # brakujące w 72 h poza lukami po stronie giełdy (odrzucone przez DQ też liczone:
+            # świeca bez wartości w bazie to przerwa w danych)
+            missing_72h = last72.expected - last72.stored - last72.exchange_missing
             problems: list[str] = []
             if r.first_ts_ms != universe.start_ms:
                 problems.append("pierwsza świeca ≠ początek uniwersum")
@@ -237,6 +246,8 @@ def report_rows(store: MarketStore, universe: Universe, now_ms: int) -> list[Rep
                 problems.append(f"{len(r.unexplained)} brakujących bez opisu")
             if r.completeness < MIN_COMPLETENESS:
                 problems.append(f"kompletność {r.completeness:.4%} < 99,9%")
+            if missing_72h:
+                problems.append(f"72 h: {missing_72h} brakujących świec (poza lukami giełdy)")
             if recent.completeness < MIN_COMPLETENESS:
                 problems.append(f"kompletność 30 dni {recent.completeness:.4%} < 99,9%")
             if r.stale:
@@ -258,6 +269,7 @@ def report_rows(store: MarketStore, universe: Universe, now_ms: int) -> list[Rep
                     unexplained=len(r.unexplained),
                     completeness=r.completeness,
                     completeness_30d=recent.completeness,
+                    missing_72h=missing_72h,
                     stale=r.stale,
                     missing_refs=missing_refs,
                     problems=tuple(problems),
@@ -292,6 +304,7 @@ def print_report(
         "brakujące_bez_opisu": sum(r.unexplained for r in rows),
         "min_kompletność": min((r.completeness for r in rows), default=0.0),
         "min_kompletność_30_dni": min((r.completeness_30d for r in rows), default=0.0),
+        "brakujące_72h": sum(r.missing_72h for r in rows),
     }
     ok = len(rows) == expected_rows and all(not r.problems for r in rows)
     out("RAPORT " + json.dumps(total, ensure_ascii=False))
