@@ -1,0 +1,172 @@
+"""Badanie rodziny na historii (Mózg AI, krok M3 c): od świec do porównania „z ML − bez ML”.
+
+Kolejność (karta M3, decyzje M15, M17, M18, M23, M53):
+
+1. skaner rodziny na świecach 1 min (chwila decyzji = chwila poznania świecy, M44);
+2. etykieta potrójnej bariery w R po kosztach, epizody (jeden kandydat do rozliczenia);
+3. cechy **archiwalne** `fm-1` (M15) w chwili decyzji (`features_asof` przez złączenie
+   po `known_at_ms`);
+4. trzy okna z embargiem (M17): trening zespołu → kalibracja (ACI, zgodność) → dowód;
+5. w oknie dowodu: „bez ML” = wszystkie epizody rodziny, „z ML” = epizody z zgodnością
+   zespołu ≥ `min_agree` i medianą prognozy > 0; dolna granica różnicy i obu średnich z
+   `families_evidence` (Holm, M53); pokrycie przedziału 80% po ACI.
+
+Wynik to słownik do raportu (bez decyzji o kartach: klasy dopiero na zamrożonym okresie,
+jedna próba z wpisem w rejestrze, G20c).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+import polars as pl
+
+from goatcash.brain._impl.ensemble import EnsembleConfig, QuantileEnsemble
+from goatcash.brain._impl.evidence import (
+    AdaptiveConformal,
+    difference_lower_bound,
+    families_evidence,
+)
+from goatcash.brain._impl.labels import Costs, MinuteBars, label_r
+from goatcash.brain._impl.scanners import ScanParams, episodes, scan
+from goatcash.brain._impl.windows import three_windows
+from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
+
+FloatArray = npt.NDArray[np.float64]
+ARCHIVAL = tuple(f.name for f in MINUTE_FEATURES if f.origin == "archival")
+
+
+@dataclass(frozen=True, slots=True)
+class StudyConfig:
+    family: str
+    t_calib: int  # ms: początek okna kalibracji
+    t_proof: int  # ms: początek okna dowodu
+    embargo_ms: int
+    perp: bool = True
+    min_agree: int = 14
+    costs: Costs = field(default_factory=Costs)
+    ensemble: EnsembleConfig = field(default_factory=EnsembleConfig)
+    scan_params: ScanParams = field(default_factory=ScanParams)
+
+
+def _year(ms: int) -> int:
+    return datetime.fromtimestamp(ms / 1000, tz=UTC).year
+
+
+def study_family(
+    candles: pl.DataFrame, cfg: StudyConfig, funding: pl.DataFrame | None = None
+) -> dict[str, Any]:
+    """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para)."""
+    frame = candles.sort("ts_ms")
+    bars = MinuteBars(
+        frame["ts_ms"].to_numpy().astype(np.int64),
+        frame["open"].to_numpy().astype(np.float64),
+        frame["high"].to_numpy().astype(np.float64),
+        frame["low"].to_numpy().astype(np.float64),
+        frame["close"].to_numpy().astype(np.float64),
+    )
+    cands = [
+        c
+        for c in scan(frame, perp=cfg.perp, funding=funding, params=cfg.scan_params)
+        if c.family == cfg.family
+    ]
+    labels = [label_r(bars, c, cfg.costs) for c in cands]
+    eps = episodes(cands, labels)
+    out: dict[str, Any] = {"family": cfg.family, "candidates": len(cands), "episodes": len(eps)}
+    if not eps:
+        return {**out, "status": "brak epizodów"}
+    feats = compute_minute_features(
+        frame.select("ts_ms", "open", "high", "low", "close", "volume", "known_at_ms")
+    )
+    decided = pl.DataFrame({"decided_ms": [c.decided_ms for c, _ in eps]}).with_row_index("i")
+    joined = (
+        decided.sort("decided_ms")
+        .join_asof(
+            feats.select("known_at_ms", *ARCHIVAL).sort("known_at_ms"),
+            left_on="decided_ms",
+            right_on="known_at_ms",
+            strategy="backward",
+        )
+        .sort("i")
+    )
+    x: FloatArray = joined.select(ARCHIVAL).to_numpy().astype(np.float64)
+    y = np.array([lab.r_net for _, lab in eps], dtype=np.float64)
+    dec = np.array([c.decided_ms for c, _ in eps], dtype=np.int64)
+    known = np.array([lab.known_ms for _, lab in eps], dtype=np.int64)
+    w = three_windows(dec, known, cfg.t_calib, cfg.t_proof, cfg.embargo_ms)
+    out.update(train=len(w.train), calib=len(w.calib), proof=len(w.proof))
+    if len(w.train) < 200 or len(w.calib) < 50 or len(w.proof) < 50:  # noqa: PLR2004
+        return {**out, "status": "za mało epizodów w oknach"}
+    periods = np.array(
+        [
+            _year(int(t)) * 100 + datetime.fromtimestamp(t / 1000, tz=UTC).month
+            for t in dec[w.train]
+        ],
+        dtype=np.int64,
+    )
+    model = QuantileEnsemble(cfg.ensemble).fit(x[w.train], y[w.train], periods)
+    # kalibracja: ACI na przedziale 10–90% zespołu (cel pokrycia 80%)
+    cal = model.predict(x[w.calib])
+    lo_c, _, hi_c = cal.band()
+    aci = AdaptiveConformal(alpha=0.2)
+    aci.calibrate(lo_c.tolist(), hi_c.tolist(), y[w.calib].tolist())
+    # dowód: rozliczenia w kolejności czasu, ACI tylko na rozliczonych wynikach
+    proof = model.predict(x[w.proof])
+    lo_p, med_p, hi_p = proof.band()
+    order = np.argsort(dec[w.proof], kind="stable")
+    hits: list[bool] = []
+    for k in order:
+        hits.append(aci.settle(float(lo_p[k]), float(hi_p[k]), float(y[w.proof][k])))
+    agree = proof.agreement()
+    chosen = (agree >= cfg.min_agree) & (med_p > 0)
+    base = y[w.proof]
+    with_ml = base[chosen]
+    series: list[Sequence[float]] = [base.tolist()]
+    if with_ml.size >= 2:  # noqa: PLR2004
+        series.append(with_ml.tolist())
+    ev = families_evidence(series)
+    by_year: dict[str, dict[str, float]] = {}
+    for t, r, c in zip(dec[w.proof], base, chosen, strict=True):
+        row = by_year.setdefault(
+            str(_year(int(t))), {"n": 0, "sum_r": 0.0, "n_ml": 0, "sum_r_ml": 0.0}
+        )
+        row["n"] += 1
+        row["sum_r"] += float(r)
+        if c:
+            row["n_ml"] += 1
+            row["sum_r_ml"] += float(r)
+    return {
+        **out,
+        "status": "ok",
+        "coverage_80": round(float(np.mean(hits)), 4),
+        "without_ml": {
+            "n": int(base.size),
+            "mean_r": round(ev[0].mean_r, 4),
+            "lower_r": round(ev[0].lower_r, 4),
+        },
+        "with_ml": (
+            {
+                "n": int(with_ml.size),
+                "mean_r": round(ev[1].mean_r, 4),
+                "lower_r": round(ev[1].lower_r, 4),
+            }
+            if len(ev) > 1
+            else {"n": int(with_ml.size)}
+        ),
+        "difference": _difference(base, chosen),
+        "years": {
+            k: {kk: round(vv, 4) for kk, vv in v.items()} for k, v in sorted(by_year.items())
+        },
+    }
+
+
+def _difference(base: FloatArray, chosen: npt.NDArray[np.bool_]) -> dict[str, float] | None:
+    if not chosen.any():
+        return None
+    diff, sd, lower = difference_lower_bound(base.tolist(), chosen.tolist())
+    return {"diff_r": round(diff, 4), "sd": round(sd, 4), "lower_r": round(lower, 4)}

@@ -200,3 +200,39 @@ def families_evidence(  # noqa: PLR0913
         )
         for s, (mean, sd, p), lv in zip(series, stats, levels, strict=True)
     ]
+
+
+def difference_lower_bound(  # noqa: PLR0913
+    values: Sequence[float],
+    chosen: Sequence[bool],
+    *,
+    alpha: float = FAMILY_ALPHA,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+) -> tuple[float, float, float]:
+    """(różnica średnich „wybrane − wszystkie”, odchylenie z bootstrapu, dolna granica) dla
+    G20c („z ML − bez ML”). Te same próby bootstrapu stacjonarnego dla obu średnich (pary),
+    dolna granica z przybliżenia normalnego na poziomie `alpha`."""
+    x = np.asarray(values, dtype=float)
+    m = np.asarray(chosen, dtype=bool)
+    n = x.size
+    if n == 0 or m.size != n or not m.any():
+        raise ValueError("puste wyniki albo brak wybranych")
+    rng = np.random.default_rng(seed)
+    p = 1.0 / block
+    starts = rng.integers(0, n, size=(reps, n))
+    new_block = rng.random(size=(reps, n)) < p
+    new_block[:, 0] = True
+    idx = np.empty((reps, n), dtype=np.int64)
+    idx[:, 0] = starts[:, 0]
+    for t in range(1, n):
+        idx[:, t] = np.where(new_block[:, t], starts[:, t], (idx[:, t - 1] + 1) % n)
+    xs, ms = x[idx], m[idx]
+    counts = ms.sum(axis=1)
+    sel = np.where(counts > 0, (xs * ms).sum(axis=1) / np.maximum(counts, 1), np.nan)
+    diffs = sel - xs.mean(axis=1)
+    diffs = diffs[~np.isnan(diffs)]
+    diff = float(x[m].mean() - x.mean())
+    sd = float(diffs.std(ddof=1))
+    return diff, sd, diff - _NORMAL.inv_cdf(1 - alpha) * sd
