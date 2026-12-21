@@ -1,0 +1,52 @@
+# Pełna bramka G9 (E9: fuzja, Risk Governor i Indeks Gotowości). Ścieżka produktu, rozmowa 04
+# (docs/produkt/stan/04.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3
+# (wiersz G9), tabela „Testy” karty E9; wymagania F-15, F-16 (docs/wymagania.yaml).
+# Uruchomienie: make gate G=9.
+#
+# Kontrola `brier-condition` (E9-8) jest blokująca: przypięte parametry fuzji muszą mieć metodę
+# `fusion` (Brier fuzji ≤ najlepszy agent w walk-forward na danych staging). Dziś (parametry
+# z 03.12.2026) fuzja działa na regule awaryjnej (`baseline_freq`), więc bramka jest uczciwie
+# czerwona, dopóki agenci nie dadzą przewagi poza próbą. Kryterium nie jest osłabiane. Weto dla
+# bota (E9-5) przejął strażnik ryzyka M4 Mózgu AI; reguła zdarzeń (E9-6) czeka na G10a.
+gate: G9
+stage: E9
+criteria: >-
+  Brier fuzji ≤ Brier najlepszego agenta w walk-forward (warunek blokujący: przypięta metoda
+  `fusion`); matematyka fuzji zgodna z ręcznym przeliczeniem; reguły weta i ryzyka 100% pokryte
+  tabelą przypadków; odporność na brak i nieaktualność dowodów; raport ablacji i udziału
+  Shapleya agentów; 1000 ocen wzorcowych bez zmian albo zmiany uzasadnione w PR
+checks:
+  - id: math
+    name: "matematyka fuzji zgodna z ręcznym przeliczeniem do 1e-9"
+    run: make -s fusion-math-test
+  - id: properties
+    name: "zgodni agenci → ta sama strona, waga 0 bez wpływu, wynik w [0, 1] (Hypothesis)"
+    run: make -s fusion-properties-test
+  - id: risk
+    name: "reguły ryzyka i weta: tabela przypadków 100% zgodna, wszystkie kombinacje (F-16)"
+    run: make -s fusion-risk-test
+  - id: freshness
+    name: "brak dowodu agenta → adnotacja, nigdy nieaktualny dowód"
+    run: make -s fusion-freshness-test
+  - id: walk-forward
+    name: "walk-forward fuzji bez zaglądania w przyszłość, punkty odniesienia (także baseline_persistence) nie są kandydatami, reguła awaryjna"
+    run: make -s fusion-walkforward-test
+  - id: ablation
+    name: "ablacje i udział Shapleya: efektywność (suma udziałów = Brier bez agentów − Brier ze wszystkimi), wzór ręczny dla dwóch agentów, agent z sygnałem > szum, Monte Carlo"
+    run: make -s fusion-ablation-test
+  - id: golden
+    name: "1000 ocen wzorcowych (golden files) bez zmian"
+    run: make -s fusion-golden-test
+  - id: report
+    name: "raport Brier fuzji vs najlepszy agent (F-15)"
+    run: make -s fusion-report-test
+  - id: brier-condition
+    name: "warunek blokujący E9-8: przypięta fuzja ma metodę fusion (Brier fuzji ≤ najlepszy agent na danych staging)"
+    run: make -s fusion-g9-condition
+  - id: database
+    name: "oceny na Postgresie z Timescale, kontem goatcash_worker"
+    run: make -s fusion-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+reports:
+  - docs/gates/G9.md

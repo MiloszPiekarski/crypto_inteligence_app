@@ -510,14 +510,17 @@ def run_fusion(
     )
 
 
-def run_on_rows(
+def run_on_rows(  # noqa: PLR0913 (progi ryzyka z zewnątrz dla ablacji)
     rows: Sequence[Row],
     *,
     until_ms: int,
     rules: RiskRules,
     config: FusionConfig | None = None,
     log: Callable[[str], None] | None = None,
+    thresholds: Mapping[str, float] | None = None,
 ) -> FusionResult:
+    """`thresholds`: progi ryzyka podane z zewnątrz (ablacje E9-4: te same progi z pełnego
+    zestawu agentów dla każdej koalicji; progi nie zmieniają `p_up`, tylko poziom ryzyka)."""
     cfg = config or FusionConfig()
     rows = sorted(rows, key=lambda r: (r.day, r.asset))
     if not rows:
@@ -530,7 +533,11 @@ def run_on_rows(
     if eval_start > last:
         raise ValueError("za krótka historia prognoz poza próbą na rozgrzewkę fuzji")
     warm = known(rows, eval_start)
-    thresholds = risk_thresholds(warm, cfg.threshold_quantile)
+    thresholds = (
+        dict(thresholds)
+        if thresholds is not None
+        else risk_thresholds(warm, cfg.threshold_quantile)
+    )
     starts = list(range(eval_start, last + 1, cfg.refit_days * DAY_MS))
     folds: list[Fitted] = []
     scored: list[Scored] = []
