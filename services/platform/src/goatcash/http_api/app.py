@@ -397,9 +397,9 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(generator.router)
     v1.include_router(signals.router)
     v1.include_router(volatility.router)
+    v1.include_router(onchain.router)
     v1.include_router(brain.router)
     v1.include_router(admin.router)
-    v1.include_router(onchain.router)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.
