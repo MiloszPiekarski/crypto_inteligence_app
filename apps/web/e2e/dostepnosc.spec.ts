@@ -124,7 +124,11 @@ async function tabDo(page: Page, cel: Locator, maks = 250): Promise<void> {
     if (await cel.evaluate((el) => el === document.activeElement)) return;
     await page.keyboard.press("Tab");
   }
-  throw new Error(`element nieosiągalny klawiszem Tab w ${maks} krokach`);
+  const fokus = await page.evaluate(() => {
+    const e = document.activeElement;
+    return e ? `${e.tagName.toLowerCase()} „${(e.textContent ?? "").trim().slice(0, 40)}”` : "brak";
+  });
+  throw new Error(`element nieosiągalny klawiszem Tab w ${maks} krokach: ${cel} (fokus: ${fokus})`);
 }
 
 test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) => {
