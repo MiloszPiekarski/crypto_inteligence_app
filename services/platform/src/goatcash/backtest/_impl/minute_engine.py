@@ -175,6 +175,16 @@ class EngineResult:
     models: dict[str, int] = field(default_factory=dict[str, int])
 
 
+_KIND_RANK = {"FundingEvent": 0, "BookEvent": 1, "Bar": 2}
+
+
+def _order_key(event: Event) -> tuple[int, int, str, str, str, int]:
+    inst = event.instrument
+    ts = event.ts_ms if isinstance(event, Bar | FundingEvent) else event.known_at_ms
+    rank = _KIND_RANK[type(event).__name__]
+    return (event.known_at_ms, rank, inst.exchange, inst.symbol, inst.market, ts)
+
+
 class MinuteEngine:
     def __init__(  # noqa: PLR0913
         self,
@@ -309,15 +319,18 @@ class MinuteEngine:
         strategy: EventStrategy,
         on_minute_end: Callable[[int], None] | None = None,
     ) -> EngineResult:
-        """Przepuść zdarzenia (w dowolnej kolejności) w kolejności `known_at_ms`."""
+        """Przepuść zdarzenia (w dowolnej kolejności) w kolejności `known_at_ms`.
+
+        Remis chwili poznania rozstrzyga stały klucz (rodzaj: funding, arkusz, świeca; potem
+        instrument i minuta), nie kolejność wejścia: na żywo i w backteście ta sama kolejność."""
         counter = itertools.count()
-        heap = [(e.known_at_ms, next(counter), e) for e in events]
+        heap = [(*_order_key(e), next(counter), e) for e in events]
         heapq.heapify(heap)
         ctx = Context(self)
         equity: list[tuple[int, Decimal]] = []
         marks: dict[Instrument, Decimal] = {}
         while heap:
-            known, _, event = heapq.heappop(heap)
+            known, *_, event = heapq.heappop(heap)
             self.now_ms = known
             if isinstance(event, Bar):
                 # wypełnienia minuty dzieją się w niej, czyli przed jej poznaniem przez strategię

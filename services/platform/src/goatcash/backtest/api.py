@@ -94,6 +94,11 @@ from goatcash.backtest._impl.registry import (
     module_sources,
     run_trial,
 )
+from goatcash.backtest._impl.sources import (
+    bar_from_kline,
+    bars_from_candles_1m,
+    bars_from_history,
+)
 from goatcash.backtest._impl.strategies import (
     EMA_WARMUP_PERIODS,
     FLAT,
@@ -167,6 +172,9 @@ __all__ = [
     "TrendBreakout",
     "Trial",
     "TrialRegistry",
+    "bar_from_kline",
+    "bars_from_candles_1m",
+    "bars_from_history",
     "build_strategy",
     "cagr",
     "code_hash",
