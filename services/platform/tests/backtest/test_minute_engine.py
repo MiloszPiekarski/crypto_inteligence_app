@@ -21,7 +21,7 @@ from goatcash.backtest.api import (
     Order,
     SqrtParams,
 )
-from goatcash.bot_core.api import FeeRate, FeeTable, Instrument
+from goatcash.bot_core.api import FeeRate, FeeTable, Instrument, quantize_quote
 
 D = Decimal
 M = 60_000
@@ -242,4 +242,7 @@ def test_random_market_orders_equal_independent_recompute(
     got = sorted((f.fill.ts_ms, f.fill.price, f.fill.qty) for f in res.fills)
     assert got == sorted(expected_fills)
     last_close = bars[-1].close
-    assert res.equity[-1][1] == cash + pos * last_close
+    # częściowe zamknięcie dzieli koszt bazowy księgi (28 cyfr): błąd < 1e-20, grosze równe
+    want = cash + pos * last_close
+    assert abs(res.equity[-1][1] - want) < D("1e-20")
+    assert quantize_quote(res.equity[-1][1]) == quantize_quote(want)
