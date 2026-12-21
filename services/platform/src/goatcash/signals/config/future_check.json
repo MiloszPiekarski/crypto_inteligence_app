@@ -18,8 +18,8 @@
       "by_regime": {
         "trend_up": {
           "days": 916,
-          "coverage_90": 0.8522,
-          "touch_max_abs_error": 0.0464,
+          "coverage_90": 0.831,
+          "touch_max_abs_error": 0.0629,
           "reliable": false
         },
         "trend_down": {
@@ -30,9 +30,9 @@
         },
         "range": {
           "days": 1020,
-          "coverage_90": 0.8926,
-          "touch_max_abs_error": 0.0234,
-          "reliable": true
+          "coverage_90": 0.8784,
+          "touch_max_abs_error": 0.0536,
+          "reliable": false
         },
         "high_volatility": {
           "days": 133,
@@ -43,8 +43,8 @@
         "crisis": {
           "days": 614,
           "coverage_90": 0.9222,
-          "touch_max_abs_error": 0.0214,
-          "reliable": true
+          "touch_max_abs_error": 0.0301,
+          "reliable": false
         }
       }
     },
@@ -65,8 +65,8 @@
       "by_regime": {
         "trend_up": {
           "days": 910,
-          "coverage_90": 0.8368,
-          "touch_max_abs_error": 0.0727,
+          "coverage_90": 0.8122,
+          "touch_max_abs_error": 0.0898,
           "reliable": false
         },
         "trend_down": {
@@ -77,9 +77,9 @@
         },
         "range": {
           "days": 1014,
-          "coverage_90": 0.9028,
-          "touch_max_abs_error": 0.0261,
-          "reliable": true
+          "coverage_90": 0.8717,
+          "touch_max_abs_error": 0.0389,
+          "reliable": false
         },
         "high_volatility": {
           "days": 133,
@@ -96,5 +96,5 @@
       }
     }
   },
-  "by_regime_source": "ml/sygnaly/s27e_sprawdzenie.py (stany z walk-forward, test 2024-01-01 – 2026-12-17)"
+  "by_regime_source": "ml/sygnaly/s27e_sprawdzenie.py (stany z walk-forward i z produkcyjnego HMM, gorszy z dwóch; test 2024-01-01 – 2026-12-17)"
 }

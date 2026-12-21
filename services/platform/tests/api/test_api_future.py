@@ -408,8 +408,12 @@ def test_regime_check_equals_measured_report() -> None:
     mod = _load_script("s27e_sprawdzenie")
     root = Path(__file__).resolve().parents[4]
     ev = json.loads((root / "docs/praca/raport-sygnaly-s27e/ocena_stany.json").read_text("utf-8"))
+    # recenzja 21.12.2026, K2: także etykiety produkcyjnego HMM, gorszy z dwóch pomiarów
+    prod = json.loads(
+        (root / "docs/praca/raport-sygnaly-s27e/ocena_stany_prod.json").read_text("utf-8")
+    )
     for hours in (24, 168):
-        want = mod.by_regime(ev, str(hours))
+        want = mod.by_regime(ev, str(hours), prod)
         for regime, cell in want.items():
             got = load_regime_check(hours, regime)
             assert got is not None
@@ -419,9 +423,10 @@ def test_regime_check_equals_measured_report() -> None:
             assert got.reliable == (
                 abs(got.coverage_90 - 0.9) <= 0.03 and got.touch_max_abs_error <= 0.03
             )
-    # stany, w których test liczb nie potwierdził (S27e): trend wzrostowy i wysoka zmienność
+    # stany, w których test liczb nie potwierdził: trend wzrostowy, wysoka zmienność, kryzys
+    # i (na etykietach produkcji, K2) rynek boczny
     for hours in (24, 168):
-        for regime in ("trend_up", "high_volatility"):
+        for regime in ("trend_up", "high_volatility", "crisis", "range"):
             got = load_regime_check(hours, regime)
             assert got is not None
             assert not got.reliable
@@ -469,7 +474,7 @@ def test_future_regime_check_from_fresh_regime_evidence() -> None:
     assert rc["regime"] == "trend_up"
     assert rc["reliable"] is False
     assert rc["coverage_90"] == load_regime_check(168, "trend_up").coverage_90  # type: ignore[union-attr]
-    calm = _Evidence(_Agent("regime"), "active", now - timedelta(hours=1), "range")
+    calm = _Evidence(_Agent("regime"), "active", now - timedelta(hours=1), "trend_down")
     assert body([calm])["reliable"] is True
     stale = _Evidence(_Agent("regime"), "active", now - timedelta(hours=3), "trend_up")
     assert body([stale]) is None
