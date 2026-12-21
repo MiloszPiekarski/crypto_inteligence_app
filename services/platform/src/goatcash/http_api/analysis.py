@@ -275,13 +275,17 @@ def get_outlook(
         else list(reversed(store.candles(asset_id, "1h", None, outlooks.HOURLY_CANDLES)))
     )
     bucket = outlook_bucket([float(b.close) for b in hourly], [b.ts_ms for b in hourly])
-    event, beyond = macro_event_in(int(now.timestamp() * 1000), 24)
+    now_ms = int(now.timestamp() * 1000)
+    event, beyond = macro_event_in(now_ms, 24)
+    # godzina decyzji UTC: kwantyle z tej godziny (recenzja S27d, K1: rytm dobowy σ i koszyka)
+    hour = (now_ms // 3_600_000) % 24
     return outlooks.build(
         current,
         sigma,
         [float(b.close) for b in reversed(bars)],
-        z=outlook_z(bucket),
+        z=outlook_z(bucket, hour),
         macro=event is not None or beyond,
+        bucket=bucket,
     )
 
 

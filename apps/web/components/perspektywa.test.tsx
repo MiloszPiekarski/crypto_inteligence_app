@@ -11,10 +11,10 @@ const SPRAWDZONE: NonNullable<Outlook["checked"]> = {
   cases: 21660,
   days: 1083,
   pairs: 20,
-  range_80_coverage: 0.8036,
-  range_80_bucket_min: 0.791,
-  range_80_bucket_max: 0.8097,
-  chance_max_abs_error: 0.0304,
+  range_80_coverage: 0.797,
+  range_80_bucket_min: 0.7723,
+  range_80_bucket_max: 0.8258,
+  chance_max_abs_error: 0.0161,
 };
 
 function perspektywa(zmiany: Partial<Outlook>): Outlook {
@@ -48,15 +48,21 @@ describe("perspektywa 24 h (S27d)", () => {
     expect(screen.getByTestId("perspektywa-spadek").textContent).toContain("12%");
     expect(screen.getByTestId("perspektywa-wzrost").textContent).toContain("ponad 10%");
     expect(document.body.textContent).toContain(
-      "Sprawdzone na 20 parach w okresie 01.01.2024–18.12.2026: zakres obejmował 80,4% dni",
+      "Sprawdzone na 20 parach w okresie 01.01.2024–18.12.2026: zakres obejmował 79,7% przypadków " +
+        "(o każdej godzinie i przy różnych wahaniach 77,2%–82,6%)",
     );
-    expect(document.body.textContent).toContain("myliły się najwyżej o 3,0 pkt");
+    expect(document.body.textContent).toContain(
+      "podane liczby szans myliły się najwyżej o 1,6 pkt",
+    );
     expect(screen.queryByTestId("perspektywa-szanse-makro")).toBeNull();
   });
 
-  it("dzień z publikacją FOMC/CPI: zakres zostaje, szans brak z powodem", () => {
-    pokaz(perspektywa({ drop: null, rise: null, chances_hidden: "macro" }));
-    expect(screen.getByTestId("perspektywa-zakres")).toBeTruthy();
+  it("dzień z publikacją FOMC/CPI: bez zakresu i bez szans, z powodem", () => {
+    pokaz(perspektywa({ range_80: null, drop: null, rise: null, chances_hidden: "macro" }));
+    expect(screen.queryByTestId("perspektywa-zakres")).toBeNull();
+    expect(screen.getByTestId("perspektywa-zakres-makro").textContent).toContain(
+      "rzadziej niż 8 na 10 przypadków",
+    );
     expect(screen.queryByTestId("perspektywa-spadek")).toBeNull();
     expect(screen.getByTestId("perspektywa-szanse-makro").textContent).toContain(
       "publikacja danych FOMC albo CPI",

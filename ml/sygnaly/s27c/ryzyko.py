@@ -1,9 +1,10 @@
 """Agent Ryzyko (risk_forecast z repo: GARCH(1,1)/EWMA na 1000 h zwrotów 1 h) o 00:00 UTC
-każdej doby, wynik 24 h, cechy reżimu HMM (ret_log_24h, vol_realized_24h co 24 h) i koszyk
+(albo o godzinie z 4. argumentu, S27d po recenzji K1: panel liczy się o każdej godzinie) każdej
+doby, wynik 24 h, cechy reżimu HMM (ret_log_24h, vol_realized_24h co 24 h) i koszyk
 wahań jak w sygnałach (σ_EWMA 1 h / mediana σ dobowej 1 h z 30 dni). Wyjście: npz.
 
 Pomiar S27c i S27d:
-    uv run python ml/sygnaly/s27c/ryzyko.py <repo> <katalog z dane.py> <ryzyko.npz>"""
+    uv run python ml/sygnaly/s27c/ryzyko.py <repo> <katalog z dane.py> <ryzyko.npz> [godzina]"""
 
 import math
 import sys
@@ -16,13 +17,14 @@ WINDOW_30D = 720
 REPO = Path(sys.argv[1])
 DATA = Path(sys.argv[2])
 OUT = Path(sys.argv[3])
+HOUR = int(sys.argv[4]) if len(sys.argv) > 4 else 0  # noqa: PLR2004 (godzina decyzji UTC, 0–23)
 sys.path.insert(0, str(REPO / "services/platform/src"))
 from goatcash.agents._impl.garch import ewma_next_variance, fit_garch  # noqa: E402
 from goatcash.signals._impl.paths import ewma_sigma  # noqa: E402
 
 H = 3_600_000
 DAY = 86_400_000
-START = 1_577_836_800_000 + 14 * DAY  # 2020-01-15
+START = 1_577_836_800_000 + 14 * DAY + HOUR * 3_600_000  # 2020-01-15, godzina decyzji
 WINDOW = 1000
 MIN_RET = 500
 LAM = 0.94

@@ -243,14 +243,19 @@ class OutlookCheck(Model):
 
     period_from: date
     period_to: date
-    cases: int = Field(ge=1, description="prognozy w teście (para × dzień)")
+    cases: int = Field(ge=1, description="prognozy w teście (para × godzina decyzji × dzień)")
     days: int = Field(ge=1)
     pairs: int = Field(ge=1)
     range_80_coverage: Probability = Field(description="odsetek przypadków w zakresie 80%")
-    range_80_bucket_min: Probability = Field(description="najniższe pokrycie w koszyku wahań")
-    range_80_bucket_max: Probability = Field(description="najwyższe pokrycie w koszyku wahań")
+    range_80_bucket_min: Probability = Field(
+        description="najniższe pokrycie w komórce godzina decyzji × koszyk wahań"
+    )
+    range_80_bucket_max: Probability = Field(
+        description="najwyższe pokrycie w komórce godzina decyzji × koszyk wahań"
+    )
     chance_max_abs_error: Probability = Field(
-        description="największy błąd szansy ruchu (koszyk szans w koszyku wahań, ≥ 50 przypadków)"
+        description="największy błąd podanej liczby szansy ruchu (przedziały co 2,5 pkt w każdym "
+        "koszyku wahań i każdej grupie 4 godzin, ≥ 100 przypadków)"
     )
 
 
@@ -263,14 +268,16 @@ class Outlook(Model):
     assessment_id: UUID
     move_threshold: float = Field(gt=0, lt=1, description="próg ruchu ceny (0,05 = 5%)")
     range_80: PriceRange | None = Field(
-        description="zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań)"
+        description="zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań "
+        "i w dni FOMC/CPI)"
     )
     drop: Chance | None = Field(description="szansa spadku ceny o więcej niż próg")
     rise: Chance | None = Field(description="szansa wzrostu ceny o więcej niż próg")
     chances_hidden: Literal["macro", "no_range"] | None = Field(
         default=None,
         description="dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście "
-        "szanse były wtedy wyraźnie niższe od prognozy); no_range: bez zakresu",
+        "szanse były wtedy wyraźnie niższe od prognozy, a zakres obejmował ok. 75% przypadków, "
+        "więc bez zakresu i szans); no_range: bez zakresu",
     )
     checked: OutlookCheck | None = Field(
         default=None, description="wynik testu na prawdziwych cenach (null bez zakresu)"

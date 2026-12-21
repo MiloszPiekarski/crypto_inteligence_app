@@ -37,7 +37,7 @@ from goatcash.http_api.schemas import (
     PriceRange,
     VolatilityVsNorm,
 )
-from goatcash.signals.api import outlook_chances, outlook_check, outlook_knots
+from goatcash.signals.api import outlook_bounds, outlook_chances, outlook_check, outlook_knots
 
 MOVE_THRESHOLD = 0.05
 RANGE = (0.1, 0.9)
@@ -103,22 +103,31 @@ def risk_sigma(evidence: Sequence[StoredEvidence], now: datetime) -> float | Non
     return None
 
 
-def build(
+def build(  # noqa: PLR0913 (ocena, σ, ceny i trzy parametry panelu)
     assessment: Assessment,
     sigma_24h: float | None,
     closes: Sequence[float],
     *,
     z: Sequence[float] | None,
     macro: bool,
+    bucket: str | None = None,
 ) -> Outlook:
     """Perspektywa z aktualnej oceny (po kontroli `checked_assessment`; tylko identyfikator
-    i czas), σ_24h agenta Ryzyko, kwantyli z koszyka wahań (`outlook_z`) i zamknięć dziennych
-    rosnąco. `macro`: w ciągu 24 h publikacja FOMC/CPI albo horyzont poza kalendarzem."""
+    i czas), σ_24h agenta Ryzyko, kwantyli z godziny i koszyka wahań (`outlook_z`), map i granic
+    koszyka `bucket` i zamknięć dziennych rosnąco. `macro`: w ciągu 24 h publikacja FOMC/CPI
+    albo horyzont poza kalendarzem."""
     price_range = drop = rise = check = None
     hidden: Literal["macro", "no_range"] | None = "no_range"
     if sigma_24h is not None and z is not None:
-        c = outlook_chances(z, sigma_24h, macro=macro, knots=outlook_knots())
-        price_range = PriceRange(p_low=RANGE[0], p_high=RANGE[1], low=c.low, mid=c.mid, high=c.high)
+        c = outlook_chances(
+            z, sigma_24h, macro=macro, knots=outlook_knots(bucket), above=outlook_bounds(bucket)
+        )
+        # dni FOMC/CPI: w teście zakres obejmował ok. 75% zamiast 80%, a szanse były zawyżone,
+        # więc bez zakresu i bez szans (recenzja S27d; liczba tylko tam, gdzie test potwierdził)
+        if not macro:
+            price_range = PriceRange(
+                p_low=RANGE[0], p_high=RANGE[1], low=c.low, mid=c.mid, high=c.high
+            )
         hidden = "macro" if c.drop is None or c.rise is None else None
         if c.drop is not None and c.rise is not None:
             drop = Chance(kind=c.drop.kind, p=c.drop.p)

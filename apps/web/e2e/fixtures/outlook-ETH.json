@@ -7,29 +7,29 @@
   "range_80": {
     "p_low": 0.1,
     "p_high": 0.9,
-    "low": -0.04795066951024507,
-    "mid": -0.0002300937513846074,
-    "high": 0.0485237331929388
+    "low": -0.0483457361399809,
+    "mid": -0.0006685742964760291,
+    "high": 0.05013004806109551
   },
   "drop": {
     "kind": "value",
-    "p": 0.08029978586723768
+    "p": 0.0972644376899696
   },
   "rise": {
     "kind": "value",
-    "p": 0.09167822468793344
+    "p": 0.09429419789744001
   },
   "chances_hidden": null,
   "checked": {
     "period_from": "2024-01-01",
     "period_to": "2026-12-18",
-    "cases": 21660,
+    "cases": 519835,
     "days": 1083,
     "pairs": 20,
-    "range_80_coverage": 0.8036,
-    "range_80_bucket_min": 0.791,
-    "range_80_bucket_max": 0.8097,
-    "chance_max_abs_error": 0.0304
+    "range_80_coverage": 0.797,
+    "range_80_bucket_min": 0.7723,
+    "range_80_bucket_max": 0.8258,
+    "chance_max_abs_error": 0.0161
   },
   "volatility": {
     "sigma_24h": 0.0434139153555863,

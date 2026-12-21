@@ -22,9 +22,10 @@ const razy = (x: number) => `${liczba(x, 1)} raza`;
 function opisTestu(c: NonNullable<Outlook["checked"]>): string {
   return (
     `Sprawdzone na ${c.pairs} parach w okresie ${dataDnia(c.period_from)}–${dataDnia(c.period_to)}: ` +
-    `zakres obejmował ${procent(c.range_80_coverage, 1)} dni (przy różnych wahaniach ` +
-    `${procent(c.range_80_bucket_min, 1)}–${procent(c.range_80_bucket_max, 1)}), a szanse ` +
-    `myliły się najwyżej o ${liczba(100 * c.chance_max_abs_error, 1)} pkt.`
+    `zakres obejmował ${procent(c.range_80_coverage, 1)} przypadków (o każdej godzinie i przy ` +
+    `różnych wahaniach ${procent(c.range_80_bucket_min, 1)}–` +
+    `${procent(c.range_80_bucket_max, 1)}), a podane liczby szans myliły się najwyżej o ` +
+    `${liczba(100 * c.chance_max_abs_error, 1)} pkt.`
   );
 }
 
@@ -76,6 +77,11 @@ export function PerspektywaCeny({
           <Podpowiedz
             tresc={`Z prognozy wahań agenta Ryzyko i z tego, jak zmieniała się cena przy podobnych wahaniach. ${pp?.checked ? opisTestu(pp.checked) : ""} To rozkład możliwości, a nie pewna prognoza.`}
           />
+        </p>
+      ) : pp?.chances_hidden === "macro" ? (
+        <p className="drugorzedny" data-testid="perspektywa-zakres-makro">
+          W ciągu 24 h publikacja danych FOMC albo CPI: w takie dni zakres ceny obejmował w teście
+          wyraźnie rzadziej niż 8 na 10 przypadków, więc go nie podajemy.
         </p>
       ) : (
         <p className="drugorzedny">
@@ -192,10 +198,11 @@ export function PerspektywaCeny({
         <ul className="lista drugorzedny">
           <li>
             Zakres 8 na 10 i szanse ruchu o więcej niż 5%: zmiana ceny w 24 h dzielona przez
-            prognozę wahań agenta Ryzyko, zmierzona osobno przy spokojnym i burzliwym rynku (20 par,
-            Binance), szanse dodatkowo wyrównane do częstości z historii. Poniżej 3% podajemy tylko
-            „mniej niż 3%”, a powyżej 20% tylko „ponad 10%”, bo tam test nie potwierdził liczby
-            (liczy API).
+            prognozę wahań agenta Ryzyko, zmierzona osobno dla każdej godziny dnia i przy spokojnym
+            i burzliwym rynku (20 par, Binance), szanse dodatkowo wyrównane do częstości z historii.
+            Liczbę szansy podajemy od 3% do 12,5%; poniżej tylko „mniej niż 3%”, a od 12,5% tylko
+            granicę („ponad 10%” albo „ponad 5%”), bo tam test nie potwierdził liczby. W dni z
+            publikacją FOMC albo CPI nie podajemy ani zakresu, ani szans (liczy API).
             {pp?.checked ? <> {opisTestu(pp.checked)}</> : null}
             {q ? (
               <>

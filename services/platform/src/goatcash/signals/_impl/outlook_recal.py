@@ -2,17 +2,15 @@
 pomiar `docs/praca/raport-sygnaly-s27c-pomiar.md`, pkt 3, wariant K3; wynik
 `docs/praca/raport-sygnaly-s27d.md`).
 
-Dawniej zakres „8 na 10” i szanse ruchu o więcej niż 5% powstawały z pięciu kwantyli oceny
-łącznej, liniowo między nimi: zakres obejmował w teście 86% dni zamiast 80%, a szanse ruchu
-były zawyżone o 4,5–6,2 pkt. Teraz: kwantyle z = zwrot 24 h / σ_24h agenta Ryzyko na siatce
-0,5–99,5% osobno w koszyku wahań (σ_EWMA 1 h na tle mediany wahań dobowych z 30 dni, jak
-w sygnałach), zmierzone na świecach Binance; szanse dodatkowo przez mapę izotoniczną (wspólną
-dla spadku i wzrostu, dopasowaną poza dniami FOMC/CPI). W dni z publikacją FOMC/CPI szans ruchu
-nie podajemy (w teście były wyraźnie niższe od każdej prognozy). Liczbę podajemy tylko tam,
-gdzie test ją potwierdził: poniżej 3% tylko „mniej niż 3%” (wzrost przy szansie poniżej 1%
-zdarzał się w teście w 1,6% dni), a powyżej 20% tylko „ponad 10%”
-(szanse wzrostu powyżej 20% były w teście zawyżone o 6 pkt i więcej, a prawdziwa częstość
-powyżej 10% we wszystkich koszykach).
+Kwantyle z = zwrot 24 h / σ_24h agenta Ryzyko na siatce 0,5–99,5% osobno dla godziny decyzji
+UTC i koszyka wahań (σ_EWMA 1 h na tle mediany wahań dobowych z 30 dni, jak w sygnałach):
+σ i koszyk mają rytm dobowy, a panel liczy się o każdej godzinie (niezależna recenzja
+21.12.2026, K1: kwantyle tylko z 00:00 UTC dawały o 12:00 zakres 75,8% w koszyku „wysokie”).
+Szanse ruchu o więcej niż 5% przez mapę izotoniczną osobno dla spadku i wzrostu w koszyku
+(dopasowaną poza dniami FOMC/CPI). Liczbę podajemy tylko tam, gdzie test ją potwierdził:
+od 3% do 12,5% (w każdym koszyku i grupie godzin w ±3 pkt); poniżej 3% „mniej niż 3%”; od
+12,5% tylko granica „ponad X%” potwierdzona w koszyku i stronie (10% albo 5%), bo wyższe
+liczby wzrostu bywały w teście zawyżone ponad 3 pkt; w dni z publikacją FOMC/CPI bez szans.
 """
 
 from __future__ import annotations
@@ -33,8 +31,10 @@ OUTLOOK_LEVELS: tuple[float, ...] = (0.005, *(k / 100 for k in range(1, 100)), 0
 MOVE = 0.05
 RANGE = (0.1, 0.9)
 FLOOR = 0.03  # poniżej: „mniej niż 3%”
-CAP = 0.20  # powyżej: bez liczby, tylko granica HIGH_BOUND
-HIGH_BOUND = 0.10  # „ponad 10%”
+CAP = 0.125  # od tej szansy bez liczby, tylko granica z `outlook_bounds` (recenzja W1)
+HIGH_BOUND = 0.10  # „ponad 10%” (domyślna granica)
+
+Knots = tuple[tuple[float, ...], tuple[float, ...]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,23 +63,35 @@ def _doc() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(text))
 
 
-def outlook_z(bucket: str | None) -> tuple[float, ...] | None:
-    """Kwantyle z koszyka (na poziomach `OUTLOOK_LEVELS`); None bez koszyka albo mapy."""
+def outlook_z(bucket: str | None, hour: int = 0) -> tuple[float, ...] | None:
+    """Kwantyle z godziny decyzji UTC i koszyka (na poziomach `OUTLOOK_LEVELS`); None bez
+    koszyka albo mapy."""
     if bucket is None:
         return None
-    cell = cast(dict[str, Any], _doc()["by_bucket"]).get(bucket)
+    by_hour = cast(dict[str, Any], _doc()["by_hour"]).get(str(hour % 24), {})
+    cell = cast(dict[str, Any], by_hour).get(bucket)
     if cell is None:
         return None
-    z = tuple(float(v) for v in cell["z"])
+    z = tuple(float(v) for v in cell)
     return z if len(z) == len(OUTLOOK_LEVELS) else None
 
 
-def outlook_knots() -> tuple[tuple[float, ...], tuple[float, ...]] | None:
-    """Mapa izotoniczna surowej szansy na zmierzoną (węzły x, y); None bez mapy."""
-    m = cast(dict[str, Any] | None, _doc().get("chance_map"))
+def outlook_knots(bucket: str | None) -> tuple[Knots, Knots] | None:
+    """Mapy izotoniczne koszyka (spadek, wzrost): węzły x, y; None bez koszyka albo mapy."""
+    m = cast(dict[str, Any], _doc().get("chance_maps", {})).get(bucket or "")
     if not m:
         return None
-    return tuple(float(v) for v in m["x"]), tuple(float(v) for v in m["y"])
+
+    def knots(side: str) -> Knots:
+        return tuple(float(v) for v in m[side]["x"]), tuple(float(v) for v in m[side]["y"])
+
+    return knots("drop"), knots("rise")
+
+
+def outlook_bounds(bucket: str | None) -> tuple[float, float]:
+    """Granice „ponad X%” (spadek, wzrost) potwierdzone w teście w koszyku (recenzja D1)."""
+    m = cast(dict[str, Any], _doc().get("above_bound", {})).get(bucket or "", {})
+    return float(m.get("drop", HIGH_BOUND)), float(m.get("rise", HIGH_BOUND))
 
 
 def outlook_check() -> dict[str, Any]:
@@ -100,11 +112,11 @@ def outlook_bucket(closes: Sequence[float], ts_ms: Sequence[int] | None = None) 
     return bucket_of(ewma_sigma(r_all), vol_median, cast(list[float], _doc()["bucket_edges"]))
 
 
-def _bounded(p: float) -> Prob:
+def _bounded(p: float, above: float) -> Prob:
     if p < FLOOR:
         return Prob("below", FLOOR)
-    if p > CAP:
-        return Prob("above", HIGH_BOUND)
+    if p >= CAP:
+        return Prob("above", above)
     return Prob("value", p)
 
 
@@ -122,10 +134,12 @@ def outlook_chances(
     sigma_24h: float,
     *,
     macro: bool,
-    knots: tuple[Sequence[float], Sequence[float]] | None = None,
+    knots: tuple[Knots, Knots] | None = None,
+    above: tuple[float, float] = (HIGH_BOUND, HIGH_BOUND),
 ) -> OutlookChances:
-    """Zakres i szanse z kwantyli z koszyka, σ_24h agenta Ryzyko i mapy izotonicznej `knots`
-    (funkcja mierzona skryptem `ml/sygnaly/s27d_panel.py`)."""
+    """Zakres i szanse z kwantyli z (godzina, koszyk), σ_24h agenta Ryzyko, map izotonicznych
+    koszyka `knots` (spadek, wzrost) i granic `above` (funkcja mierzona skryptem
+    `ml/sygnaly/s27d_panel.py`)."""
     if not (math.isfinite(sigma_24h) and sigma_24h > 0):
         raise ValueError("σ_24h nieskończona albo ≤ 0")
     zz = np.asarray(z, dtype=np.float64)
@@ -137,6 +151,6 @@ def outlook_chances(
         return OutlookChances(low, mid, high, None, None)
     p_drop, p_rise = raw_chances(zz, sigma_24h)
     if knots is not None:
-        x, y = np.asarray(knots[0]), np.asarray(knots[1])
-        p_drop, p_rise = (float(np.interp(p, x, y)) for p in (p_drop, p_rise))
-    return OutlookChances(low, mid, high, _bounded(p_drop), _bounded(p_rise))
+        p_drop = float(np.interp(p_drop, knots[0][0], knots[0][1]))
+        p_rise = float(np.interp(p_rise, knots[1][0], knots[1][1]))
+    return OutlookChances(low, mid, high, _bounded(p_drop, above[0]), _bounded(p_rise, above[1]))

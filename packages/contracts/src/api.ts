@@ -2908,7 +2908,7 @@ export interface components {
             asset: string;
             /**
              * Chances Hidden
-             * @description dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy); no_range: bez zakresu
+             * @description dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy, a zakres obejmował ok. 75% przypadków, więc bez zakresu i szans); no_range: bez zakresu
              */
             chances_hidden?: ("macro" | "no_range") | null;
             /** @description wynik testu na prawdziwych cenach (null bez zakresu) */
@@ -2935,7 +2935,7 @@ export interface components {
              * @description jak powstały liczby i ich ograniczenia
              */
             note: string;
-            /** @description zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań) */
+            /** @description zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań i w dni FOMC/CPI) */
             range_80: components["schemas"]["PriceRange"] | null;
             /** @description szansa wzrostu ceny o więcej niż próg */
             rise: components["schemas"]["Chance"] | null;
@@ -2949,12 +2949,12 @@ export interface components {
         OutlookCheck: {
             /**
              * Cases
-             * @description prognozy w teście (para × dzień)
+             * @description prognozy w teście (para × godzina decyzji × dzień)
              */
             cases: number;
             /**
              * Chance Max Abs Error
-             * @description największy błąd szansy ruchu (koszyk szans w koszyku wahań, ≥ 50 przypadków)
+             * @description największy błąd podanej liczby szansy ruchu (przedziały co 2,5 pkt w każdym koszyku wahań i każdej grupie 4 godzin, ≥ 100 przypadków)
              */
             chance_max_abs_error: number;
             /** Days */
@@ -2973,12 +2973,12 @@ export interface components {
             period_to: string;
             /**
              * Range 80 Bucket Max
-             * @description najwyższe pokrycie w koszyku wahań
+             * @description najwyższe pokrycie w komórce godzina decyzji × koszyk wahań
              */
             range_80_bucket_max: number;
             /**
              * Range 80 Bucket Min
-             * @description najniższe pokrycie w koszyku wahań
+             * @description najniższe pokrycie w komórce godzina decyzji × koszyk wahań
              */
             range_80_bucket_min: number;
             /**

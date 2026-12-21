@@ -1,13 +1,15 @@
 """Perspektywa ceny na 24 h w API (poprawki interfejsu 10.12.2026, punkt 5; S27d, decyzja S47).
 
-- zakres 80% i szanse ruchu > 5% z kwantyli z w koszyku wahań (`outlook_chances`): wartości
-  referencyjne z rozkładu normalnego liczone niezależnie (`statistics.NormalDist`), granice
-  „mniej niż 3%”
-  i „ponad 10%”, dni FOMC/CPI bez szans, mapa izotoniczna, odrzucenie złych kwantyli;
+- zakres 80% i szanse ruchu > 5% z kwantyli z w (godzina, koszyk wahań) (`outlook_chances`):
+  wartości referencyjne z rozkładu normalnego liczone niezależnie (`statistics.NormalDist`),
+  liczba tylko od 3% do 12,5%, granice „mniej niż 3%” i „ponad X%” koszyka, dni FOMC/CPI bez
+  zakresu i szans, mapy izotoniczne spadku i wzrostu, odrzucenie złych kwantyli;
 - koszyk wahań z zamknięć 1 h (`outlook_bucket`): szereg o znanym stosunku σ_EWMA do mediany
   wahań dobowych, za krótka historia = brak;
-- konfiguracja: kwantyle niemalejące w każdym koszyku, blok „sprawdzone” równy raportowi
-  pomiaru (`docs/praca/raport-sygnaly-s27d/wynik.json`) i w ±3 pkt;
+- konfiguracja: kwantyle niemalejące w każdej godzinie i koszyku, blok „sprawdzone” równy
+  raportowi pomiaru (`docs/praca/raport-sygnaly-s27d/wynik.json`) i w ±3 pkt bez zaokrągleń,
+  każda komórka (koszyk × przedział co 2,5 pkt, grupa godzin × przedział) w ±3 pkt, granice
+  prawdziwe w każdym koszyku i grupie godzin (niezależna recenzja 21.12.2026, K1, W1–W3, D1);
 - wahania na tle normy: szereg o znanym odchyleniu (zwroty ±a, więc odchylenie z próby
   okna 30 dni = a·√(30/29)), za krótka historia = brak;
 - `GET /v1/assets/{id}/outlook`: liczby zgodne z `build` (bez świeżego Ryzyka albo koszyka
@@ -39,6 +41,7 @@ from goatcash.marketdata.api import asset_public_id
 from goatcash.signals.api import (
     OUTLOOK_LEVELS,
     Prob,
+    outlook_bounds,
     outlook_bucket,
     outlook_chances,
     outlook_check,
@@ -54,6 +57,7 @@ TEMPLATES = load_templates(r.code for r in load_rules().rules)
 N = NormalDist()
 NORMAL_Z = [N.inv_cdf(p) for p in OUTLOOK_LEVELS]
 REPO = Path(__file__).resolve().parents[4]
+BUCKETS = ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie")
 
 
 def get(url: str) -> Response:
@@ -69,24 +73,28 @@ def test_range_reference_normal() -> None:
 
 
 def test_chances_reference_normal() -> None:
-    # σ = 0,05: P(z < ln 0,95 / 0,05) = Φ(−1,0258659) = 0,15248 (siatka co 1 pkt: liniowo,
-    # błąd ≤ 0,001); wzrost: 1 − Φ(ln 1,05 / 0,05) = 1 − Φ(0,9758033) = 0,16458
-    c = outlook_chances(NORMAL_Z, 0.05, macro=False)
+    # σ = 0,035: P(z < ln 0,95 / 0,035) = Φ(−1,4655) = 0,0714 (siatka co 1 pkt: liniowo,
+    # błąd ≤ 0,001); wzrost: 1 − Φ(ln 1,05 / 0,035) = 1 − Φ(1,3940) = 0,0817
+    c = outlook_chances(NORMAL_Z, 0.035, macro=False)
     assert c.drop is not None
     assert c.rise is not None
     assert c.drop.kind == "value"
     assert c.rise.kind == "value"
-    assert c.drop.p == pytest.approx(N.cdf(math.log(0.95) / 0.05), abs=1e-3)
-    assert c.rise.p == pytest.approx(1 - N.cdf(math.log(1.05) / 0.05), abs=1e-3)
+    assert c.drop.p == pytest.approx(N.cdf(math.log(0.95) / 0.035), abs=1e-3)
+    assert c.rise.p == pytest.approx(1 - N.cdf(math.log(1.05) / 0.035), abs=1e-3)
 
 
 def test_bounds_below_and_above() -> None:
     calm = outlook_chances(NORMAL_Z, 0.01, macro=False)  # Φ(−5,1) ≈ 0: „mniej niż 3%”
     assert calm.drop == Prob("below", 0.03)
     assert calm.rise == Prob("below", 0.03)
-    wild = outlook_chances(NORMAL_Z, 0.2, macro=False)  # Φ(−0,26) = 0,40 > 20%: „ponad 10%”
+    wild = outlook_chances(NORMAL_Z, 0.2, macro=False)  # Φ(−0,26) = 0,40 ≥ 12,5%: „ponad 10%”
     assert wild.drop == Prob("above", 0.10)
     assert wild.rise == Prob("above", 0.10)
+    # σ = 0,05: 15,2% i 16,5% to już powyżej 12,5%: tylko granica koszyka (recenzja W1, D1)
+    mid = outlook_chances(NORMAL_Z, 0.05, macro=False, above=(0.10, 0.05))
+    assert mid.drop == Prob("above", 0.10)
+    assert mid.rise == Prob("above", 0.05)
 
 
 def test_macro_day_has_range_but_no_chances() -> None:
@@ -99,9 +107,11 @@ def test_macro_day_has_range_but_no_chances() -> None:
 def test_knots_map_raw_chance() -> None:
     # mapa ×0,5: surowe 0,15248 → 0,07624
     half = ((0.0, 1.0), (0.0, 0.5))
-    c = outlook_chances(NORMAL_Z, 0.05, macro=False, knots=half)
+    same = ((0.0, 1.0), (0.0, 1.0))
+    c = outlook_chances(NORMAL_Z, 0.05, macro=False, knots=(half, same))
     assert c.drop is not None
     assert c.drop.p == pytest.approx(0.5 * N.cdf(math.log(0.95) / 0.05), abs=1e-3)
+    assert c.rise == Prob("above", 0.10)  # osobna mapa wzrostu: bez zmiany, 16,5% ≥ 12,5%
 
 
 @pytest.mark.parametrize(
@@ -118,13 +128,16 @@ def test_rejects_bad_input(z: list[float], sigma: float) -> None:
         outlook_chances(z, sigma, macro=False)
 
 
-@given(st.floats(0.003, 0.5))
-def test_chances_bounded_and_ordered(sigma: float) -> None:
-    c = outlook_chances(NORMAL_Z, sigma, macro=False, knots=outlook_knots())
+@given(st.floats(0.003, 0.5), st.sampled_from(BUCKETS), st.integers(0, 23))
+def test_chances_bounded_and_ordered(sigma: float, bucket: str, hour: int) -> None:
+    z = outlook_z(bucket, hour)
+    assert z is not None
+    bounds = outlook_bounds(bucket)
+    c = outlook_chances(z, sigma, macro=False, knots=outlook_knots(bucket), above=bounds)
     assert c.low <= c.mid <= c.high
-    for p in (c.drop, c.rise):
+    for p, bound in zip((c.drop, c.rise), bounds, strict=True):
         assert p is not None
-        assert (p.kind, p.p) in {("below", 0.03), ("above", 0.10)} or 0.03 <= p.p <= 0.20
+        assert (p.kind, p.p) in {("below", 0.03), ("above", bound)} or 0.03 <= p.p < 0.125
 
 
 def _hourly(n: int, a: float, burst: float = 1.0) -> list[float]:
@@ -151,25 +164,40 @@ def test_config_quantiles_and_check_match_report() -> None:
         files("goatcash.signals").joinpath("config/outlook_recal.json").read_text("utf-8")
     )
     assert tuple(doc["levels"]) == OUTLOOK_LEVELS
-    for bucket in doc["by_bucket"]:
-        z = outlook_z(bucket)
-        assert z is not None
-        assert all(np.diff(z) >= 0)
-    x, y = outlook_knots() or ((), ())
-    assert len(x) == len(y)
-    assert all(np.diff(x) >= 0)
-    assert all(np.diff(y) >= 0)
+    for hour in range(24):
+        for bucket in BUCKETS:
+            z = outlook_z(bucket, hour)
+            assert z is not None
+            assert all(np.diff(z) >= 0)
+    for bucket in BUCKETS:
+        knots = outlook_knots(bucket)
+        assert knots is not None
+        for x, y in knots:
+            assert len(x) == len(y)
+            assert all(np.diff(x) >= 0)
+            assert all(np.diff(y) >= 0)
+        assert all(b in {0.05, 0.10} for b in outlook_bounds(bucket))
     check = outlook_check()
     report = json.loads((REPO / "docs/praca/raport-sygnaly-s27d/wynik.json").read_text())
     assert check["range_80_coverage"] == round(report["range_80"]["wszystko"][0], 4)
     assert check["cases"] == report["test"]["cases"]
-    # S47: zakres w ±3 pkt w całości i w każdym koszyku wahań, szanse w ±3 pkt (z zaokrągleniem)
+    # S47: zakres w ±3 pkt w całości i w każdej komórce godzina × koszyk wahań (recenzja K1),
+    # podane liczby szans w ±3 pkt bez zaokrągleń (W2) w każdej komórce (W1)
     assert abs(check["range_80_coverage"] - 0.8) <= 0.03
     assert 0.77 <= check["range_80_bucket_min"] <= check["range_80_bucket_max"] <= 0.83
-    assert check["chance_max_abs_error"] <= 0.031
+    assert all(abs(v[0] - 0.8) <= 0.03 for v in report["range_80_hour_bucket"].values())
+    assert len(report["range_80_hour_bucket"]) == 24 * len(BUCKETS)
+    assert check["chance_max_abs_error"] <= 0.03
     for side in ("drop", "rise"):
-        assert report[side]["below"]["realized"][0] < 0.03  # „mniej niż 3%” prawdziwe
-        assert report[side]["above"]["realized"][0] > 0.10  # „ponad 10%” prawdziwe
+        cells = [c for k, v in report[side].items() if k.startswith("bins:") for c in v]
+        assert cells
+        assert all(abs(c["error"]) <= 0.03 for c in cells)
+        assert all(0.03 <= c["predicted"] < 0.125 for c in cells)
+        for key, v in report[side].items():
+            if key.startswith("below:") and v is not None:  # W3: w każdym koszyku i godzinach
+                assert v["realized"][0] < 0.03, key
+            if key.startswith("above:koszyk:") and v is not None:  # D1: granica koszyka
+                assert v["realized"][0] >= v["shown"], key
 
 
 def _alternating(days: int, a: float, start: float = 100.0) -> list[float]:
@@ -210,7 +238,7 @@ def test_build_without_risk_or_bucket_has_no_numbers() -> None:
         assert o.chances_hidden == "no_range"
         assert o.checked is None
     macro = outlook.build(a, 0.03, [], z=NORMAL_Z, macro=True)
-    assert macro.range_80 is not None
+    assert macro.range_80 is None  # w teście ok. 75% zamiast 80%: bez zakresu
     assert macro.drop is None
     assert macro.chances_hidden == "macro"
     assert macro.checked is not None
@@ -236,6 +264,7 @@ def test_endpoint_404_without_asset_or_assessment(asset: object) -> None:
 
 FIXTURES = Path(__file__).resolve().parents[4] / "apps" / "web" / "e2e" / "fixtures"
 FIXTURE_BUCKET = "zwykle"  # atrapa ma 200 świec 1 h, za mało na koszyk: koszyk ustalony
+FIXTURE_HOUR = 11  # godzina oceny w atrapie (as_of 11:00 UTC)
 
 
 @pytest.mark.parametrize("symbol", ["BTC", "ETH"])
@@ -258,6 +287,7 @@ def test_panel_mock_outlook_is_computed_by_api(symbol: str) -> None:
         for c in reversed(json.loads((FIXTURES / f"candles-{symbol}-1d.json").read_text())["items"])
     ]
     expected = outlook.build(
-        assessment, sigma, closes, z=outlook_z(FIXTURE_BUCKET), macro=False
-    ).model_dump(mode="json")
+        assessment, sigma, closes, z=outlook_z(FIXTURE_BUCKET, FIXTURE_HOUR), macro=False,
+        bucket=FIXTURE_BUCKET,
+    ).model_dump(mode="json")  # fmt: skip
     assert read("outlook") == expected
