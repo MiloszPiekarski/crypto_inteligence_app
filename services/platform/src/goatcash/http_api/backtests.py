@@ -74,7 +74,9 @@ TIME_LIMIT_S = 10.0
 RETRY_AFTER_S = "10"
 DAY_MS = 24 * HOUR_MS
 router = APIRouter(tags=["backtest"])
-RESULTS = ResultCache()  # wyniki identycznych konfiguracji i danych (E11-7)
+RESULTS = ResultCache()
+# Mniej transakcji = wynik niepewny (uczciwość wyników: liczba niezależnych zdarzeń obok wyniku)
+FEW_TRADES = 30  # wyniki identycznych konfiguracji i danych (E11-7)
 
 
 @cache
@@ -206,6 +208,12 @@ def notes(res: BacktestResult, *, daily: bool) -> list[str]:
     if res.missing_bars:
         out.append(_missing_note(res))
     run = res.run
+    if len(run.trades) < FEW_TRADES:
+        out.append(
+            f"Wynik opiera się na {len(run.trades)} transakcjach; przy mniej niż {FEW_TRADES} "
+            "niezależnych transakcjach metryki (trafność, profit factor, Sharpe) są bardzo "
+            "niepewne i łatwo o przypadek (docs/produkt/jakosc-wynikow.md)."
+        )
     if strategy_direction(res.strategy) != "long":
         out.append(
             "Pozycje krótkie są liczone bez fundingu i kosztu pożyczki aktywa (tylko prowizja "
