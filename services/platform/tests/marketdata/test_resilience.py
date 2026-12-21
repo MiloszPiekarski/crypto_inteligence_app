@@ -7,6 +7,7 @@ robi prawdziwy ccxt (np. 429 OKX → `RateLimitExceeded`), a nie test.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -17,7 +18,7 @@ from md_helpers import FakeSource, gbm_series, mirror, replay_source
 
 from goatcash.marketdata._impl.cassette import Interaction, ReplaySession
 from goatcash.marketdata._impl.record import series_window
-from goatcash.marketdata._impl.store import BACKFILL_JOB
+from goatcash.marketdata._impl.store import BACKFILL_JOB, HISTORY_JOB, Checkpoint, CommitBatch
 from goatcash.marketdata._impl.universe import Asset, Universe
 from goatcash.marketdata.api import (
     HOUR_MS,
@@ -247,3 +248,49 @@ def test_second_run_is_noop_until_new_candle_closes() -> None:
     assert ing.backfill_pair("BTC-USDT") == 0
     assert store.commits == commits
     assert first == 2 * HOURS
+
+
+def _history_universe(history_from_ms: int) -> Universe:
+    return replace(universe(), history_from_ms=history_from_ms)
+
+
+def test_history_backfill_from_2019_equals_full_backfill() -> None:
+    """E4-6: historia wstecz (kilka okien na cykl, wznawialna) daje te same świece i ceny
+    referencyjne co pobranie całości w przód od początku historii."""
+    okx = gbm_series(HOURS, seed=1, t0=START, exchange="okx")
+    bybit = mirror(okx, exchange="bybit", seed=2)
+    split = START + 1200 * HOUR_MS  # „start uniwersum”: wcześniej tylko historia wstecz
+    reference = InMemoryStore()
+    ingest(reference, FakeSource("okx", okx), FakeSource("bybit", bybit), 300).backfill_pair(
+        "BTC-USDT"
+    )
+    store = InMemoryStore()
+    ing = ingest(store, FakeSource("okx", okx), FakeSource("bybit", bybit), 300)
+    ing.universe = replace(_history_universe(START), start_ms=split)
+    ing.store.commit(CommitBatch(checkpoint=Checkpoint(BACKFILL_JOB, "BTC-USDT", split)))
+    ing.backfill_pair("BTC-USDT")  # w przód od `split`
+    assert min(ts for (_, _, ts) in store.candles) == split
+    calls = 0
+    while ing.backfill_history("BTC-USDT", max_windows=1):  # jedno okno na „cykl”
+        calls += 1
+    assert calls == 4  # 1200 h / okna po 300 h
+    assert ing.backfill_history("BTC-USDT") == 0  # kursor doszedł do początku historii
+    assert set(store.candles) == set(reference.candles)
+    assert store.refs == reference.refs
+
+
+def test_history_stops_where_pair_was_listed() -> None:
+    """Para notowana później niż `history_from`: okno bez świec kończy historię (bez pętli)."""
+    okx = gbm_series(HOURS, seed=3, t0=START, exchange="okx")
+    bybit = mirror(okx, exchange="bybit", seed=4)
+    store = InMemoryStore()
+    ing = ingest(store, FakeSource("okx", okx), FakeSource("bybit", bybit), 300)
+    ing.universe = replace(_history_universe(START - 2000 * HOUR_MS), start_ms=START)
+    ing.backfill_pair("BTC-USDT")
+    total = 0
+    for _ in range(20):
+        total += ing.backfill_history("BTC-USDT", max_windows=1)
+    cp = store.checkpoint(HISTORY_JOB, "BTC-USDT")
+    assert total == 0
+    assert cp is not None
+    assert cp.cursor_ms == START - 2000 * HOUR_MS

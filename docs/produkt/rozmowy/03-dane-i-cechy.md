@@ -94,7 +94,9 @@ ponowne CI innych).
 **Po zaliczeniu G20a** (krok M1 Mózgu AI: WebSockety, świece 1 min, transakcje, arkusz,
 likwidacje, dwa znaczniki czasu) — sprawdź `docs/gates/G20a.passed.json` na `main`. E5 (G5)
 zaczynasz po G4 i po **G20b** (krok M2: zbiór cech minutowych), żeby nie budować drugiego
-silnika cech. Przed G20a możesz tylko przygotować plan i zapis decyzji o uniwersum (punkt 1).
+silnika cech. ~~Przed G20a możesz tylko przygotować plan i zapis decyzji o uniwersum~~: od reguły
+przyspieszenia (20.12.2026) G20a (krok M1) nie blokuje E4 ani E5; nie przejmujesz tylko plików
+M1 (`goatcash/stream/`) i zbioru minutowego M2.
 
 Jeśli warunek nie jest spełniony, nie piszesz kodu etapu: zapisujesz w swoim pliku stanu,
 czego brakuje (bramka, krok Mózgu AI, decyzja właściciela), i kończysz
