@@ -7,8 +7,8 @@ Utworzono: 2026-12-21 (numer do przenumerowania przy scaleniu, docs/produkt/koor
 `trade_outcomes`: zbiór uczący decyzji z backtestów (E11), paper tradingu (M6) i Ledgera
 sygnałów (E19), w jednym kształcie (`goatcash.learning.api.TradeOutcome`): źródło, strategia,
 para, strona, chwila decyzji (otwarcie świecy wejścia) i wyjścia, reżim, cechy z chwili decyzji
-(obiekt JSON liczb), zwrot po kosztach i etykieta (1 zysk/TP, −1 strata/SL, 0). Tylko do
-dopisywania (wyzwalacz): wynik transakcji się nie zmienia. Chwilę zapisu ustawia baza.
+(obiekt JSON liczb, sprawdzany wyzwalaczem), zwrot po kosztach i etykieta (1 zysk/TP, −1 strata/SL, 0). Tylko do
+dopisywania (wyzwalacze na wiersz i na TRUNCATE): wynik transakcji się nie zmienia. Chwilę zapisu ustawia baza.
 
 `goatcash_learning` (NOLOGIN, rola grupowa jak w 0001): SELECT i INSERT tylko na
 `trade_outcomes`, żadnego prawa zapisu gdzie indziej, w szczególności do tabel limitów ryzyka
@@ -47,6 +47,11 @@ CREATE INDEX trade_outcomes_strategy ON trade_outcomes (strategy_id, decision_at
 CREATE FUNCTION trade_outcomes_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
+        -- cechy: obiekt JSON liczb (nazwa cechy → wartość z chwili decyzji)
+        IF EXISTS (SELECT FROM jsonb_each(NEW.features) e
+                   WHERE jsonb_typeof(e.value) <> 'number') THEN
+            RAISE EXCEPTION 'trade_outcomes: cechy to obiekt JSON liczb';
+        END IF;
         IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
             NEW.created_at := clock_timestamp();
         END IF;
@@ -56,6 +61,8 @@ BEGIN
 END $$;
 CREATE TRIGGER trade_outcomes_append_only BEFORE INSERT OR UPDATE OR DELETE ON trade_outcomes
     FOR EACH ROW EXECUTE FUNCTION trade_outcomes_append_only();
+CREATE TRIGGER trade_outcomes_no_truncate BEFORE TRUNCATE ON trade_outcomes
+    FOR EACH STATEMENT EXECUTE FUNCTION trade_outcomes_append_only();
 
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'goatcash_learning') THEN
@@ -67,11 +74,14 @@ GRANT SELECT, INSERT ON trade_outcomes TO goatcash_learning;
 GRANT SELECT ON trade_outcomes TO goatcash_readonly;
 """
 
+# Rola usuwana w dół także wtedy, gdy istniała przed migracją (rola grupowa tej migracji;
+# konta logowania z członkostwem tracą je automatycznie). DROP OWNED zdejmuje uprawnienia
+# nadane roli w tej bazie także poza tą migracją.
 _DOWN = """
 DROP TABLE trade_outcomes;
 DROP FUNCTION trade_outcomes_append_only();
-REVOKE ALL ON SCHEMA public FROM goatcash_learning;
-DROP ROLE goatcash_learning;
+DROP OWNED BY goatcash_learning;
+DROP ROLE IF EXISTS goatcash_learning;
 """
 
 

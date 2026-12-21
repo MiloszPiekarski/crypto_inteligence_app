@@ -9,8 +9,11 @@ suma kwadratów odchyleń od średnich ramion z pseudoobserwacjami priora. Pomia
 częste „zakleszczenie” przy wąskim priorze albo zbyt długą eksplorację przy szerokim.
 
 **Eksploracja tylko w paper tradingu** (karta E11a, pkt 3): `mode="paper"` losuje z rozkładu
-a posteriori (Thompson), `mode="live"` wybiera ramię o największej średniej a posteriori, bez
-losowania. Stan bandyty jest serializowalny (`state()`), żeby wszedł do rejestru polityk.
+a posteriori (Thompson); `mode="live"` bez losowania i bez eksploracji: tylko ramiona z co
+najmniej `MIN_LIVE_N` wynikami w kontekście i dolną granicą przewagi > 0 (średnia a posteriori
+− 1,645 odchylenia, jednostronnie 95%; zasada W1, ADR-0012), z nich największa średnia;
+bez takiego ramienia `None` („brak sygnału”). Stan bandyty jest serializowalny (`state()`),
+żeby wszedł do rejestru polityk.
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ Mode = Literal["paper", "live"]
 PRIOR_SD = 0.05  # τ: średni zwrot transakcji rzędu ±5% (prior słaby wobec danych)
 PRIOR_VAR_WEIGHT = 2.0  # pseudoobserwacje priora wariancji
 PRIOR_NOISE_SD = 0.05
+MIN_LIVE_N = 10  # najmniej wyników ramienia w kontekście, żeby wybrać je na żywo
+LIVE_Z = 1.645  # dolna granica jednostronna 95%
 
 
 @dataclass(slots=True)
@@ -65,15 +70,30 @@ class ContextualBandit:
         ss = math.fsum(a.sum_sq_dev() for a in arms)
         return (PRIOR_VAR_WEIGHT * PRIOR_NOISE_SD**2 + ss) / (PRIOR_VAR_WEIGHT + max(n - groups, 0))
 
-    def choose(self, context: str, mode: Mode) -> str:
-        best, best_score = self.arms[0], -math.inf
+    def choose(self, context: str, mode: Mode) -> str | None:
+        """Ramię do grania; w trybie `live` może być `None` (brak ramienia z przewagą)."""
+        best: str | None = None
+        best_score = -math.inf
         noise = self._noise(context)
         for arm in self.arms:
-            mean, sd = self._arm(context, arm).posterior(noise)
-            score = self._rng.gauss(mean, sd) if mode == "paper" else mean
+            stats = self._arm(context, arm)
+            mean, sd = stats.posterior(noise)
+            if mode == "paper":
+                score = self._rng.gauss(mean, sd)
+            elif stats.n >= MIN_LIVE_N and mean - LIVE_Z * sd > 0:
+                score = mean
+            else:
+                continue
             if score > best_score:
                 best, best_score = arm, score
         return best
+
+    def explore(self, context: str) -> str:
+        """Wybór w paper tradingu (zawsze jakieś ramię)."""
+        arm = self.choose(context, "paper")
+        if arm is None:  # pragma: no cover (paper zawsze wybiera)
+            raise RuntimeError("bandyta paper bez wyboru")
+        return arm
 
     def update(self, context: str, arm: str, reward: float) -> None:
         if arm not in self.arms:
@@ -92,7 +112,7 @@ class ContextualBandit:
             out.setdefault(ctx, {})[arm] = (a.n, a.total, a.total_sq)
         return out
 
-    def choices_by_context(self) -> dict[str, str]:
-        """Ramię o największej średniej a posteriori w każdym kontekście (panel E11a-7)."""
+    def choices_by_context(self) -> dict[str, str | None]:
+        """Wybór na żywo w każdym kontekście (panel E11a-7); `None` = brak sygnału."""
         contexts = sorted({ctx for ctx, _ in self._stats})
         return {ctx: self.choose(ctx, "live") for ctx in contexts}

@@ -5,7 +5,7 @@
 - rola uczenia: SELECT i INSERT wyłącznie na `trade_outcomes`; żadnego prawa zapisu do innych
   tabel (w tym tabeli limitów ryzyka, także utworzonej po migracji), sekwencji ani schematu;
   próba zapisu limitu = odmowa bazy;
-- w dół i znów w górę.
+- w dół (także z kontem logowania w roli i uprawnieniem spoza migracji) i znów w górę.
 Marker `migration`.
 """
 
@@ -20,7 +20,6 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from testcontainers.community.postgres import PostgresContainer
 
 pytestmark = pytest.mark.migration
@@ -35,7 +34,6 @@ INSERT = (
     "features, net_return, label) VALUES (%(src)s, 'ema-12-26', 'BTC/USDT', %(side)s, "
     "%(d)s, %(exit)s, 'boczny', %(f)s, %(r)s, %(l)s) RETURNING outcome_id"
 )
-ROLE, PASSWORD = "goatcash_learning_test", "learning-test-haslo"
 
 
 @pytest.fixture(scope="module")
@@ -66,16 +64,15 @@ def row(**over: Any) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def migrated(db_url: str) -> str:
     alembic(db_url, "0026")
-    execute(
-        db_url,
-        f"CREATE ROLE {ROLE} LOGIN PASSWORD '{PASSWORD}' IN ROLE goatcash_learning",
-    )
     return db_url
 
 
-def learning_url(db_url: str) -> str:
-    params = conninfo_to_dict(db_url) | {"user": ROLE, "password": PASSWORD}
-    return make_conninfo(**params)  # pyright: ignore[reportArgumentType]
+def as_learning(db_url: str, sql: str, params: Any = None) -> list[tuple[Any, ...]]:
+    """Zapytanie z uprawnieniami roli uczenia (`SET ROLE`, jak w innych testach ról)."""
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("SET ROLE goatcash_learning")
+        cur = conn.execute(sql, params)  # type: ignore[arg-type]
+        return cur.fetchall() if cur.description else []
 
 
 def test_outcome_checks_and_append_only(migrated: str) -> None:
@@ -90,18 +87,31 @@ def test_outcome_checks_and_append_only(migrated: str) -> None:
             execute(migrated, INSERT, row(d=f"2026-12-01 0{i}:00+00") | bad)
     with pytest.raises(psycopg.errors.UniqueViolation):
         execute(migrated, INSERT, row())
-    for sql in ("UPDATE trade_outcomes SET net_return = 0", "DELETE FROM trade_outcomes"):
+    for sql in (
+        "UPDATE trade_outcomes SET net_return = 0",
+        "DELETE FROM trade_outcomes",
+        "TRUNCATE trade_outcomes",
+    ):
         with pytest.raises(psycopg.errors.RaiseException, match="tylko do dopisywania"):
             execute(migrated, sql)
+    with pytest.raises(psycopg.errors.RaiseException, match="obiekt JSON liczb"):
+        execute(migrated, INSERT, row(d="2026-12-02 00:00+00", f='{"rsi": "31"}'))
 
 
 def test_learning_role_writes_only_trade_outcomes(migrated: str) -> None:
-    url = learning_url(migrated)
-    execute(url, INSERT, row(side="short", r=-0.02, l=-1))
-    assert execute(url, "SELECT count(*) FROM trade_outcomes")[0][0] >= 1
-    # created_at ustawia baza, nie konto procesu
-    got = execute(url, "SELECT created_at > now() - interval '1 minute' FROM trade_outcomes "
-                       "WHERE side = 'short'")  # fmt: skip
+    # created_at podane przez rolę uczenia jest nadpisywane przez bazę
+    as_learning(
+        migrated,
+        INSERT.replace(", label) VALUES", ", label, created_at) VALUES").replace(
+            "%(l)s) RETURNING", "%(l)s, '2000-01-01 00:00+00') RETURNING"
+        ),
+        row(side="short", r=-0.02, l=-1),
+    )
+    assert as_learning(migrated, "SELECT count(*) FROM trade_outcomes")[0][0] >= 1
+    got = as_learning(
+        migrated,
+        "SELECT created_at > now() - interval '1 minute' FROM trade_outcomes WHERE side = 'short'",
+    )
     assert got == [(True,)]
     writable = execute(
         migrated,
@@ -118,7 +128,8 @@ def test_learning_role_writes_only_trade_outcomes(migrated: str) -> None:
     sequences = execute(
         migrated,
         "SELECT c.relname FROM pg_class c WHERE c.relkind = 'S' "
-        "AND has_sequence_privilege('goatcash_learning', c.oid, 'UPDATE')",
+        "AND (has_sequence_privilege('goatcash_learning', c.oid, 'UPDATE') "
+        "  OR has_sequence_privilege('goatcash_learning', c.oid, 'USAGE'))",
     )
     assert sequences == []
     assert execute(migrated, "SELECT has_schema_privilege('goatcash_learning', 'public', "
@@ -131,7 +142,6 @@ def test_risk_limit_write_refused_by_database(migrated: str) -> None:
     ma do niej żadnego prawa (bez domyślnych uprawnień), zapis = odmowa bazy."""
     execute(migrated, "CREATE TABLE risk_limits_probe (key text PRIMARY KEY, value float8)")
     execute(migrated, "INSERT INTO risk_limits_probe VALUES ('max_exposure', 0.5)")
-    url = learning_url(migrated)
     for sql in (
         "UPDATE risk_limits_probe SET value = 1.0",
         "INSERT INTO risk_limits_probe VALUES ('kill_switch', 0)",
@@ -139,15 +149,17 @@ def test_risk_limit_write_refused_by_database(migrated: str) -> None:
         "SELECT * FROM risk_limits_probe",
     ):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            execute(url, sql)
+            as_learning(migrated, sql)
     assert execute(migrated, "SELECT value FROM risk_limits_probe") == [(0.5,)]
 
 
 def test_down_and_up(migrated: str) -> None:
-    execute(migrated, f"DROP ROLE {ROLE}")
+    execute(migrated, "CREATE ROLE learning_login_probe LOGIN IN ROLE goatcash_learning")
+    execute(migrated, "GRANT SELECT ON risk_limits_probe TO goatcash_learning")  # spoza 0026
     alembic(migrated, "0025", down=True)
     assert execute(migrated, "SELECT to_regclass('trade_outcomes')") == [(None,)]
     assert execute(migrated, "SELECT count(*) FROM pg_roles WHERE rolname = "
                              "'goatcash_learning'") == [(0,)]  # fmt: skip
     alembic(migrated, "0026")
     assert execute(migrated, "SELECT to_regclass('trade_outcomes') IS NOT NULL") == [(True,)]
+    execute(migrated, "DROP ROLE learning_login_probe")

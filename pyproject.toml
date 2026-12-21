@@ -250,10 +250,12 @@ source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata",
 forbidden_modules = ["goatcash.learning._impl"]
 
 [[tool.importlinter.contracts]]
-# E11a-6 (F-24, rozmowa 06): pętla uczenia tylko czyta konfigurację ryzyka. Zakaz modułów,
-# które zapisują limity, składają zlecenia albo zmieniają konta (także pośrednio).
+# E11a-6 (F-24, rozmowa 06): pętla uczenia tylko czyta konfigurację ryzyka. Lista dozwolonych:
+# learning importuje z platformy tylko backtest, features, marketdata i common; zakazane są
+# wszystkie pozostałe pakiety goatcash (także pośrednio). Nowy pakiet platformy dopisuje się
+# tu do zakazanych (test test_learning_contract_covers_every_package).
 name = "learning: bez zapisu ryzyka i zleceń"
 type = "forbidden"
 allow_indirect_imports = false
 source_modules = ["goatcash.learning"]
-forbidden_modules = ["goatcash.bot_core", "goatcash_executor", "goatcash.users", "goatcash.http_api", "goatcash.alerts", "goatcash.signals"]
+forbidden_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.signals", "goatcash.migrations", "goatcash_executor"]

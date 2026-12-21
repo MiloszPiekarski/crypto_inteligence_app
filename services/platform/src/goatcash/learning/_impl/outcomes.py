@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 from goatcash.backtest.api import BacktestResult, Candle, regime_labels
@@ -61,7 +62,7 @@ def check_features(features: Mapping[str, FeatureValue], decision_ms: int) -> di
 @dataclass(frozen=True, slots=True)
 class Barrier:
     label: Label
-    exit_ms: int
+    exit_ms: int  # zamknięcie świecy wyjścia: od tej chwili etykieta jest znana
     exit_price: float
     net_return: float
 
@@ -76,22 +77,35 @@ def triple_barrier(  # noqa: PLR0913 (parametry etykiety jawnie)
     fee: float = 0.001,
     slippage: float = 0.0005,
 ) -> Barrier:
-    """Etykieta trzech barier od wejścia na otwarciu `path[0]`: TP i SL jako ułamek ceny
-    wejścia (sprawdzane na high/low od świecy wejścia, najpierw SL; luka przez SL wypełniona po
-    otwarciu), limit czasu: wyjście na zamknięciu ostatniej świecy w `max_hours` godzinach."""
+    """Etykieta trzech barier od wejścia na otwarciu `path[0]` (świece 1 h, rosnąco): TP i SL
+    jako ułamek ceny wejścia (sprawdzane na high/low od świecy wejścia, najpierw SL; luka przez
+    SL wypełniona po otwarciu), limit czasu: wyjście na zamknięciu ostatniej świecy, która
+    zamyka się najpóźniej `max_hours` po wejściu. Ścieżka ucięta przed limitem czasu bez
+    dotknięcia bariery = `ValueError` (wynik jeszcze nieznany, nie etykieta 0).
+
+    Zwrot netto jak `Trade.ret` silnika E11: długa = zysk / gotówka kupna, krótka = zysk /
+    gotówka ze sprzedaży; prowizja i poślizg na wejściu i wyjściu, bez fundingu i kosztu
+    pożyczki pozycji krótkiej (funding: silnik minutowy M2)."""
     if not path:
         raise ValueError("pusta ścieżka po wejściu")
+    if max_hours < 1 or not (take_profit > 0 and 0 < stop_loss < 1):
+        raise ValueError("limit czasu ≥ 1 h, TP > 0 i SL w (0, 1)")
+    if side == "short" and take_profit >= 1:
+        raise ValueError("TP pozycji krótkiej < 1")
+    if any(b.ts_ms <= a.ts_ms for a, b in pairwise(path)):
+        raise ValueError("świece ścieżki muszą rosnąć w czasie")
     entry = path[0].open
     sign = 1.0 if side == "long" else -1.0
     sl = entry * (1 - sign * stop_loss)
     tp = entry * (1 + sign * take_profit)
     end_ms = path[0].ts_ms + max_hours * HOUR_MS
-    label: Label = 0
+    label: Label | None = None
     exit_ms, exit_price = path[0].ts_ms, entry
     for c in path:
-        if c.ts_ms >= end_ms:
+        if c.ts_ms + HOUR_MS > end_ms:  # świeca zamyka się po limicie czasu
+            label = 0
             break
-        exit_ms, exit_price = c.ts_ms, c.close
+        exit_ms, exit_price = c.ts_ms + HOUR_MS, c.close
         hit_sl = c.low <= sl if side == "long" else c.high >= sl
         hit_tp = c.high >= tp if side == "long" else c.low <= tp
         if hit_sl:
@@ -100,6 +114,11 @@ def triple_barrier(  # noqa: PLR0913 (parametry etykiety jawnie)
         if hit_tp:
             label, exit_price = 1, tp
             break
+        if c.ts_ms + HOUR_MS == end_ms:
+            label = 0
+            break
+    if label is None:
+        raise ValueError("ścieżka kończy się przed limitem czasu: wynik jeszcze nieznany")
     buy_cost = (1 + slippage) * (1 + fee)
     sell_gain = (1 - slippage) * (1 - fee)
     if side == "long":
