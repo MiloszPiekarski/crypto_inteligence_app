@@ -269,6 +269,8 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   gałęzi aktualnej (strict), CI PR trwa ponad 70 min, a `main` przesuwał się co godzinę, więc
   21.12 PR-y przenoszone kilka razy nie doczekały zielonego CI na aktualnym head (#450, #448).
   Zasady (wszystkie rozmowy, Mózg AI, ścieżka sygnałów, Codex, przegląd Dependabota):
+  (0) scalasz wyłącznie z etykietą `scalanie`, także gdy PR nie jest „behind” (21.12 o 21:39
+  scalenie bez etykiety unieważniło zielone CI PR-a, który trzymał kolejkę);
   (1) gałęzi nie aktualizujesz względem `main`, dopóki nie masz etykiety `scalanie`; wcześniej
   CI ma być skończone i zielone na dotychczasowej bazie (`ci-ok`, `gate-guard`, CodeQL);
   (2) bierzesz kolejkę: `gh api 'repos/MiloszPiekarski/crypto_inteligence_app/issues?labels=scalanie&state=open' --jq '.[].number'`;
