@@ -1076,8 +1076,8 @@ def ml_check_main(directory: str | None, artifact_id: str | None) -> int:
 _CONTINUITY_ROWS = (
     "SELECT a.name, b.symbol, (extract(epoch FROM e.as_of) * 1000)::bigint "
     "FROM evidence e JOIN agents a ON a.agent_id = e.agent_id "
-    "JOIN assets b ON b.asset_id = e.asset_id "
-    "WHERE e.horizon = '1d' AND e.as_of >= %s AND e.as_of < %s"
+    "JOIN assets b ON b.asset_id = e.asset_id JOIN assets q ON q.asset_id = e.quote_asset_id "
+    "WHERE e.horizon = '1d' AND q.symbol = %s AND e.as_of >= %s AND e.as_of < %s"
 )
 _PERP_BASES = (
     "SELECT DISTINCT b.symbol FROM instruments i JOIN assets b ON b.asset_id = i.base_asset_id "
@@ -1111,7 +1111,8 @@ def continuity_main(until: str | None, days: int) -> int:
     with _connect(_env("GOATCASH_DATABASE_URL"), read_only=True) as conn:
         start = datetime.fromtimestamp(start_ms / 1000, UTC)
         rows = [
-            (str(a), str(b), int(t)) for a, b, t in conn.execute(_CONTINUITY_ROWS, (start, end))
+            (str(a), str(b), int(t))
+            for a, b, t in conn.execute(_CONTINUITY_ROWS, (quote, start, end))
         ]
         perp = {str(r[0]) for r in conn.execute(_PERP_BASES, (quote,))}
     bases = [p.base for p in universe]
@@ -1123,7 +1124,7 @@ def continuity_main(until: str | None, days: int) -> int:
         end_ms=end_ms,
         excluded={"derivatives": set(bases) - perp},
     )
-    print(markdown(result))
+    print(markdown(result, days))
     if agent_set.disabled:
         print("BŁĄD: wyłączeni agenci nie mają dowodów (kryterium G7 dotyczy wszystkich)")
         return 1

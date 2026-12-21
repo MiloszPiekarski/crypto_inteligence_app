@@ -6,12 +6,15 @@ czyta bazy: worker dokłada do panelu szeregi wyrównane do siatki godzin
 (`attach_derivatives`), więc agent widzi je tak jak ceny, wyłącznie z wierszy `as_of ≤ t`.
 
 Wyrównanie (point-in-time): w wierszu `as_of_i` wartość to ostatni punkt giełdy z chwilą
-`ts ≤ as_of_i` i nie starszy niż `max_age` (funding: 9 h, rozliczenie co 8 h; OI: 2 h),
-inaczej NaN. Funding pary = średnia giełd z wartością, OI = suma giełd tylko, gdy obie giełdy
-mają wartość w tym wierszu, a gdy którejś brak w całej historii pary, to druga sama (inaczej
-zmiana OI mieszałaby zasięg giełd). Punkt z giełdy zapisany później z wcześniejszą chwilą
-(uzupełnianie historii) traktujemy jak znany w swojej chwili: stawka fundingu i OI z tej chwili
-są faktem rynkowym, nie prognozą.
+`ts ≤ as_of_i − AVAILABLE_AFTER_MS` (1 h: ingest zapisuje funding i OI w cyklu godzinowym po
+świecach, więc punkt z chwili ts jest w bazie najpóźniej przed następną pełną godziną; ta
+sama reguła na żywo i w walk-forward, recenzja PR 2, W2) i nie starszy niż `max_age` od tej
+granicy (funding: 9 h, rozliczenie co 8 h; OI: 2 h), inaczej NaN. Funding pary = średnia
+giełd z wartością, OI = suma giełd tylko, gdy obie giełdy mają wartość w tym wierszu, a gdy
+którejś brak w całej historii pary, to druga sama (inaczej zmiana OI mieszałaby zasięg
+giełd). Punkt z giełdy zapisany później z wcześniejszą chwilą (uzupełnianie historii)
+traktujemy jak znany w swojej chwili: stawka fundingu i OI z tej chwili są faktem rynkowym,
+nie prognozą.
 
 Odczyt przyrostowy (`DerivativesCache`): pierwszy odczyt `LOOKBACK_DAYS` dni (funding rok,
 OI 3 dni: OI służy tylko bieżącej zmianie 24 h), potem tylko od
@@ -21,6 +24,7 @@ i giełdę dla wszystkich par (bez nowego połączenia: to samo połączenie co 
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -39,6 +43,8 @@ TABLES = ("funding_rates", "open_interest")
 # 24 h (pamięć: OI co godzinę z 150 par przez rok to miliony punktów).
 LOOKBACK_DAYS = {"funding_rates": 400, "open_interest": 3}
 OVERLAP_MS = 2 * DAY_MS
+AVAILABLE_AFTER_MS = HOUR_MS
+FULL_RELOAD_MS = DAY_MS  # pełne przeładowanie raz na dobę (spóźnione pary, uzupełnianie wstecz)
 FUNDING_MAX_AGE_MS = 9 * HOUR_MS
 OI_MAX_AGE_MS = 2 * HOUR_MS
 
@@ -125,8 +131,17 @@ class DerivativesCache:
         self.lookback = dict(lookback_days if lookback_days is not None else LOOKBACK_DAYS)
         self._data: dict[tuple[str, str], dict[str, dict[int, float]]] = {}
         self._last: dict[tuple[str, str], int] = {}
+        self._full_at: int | None = None
 
     def refresh(self, now_ms: int) -> None:
+        """Doczytanie od ostatniej chwili w pamięci (minus zapas); raz na dobę pełne
+        przeładowanie okna: znacznik jest wspólny dla par, więc para nadrabiająca po dłuższej
+        przerwie albo uzupełnianie historii wstecz trafiłyby inaczej do pamięci dopiero po
+        restarcie procesu (recenzja PR 2, W1)."""
+        if self._full_at is None or now_ms - self._full_at >= FULL_RELOAD_MS:
+            self._data.clear()
+            self._last.clear()
+            self._full_at = now_ms
         for table in TABLES:
             if self.lookback.get(table, 0) <= 0:
                 continue
@@ -144,19 +159,23 @@ class DerivativesCache:
                     for old in [t for t in series if t < horizon]:
                         del series[old]
 
+    def bases(self, table: str, exchange: str) -> list[str]:
+        return list(self._data.get((table, exchange), {}))
+
     def points(self, table: str, exchange: str, base: str) -> Points:
         series = self._data.get((table, exchange), {}).get(base, {})
         return sorted(series.items())
 
 
 def align_last(points: Points, first_as_of_ms: int, n: int, max_age_ms: int) -> FloatArray:
-    """Ostatni punkt z chwilą ≤ as_of wiersza i nie starszy niż `max_age_ms` (NaN: brak)."""
+    """Ostatni punkt z chwilą ≤ as_of wiersza − 1 h (dostępność) i nie starszy niż
+    `max_age_ms` od tej granicy (NaN: brak)."""
     out = np.full(n, math.nan)
     if not points or n == 0:
         return out
     ts = np.asarray([p[0] for p in points], dtype=np.int64)
     values = np.asarray([p[1] for p in points], dtype=np.float64)
-    grid = first_as_of_ms + np.arange(n, dtype=np.int64) * HOUR_MS
+    grid = first_as_of_ms + np.arange(n, dtype=np.int64) * HOUR_MS - AVAILABLE_AFTER_MS
     k = np.searchsorted(ts, grid, side="right") - 1
     ok = k >= 0
     kk = np.where(ok, k, 0)
@@ -213,3 +232,16 @@ def attach_pair(panel: Panel, pair: Any, cache: DerivativesCache) -> Panel:
     histories = dict(panel.histories)
     histories[pair] = replace(hist, funding=funding, open_interest=oi)
     return Panel(panel.as_of_ms, histories)
+
+
+def digest(cache: DerivativesCache) -> str:
+    """SHA-256 wszystkich punktów w pamięci (skrót danych raportu walk-forward, recenzja
+    PR 2, W5: wynik agenta Derivatives zależy od fundingu, nie tylko od świec)."""
+    h = hashlib.sha256()
+    for table in TABLES:
+        for ex in EXCHANGES:
+            for base in sorted(cache.bases(table, ex)):
+                h.update(f"{table}|{ex}|{base}|".encode())
+                for ts, v in cache.points(table, ex, base):
+                    h.update(f"{ts}:{v!r};".encode())
+    return h.hexdigest()

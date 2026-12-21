@@ -27,6 +27,7 @@ from typing import Any, cast
 from goatcash.agents._impl.agents import Agent, AgentSpec, RiskAgent, RiskForecast, risk_forecast
 from goatcash.agents._impl.calibrate import fit_regime, fit_trend, risk_params
 from goatcash.agents._impl.derivatives import DerivativesCache, attach_derivatives
+from goatcash.agents._impl.derivatives import digest as derivatives_digest
 from goatcash.agents._impl.evidence import Evidence, iso, ms_to_dt
 from goatcash.agents._impl.panel import (
     DAY_MS,
@@ -252,6 +253,7 @@ def run_walk_forward(  # noqa: PLR0913 (cały przebieg w jednym miejscu, jawnie)
     if derivatives is not None:  # agent Derivatives (E7 pełne): funding do granicy danych
         derivatives.refresh(until_ms)
         panel = attach_derivatives(panel, derivatives)
+        digest = hashlib.sha256(f"{digest}|{derivatives_digest(derivatives)}".encode()).hexdigest()
     firsts = [h.first_as_of_ms for h in panel.histories.values() if h.n > 0]
     if not firsts:
         raise ValueError("brak danych")

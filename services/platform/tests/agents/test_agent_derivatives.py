@@ -46,16 +46,19 @@ DAY = 24 * H
 
 
 def test_align_last_point_in_time_and_age() -> None:
+    """Punkt z chwilą ts jest widoczny od wiersza as_of ≥ ts + 1 h (dostępność w bazie,
+    ta sama reguła na żywo i w walk-forward); wiek liczony od tej granicy."""
     first = T0
     pts = [(T0 + 2 * H, 1.0), (T0 + 2 * H + 1, 2.0), (T0 + 20 * H, 3.0)]
     out = align_last(pts, first, 24, 9 * H)
     assert math.isnan(out[0])
-    assert math.isnan(out[1])
-    assert out[2] == 1.0  # punkt w chwili as_of jest znany
-    assert out[3] == 2.0  # punkt 1 ms po as_of wiersza 2 widoczny dopiero w wierszu 3
-    assert out[11] == 2.0
-    assert math.isnan(out[12])  # 10 h bez nowego punktu > 9 h
-    assert out[20] == 3.0
+    assert math.isnan(out[2])  # punkt z chwili as_of jeszcze niewidoczny
+    assert out[3] == 1.0  # godzinę później jest
+    assert out[4] == 2.0  # punkt 1 ms po T0 + 2 h widoczny od wiersza 4
+    assert out[12] == 2.0
+    assert math.isnan(out[13])  # granica T0 + 12 h: ostatni punkt sprzed > 9 h
+    assert math.isnan(out[20])
+    assert out[21] == 3.0
 
 
 def _cache(
@@ -75,13 +78,14 @@ def test_pair_series_average_and_sum_rules() -> None:
         ("open_interest", "bybit", "BTC", "USDT"): [(T0 + k * H, 50.0) for k in range(10)],
     }
     funding, oi = pair_series(_cache(rows, now), "BTC", T0, 10)
-    assert funding[0] == pytest.approx(0.002)
-    assert funding[8] == pytest.approx((0.001 + 0.005) / 2)
-    assert oi[4] == 150.0
-    assert math.isnan(oi[7])  # OKX bez punktu w 2 h: suma byłaby z jednej giełdy
+    assert math.isnan(funding[0])  # dostępność po 1 h
+    assert funding[1] == pytest.approx(0.002)
+    assert funding[9] == pytest.approx((0.001 + 0.005) / 2)
+    assert oi[5] == 150.0
+    assert math.isnan(oi[8])  # OKX bez punktu w 2 h: suma byłaby z jednej giełdy
     only_bybit = {k: v for k, v in rows.items() if k[1] == "bybit"}
     _, oi2 = pair_series(_cache(only_bybit, now), "BTC", T0, 10)
-    assert oi2[7] == 50.0  # OKX bez historii: suma z jednej giełdy
+    assert oi2[8] == 50.0  # OKX bez historii: suma z jednej giełdy
 
 
 class _MutableSource:
@@ -230,3 +234,17 @@ def test_point_in_time_truncated_equals_full() -> None:
             assert a.p_up == b.p_up
             checked += 1
     assert checked > 15
+
+
+def test_daily_full_reload_picks_up_backfilled_history() -> None:
+    """Recenzja PR 2, W1: punkt dopisany wstecz poza zapasem 2 dni (uzupełnianie historii
+    albo para nadrabiająca po przerwie) trafia do pamięci najpóźniej po dobie."""
+    key = ("funding_rates", "bybit", "SOL", "USDT")
+    src = _MutableSource({key: [(T0 + 100 * DAY, 0.001)]})
+    cache = DerivativesCache(src, "USDT", lookback_days={"funding_rates": 30, "open_interest": 0})
+    cache.refresh(T0 + 101 * DAY)
+    src.rows[key] = [(T0 + 90 * DAY, 0.009), (T0 + 100 * DAY, 0.001)]
+    cache.refresh(T0 + 101 * DAY + H)  # przyrostowo: 90. dzień poza zapasem
+    assert [p[1] for p in cache.points(*key[:3])] == [0.001]
+    cache.refresh(T0 + 102 * DAY)  # doba od pełnego odczytu
+    assert [p[1] for p in cache.points(*key[:3])] == [0.009, 0.001]

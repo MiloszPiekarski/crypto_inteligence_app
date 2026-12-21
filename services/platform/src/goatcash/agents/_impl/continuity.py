@@ -81,7 +81,7 @@ def continuity(  # noqa: PLR0913 (wejścia raportu jawnie)
     return ContinuityResult(start_ms, end_ms, out)
 
 
-def markdown(result: ContinuityResult) -> str:
+def markdown(result: ContinuityResult, days: int = 14) -> str:
     lines = [
         f"Okno: {iso(ms_to_dt(result.start_ms))} – {iso(ms_to_dt(result.end_ms))}"
         f" ({result.hours} h)",
@@ -100,6 +100,8 @@ def markdown(result: ContinuityResult) -> str:
             lines.append(f"- {name}: pierwsze luki: {shown}{more}")
     lines.append("")
     lines.append(
-        "Wynik: 14 dni bez luk" if result.passed else "Wynik: są luki (kryterium G7 niespełnione)"
+        f"Wynik: {days} dni bez luk"
+        if result.passed
+        else "Wynik: są luki (kryterium G7 niespełnione)"
     )
     return "\n".join(lines)
