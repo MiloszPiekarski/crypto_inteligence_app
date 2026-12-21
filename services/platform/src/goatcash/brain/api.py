@@ -1,5 +1,11 @@
 """Publiczny interfejs modułu brain (Mózg AI, krok M3, etap E20c; ADR-0012)."""
 
+from goatcash.brain._impl.ensemble import (
+    LEVELS,
+    EnsembleConfig,
+    EnsemblePrediction,
+    QuantileEnsemble,
+)
 from goatcash.brain._impl.evidence import (
     AdaptiveConformal,
     bootstrap_p_value,
@@ -23,11 +29,15 @@ from goatcash.brain._impl.scanners import FAMILIES, ScanParams, episodes, scan
 __all__ = [
     "FAMILIES",
     "KNOWN_AFTER_MS",
+    "LEVELS",
     "AdaptiveConformal",
     "Candidate",
     "Costs",
+    "EnsembleConfig",
+    "EnsemblePrediction",
     "MinuteBars",
     "NoveltyDetector",
+    "QuantileEnsemble",
     "RLabel",
     "ScanParams",
     "bootstrap_p_value",
