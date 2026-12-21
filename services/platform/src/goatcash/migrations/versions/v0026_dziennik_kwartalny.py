@@ -9,8 +9,11 @@ Tabela `quarterly_ledger`: pierwszy sygnał każdego kontraktu (kup spot, sprzed
 trzymaj do wygaśnięcia; `signals/_impl/quarterly.py`) zapisany przed faktem: z cen świecy
 zamkniętej w `as_of`, najpóźniej 2 h po niej i przed wygaśnięciem (chwila zapisu z zegara bazy,
 wyzwalacz). Rozliczenie po wygaśnięciu: zamknięcie spotu i kontraktu na świecy kończącej się
-w chwili wygaśnięcia i wynik (`realized`) albo `void`, gdy cen brak. Rozliczony wpis się nie
-zmienia. Zapis kontem workera, odczyt kontem api.
+w chwili wygaśnięcia i wynik (`realized`) albo `void`, gdy cen brak. Rozliczenie sprawdza baza
+(audyt 21.12.2026, W1): ceny wyjścia bierze wyzwalacz z `futures_basis` (świeca
+`ts = expiry_at − 1 h`) i sam liczy wynik (liniowy jak S12a, odwrotny jak S24); `void` dopiero
+48 h po wygaśnięciu i tylko bez tej świecy. Rozliczony wpis się nie zmienia. Zapis kontem
+workera, odczyt kontem api.
 """
 
 from alembic import op
@@ -54,7 +57,11 @@ CREATE TABLE quarterly_ledger (
 );
 CREATE INDEX quarterly_ledger_open ON quarterly_ledger (expiry_at) WHERE status = 'open';
 
-CREATE FUNCTION quarterly_ledger_stamp() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION quarterly_ledger_stamp() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $$
+DECLARE
+    s double precision;
+    f double precision;
 BEGIN
     -- chwile zapisu i rozliczenia z zegara bazy w chwili instrukcji (jak dziennik wahań S27b);
     -- konto superużytkownika (testy migracji, naprawy) może podać je samo
@@ -81,6 +88,28 @@ BEGIN
         RAISE EXCEPTION 'quarterly_ledger: rozliczenie to wynik albo void';
     END IF;
     NEW.settled_at := clock_timestamp();
+    -- ceny wyjścia: świeca kończąca się w chwili wygaśnięcia (audyt W1: nie z ręki workera)
+    SELECT b.spot, b.future INTO s, f FROM futures_basis b
+     WHERE b.exchange = NEW.exchange AND b.contract = NEW.contract
+       AND b.ts = NEW.expiry_at - interval '1 hour';
+    IF NEW.status = 'settled' THEN
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'quarterly_ledger: brak świecy wyjścia w futures_basis';
+        END IF;
+        NEW.spot_exit := s;
+        NEW.future_exit := f;
+        NEW.realized := CASE NEW.contract_type
+            WHEN 'inverse' THEN NEW.future / NEW.spot * (s / f) - 1 - NEW.cost
+            ELSE (s - NEW.spot + NEW.future - f) / NEW.spot - NEW.cost
+        END;
+    ELSE
+        IF FOUND THEN
+            RAISE EXCEPTION 'quarterly_ledger: void przy cenach wyjścia';
+        END IF;
+        IF NEW.settled_at < NEW.expiry_at + interval '48 hours' THEN
+            RAISE EXCEPTION 'quarterly_ledger: void dopiero 48 h po wygaśnięciu';
+        END IF;
+    END IF;
     RETURN NEW;
 END $$;
 CREATE TRIGGER quarterly_ledger_stamp BEFORE INSERT OR UPDATE ON quarterly_ledger

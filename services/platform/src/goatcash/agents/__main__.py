@@ -342,7 +342,7 @@ def quarterly_step(w: WorkerWiring, now: int) -> None:
         return
     print(
         f"worker: dziennik kwartalny: zapisane {r.recorded}, rozliczone {r.settled}, "
-        f"bez cen (void) {r.voided}"
+        f"bez cen (void) {r.voided}, błędy: {'; '.join(r.failed) or 'nie'}"
     )
 
 

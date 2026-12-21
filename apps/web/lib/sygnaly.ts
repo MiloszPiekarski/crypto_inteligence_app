@@ -1057,8 +1057,8 @@ export const BADANIA: readonly Badanie[] = [
 export function dziennikKwartalnySlowami(d: QuarterlyLedger): string {
   if (d.entries.length === 0) {
     return (
-      "Jeszcze żaden kontrakt nie dał sygnału (premia po kosztach poniżej progu); pierwszy " +
-      "sygnał zapiszemy tu przed faktem i rozliczymy po wygaśnięciu."
+      "Dziennik nie ma jeszcze wpisów. Pierwszy sygnał (premia po kosztach powyżej progu) " +
+      "zapiszemy tu przed faktem i rozliczymy po wygaśnięciu."
     );
   }
   const otwarte = d.entries.filter((e) => e.status === "open").length;

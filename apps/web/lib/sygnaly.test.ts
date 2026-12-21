@@ -751,7 +751,7 @@ describe("dziennik kontraktów z datą wygaśnięcia (S26b)", () => {
       "zapisane sygnały: 2; czeka na wygaśnięcie: 1; rozliczone: 1, z zyskiem: 1.",
     );
     expect(dziennikKwartalnySlowami(dziennikKwBrak as unknown as QuarterlyLedger)).toContain(
-      "Jeszcze żaden kontrakt nie dał sygnału",
+      "Dziennik nie ma jeszcze wpisów.",
     );
   });
 });

@@ -8,8 +8,15 @@ obiecuje: każdy zapisany i rozliczony publicznie”).
 - **Rozliczenie po wygaśnięciu:** zamknięcie spotu i kontraktu na świecy kończącej się w chwili
   wygaśnięcia (przybliżenie rozliczenia: giełda rozlicza po średniej indeksu z 07:30–08:00 UTC,
   a w tym oknie sprzedajesz spot; w teście S12a różnica najwyżej 0,08%). Wynik na nominał jednej
-  nogi: (S_wyj − S_wej + F_wej − F_wyj) / S_wej − koszty, jak w eksperymencie
-  (`ml/sygnaly/kwartalne_eksperyment.py`). Bez cen do 48 h po wygaśnięciu: `void`.
+  nogi: kontrakt liniowy (Binance USDT-M) (S_wyj − S_wej + F_wej − F_wyj) / S_wej − koszty, jak
+  w `ml/sygnaly/kwartalne_eksperyment.py`; odwrotny (Deribit, rozliczany w BTC/ETH)
+  F_wej / S_wej · S_wyj / F_wyj − 1 − koszty, jak w `ml/sygnaly/s24_deribit.py` (cena rozliczenia
+  przybliżona zamknięciem świecy wyjścia; audyt 21.12.2026, W2). Bez cen do 48 h po wygaśnięciu:
+  `void`. Świecę wyjścia zapisuje ingest (`marketdata/_impl/quarterly.py`, pamięć kontraktów po
+  wygaśnięciu; audyt K1).
+- **Rozliczenie sprawdza baza** (audyt W1): wyzwalacz bierze ceny wyjścia z `futures_basis`
+  i sam liczy wynik tym samym wzorem; `void` przyjmuje dopiero 48 h po wygaśnięciu i tylko bez
+  świecy wyjścia. Błąd jednego wpisu nie zatrzymuje pozostałych (audyt D1).
 """
 
 from __future__ import annotations
@@ -57,7 +64,10 @@ class LedgerEntry:
 
 
 def realized(e: LedgerEntry, spot_exit: float, future_exit: float) -> float:
-    """Wynik na nominał jednej nogi po kosztach (jak w eksperymencie S12a)."""
+    """Wynik na nominał jednej nogi po kosztach: liniowy jak w S12a, odwrotny jak w S24 (ten sam
+    wzór liczy wyzwalacz bazy, migracja 0026)."""
+    if e.contract_type == "inverse":
+        return e.future / e.spot * (spot_exit / future_exit) - 1 - e.cost
     return (spot_exit - e.spot + e.future - future_exit) / e.spot - e.cost
 
 
@@ -66,6 +76,7 @@ class LedgerRun:
     recorded: int
     settled: int
     voided: int
+    failed: tuple[str, ...] = ()  # wpisy, których zapis albo rozliczenie się nie udało
 
 
 class QuarterlyLedgerStore(Protocol):
@@ -193,12 +204,13 @@ class PostgresQuarterlyLedger:
         return [_entry(r) for r in self._db.run(lambda c: c.execute(sql).fetchall())]
 
     def settle(self, e: LedgerEntry, status: str, spot: float | None, future: float | None) -> None:
-        r = None if spot is None or future is None else realized(e, spot, future)
+        """Ceny wyjścia i wynik wpisuje wyzwalacz bazy z `futures_basis` (audyt W1); `spot`
+        i `future` służą tylko magazynowi w pamięci."""
+        del spot, future
         sql: LiteralString = (
-            "UPDATE quarterly_ledger SET status = %s, spot_exit = %s, future_exit = %s, "
-            "realized = %s WHERE entry_id = %s AND status = 'open'"
+            "UPDATE quarterly_ledger SET status = %s WHERE entry_id = %s AND status = 'open'"
         )
-        self._db.run(lambda c: c.execute(sql, (status, spot, future, r, e.entry_id)))
+        self._db.run(lambda c: c.execute(sql, (status, e.entry_id)))
 
     def entries(self, limit: int) -> list[LedgerEntry]:
         sql: LiteralString = _SELECT + " ORDER BY as_of DESC LIMIT %s"
@@ -230,6 +242,7 @@ class QuarterlyLedgerJob:
 
     def run(self, now_ms: int) -> LedgerRun:
         recorded = 0
+        failed: list[str] = []
         for cfg in self.cfgs:
             rows = self.reader.latest(self.quote, cfg.exchange, now_ms - READ_BACK_MS)
             for v in quarterly_views(cfg, rows, now_ms):
@@ -249,16 +262,22 @@ class QuarterlyLedgerJob:
                     annual=v.annual,
                     cost=cfg.cost,
                 )
-                recorded += int(self.store.insert(e))
+                try:  # np. zapis tuż po granicy 2 h według zegara bazy: reszta idzie dalej
+                    recorded += int(self.store.insert(e))
+                except Exception as exc:
+                    failed.append(f"{e.exchange}:{e.contract} zapis: {type(exc).__name__}")
         settled = voided = 0
         for e in self.store.open_entries():
             if now_ms < e.expiry_ms + SETTLE_AFTER_MS:
                 continue
-            row = self.store.exit_row(e, self.quote)
-            if row is not None:
-                self.store.settle(e, "settled", row.spot, row.future)
-                settled += 1
-            elif now_ms >= e.expiry_ms + VOID_AFTER_MS:
-                self.store.settle(e, "void", None, None)
-                voided += 1
-        return LedgerRun(recorded, settled, voided)
+            try:
+                row = self.store.exit_row(e, self.quote)
+                if row is not None:
+                    self.store.settle(e, "settled", row.spot, row.future)
+                    settled += 1
+                elif now_ms >= e.expiry_ms + VOID_AFTER_MS:
+                    self.store.settle(e, "void", None, None)
+                    voided += 1
+            except Exception as exc:  # wraca w następnej godzinie
+                failed.append(f"{e.exchange}:{e.contract} rozliczenie: {type(exc).__name__}")
+        return LedgerRun(recorded, settled, voided, tuple(failed))
