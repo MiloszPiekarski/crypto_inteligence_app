@@ -22,7 +22,7 @@ checks:
     name: "event study: nadwyżkowe stopy zwrotu z modelu rynku zgodne z niezależnym przeliczeniem do 1e-9 na 20 zdarzeniach, przykład ręczny, okno estymacji bez świecy zdarzenia, brak zaglądania w przyszłość (F-21)"
     run: make -s events-study-test
   - id: events-memory
-    name: "pamięć zdarzeń: odpowiedniki tylko z reakcją znaną w chwili replay (właściwości, Hypothesis), replay = na żywo, rozkład reakcji i „ile już w cenie” liczone ręcznie (F-21)"
+    name: "pamięć zdarzeń: odpowiedniki tylko z reakcją znaną w chwili replay (właściwości, Hypothesis), replay = na żywo, rozkład reakcji i „ile już w cenie” liczone ręcznie; model fazy reakcji: Brier i ECE ręcznie, walk-forward bez wycieku (F-21)"
     run: make -s events-memory-test
   - id: events-verifier
     name: "weryfikator na 100 przypadkach: 0 fałszywych potwierdzonych, ≥ 90% prawdziwych potwierdzonych; dementi, przejęte konta, niezależność po właścicielu, zasady wobec osób; wiarygodność źródeł 90/60/30%; mapa powiązań zgodna z uniwersum (F-21)"

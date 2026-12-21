@@ -470,7 +470,7 @@ events-study-test: ## [C] event study zgodne z niezależnym przeliczeniem do 1e-
 	uv run pytest --no-cov services/platform/tests/events/test_events_study.py
 
 events-memory-test: ## [C] pamięć zdarzeń bez wycieku, rozkład reakcji, faza reakcji (G10a, F-21)
-	uv run pytest --no-cov services/platform/tests/events/test_events_memory.py
+	uv run pytest --no-cov services/platform/tests/events/test_events_memory.py services/platform/tests/events/test_events_reaction.py
 
 events-verifier-test: ## [C] weryfikator: 0 fałszywych potwierdzonych na 100 przypadkach, wiarygodność źródeł (G10a, F-21)
 	uv run pytest --no-cov services/platform/tests/events/test_events_verifier.py services/platform/tests/events/test_events_exposure.py
