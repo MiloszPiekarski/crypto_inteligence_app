@@ -451,8 +451,9 @@ jobs:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
         # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
         # (gates/G20a.yaml, blok evidence); 20b: krok M2 (E20b, decyzja M51), raport
-        # laboratorium na historii (gates/G20b.yaml, blok evidence)
-        gate: ["20a", "20b"]
+        # laboratorium na historii (gates/G20b.yaml, blok evidence); 20c: krok M3 (E20c),
+        # raport zamrożonego okresu (gates/G20c.yaml, blok evidence)
+        gate: ["20a", "20b", "20c"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

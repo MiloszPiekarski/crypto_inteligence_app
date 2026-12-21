@@ -51,6 +51,7 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G10p:llm-eval",
         "G20a:stream-report",
         "G20b:lab-report",
+        "G20c:brain-frozen",
     } <= set(evidence_rules())
 
 
@@ -1465,11 +1466,12 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
     assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
 
 
-def test_brain_study_is_offline_readonly_and_fails_loudly() -> None:
-    """Badanie M3 (krok M3 c): ten sam kontener co lab-report, polecenie brain study,
-    pipefail (błąd ssh nie znika za `tee`)."""
-    text = (WF / "brain-study.yml").read_text(encoding="utf-8")
-    wf = load_wf("brain-study.yml")
+@pytest.mark.parametrize("name", ["brain-study.yml", "brain-frozen.yml"])
+def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
+    """Badanie M3 (krok M3 c) i jedna próba na zamrożonym okresie (dowód G20c): ten sam
+    kontener co lab-report, polecenie brain study, pipefail (błąd ssh nie znika za `tee`)."""
+    text = (WF / name).read_text(encoding="utf-8")
+    wf = load_wf(name)
     assert wf["on"] == {"workflow_dispatch": None}
     assert wf["permissions"] == {}
     job = job_by_name(wf, "report")
@@ -1489,5 +1491,6 @@ def test_brain_study_is_offline_readonly_and_fails_loudly() -> None:
     assert runs.count(" -v ") == 2
     assert "${{" not in runs
     assert steps[-1].get("if") == "always()"
+    assert ("--frozen" in runs) == (name == "brain-frozen.yml")
     for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
         assert forbidden not in text

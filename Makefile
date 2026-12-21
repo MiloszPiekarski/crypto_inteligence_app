@@ -227,6 +227,21 @@ lab-features-test: ## Mózg AI M2: cechy minutowe fm-1 (referencja 1e-9, bez zag
 lab-stats-test: ## Mózg AI M2: rejestr prób, DSR i PBO niezależnie, Monte Carlo, strategie odniesienia, raport laboratorium (G20b)
 	uv run pytest --no-cov services/platform/tests/backtest/test_lab_stats.py services/platform/tests/backtest/test_lab_registry_baselines.py services/platform/tests/backtest/test_lab_report.py
 
+# Mózg AI, krok M3 (E20c, ADR-0012): bramka G20c (testy.md 3c); część na serwerze: dowód
+# z workflow brain-frozen.yml (raport zamrożonego okresu, gates/G20c.yaml).
+.PHONY: brain-labels-test brain-components-test brain-signal-test brain-study-test
+brain-labels-test: ## Mózg AI M3: etykiety w R = silnik M2 świeca po świecy, skanery, epizody (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_labels_scanners.py
+
+brain-components-test: ## Mózg AI M3: zespół, ACI/EnbPI, kalibracja, Venn-Abers, nowość, dowód, meta-labeling, klasy (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_ensemble.py services/platform/tests/brain/test_evidence_novelty.py services/platform/tests/brain/test_calibration_classes.py services/platform/tests/brain/test_windows_enbpi.py
+
+brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewaga wykryta w ≥ 80% (zasada 8, G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_signal_and_noise.py
+
+brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
+
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py

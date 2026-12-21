@@ -61,3 +61,20 @@ def test_cli_study_fails_without_history(tmp_path: Path) -> None:
     (tmp_path / "okx" / "perp" / "BRAK-USDT").mkdir(parents=True)
     args = ["--history-root", str(tmp_path), "--registry", str(tmp_path / "r.jsonl")]
     assert study_from_args(args) == 1
+
+
+def test_frozen_period_is_a_single_trial(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_history(tmp_path, "AAA-USDT", FROZEN_DAYS + 80, 3)
+    reg = tmp_path / "trials.jsonl"
+    args = ["--history-root", str(tmp_path), "--registry", str(reg), "--json", "--frozen"]
+    assert study_from_args([*args, "--families", "breakout"]) == 0
+    first = json.loads(capsys.readouterr().out)["pairs"]["AAA-USDT"]["families"]["breakout"]
+    assert not str(first.get("status", "")).startswith("odrzucone")
+    entries = TrialRegistry(reg).family("m3-frozen-breakout")
+    assert len(entries) == 1
+    assert study_from_args([*args, "--families", "breakout"]) == 0
+    again = json.loads(capsys.readouterr().out)["pairs"]["AAA-USDT"]["families"]["breakout"]
+    assert again["status"].startswith("odrzucone")
+    assert len(TrialRegistry(reg).family("m3-frozen-breakout")) == 1  # bez drugiej próby

@@ -39,6 +39,7 @@ from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
 
 FloatArray = npt.NDArray[np.float64]
 ARCHIVAL = tuple(f.name for f in MINUTE_FEATURES if f.origin == "archival")
+REGIME_FEATURE = "rv_240"
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,9 +151,22 @@ def study_family(
     proof = model.predict(x[w.proof])
     lo_p, med_p, hi_p = proof.band()
     order = np.argsort(dec[w.proof], kind="stable")
-    hits: list[bool] = []
+    hit_of = np.zeros(len(w.proof), dtype=bool)
     for k in order:
-        hits.append(aci.settle(float(lo_p[k]), float(hi_p[k]), float(y[w.proof][k])))
+        hit_of[k] = aci.settle(float(lo_p[k]), float(hi_p[k]), float(y[w.proof][k]))
+    hits = hit_of.tolist()
+    # reżim zmienności: tercyle `rv_240` z okna treningu (bez zaglądania w dowód)
+    rv = ARCHIVAL.index(REGIME_FEATURE)
+    cuts = np.nanquantile(x[w.train][:, rv], [1 / 3, 2 / 3])
+    regime = np.where(
+        np.isnan(x[w.proof][:, rv]),
+        "brak",
+        np.where(
+            x[w.proof][:, rv] <= cuts[0],
+            "niska",
+            np.where(x[w.proof][:, rv] <= cuts[1], "średnia", "wysoka"),
+        ),
+    )
     agree = proof.agreement()
     chosen = (agree >= cfg.min_agree) & (med_p > 0)
     base = y[w.proof]
@@ -162,15 +176,18 @@ def study_family(
         series.append(with_ml.tolist())
     ev = families_evidence(series)
     by_year: dict[str, dict[str, float]] = {}
-    for t, r, c in zip(dec[w.proof], base, chosen, strict=True):
-        row = by_year.setdefault(
-            str(_year(int(t))), {"n": 0, "sum_r": 0.0, "n_ml": 0, "sum_r_ml": 0.0}
-        )
-        row["n"] += 1
-        row["sum_r"] += float(r)
-        if c:
-            row["n_ml"] += 1
-            row["sum_r_ml"] += float(r)
+    by_regime: dict[str, dict[str, float]] = {}
+    for t, r, c, h, g in zip(dec[w.proof], base, chosen, hit_of, regime, strict=True):
+        for table, key in ((by_year, str(_year(int(t)))), (by_regime, str(g))):
+            row = table.setdefault(
+                key, {"n": 0, "sum_r": 0.0, "n_ml": 0, "sum_r_ml": 0.0, "covered": 0}
+            )
+            row["n"] += 1
+            row["sum_r"] += float(r)
+            row["covered"] += int(h)
+            if c:
+                row["n_ml"] += 1
+                row["sum_r_ml"] += float(r)
     return {
         **out,
         "status": "ok",
@@ -190,10 +207,18 @@ def study_family(
             else {"n": int(with_ml.size)}
         ),
         "difference": _difference(base, chosen),
-        "years": {
-            k: {kk: round(vv, 4) for kk, vv in v.items()} for k, v in sorted(by_year.items())
-        },
+        "years": _rounded(by_year),
+        "regimes": _rounded(by_regime),
     }
+
+
+def _rounded(table: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    """Wiersze tabeli z pokryciem warunkowym (zasada 7: w każdym roku i koszyku wahań)."""
+    out: dict[str, dict[str, float]] = {}
+    for key, row in sorted(table.items()):
+        out[key] = {k: round(v, 4) for k, v in row.items()}
+        out[key]["coverage_80"] = round(row["covered"] / row["n"], 4) if row["n"] else 0.0
+    return out
 
 
 def _difference(base: FloatArray, chosen: npt.NDArray[np.bool_]) -> dict[str, float] | None:

@@ -67,22 +67,39 @@ def study_pair(  # noqa: PLR0913, PLR0917
     families: Sequence[str],
     registry: TrialRegistry,
     code: str,
+    *,
+    frozen: bool = False,
 ) -> dict[str, Any]:
+    """Bez `frozen`: dane przed zamrożonym okresem, okna 60/20/20%. Z `frozen`: jedna próba
+    na zamrożonym okresie (dowód = ostatnie `FROZEN_DAYS` dni, trening i kalibracja = 75/25%
+    okresu wcześniej); powtórka dla tej samej pary i rodziny jest odrzucana."""
     full = load_candles(root, exchange, market, symbol)
     end = int(full["ts_ms"][-1])
     frozen_start = end - FROZEN_DAYS * DAY_MS
-    frame = full.filter(pl.col("ts_ms") < frozen_start)  # zamrożony okres nietknięty
-    if frame.height < 10 * 1440:
+    before = full.filter(pl.col("ts_ms") < frozen_start)
+    if before.height < 10 * 1440:
         return {"error": "za krótka historia przed zamrożonym okresem"}
-    first = int(frame["ts_ms"][0])
+    first = int(before["ts_ms"][0])
     span = frozen_start - first
-    t_calib, t_proof = first + int(0.6 * span), first + int(0.8 * span)
+    if frozen:
+        frame = full
+        t_calib, t_proof = first + int(0.75 * span), frozen_start
+    else:
+        frame = before  # zamrożony okres nietknięty
+        t_calib, t_proof = first + int(0.6 * span), first + int(0.8 * span)
     perp = market == "perp"
     funding = load_funding(root, exchange, symbol) if perp else None
     params = ScanParams()
     cands = scan(frame, perp=perp, funding=funding, params=params)
-    out: dict[str, Any] = {"frozen_from_ms": frozen_start, "families": {}}
+    out: dict[str, Any] = {"frozen_from_ms": frozen_start, "frozen": frozen, "families": {}}
+    pair_name = f"{exchange}-{market}-{symbol}"
     for family in families:
+        trial_family = f"m3-frozen-{family}" if frozen else f"m3-{family}"
+        if frozen and any(e["name"] == pair_name for e in registry.family(trial_family)):
+            out["families"][family] = {
+                "status": "odrzucone: zamrożony okres już użyty (jedna próba)"
+            }
+            continue
         cfg = StudyConfig(
             family=family,
             t_calib=t_calib,
@@ -91,10 +108,10 @@ def study_pair(  # noqa: PLR0913, PLR0917
             perp=perp,
         )
         trial = Trial(
-            f"m3-{family}",
-            f"{exchange}-{market}-{symbol}",
+            trial_family,
+            pair_name,
             {"min_agree": cfg.min_agree, "n_models": cfg.ensemble.n_models},
-            (first, frozen_start),
+            (first, end + 60_000 if frozen else frozen_start),
             code,
             f"{exchange}/{market}/{symbol}:{frame.height}",
         )
@@ -158,6 +175,9 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--symbols", nargs="+")
     parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=FAMILIES)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--frozen", action="store_true", help="jedna próba na zamrożonym okresie (G20c)"
+    )
     args = parser.parse_args(argv)
     started = time.monotonic()
     registry = TrialRegistry(args.registry)
@@ -165,7 +185,7 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
     base = args.history_root / args.exchange / args.market
     symbols = args.symbols or sorted(p.name for p in base.iterdir() if p.is_dir())
     code = code_hash(module_sources(Path(__file__).parent))
-    report: dict[str, Any] = {"code_hash": code, "pairs": {}}
+    report: dict[str, Any] = {"code_hash": code, "frozen": args.frozen, "pairs": {}}
     for symbol in symbols:
         try:
             report["pairs"][symbol] = study_pair(
@@ -176,6 +196,7 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
                 args.families,
                 registry,
                 code,
+                frozen=args.frozen,
             )
         except FileNotFoundError as exc:
             report["pairs"][symbol] = {"error": str(exc)}

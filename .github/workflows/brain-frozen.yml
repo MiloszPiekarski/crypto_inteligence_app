@@ -1,0 +1,62 @@
+# Mózg AI, krok M3 c, dowód G20c: jedna próba każdej rodziny na zamrożonym okresie (ostatnie
+# 182 dni historii), python -m goatcash.brain study --frozen. Rejestr prób odrzuca powtórkę
+# dla tej samej pary i rodziny, więc drugi przebieg nie zmienia wyniku. Raport zapisany
+# niezależnie od wyniku (część techniczna G20c), według lat i reżimów zmienności.
+# Uruchamiać tylko świadomie, po domknięciu rodzin na walk-forward (brain-study).
+name: brain-frozen
+
+# Bez wejść ręcznych (dowód bramki G20b, test_evidence_workflow_cannot_pass_by_accident):
+# stała konfiguracja, kontrakty wieczyste OKX i Bybit (short możliwy), wszystkie pary historii.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: brain-frozen
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: report
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: jedna próba na zamrożonym okresie (historia tylko do odczytu, rejestr prób na labdata)
+        # pipefail: błąd ssh, dockera, timeout albo kod 1 raportu (brak par albo historii) oblewa
+        # krok, zamiast zniknąć za `tee` (recenzja G20b, uwaga 1). Uruchamiać po wdrożeniu obrazu
+        # z punktem /data/lab (inaczej nowy wolumen labdata dostałby właściciela root).
+        run: |
+          set -o pipefail
+          mkdir -p out
+          for exchange in okx bybit; do
+            ssh goatcash-staging \
+              "tag=\"\$(cat /srv/goatcash/compose/.image-tag)\" && echo \"obraz: \$tag\" >&2 && docker run --rm --name goatcash-brain-frozen --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro -v goatcash_labdata:/data/lab \"ghcr.io/miloszpiekarski/goatcash-platform:\$tag\" timeout 6600 python -m goatcash.brain study --json --history-root /data/stream/history --registry /data/lab/trials.jsonl --exchange $exchange --market perp --frozen" \
+              | tee "out/brain-frozen-$exchange.md"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brain-frozen
+          path: out/
+          retention-days: 90
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
