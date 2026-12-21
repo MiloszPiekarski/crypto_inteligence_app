@@ -170,6 +170,10 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
     antialias: false,
     preserveDrawingBuffer: false,
     powerPreference: "high-performance",
+    // Firefox przy WebGL liczonym na procesorze zwraca wtedy null (tryb bez WebGL); w CI
+    // Firefox z cząstkami na procesorze ulegał awarii strony Laboratorium (G12). Nazwy
+    // renderera niżej nie zawsze zdradzają renderer programowy (Firefox ją ogólnikuje)
+    failIfMajorPerformanceCaveat: true,
   });
   if (!gl) return null;
   // renderer programowy (bez GPU): tryb bez WebGL zamiast cząstek na procesorze (lib/kino/gpu.ts)
