@@ -15,8 +15,9 @@ Protokół (tylko serwer → klient, JSON):
 
 Ochrona (dane publiczne, bez logowania, jak `GET /v1/brain/data-status`; recenzja
 `docs/recenzje/produkt-02-logi-websocket-recenzja.md`, W1–W3, N2):
-- `Origin` tylko panelu (`security.APP_ORIGIN`) albo brak (klient spoza przeglądarki): obca
-  strona nie każe przeglądarkom odwiedzających zajmować miejsc; inaczej 1008;
+- `Origin` tylko panelu (`app.state.app_origin`, `GOATCASH_APP_ORIGIN`) albo brak (klient
+  spoza przeglądarki): obca strona nie każe przeglądarkom odwiedzających zajmować miejsc;
+  inaczej 1008;
 - adres klienta z nagłówka od Caddy sprawdzony jak w limitach zapytań (`ipaddress`); przy
   wymaganym adresie (`GOATCASH_REQUIRE_CLIENT_IP=1`) brak albo zły nagłówek: 1008;
 - każde połączenie liczy się do limitu odczytu (`auth.LIMITS["read"]`, jak każde `GET`):
@@ -50,7 +51,6 @@ from starlette.websockets import WebSocketState
 
 from goatcash.http_api import brain
 from goatcash.http_api.auth import CLIENT_IP_HEADER, LIMITS
-from goatcash.http_api.security import APP_ORIGIN
 from goatcash.users.api import RateLimitStore, Rule, check, net_subject
 
 log = logging.getLogger("goatcash.api.stream")
@@ -187,7 +187,7 @@ async def stream(ws: WebSocket) -> None:
     limits: dict[str, float] = state.stream_limits
     await ws.accept()
     origin = ws.headers.get("origin")
-    if origin is not None and origin != APP_ORIGIN:
+    if origin is not None and origin != getattr(state, "app_origin", None):
         await ws.close(code=CLOSE_POLICY, reason="obce źródło")
         return
     ip = _ip(ws)
