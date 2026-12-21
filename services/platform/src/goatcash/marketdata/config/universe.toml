@@ -11,6 +11,9 @@
 # Format TOML (tomllib ze standardowej biblioteki, bez dodatkowej zależności).
 # Zmiana listy = zmiana zakresu danych (raport kompletności G4p liczy się z tej listy).
 start = "2023-01-01T00:00:00Z"
+# E4-6 (rozmowa 03, 20.12.2026): historia świec 1 h wstecz od 2019 (od notowania pary, jeśli
+# później); pobieranie wstecz tylko z GOATCASH_HISTORY_BACKFILL=1 (kilka okien na cykl).
+history_from = "2019-01-01T00:00:00Z"
 timeframe = "1h"
 
 [exchanges]

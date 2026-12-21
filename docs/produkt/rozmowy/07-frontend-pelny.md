@@ -26,7 +26,7 @@ w `docs/produkt/koordynacja.md`, tabela „Aktywne rozmowy”. Nie możesz im pr
 - **stan rozmowy prowadzisz we własnym pliku `docs/produkt/stan/07.md`** (tworzysz go
   w pierwszym PR; tylko twój, więc bez konfliktów z innymi rozmowami); w `docs/stan-pracy.md`
   nie piszesz: sekcja „Ścieżka produktu: koordynacja” już wskazuje ten plik;
-- gałęzie `claude/E12-<opis>`, etykiety PR: `E12b`/`E12c` (G6, G9, G10, G11); pierwszy PR przywraca też `E12d` do pełnego;
+- gałęzie `claude/E12-<opis>`, etykiety PR: `E12b`/`E12c` (pełne: G6, G9, G10, G11; od 20.12.2026 wpis przejściowy G6, G19b); `E12d` zostaje przejściowe (G19b) do dowodu G6, G9, G10, G11 — nie przywracasz go;
 - tabel w `koordynacja.md` nie edytujesz (prowadzi je rozmowa 01); start, gałęzie i koniec
   zapisujesz w swoim pliku stanu;
 - **mało CI:** pełne CI trwa ok. godziny. Pracujesz lokalnie (`uv run pytest` właściwych
@@ -76,13 +76,27 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
 
 ## 3. Warunek startu
 
+**Od 20.12.2026 (reguła przyspieszenia, ADR-0013 „Zmiany”, decyzja właściciela
+„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu. Nie obowiązują tylko warunki startu **dotyczące pełnych bramek
+G4–G18** (etykieta etapu przechodzi `gate-guard` dzięki wpisowi przejściowemu w
+`gates/requirements.yaml`). Pozostałe warunki niżej obowiązują bez zmian: budżet LLM (W3)
+i praca na atrapie do jego zatwierdzenia, kroki Mózgu AI (M2, M5: budujesz tylko to, co od nich
+nie zależy, i niczego od nich nie przejmujesz), klucze i konta właściciela, `terraform apply`,
+DNS i wszystko, co kosztuje. Zaliczenie etapu nadal wymaga pełnej bramki z kryteriami
+z `testy.md`, a jej dowód dopiero po dowodach bramek, od których zależy. Pracujesz na tym, co
+dziś jest na `main`, i zapisujesz w pliku stanu, co sprawdzisz ponownie po zaliczeniu bramek
+poprzednich etapów. Do 24.12.2026 16:00 UTC obowiązuje zasada tygodnia pomiaru G20a
+(`koordynacja.md`, „CI i wdrożenie”): bez nowych usług, zadań cyklicznych, skanów i raportów
+na stagingu, scalenia poza pierwszymi 10 minutami godziny. Gałąź aktualizujesz względem `main`
+tuż przed scaleniem, przy zielonym CI (przy wielu rozmowach naraz każde scalenie wymusza
+ponowne CI innych).
+
 **Po G6, G9, G10 i G11** (sprawdź `docs/gates/G6.passed.json`, `G9`, `G10`, `G11` na `main`).
 Wcześniej frontend zmienia tylko trwająca rozmowa interfejsu E12d (poprawki sceny pod
-etykietą `E12d`, reguła przejściowa: G19b); praca pełnego E12 przed tymi bramkami byłaby
-obejściem kolejności (recenzja przełącznika, ustalenie 1). **Twój pierwszy PR przywraca
-w `gates/requirements.yaml` wpis `E12d` do pełnego** (G6, G9, G10, G11; koniec reguły
-przejściowej, ADR-0013 pkt 4) z symulacją `gate_guard` dla otwartych PR-ów
-(`koordynacja.md`) i niezależnym recenzentem. Gdy rozmowa E12d jeszcze trwa, uzgodnij
+etykietą `E12d`, reguła przejściowa: G19b); od reguły przyspieszenia (20.12.2026) pełne E12
+idzie równolegle pod `E12b`/`E12c`. **Nie przywracasz** pełnego wpisu `E12d`: zostaje
+przejściowy (G19b) i wraca do pełnego dopiero po dowodzie G6, G9, G10, G11 (inaczej PR-y
+z `E12d` byłyby czerwone). Gdy rozmowa E12d jeszcze trwa, uzgodnij
 podział plików (zapis w obu plikach stanu). Widoki zależne od Mózgu AI (karta decyzji,
 Bot) dopiero po kroku M5.
 
@@ -118,13 +132,13 @@ osłabiasz; próg, którego nie da się osiągnąć, zostaje niezaliczony z uczc
 
 ## 6. Pliki: twoje i nie twoje
 
-- **Twoje** (tylko ty je zmieniasz w czasie tej rozmowy): `apps/web/` poza plikami sygnałów i Mózgu AI, `docs/frontend-kinowy/`, wpis `E12d` w `gates/requirements.yaml` (przywrócenie w pierwszym PR).
+- **Twoje** (tylko ty je zmieniasz w czasie tej rozmowy): `apps/web/` poza plikami sygnałów i Mózgu AI, `docs/frontend-kinowy/`, (wpisu `E12d` w `gates/requirements.yaml` nie zmieniasz do dowodu G6, G9, G10, G11).
 - **Nie dotykasz:** `apps/web/components/{PlanTransakcji,WykresPrzyszlosci}.tsx`, `apps/web/app/sygnaly/`, `apps/web/lib/sygnaly.ts` (E19), ekrany karty decyzji (M5), backend.
 - Pliki wspólne (`koordynacja.md`, „Pliki wspólne”): tylko własne sekcje i minimalne miejsca.
 
 ## 7. Podział na PR-y (propozycja, popraw według faktów)
 
-1. **PR 1 (E12b, kontrola bramek + część A):** przywrócenie `E12d`, przeglądarki, regresja
+1. **PR 1 (E12b, część A):** przeglądarki, regresja
    wizualna, Lighthouse, EN, motywy, PWA, `gates/G12.yaml`.
 2. **PR 2 (E12b):** widoki (B).
 3. **PR 3 (E12b):** sesje z osobami (protokół, raport), dowód G12.

@@ -1,6 +1,7 @@
 """Testy gate-guard i gate_pass: dowód bramki nie może zostać przyjęty na słowo."""
 
 import hashlib
+import itertools
 import json
 import re
 from collections.abc import Callable
@@ -195,8 +196,6 @@ def test_requirements_cover_every_stage_label() -> None:
 # Mózg AI (ADR-0012, decyzja M11; tabela „Ścieżka Mózgu AI”): pełne bramki w obu mapach.
 MOZG_AI = {
     "E20a": ["G19a"],
-    "E20b": ["G20a"],
-    "E20c": ["G20b"],
     "E21a": ["G20c"],
     "E21b": ["G21a"],
     "E21c": ["G21b"],
@@ -208,19 +207,40 @@ WORK_STAGES = {
     *("E19a", "E19b", "E19c"),
     # Mózg AI (ADR-0012, decyzja M11): w obu mapach, bo aktywna jest `produkt`.
     *MOZG_AI,
+    *("E20b", "E20c"),  # wpisy przejściowe decyzji M51, też w obu mapach
 }
 
 
 # Powrót do ścieżki produktu (ADR-0013, 16.12.2026): aktywna mapa `produkt`. Reguła
 # przejściowa: etykiety trwających rozmów (E19, Mózg AI, interfejs E12d) wymagają zaliczonej
 # pełnej bramki, która przechodnio poświadcza ich bramki pracy z mapy `praca`; docelowe wpisy
-# w komentarzu `gates/requirements.yaml`. Etapy E4–E18 poza E11 i E12d mają pełne zależności
-# z roadmapy.
+# w komentarzu `gates/requirements.yaml`. Od 20.12.2026 (reguła przyspieszenia) przejściowe są
+# też etapy E5–E13 i E15–E18; pełne zostają E4, E6, E12a i E14a–E14c.
 TRANSITIONAL = {
     "E11": ["G19a"],  # pełne: G5, G9 (G19a wymagała G9p, G11p; G11p: G5p, G9p)
     "E12d": ["G19b"],  # pełne: G6, G9, G10, G11 (G19b wymagała G12p3; G12p3: G6p2, G12p, G12p2)
     "E19a": ["G19a"],  # pełne: G9, G11
     "E19b": ["G19a", "G19b"],  # pełne: G12, G19a
+    # Mózg AI, decyzja M51 (polecenie właściciela 20.12.2026: M2 i M3 bez czekania na bramki)
+    "E20b": ["G19a"],  # pełne: G20a
+    "E20c": ["G19a"],  # pełne: G20b
+    # Reguła przyspieszenia (ADR-0013 „Zmiany” 20.12.2026, decyzja właściciela „nie czekamy az
+    # jakies bramki sie zrobia”): start rozmów 03–11 bez czekania na pełne bramki poprzednich
+    # etapów; kryteria pełnych bramek bez zmian, E14a–E14c (bot) pełne.
+    "E5": ["G19a"],
+    "E7": ["G19a"],
+    "E8": ["G19a"],
+    "E9": ["G19a"],
+    "E10": ["G19a"],
+    "E10a": ["G19a"],
+    "E11a": ["G19a"],
+    "E12b": ["G6", "G19b"],
+    "E12c": ["G6", "G19b"],
+    "E13": ["G6", "G19b"],
+    "E15": ["G6", "G19b"],
+    "E16": ["G6", "G19b"],
+    "E17": ["G6", "G19b"],
+    "E18": ["G6", "G19b"],
 }
 # Wpisy docelowe (pełne bramki), do których wraca każdy wpis przejściowy (ADR-0013 pkt 4).
 TARGET = {
@@ -228,6 +248,22 @@ TARGET = {
     "E12d": ["G6", "G9", "G10", "G11"],
     "E19a": ["G9", "G11"],
     "E19b": ["G12", "G19a"],
+    "E20b": ["G20a"],
+    "E20c": ["G20b"],
+    "E5": ["G4"],
+    "E7": ["G5"],
+    "E8": ["G5", "G7"],
+    "E9": ["G7", "G8"],
+    "E10": ["G4"],
+    "E10a": ["G10", "G7", "G5"],
+    "E11a": ["G9", "G11"],
+    "E12b": ["G6", "G9", "G10", "G11"],
+    "E12c": ["G6", "G9", "G10", "G11"],
+    "E13": ["G9", "G6", "G12"],
+    "E15": ["G12", "G13", "G14b"],
+    "E16": ["G15"],
+    "E17": ["G16"],
+    "E18": ["G16", "G13", "G11a"],
 }
 FULL_PRODUCT = {
     "E0": [],
@@ -235,25 +271,11 @@ FULL_PRODUCT = {
     "E2": ["G1"],
     "E3": ["G2"],
     "E4": ["G3"],
-    "E5": ["G4"],
     "E6": ["G2", "G3"],
-    "E7": ["G5"],
-    "E8": ["G5", "G7"],
-    "E9": ["G7", "G8"],
-    "E10": ["G4"],
-    "E10a": ["G10", "G7", "G5"],
-    "E11a": ["G9", "G11"],
     "E12a": ["G2"],
-    "E12b": ["G6", "G9", "G10", "G11"],
-    "E12c": ["G6", "G9", "G10", "G11"],
-    "E13": ["G9", "G6", "G12"],
     "E14a": ["G9", "G11", "G12"],
     "E14b": ["G14a", "G3"],
     "E14c": ["G14b", "G15"],
-    "E15": ["G12", "G13", "G14b"],
-    "E16": ["G15"],
-    "E17": ["G16"],
-    "E18": ["G16", "G13", "G11a"],
     "E19c": ["G19a"],
     **MOZG_AI,
 }
@@ -265,6 +287,8 @@ def test_mozg_ai_entries_are_identical_in_both_maps() -> None:
     for stage, gates in MOZG_AI.items():
         assert reqs.maps["praca"][stage] == gates, stage
         assert reqs.maps["produkt"][stage] == gates, stage
+    for stage in ("E20b", "E20c"):  # przejściowe M51: ten sam wpis w obu mapach
+        assert reqs.maps["praca"][stage] == reqs.maps["produkt"][stage] == ["G19a"], stage
 
 
 def test_repo_requirements_follow_adr_0013() -> None:
@@ -297,9 +321,99 @@ def test_transitional_entries_end_when_targets_pass() -> None:
             )
 
 
+def test_targets_differ_from_transitional_entries() -> None:
+    """Wpis docelowy równy przejściowemu wyłączałby test końca wpisu (recenzja M51, uwaga 1)."""
+    for stage, target in TARGET.items():
+        assert target != TRANSITIONAL[stage], stage
+
+
+def _mozg_ai_table() -> dict[str, list[str]]:
+    """Etykieta → bramki z kolumny „Zależności” tabeli „Ścieżka Mózgu AI” (kroki M1–M6)."""
+    text = (gate_guard.ROOT / "docs/dokumentacja/roadmapa.md").read_text(encoding="utf-8")
+    table: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        is_step = len(cells) > 4 and re.fullmatch(r"M[1-6]", cells[1]) is not None
+        if is_step and cells[2].startswith("E2"):
+            # bramki przed nawiasem i plusem: „G20a (przejściowo G19a, decyzja M51)” → [G20a];
+            # „G21b + rodzina po części ekonomicznej G20c” → [G21b] (warunek rodziny)
+            full = re.split(r"[(+]", cells[3])[0]
+            table[cells[2]] = re.findall(r"G\d+[a-z]?", full)
+    return table
+
+
+def test_mozg_ai_full_entries_follow_roadmap_table() -> None:
+    """Pełne wpisy Mózgu AI (w mapie albo docelowe po M51) = zależności z tabeli roadmapy."""
+    table = _mozg_ai_table()
+    assert set(table) == {"E20a", "E20b", "E20c", "E21a", "E21b", "E21c"}
+    for stage, gates in table.items():
+        assert {**MOZG_AI, **TARGET}[stage] == gates, stage
+
+
+MOZG_AI_ORDER = ("G19a", "G20a", "G20b", "G20c", "G21a", "G21b", "G21c")
+
+
+def test_mozg_ai_gate_proofs_follow_step_order() -> None:
+    """M51 pozwala pisać kod M2 i M3 przed G20a, ale nie zaliczać bramek poza kolejnością:
+    dowód bramki kroku wymaga dowodu bramki poprzedniego, zapisanego nie później
+    (recenzja M51, uwaga 2)."""
+
+    def recorded(gate: str) -> str | None:
+        path = gate_guard.ROOT / "docs/gates" / f"{gate}.passed.json"
+        return str(json.loads(path.read_text())["recorded_at"]) if path.is_file() else None
+
+    for earlier, later in itertools.pairwise(MOZG_AI_ORDER):
+        later_at = recorded(later)
+        if later_at is None:
+            continue
+        earlier_at = recorded(earlier)
+        assert earlier_at is not None, f"{later} ma dowód przed {earlier}"
+        assert earlier_at <= later_at, (earlier, later)
+
+
+# Pełna bramka, którą zalicza etap (do testu kolejności zaliczania; E17 ma mini-bramki, a E12d
+# to poprawki sceny w ramach E12, więc nie mają tu wpisu).
+STAGE_GATE = {
+    "E5": "G5",
+    "E7": "G7",
+    "E8": "G8",
+    "E9": "G9",
+    "E10": "G10",
+    "E10a": "G10a",
+    "E11": "G11",
+    "E11a": "G11a",
+    "E12b": "G12",
+    "E12c": "G12",
+    "E13": "G13",
+    "E15": "G15",
+    "E16": "G16",
+    "E18": "G18",
+}
+
+
+def test_stage_gate_not_before_its_targets() -> None:
+    """Reguła przyspieszenia otwiera start etapów, nie kolejność zaliczania: dowód pełnej bramki
+    etapu może powstać dopiero po dowodach bramek z jego pełnego wpisu (recenzja przyspieszenia,
+    R1). gate_pass.py nie czyta map, więc pilnuje tego ten test."""
+    docs = gate_guard.ROOT / "docs/gates"
+
+    def recorded(gate: str) -> str:
+        return str(json.loads((docs / f"{gate}.passed.json").read_text())["recorded_at"])
+
+    assert set(STAGE_GATE) <= set(TARGET)
+    for stage, own in STAGE_GATE.items():
+        if not (docs / f"{own}.passed.json").is_file():
+            continue
+        for dep in TARGET[stage]:
+            assert (docs / f"{dep}.passed.json").is_file(), (stage, own, dep)
+            assert recorded(dep) <= recorded(own), (stage, own, dep)
+
+
 def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
     """Bramka przejściowa poświadcza bramki pracy etapu: każda bramka pracy z mapy `praca`
-    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej."""
+    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej. Dla E20b i E20c
+    (M51) test jest trywialny (w `praca` też [G19a]): ich wpis uzasadnia polecenie
+    właściciela, nie poświadczenie bramek pracy."""
     reqs = gate_guard.requirements()
 
     def recorded(gate: str) -> str:
@@ -308,7 +422,9 @@ def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
 
     for stage, gates in TRANSITIONAL.items():
         latest = max(recorded(g) for g in gates)
-        for work_gate in reqs.maps["praca"][stage]:
+        # Etapy bez wpisu w mapie `praca` (E10a, E11a, E13, E15–E18: odłożone do produktu) nie
+        # mają bramek pracy do poświadczenia.
+        for work_gate in reqs.maps["praca"].get(stage, []):
             assert recorded(work_gate) <= latest, (stage, work_gate)
 
 
@@ -317,9 +433,9 @@ def test_repo_requirements_follow_adr_0008() -> None:
     assert set(reqs.maps["praca"]) == WORK_STAGES
     for stage in ("E10a", "E11a", "E13", "E14a", "E14b", "E14c", "E15", "E16", "E18"):
         assert stage not in reqs.maps["praca"], stage
-    # E5 w ścieżce pracy wymaga bramki pracy G4p, w produkcie pełnej G4.
+    # E5 w ścieżce pracy wymaga bramki pracy G4p, w produkcie pełnej G4 (do jej dowodu G19a).
     assert reqs.maps["praca"]["E5"] == ["G4p"]
-    assert reqs.maps["produkt"]["E5"] == ["G4"]
+    assert reqs.maps["produkt"]["E5"] == ["G19a"]  # przyspieszenie 20.12.2026; pełne: G4
     assert reqs.maps["praca"]["E12b"] == ["G6p", "G9p", "G11p"]
     # Rozszerzenie 07.12.2026: LLM po SHAP i ocenie E9; panel po zaliczonych bramkach pracy,
     # bez G6p2 i G10p (zamykają się z panelem i po kluczu właściciela, roadmapa R2).
@@ -614,8 +730,10 @@ def test_e12d_label_requires_g19b_in_product_track(monkeypatch: pytest.MonkeyPat
 
 def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.MonkeyPatch) -> None:
     """Etykiety otwartych PR-ów E19 i Mózgu AI (E11) oraz E19a–c przechodzą, gdy G19a i G19b
-    mają dowód; etap produktu bez pełnej bramki (E5: G4) jest czerwony (ADR-0013 pkt 4)."""
-    passed = {"G19a", "G19b", "G3", "G2"}
+    mają dowód (ADR-0013 pkt 4); od reguły przyspieszenia (20.12.2026) także etapy produktu
+    E5–E13 i E15–E18, gdy mają dowód G19a albo G6 i G19b. Bot (E14a–c) zostaje przy pełnych
+    bramkach, a bez dowodu bramki przejściowej etap jest czerwony."""
+    passed = {"G19a", "G19b", "G3", "G2", "G6"}
 
     def only_passed(gate: str, *_args: str) -> list[str]:
         return [] if gate in passed else ["brak dowodu"]
@@ -623,8 +741,26 @@ def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.Monk
     monkeypatch.setattr(gate_guard, "check_gate", only_passed)
     for label in ("E11", "E19a", "E19b", "E19c", "E12d", "E4", "E6"):
         assert gate_guard.main(["g", "--labels", label]) == 0, label
-    for label in ("E5", "E10", "E12b", "E13", "E14a"):
+    for label in ("E5", "E7", "E8", "E9", "E10", "E10a", "E11a", "E12b", "E13", "E15", "E18"):
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
+    for label in ("E14a", "E14b", "E14c", "E21a"):  # bot i M4+ zostają przy pełnych bramkach
         assert gate_guard.main(["g", "--labels", label]) == 1, label
+    passed.discard("G6")
+    for label in ("E12b", "E13", "E16"):
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+    passed.discard("G19a")
+    for label in ("E5", "E9", "E11a"):
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+    # Każdy wpis przejściowy: przechodzi przy wszystkich swoich bramkach i pada po usunięciu
+    # dowolnej z nich (recenzja przyspieszenia, R6).
+    for label, gates in TRANSITIONAL.items():
+        passed.clear()
+        passed.update(gates)
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
+        for gate in gates:
+            passed.clear()
+            passed.update(set(gates) - {gate})
+            assert gate_guard.main(["g", "--labels", label]) == 1, (label, gate)
 
 
 def test_gate_names_are_ascii_only() -> None:

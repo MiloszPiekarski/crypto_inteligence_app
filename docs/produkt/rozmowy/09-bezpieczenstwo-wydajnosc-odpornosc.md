@@ -76,6 +76,21 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
 
 ## 3. Warunek startu
 
+**Od 20.12.2026 (reguła przyspieszenia, ADR-0013 „Zmiany”, decyzja właściciela
+„nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):** zaczynasz od razu. Nie obowiązują tylko warunki startu **dotyczące pełnych bramek
+G4–G18** (etykieta etapu przechodzi `gate-guard` dzięki wpisowi przejściowemu w
+`gates/requirements.yaml`). Pozostałe warunki niżej obowiązują bez zmian: budżet LLM (W3)
+i praca na atrapie do jego zatwierdzenia, kroki Mózgu AI (M2, M5: budujesz tylko to, co od nich
+nie zależy, i niczego od nich nie przejmujesz), klucze i konta właściciela, `terraform apply`,
+DNS i wszystko, co kosztuje. Zaliczenie etapu nadal wymaga pełnej bramki z kryteriami
+z `testy.md`, a jej dowód dopiero po dowodach bramek, od których zależy. Pracujesz na tym, co
+dziś jest na `main`, i zapisujesz w pliku stanu, co sprawdzisz ponownie po zaliczeniu bramek
+poprzednich etapów. Do 24.12.2026 16:00 UTC obowiązuje zasada tygodnia pomiaru G20a
+(`koordynacja.md`, „CI i wdrożenie”): bez nowych usług, zadań cyklicznych, skanów i raportów
+na stagingu, scalenia poza pierwszymi 10 minutami godziny. Gałąź aktualizujesz względem `main`
+tuż przed scaleniem, przy zielonym CI (przy wielu rozmowach naraz każde scalenie wymusza
+ponowne CI innych).
+
 **Po G12, G13 i G14b** (G14b to krok M7 Mózgu AI). Etykieta `E15` przed G14b nie przejdzie `gate-guard`. Części bez zależności (lista ASVS, SBOM, runbooki, #197, #198) nie robisz wcześniej pod cudzą etykietą: jeśli są pilne, rozmowa koordynacyjna dopisuje je do zakresu rozmowy 02 (E6).
 
 Jeśli warunek nie jest spełniony, nie piszesz kodu etapu: zapisujesz w swoim pliku stanu,
