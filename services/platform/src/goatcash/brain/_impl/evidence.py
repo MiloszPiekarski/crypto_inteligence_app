@@ -20,11 +20,13 @@ import math
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from statistics import NormalDist
 
 import numpy as np
 import numpy.typing as npt
 
 FloatArray = npt.NDArray[np.float64]
+_NORMAL = NormalDist()
 
 
 def shrunk_mean(values: Sequence[float], prior_n: float = 30.0) -> float:
@@ -146,3 +148,55 @@ class AdaptiveConformal:
         self.alpha_t += self.gamma * (self.alpha - (0.0 if covered else 1.0))
         self.scores.append(max(low - y, y - high))
         return covered
+
+
+# Decyzja M53: rodzinny próg błędu dowodu α = 0,005 (Holm po podzbiorach rodzina × reżim ×
+# koszyk). Przy α = 0,05 (samo W1) symulacja zasady 8 dawała ok. 1% przebiegów szumu z fałszywą
+# kartą A/B; przy 0,005: 0/300, a przewaga +0,3 R przy n = 500 wykrywana w ok. 94%. Warunek W1
+# (5. percentyl > 0) jest przez to spełniony z naddatkiem.
+FAMILY_ALPHA = 0.005
+
+
+@dataclass(frozen=True, slots=True)
+class FamilyEvidence:
+    n: int
+    mean_r: float
+    shrunk_r: float
+    sd_boot: float  # odchylenie średniej z bootstrapu stacjonarnego (autokorelacja, grube ogony)
+    p_value: float  # jednostronna, hipoteza „średnia ≤ 0” (przybliżenie normalne)
+    level: float  # poziom po korekcie Holma
+    lower_r: float  # dolna granica na poziomie `level` (A/B tylko, gdy > 0)
+
+
+def families_evidence(  # noqa: PLR0913
+    series: Sequence[Sequence[float]],
+    *,
+    alpha: float = FAMILY_ALPHA,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+    prior_n: float = 30.0,
+) -> list[FamilyEvidence]:
+    """Dowód dla m podzbiorów naraz (M17): odchylenie średniej z bootstrapu stacjonarnego,
+    wartość p i dolna granica z przybliżenia normalnego (kwantyl empiryczny przy poziomach
+    rzędu 0,001 wymagałby setek tysięcy prób), poziomy Holma."""
+    stats: list[tuple[float, float, float]] = []
+    for i, s in enumerate(series):
+        boot = stationary_bootstrap_means(s, block=block, reps=reps, seed=seed + i)
+        mean = math.fsum(s) / len(s)
+        sd = float(boot.std(ddof=1))
+        p = (0.0 if mean > 0 else 1.0) if sd == 0 else 1 - _NORMAL.cdf(mean / sd)
+        stats.append((mean, sd, p))
+    levels = holm_levels([p for *_, p in stats], alpha)
+    return [
+        FamilyEvidence(
+            n=len(s),
+            mean_r=mean,
+            shrunk_r=shrunk_mean(s, prior_n),
+            sd_boot=sd,
+            p_value=p,
+            level=lv,
+            lower_r=mean - _NORMAL.inv_cdf(1 - lv) * sd,
+        )
+        for s, (mean, sd, p), lv in zip(series, stats, levels, strict=True)
+    ]

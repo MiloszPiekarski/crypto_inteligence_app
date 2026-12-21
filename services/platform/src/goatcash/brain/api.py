@@ -16,8 +16,11 @@ from goatcash.brain._impl.ensemble import (
     QuantileEnsemble,
 )
 from goatcash.brain._impl.evidence import (
+    FAMILY_ALPHA,
     AdaptiveConformal,
+    FamilyEvidence,
     bootstrap_p_value,
+    families_evidence,
     holm_levels,
     holm_reject,
     lower_bound,
@@ -38,6 +41,7 @@ from goatcash.brain._impl.windows import Windows, three_windows
 
 __all__ = [
     "FAMILIES",
+    "FAMILY_ALPHA",
     "KNOWN_AFTER_MS",
     "LEVELS",
     "AdaptiveConformal",
@@ -47,6 +51,7 @@ __all__ = [
     "Costs",
     "EnsembleConfig",
     "EnsemblePrediction",
+    "FamilyEvidence",
     "Isotonic",
     "MetaLabeler",
     "MinuteBars",
@@ -61,6 +66,7 @@ __all__ = [
     "bootstrap_p_value",
     "classify",
     "episodes",
+    "families_evidence",
     "holm_levels",
     "holm_reject",
     "label_r",

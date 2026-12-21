@@ -112,3 +112,26 @@ def test_novelty_detects_joint_shift_of_all_features() -> None:
     det = NoveltyDetector(false_rate=0.02, seed=2).fit(train)
     shifted = rng.normal(0, 1, size=(2_000, 8)) + 5.0 / math.sqrt(8)
     assert float(det.is_novel(shifted).mean()) >= 0.5
+
+
+def test_families_evidence_formula_and_holm_levels() -> None:
+    from statistics import NormalDist  # noqa: PLC0415
+
+    from goatcash.brain.api import families_evidence  # noqa: PLC0415
+
+    rng = np.random.default_rng(12)
+    series: list[list[float]] = [rng.normal(mu, 1.0, 400).tolist() for mu in (0.3, 0.0, -0.1)]
+    ev = families_evidence(series, alpha=0.05, reps=3_000, seed=4)
+    n = NormalDist()
+    # najmniejsza wartość p dostaje α/3, kolejne α/2 i α (Holm)
+    assert sorted(e.level for e in ev) == pytest.approx([0.05 / 3, 0.05 / 2, 0.05])
+    for e, s in zip(ev, series, strict=True):
+        assert e.mean_r == pytest.approx(float(np.mean(s)), abs=1e-12)
+        assert e.lower_r == pytest.approx(e.mean_r - n.inv_cdf(1 - e.level) * e.sd_boot, abs=1e-12)
+        assert e.p_value == pytest.approx(1 - n.cdf(e.mean_r / e.sd_boot), abs=1e-12)
+        # odchylenie średniej = bootstrap stacjonarny z `arch` (ten sam blok, inne ziarno)
+        boot = StationaryBootstrap(10, np.asarray(s), seed=2)
+        ref = [float(np.mean(d[0][0])) for d in boot.bootstrap(3_000)]  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportUnknownVariableType]
+        assert e.sd_boot == pytest.approx(float(np.std(ref, ddof=1)), rel=0.05)
+    assert ev[0].lower_r > 0
+    assert ev[2].lower_r < 0
