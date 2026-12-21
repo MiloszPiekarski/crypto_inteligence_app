@@ -1,0 +1,58 @@
+# data-report-g4 (E4, dowód pełnej bramki G4; rozmowa 03): jak data-report.yml, ale z kryteriami
+# G4 na prawdziwej bazie staging: kompletność 30 dni ≥ 99,9%, 0 brakujących w 72 h, uniwersum
+# ≥ 150 par i 4 giełdy z wersją obrazu (`report --g4`), 500 świec i agregaty 4 h wobec giełdy
+# (`--verify`) oraz test kontraktowy z serwera, w którym każda giełda musi odpowiedzieć `ok`
+# (`contract --require-all`; z runnera w USA Bybit i Binance są blokowane). Tylko ręcznie, bez
+# wejść, środowisko `staging`, polecenia stałe, odczyt (sesja raportu tylko do odczytu, test
+# kontraktowy bez bazy). Statyczne wymagania: scripts/tests/test_workflows.py.
+name: data-report-g4
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: data-report-g4
+  cancel-in-progress: false
+
+jobs:
+  data-report-g4:
+    name: data-report-g4
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n' > ~/.ssh/config
+      - name: raport danych G4 z bazy staging (30 dni, 72 h, uniwersum, weryfikacja z giełdą)
+        run: |
+          set -o pipefail
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose exec -T ingest python -m goatcash.marketdata report --verify --g4' \
+            | tee "$RUNNER_TEMP/raport.md"
+      - name: test kontraktowy API z serwera (każda giełda ok)
+        run: |
+          set -o pipefail
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose exec -T ingest python -m goatcash.marketdata contract --require-all' \
+            | tee -a "$RUNNER_TEMP/raport.md"
+      - name: raport w zakładce Summary
+        if: always()
+        run: |
+          { echo "## Raport danych (G4)"; cat "$RUNNER_TEMP/raport.md" 2>/dev/null || echo "brak raportu"; } >> "$GITHUB_STEP_SUMMARY"

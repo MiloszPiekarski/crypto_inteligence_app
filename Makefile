@@ -78,7 +78,7 @@ marketdata-g4-test: ## Test kontraktowy API, weryfikacja z giełdą, limit zapyt
 	uv run pytest --no-cov services/platform/tests/marketdata/test_contract.py services/platform/tests/marketdata/test_verify.py services/platform/tests/marketdata/test_ratelimit.py services/platform/tests/marketdata/test_macro.py services/platform/tests/marketdata/test_runtime.py
 
 marketdata-universe-g4: ## Uniwersum zgodne z kryterium G4: ≥ 150 par i 4 giełdy (G4)
-	uv run python -c "from goatcash.marketdata.api import load_universe as l; u = l(); n, g = len(u.symbols), len(u.exchanges); print(f'uniwersum: {n} par, {g} giełd'); raise SystemExit(0 if n >= 150 and g >= 4 else 1)"
+	uv run python -c "from goatcash.marketdata.api import SOURCES, load_universe as l; u = l(); n, g = len(set(u.symbols)), set(u.exchanges); print(f'uniwersum: {n} par, giełdy {sorted(g)}'); raise SystemExit(0 if n >= 150 and len(g) >= 4 and g <= set(SOURCES) else 1)"
 
 marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest z jawnymi uprawnieniami (Docker; G4p)
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py

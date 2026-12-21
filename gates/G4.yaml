@@ -6,9 +6,12 @@
 # wstecz), logika danych (luki, kompletność 30 dni, cena referencyjna, wersje), test
 # kontraktowy i weryfikacja z giełdą na atrapach, baza z Timescale i Valkey, oraz uniwersum
 # zgodne z kryterium (150 par, 4 giełdy). Część na serwerze i na żywo (blok `evidence`, dowód
-# mixed): raport danych ze stagingu z weryfikacją z giełdą i codzienny test kontraktowy.
-# Bramka nie przejdzie, dopóki uniwersum ma mniej niż 150 par albo 4 giełdy (próg zmienia
-# tylko właściciel) i dopóki nie ma 72 h raportu ze stagingu (E4-13).
+# mixed): `data-report-g4.yml` na stagingu (kompletność 30 dni, 0 brakujących w 72 h, uniwersum
+# ≥ 150 par i 4 giełdy z wersją obrazu, 500 świec i agregaty 4 h wobec giełdy, test kontraktowy
+# z serwera: każda giełda ok) i codzienny test kontraktowy z runnera. Bramka nie przejdzie,
+# dopóki uniwersum ma mniej niż 150 par albo 4 giełdy (próg zmienia tylko właściciel).
+# Opóźnienie ≤ 60 s z tabeli „Testy” dotyczy strumienia na żywo: mierzy je raport M1 (G20a,
+# p99 < 5 s); świece 1 h z REST pobierane są raz na godzinę (zapis jawny, recenzja G4).
 gate: G4
 stage: E4
 criteria: >-
@@ -42,16 +45,18 @@ checks:
     name: "uniwersum zgodne z kryterium G4: co najmniej 150 par i 4 giełdy (dziś 20 par, 2 giełdy: bramka czerwona)"
     run: make -s marketdata-universe-g4
 evidence:
+  # Dowód mixed: przebiegi na main (gate_guard: sukces przebiegu i joba, commit nie starszy niż
+  # część `ci`). Job pada przy pierwszym niespełnionym kryterium.
   workflows:
-    data-report:
-      workflow: .github/workflows/data-report.yml
-      job: data-report
+    data-report-g4:
+      workflow: .github/workflows/data-report-g4.yml
+      job: data-report-g4
       events: [workflow_dispatch]
-      what: "baza staging: kompletność 30 dni ≥ 99,9%, 0 luk bez opisu, 500 świec identycznych z giełdą, agregaty 4 h zgodne (report --verify)"
+      what: "staging: kompletność 30 dni ≥ 99,9%, 0 brakujących w 72 h, uniwersum ≥ 150 par i 4 giełdy, 500 świec identycznych z giełdą, agregaty 4 h (≥ 99% okresów), test kontraktowy: każda giełda ok"
     marketdata-contract:
       workflow: .github/workflows/marketdata-contract.yml
       job: contract
       events: [schedule, workflow_dispatch]
-      what: "codzienny test kontraktowy API giełd: schemat bez zmian (E4-14)"
+      what: "codzienny test kontraktowy API z runnera GitHuba działa (alert przy zmianie schematu)"
 reports:
   - docs/gates/G4.md
