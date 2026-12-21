@@ -127,6 +127,8 @@ event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, b�
 agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie; od G7: OU, poziomy, punkty odniesienia, DQ) (G7p, G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py services/platform/tests/agents/test_agent_properties_e7.py
 
+.PHONY: agents-kalman-ou-test agents-performance-test
+
 agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
 
