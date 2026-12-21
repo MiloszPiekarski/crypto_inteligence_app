@@ -1178,6 +1178,8 @@ R2 (Parquet) → trening → MLflow (model + metryki + hash danych + commit) →
 
 **Status:** ✅ zakres pracy (G9p zaliczona 04.12.2026, dowód `docs/gates/G9p.passed.json` odświeżony po #194: CI 47540268415 i `ml-report.yml` 47540276714 (job `fusion-report`) na `main` `e7046fe`, raport `docs/gates/G9p.md`; PR-y #177, #178, domknięcie z poprawkami niezależnego audytu #179, dowód #180, poprawki drugiego audytu #181, dowód #182, przegląd rynku bez skanu całej historii i limit czasu czytnika ocen #183, poprawki trzeciego audytu #194 (`docs/recenzje/E9-audyt-3.md`); `docs/recenzje/E9-audyt.md`, `docs/recenzje/E9-audyt-2.md`) · ⏸ reszta w produkcie (pełna bramka G9)
 
+**Ścieżka produktu (rozmowa 04, od 21.12.2026):** ⏳ pełne E9 w toku (`docs/produkt/stan/04.md`, bramka `gates/G9.yaml` w `gate-next`).
+
 **Zmiana 09.12.2026 (decyzja właściciela, ADR-0009 „Zmiany” (30), PR #256):** moduł `fusion`
 liczy werdykt kierunku `direction_verdict` (`up`, `down`, `no_edge`), a API zwraca go w polu
 `direction`. `no_edge`, gdy najlepszy agent jest punktem odniesienia, ocena ma komunikat
@@ -1344,6 +1346,29 @@ właściciela; PR 2 `claude/E9-ocena` (przypięcie parametrów i progów, migrac
 `assessment.updated` v2, worker, konta bazy z recenzentem, `/assessment`, przegląd rynku
 z oceną, blok `walk_forward` ML); audyt; PR 3 `claude/E9-domkniecie` (poprawki audytu, G9p
 w `ci-ok`, dokumentacja zamknięcia); drugi przebieg `ml-report.yml` i mały PR z dowodem.
+
+### Ścieżka produktu: pełne E9 (rozmowa 04)
+
+Decyzje asystenta (zgoda ogólna właściciela 16.12.2026; uzasadnienia w `docs/produkt/stan/04.md`):
+
+1. **Warunek „Brier fuzji ≤ najlepszy agent” blokujący (E9-8):** kontrola `brier-condition`
+   w `gates/G9.yaml` wymaga przypiętych parametrów z metodą `fusion`. Dziś fuzja działa na
+   regule awaryjnej (`baseline_freq`, żaden agent bez przewagi poza próbą), więc G9 jest
+   uczciwie niezaliczona; kryterium nie jest osłabiane.
+2. **Ablacje i udział Shapleya (E9-4):** każda koalicja agentów to pełny walk-forward fuzji
+   (te same warstwy bez zaglądania w przyszłość), wartość = Brier oceny łącznej na wspólnych
+   wierszach; dokładnie do 6 agentów, wyżej Monte Carlo (stałe ziarno); sekcja w raporcie
+   `fusion-report`. Zamiast tabeli `agent_metrics_daily`: raport walk-forward (jak metryki E7).
+3. **1000 ocen wzorcowych (E9-7):** deterministyczne przypadki i pełne oceny w
+   `tests/fusion/golden/assessments.jsonl.gz` (gzip, limit repo 500 KB); zmiana = przepisanie
+   z uzasadnieniem w PR.
+4. **Indeks Gotowości (E9-2):** nie powstaje jako osobna liczba obok karty decyzji M4 Mózgu AI:
+   dwie różne „gotowości” na jednej stronie byłyby sprzeczne z zasadą pewności W1 (ADR-0012),
+   a jego składowe (przewaga, jakość agentów w reżimie, kara ryzyka i niezgody) pokazuje już
+   ocena łączna. Do decyzji właściciela przy panelu M5; do tego czasu 🔀 M4.
+5. **Radar (E9-3):** endpointy po skanerach okazji M3; **weto dla bota (E9-5):** strażnik ryzyka
+   M4; **reguła zdarzeń (E9-6):** po G10a; **wagi Hedge per reżim (E9-1):** drugi PR etapu.
+6. Punkty odniesienia `baseline_persistence` i `baseline_vol` (E7 pełne) nie są kandydatami fuzji.
 
 ### Zakres prac
 
