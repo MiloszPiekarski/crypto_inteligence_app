@@ -68,8 +68,8 @@ marketdata-normalization-test: ## Normalizacja na nagranych odpowiedziach OKX i 
 marketdata-dq-test: ## DQ: 200 wstrzykniętych błędów, fałszywe alarmy, reguły z wartościami referencyjnymi (G4p)
 	uv run pytest --no-cov -s services/platform/tests/marketdata/test_dq_injection.py services/platform/tests/marketdata/test_dq_rules.py
 
-marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie uzupełniania historii (G4p)
-	uv run pytest --no-cov services/platform/tests/marketdata/test_resilience.py
+marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie, awarie TCP i przerwa 10 min (G4p, G4)
+	uv run pytest --no-cov services/platform/tests/marketdata/test_resilience.py services/platform/tests/marketdata/test_network_faults.py
 
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
