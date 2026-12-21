@@ -9,18 +9,28 @@
 version: 1
 agents:
   - name: trend
-    version: 1.0.0
+    version: 1.1.0
     kind: trend
     calibrated: true
     description: >-
-      Trend: odległość ceny od EMA 20, nachylenie EMA 50 z 24 h i siła trendu ADX 14
-      (znormalizowane zmiennością 24 h) → szansa wzrostu w 24 h z regresji logistycznej
-      dopasowanej na historii.
+      Trend: odległość ceny od EMA 20, nachylenie EMA 50 z 24 h, siła trendu ADX 14,
+      odchylenie ceny od uczciwej wartości z filtru Kalmana, pozycja w kanale Donchiana
+      168 h i momentum 7 dni (znormalizowane zmiennością 24 h) → szansa wzrostu w 24 h
+      z regresji logistycznej dopasowanej na historii.
     horizons: ["1d"]
-    required_features: [ema_20_dist, ema_50_slope_24h, adx_14, vol_realized_24h]
+    required_features:
+      [
+        ema_20_dist,
+        ema_50_slope_24h,
+        adx_14,
+        vol_realized_24h,
+        donchian_pos_168h,
+        ret_log_168h,
+      ]
     hyperparameters:
       c: 1.0
-    hyperparameters_hash: eee601b857f578b0
+      kalman_q_over_r: 0.01
+    hyperparameters_hash: 85271971d2d41492
   - name: risk
     version: 1.0.0
     kind: risk
@@ -151,3 +161,64 @@ agents:
       min_train_days: 365
       val_days: 91
     hyperparameters_hash: 82b8d5abc5da8c47
+  - name: baseline_persistence
+    version: 1.0.0
+    kind: baseline_persistence
+    calibrated: false
+    description: >-
+      Punkt odniesienia: kierunek w 24 h taki jak w ostatnich 24 h, z częstością
+      powtórzenia kierunku w historii pary (zakończone okna, poprawka Laplace'a).
+    horizons: ["1d"]
+    required_features: []
+    hyperparameters:
+      min_windows: 720
+    hyperparameters_hash: f083849d470b4ebe
+  - name: baseline_vol
+    version: 1.0.0
+    kind: baseline_vol
+    calibrated: false
+    description: >-
+      Punkt odniesienia dla kwantyli: kwantyle zwrotu 24 h z historii pary (wszystkie
+      zakończone okna, bez warunkowania na bieżącą zmienność).
+    horizons: ["1d"]
+    required_features: []
+    hyperparameters:
+      min_windows: 720
+    hyperparameters_hash: 81f74e9b7fe29e63
+  - name: mean_reversion
+    version: 1.0.0
+    kind: mean_reversion
+    calibrated: false
+    description: >-
+      Powrót do średniej: proces Ornsteina-Uhlenbecka (AR(1) na logarytmie ceny z 14 dni)
+      → uczciwa wartość, szybkość powrotu κ i półokres; powrót prognozowany tylko przy
+      istotnym κ (test Dickeya-Fullera), półokresie krótszym od 24 h i bez trendu
+      (ADX ≤ 25), inaczej szansa 50%. Fakty: z-score 168 h, RSI 14, Bollinger %B.
+    horizons: ["1d"]
+    required_features: [adx_14, zscore_close_168h, rsi_14, bb_pctb_20]
+    hyperparameters:
+      window_hours: 336
+      min_pairs: 240
+      max_half_life_hours: 24
+      t_crit: -2.86
+      adx_max: 25
+    hyperparameters_hash: 21b48527c4966ae2
+  - name: levels
+    version: 1.0.0
+    kind: levels
+    calibrated: false
+    description: >-
+      Poziomy: skupiska punktów zwrotnych z 30 dni i poziom największego wolumenu (POC)
+      z 7 dni → najbliższe wsparcie i opór z siłą i historią reakcji ceny po dotknięciu;
+      szansa wzrostu z częstości odbić przy bliskim poziomie, inaczej częstość wzrostów
+      w oknie.
+    horizons: ["1d"]
+    required_features: [vol_realized_24h]
+    hyperparameters:
+      lookback_hours: 720
+      pivot_window: 5
+      cluster_sigma: 0.5
+      near_sigma: 1.0
+      profile_hours: 168
+      profile_bins: 48
+    hyperparameters_hash: a134a5275e6ce37a

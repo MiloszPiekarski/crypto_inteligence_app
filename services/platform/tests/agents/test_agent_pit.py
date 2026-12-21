@@ -1,7 +1,7 @@
 """Brak zaglądania w przyszłość agentów (bramka G7p; tabela testów E7, „Point-in-time”).
 
 Dla 200 losowych chwil t (ziarno stałe, połowa dokładnie na pełnej godzinie, połowa dowolnie): dowód
-każdego z 6 agentów z danych **obciętych do t** (źródło bez świec zamkniętych po t, jak replay)
+każdego z 10 agentów (od E7 pełnego) z danych **obciętych do t** (źródło bez świec zamkniętych po t, jak replay)
 = dowód z **pełnych danych** w chwili t (panel całej historii obcięty do t, droga kalibracji
 walk-forward), bit w bit (tekst JSON treści), albo w obu przypadkach brak dowodu. Dane:
 prawdziwa cena referencyjna z kaset E4 (5 par × 2000 h, z lukami giełd), parametry agentów
@@ -87,7 +87,7 @@ def _agents() -> tuple[Agent, ...]:
     built = build_agents(load_registry(), _params(), PAIRS)
     # E8: model ML bez artefaktu jest wyłączony z powodem (testy agenta ML: tests/ml).
     assert set(built.disabled) == {"ml_forecaster"}
-    assert len(built.agents) == 6
+    assert len(built.agents) == 10  # E7 pełne: + mean_reversion, levels, 2 punkty odniesienia
     return built.agents
 
 

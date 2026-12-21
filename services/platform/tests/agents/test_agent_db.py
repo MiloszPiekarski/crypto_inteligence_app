@@ -85,6 +85,10 @@ def worker_account(db_url: str, tmp_path_factory: pytest.TempPathFactory) -> str
     return ACCOUNT[db_url]
 
 
+# Agenci z dowodem bez artefaktu ML: 6 ze ścieżki pracy + 4 z E7 pełnego (mean_reversion,
+# levels, baseline_persistence, baseline_vol).
+N_AGENTS = 10
+
 def _bounds() -> tuple[int, int]:
     src = real_series_source()
     ts = [b.ts_ms for p in PAIRS for b in src.ref_bars(p, close_until_ms=2**62, known_at_ms=None)]
@@ -199,7 +203,7 @@ def test_worker_saves_idempotently_and_equals_memory(loaded: str) -> None:
     clock = Clock(t + H)
     worker = _worker(loaded, clock)
     saved = sum(worker.on_features_ready(_ready(p, t)) for p in PAIRS)
-    assert saved == 6 * len(PAIRS)  # każdy agent ma dane po 60 dniach
+    assert saved == N_AGENTS * len(PAIRS)  # każdy agent ma dane po 60 dniach
     again = sum(worker.on_features_ready(_ready(p, t)) for p in PAIRS)
     assert again == 0
     assert worker.stats.duplicates == saved
@@ -225,7 +229,7 @@ def test_worker_saves_idempotently_and_equals_memory(loaded: str) -> None:
     agents = {a.name: a for a in build_agents(load_registry(), _params(), PAIRS).agents}
     for pair in PAIRS:
         stored = _reader(loaded).latest(pair.base, "1d")
-        assert len(stored) == 6
+        assert len(stored) == N_AGENTS
         for ev in stored:
             validate_contract(ev.to_contract())
             expected = agents[ev.agent.name].evaluate(memory, pair)
@@ -292,10 +296,10 @@ def test_settlement_equals_memory_ledger_and_marks_problems(loaded: str) -> None
     clock.ms = t + DAY + 3 * H
     settled, unsettleable = worker.settle_due()
     assert unsettleable == 1  # zmieniona treść; SOL czeka na cenę do 48 h
-    assert settled == 6 * len(PAIRS) - 1 - 6
+    assert settled == N_AGENTS * len(PAIRS) - 1 - N_AGENTS
     assert worker.settle_due() == (0, 0)  # rozliczenie jednorazowe
     clock.ms = t + DAY + 49 * H
-    assert worker.settle_due() == (0, 6)  # SOL po 48 h: brak ceny
+    assert worker.settle_due() == (0, N_AGENTS)  # SOL po 48 h: brak ceny
     with psycopg.connect(loaded, autocommit=True) as admin:
         reasons = dict(
             cast(
@@ -314,9 +318,12 @@ def test_settlement_equals_memory_ledger_and_marks_problems(loaded: str) -> None
         )
     assert reasons == {
         "treść zmieniona po zapisie": 1,
-        "brak ceny w as_of albo w as_of + horyzont": 6,
+        "brak ceny w as_of albo w as_of + horyzont": N_AGENTS,
     }
-    assert statuses == {"settled": 6 * len(PAIRS) - 7, "expired": 7}
+    assert statuses == {
+        "settled": N_AGENTS * len(PAIRS) - N_AGENTS - 1,
+        "expired": N_AGENTS + 1,
+    }
     conn = psycopg.connect(loaded, autocommit=True)
     reader = LedgerReader(lambda sql, params: conn.execute(sql, params).fetchall())
     names = [s.name for s in load_registry()]
@@ -352,7 +359,7 @@ def test_settlement_equals_memory_ledger_and_marks_problems(loaded: str) -> None
             assert got.pinball == expected.pinball
             assert got.covered_90 == expected.covered_90
             checked += 1
-    assert checked == 6 * len(PAIRS) - 7
+    assert checked == N_AGENTS * len(PAIRS) - N_AGENTS - 1
     assert reader.unsettleable("historical") == 1
     regimes = {s.forecast.regime for s in from_db.values()}
     assert regimes <= {"trend_up", "trend_down", "range", "high_volatility", "crisis"}
@@ -430,7 +437,7 @@ def test_worker_publishes_ml_forecaster_from_artifact(loaded: str, tmp_path: Pat
         now_ms=Clock(t + H),
     )
     saved = sum(worker.on_features_ready(_ready(p, t)) for p in PAIRS)
-    assert saved == 7 * len(PAIRS)  # 6 agentów E7 + ml_forecaster
+    assert saved == (N_AGENTS + 1) * len(PAIRS)  # agenci E7 + ml_forecaster
     memory = Panel.from_view(MarketView(real_series_source(), t), PAIRS)
     ml_agent = agent_set.by_name("ml_forecaster")
     for pair in PAIRS:
