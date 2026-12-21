@@ -26,7 +26,8 @@ tryb sygnałów nie mówi inaczej. Wszystko odłożone jest opisane w roadmapie 
 **Plan docelowy: Mózg AI** (od 16.12.2026, ADR-0012): specyfikacja właściciela
 `docs/dokumentacja/mozg-ai.md`, kroki M0–M7 w tabeli „Ścieżka Mózgu AI” w roadmapie (karty
 E20 i E21; krok M7 = bot E14), bramki G20a–G20c i G21a–G21c w `testy.md` (sekcja 3c).
-Każdy krok zaczyna się dopiero po bramce poprzedniego. Sposób pracy jak w „Tryb ścieżki
+Każdy krok zaczyna się dopiero po bramce poprzedniego (wyjątek: M2 i M3 równolegle z domykaniem
+M1, decyzja właściciela 20.12.2026, M51; zaliczenie kroku nadal tylko z jego bramką). Sposób pracy jak w „Tryb ścieżki
 sygnałów”. Do scalenia S13 (druga rozmowa właściciela) kod E20 powstaje tylko w nowych
 plikach i modułach (ADR-0012, decyzja M6). **Zasada pewności w Mózgu AI (W1, decyzja
 właściciela 16.12.2026):** karta A/B tylko przy dolnej granicy oczekiwanego wyniku po
