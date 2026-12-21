@@ -32,8 +32,8 @@ from goatcash.brain._impl.evidence import (
     difference_lower_bound,
     families_evidence,
 )
-from goatcash.brain._impl.labels import Costs, MinuteBars, label_r
-from goatcash.brain._impl.scanners import ScanParams, episodes, scan
+from goatcash.brain._impl.labels import Candidate, Costs, MinuteBars, label_episodes
+from goatcash.brain._impl.scanners import ScanParams, scan
 from goatcash.brain._impl.windows import three_windows
 from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
 
@@ -58,8 +58,52 @@ def _year(ms: int) -> int:
     return datetime.fromtimestamp(ms / 1000, tz=UTC).year
 
 
+WARMUP = 1_441  # najdłuższe okno cech (1440 minut) + zwrot 1 min
+
+
+def features_at(
+    frame: pl.DataFrame, decided_ms: Sequence[int], chunk: int = 200_000
+) -> pl.DataFrame:
+    """Cechy archiwalne `fm-1` w chwilach decyzji (ostatni wiersz z `known_at_ms` ≤ decyzja),
+    liczone partiami z rozgrzewką `WARMUP` minut: lata minut bez macierzy wszystkich cech
+    w pamięci. Wynik w kolejności `decided_ms`, kolumna `i` = indeks decyzji."""
+    cols = ("ts_ms", "open", "high", "low", "close", "volume", "known_at_ms")
+    base = frame.select(cols)
+    decisions = pl.DataFrame({"decided_ms": list(decided_ms)}, schema={"decided_ms": pl.Int64})
+    decisions = decisions.with_row_index("i").sort("decided_ms")
+    parts: list[pl.DataFrame] = []
+    n = base.height
+    for start in range(0, n, chunk):
+        lo = max(0, start - WARMUP)
+        feats = compute_minute_features(base.slice(lo, start + chunk - lo)).slice(start - lo)
+        if feats.height == 0:
+            continue
+        first, last = int(feats["known_at_ms"].min()), int(feats["known_at_ms"].max())  # pyright: ignore[reportArgumentType]
+        upper = last if start + chunk >= n else int(base["known_at_ms"][start + chunk])
+        mine = decisions.filter(
+            (pl.col("decided_ms") >= first) & (pl.col("decided_ms") < upper)
+            if start + chunk < n
+            else pl.col("decided_ms") >= first
+        )
+        if mine.height:
+            parts.append(
+                mine.join_asof(
+                    feats.select("known_at_ms", *ARCHIVAL).sort("known_at_ms"),
+                    left_on="decided_ms",
+                    right_on="known_at_ms",
+                    strategy="backward",
+                )
+            )
+    if not parts:
+        return decisions.with_columns(*(pl.lit(None, pl.Float64).alias(a) for a in ARCHIVAL))
+    return pl.concat(parts).sort("i")
+
+
 def study_family(
-    candles: pl.DataFrame, cfg: StudyConfig, funding: pl.DataFrame | None = None
+    candles: pl.DataFrame,
+    cfg: StudyConfig,
+    funding: pl.DataFrame | None = None,
+    candidates: Sequence[Candidate] | None = None,
 ) -> dict[str, Any]:
     """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para)."""
     frame = candles.sort("ts_ms")
@@ -70,30 +114,17 @@ def study_family(
         frame["low"].to_numpy().astype(np.float64),
         frame["close"].to_numpy().astype(np.float64),
     )
-    cands = [
-        c
-        for c in scan(frame, perp=cfg.perp, funding=funding, params=cfg.scan_params)
-        if c.family == cfg.family
-    ]
-    labels = [label_r(bars, c, cfg.costs) for c in cands]
-    eps = episodes(cands, labels)
+    found = (
+        candidates
+        if candidates is not None
+        else scan(frame, perp=cfg.perp, funding=funding, params=cfg.scan_params)
+    )
+    cands = [c for c in found if c.family == cfg.family]
+    eps = label_episodes(bars, cands, cfg.costs)
     out: dict[str, Any] = {"family": cfg.family, "candidates": len(cands), "episodes": len(eps)}
     if not eps:
         return {**out, "status": "brak epizodów"}
-    feats = compute_minute_features(
-        frame.select("ts_ms", "open", "high", "low", "close", "volume", "known_at_ms")
-    )
-    decided = pl.DataFrame({"decided_ms": [c.decided_ms for c, _ in eps]}).with_row_index("i")
-    joined = (
-        decided.sort("decided_ms")
-        .join_asof(
-            feats.select("known_at_ms", *ARCHIVAL).sort("known_at_ms"),
-            left_on="decided_ms",
-            right_on="known_at_ms",
-            strategy="backward",
-        )
-        .sort("i")
-    )
+    joined = features_at(frame, [c.decided_ms for c, _ in eps])
     x: FloatArray = joined.select(ARCHIVAL).to_numpy().astype(np.float64)
     y = np.array([lab.r_net for _, lab in eps], dtype=np.float64)
     dec = np.array([c.decided_ms for c, _ in eps], dtype=np.int64)

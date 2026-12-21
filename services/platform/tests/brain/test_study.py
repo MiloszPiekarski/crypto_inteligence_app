@@ -73,3 +73,18 @@ def test_study_runs_end_to_end_on_random_walk_without_inventing_edge() -> None:
     diff = out["difference"]
     assert diff is None or diff["lower_r"] <= 0
     assert sum(v["n"] for v in out["years"].values()) == out["without_ml"]["n"]
+
+
+def test_features_at_chunked_equals_full_computation() -> None:
+    from goatcash.brain._impl.study import ARCHIVAL, features_at  # noqa: PLC0415
+    from goatcash.features.api import compute_minute_features  # noqa: PLC0415
+
+    df = candles(5, 2)  # 7200 minut
+    times = [int(t) + 65_000 for t in df["ts_ms"].to_list()[1500::97]]
+    chunked = features_at(df, times, chunk=1_000)
+    full = compute_minute_features(df)
+    for row in chunked.iter_rows(named=True):
+        ref = full.filter(pl.col("known_at_ms") <= row["decided_ms"]).tail(1).row(0, named=True)
+        for name in ARCHIVAL:
+            a, b = row[name], ref[name]
+            assert (a is None and b is None) or a == pytest.approx(b, rel=1e-9, abs=1e-12), name

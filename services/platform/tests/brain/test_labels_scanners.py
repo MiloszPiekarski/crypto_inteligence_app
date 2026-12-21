@@ -23,6 +23,7 @@ from goatcash.brain.api import (
     MinuteBars,
     RLabel,
     episodes,
+    label_episodes,
     label_r,
     scan,
 )
@@ -268,3 +269,18 @@ def test_episodes_one_per_family_until_settled() -> None:
     labs = [lab(30), lab(35), lab(60), lab(45, "invalid"), lab(70)]
     kept = episodes(cs, labs)
     assert [(c.family, c.decided_ms) for c, _ in kept] == [("a", 10), ("b", 20), ("a", 50)]
+
+
+def test_label_episodes_equals_episodes_of_all_labels() -> None:
+    df = candles(3_000, 5, shock_at=2_000, shock=0.02)
+    bars = MinuteBars(
+        df["ts_ms"].to_numpy().astype(np.int64),
+        df["open"].to_numpy(),
+        df["high"].to_numpy(),
+        df["low"].to_numpy(),
+        df["close"].to_numpy(),
+    )
+    cands = scan(df, perp=True)
+    assert len(cands) > 50
+    full = episodes(cands, [label_r(bars, c) for c in cands])
+    assert label_episodes(bars, cands) == full

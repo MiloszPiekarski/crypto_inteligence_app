@@ -20,6 +20,7 @@ może jej użyć tylko, gdy `known_ms` ≤ początek okna walidacji (decyzja M17
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
@@ -167,3 +168,22 @@ def label_r(
         cost / risk,
         exit_ms + KNOWN_AFTER_MS,
     )
+
+
+def label_episodes(
+    bars: MinuteBars, candidates: Sequence[Candidate], costs: Costs = Costs()
+) -> list[tuple[Candidate, RLabel]]:
+    """Epizody (M18) z etykietami, liczone kolejno: kandydat rodziny w trakcie trwającego
+    epizodu tej rodziny jest pomijany bez etykietowania (lata minut: etykietujemy tylko
+    epizody). Ten sam wynik co `episodes(candidates, [label_r(...) ...])`."""
+    busy_until: dict[str, int] = {}
+    kept: list[tuple[Candidate, RLabel]] = []
+    for cand in sorted(candidates, key=lambda c: c.decided_ms):
+        if cand.decided_ms < busy_until.get(cand.family, -1):
+            continue
+        lab = label_r(bars, cand, costs)
+        if lab.reason in {"invalid", "unknown"}:
+            continue
+        kept.append((cand, lab))
+        busy_until[cand.family] = lab.known_ms
+    return kept

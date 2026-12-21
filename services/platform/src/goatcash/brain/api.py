@@ -9,6 +9,7 @@ from goatcash.brain._impl.classes import (
     auc,
     classify,
 )
+from goatcash.brain._impl.cli import FROZEN_DAYS, study_from_args
 from goatcash.brain._impl.ensemble import (
     LEVELS,
     EnsembleConfig,
@@ -34,6 +35,7 @@ from goatcash.brain._impl.labels import (
     Costs,
     MinuteBars,
     RLabel,
+    label_episodes,
     label_r,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
@@ -44,6 +46,7 @@ from goatcash.brain._impl.windows import Windows, three_windows
 __all__ = [
     "FAMILIES",
     "FAMILY_ALPHA",
+    "FROZEN_DAYS",
     "KNOWN_AFTER_MS",
     "LEVELS",
     "AdaptiveConformal",
@@ -73,11 +76,13 @@ __all__ = [
     "families_evidence",
     "holm_levels",
     "holm_reject",
+    "label_episodes",
     "label_r",
     "lower_bound",
     "scan",
     "shrunk_mean",
     "stationary_bootstrap_means",
     "study_family",
+    "study_from_args",
     "three_windows",
 ]

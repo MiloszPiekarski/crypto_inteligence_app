@@ -1463,3 +1463,31 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
         assert forbidden not in text
     dockerfile = (ROOT / "services" / "platform" / "Dockerfile").read_text(encoding="utf-8")
     assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
+
+
+def test_brain_study_is_offline_readonly_and_fails_loudly() -> None:
+    """Badanie M3 (krok M3 c): ten sam kontener co lab-report, polecenie brain study,
+    pipefail (błąd ssh nie znika za `tee`)."""
+    text = (WF / "brain-study.yml").read_text(encoding="utf-8")
+    wf = load_wf("brain-study.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--network none",
+        "--read-only",
+        "--cap-drop ALL",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "-v goatcash_labdata:/data/lab ",
+        "set -o pipefail",
+        "python -m goatcash.brain study",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == 2
+    assert "${{" not in runs
+    assert steps[-1].get("if") == "always()"
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
