@@ -23,6 +23,7 @@ from goatcash.signals.api import (
     LedgerRow,
     PostgresVolatilityStore,
     VolatilityConfig,
+    fitted_day,
     live_state,
     load_volatility,
 )
@@ -72,8 +73,8 @@ def forecast(
     state: State
     if live.status == "wyłączony":
         state = "wylaczona"
-    elif cfg.stale(day):
-        state = "model_nieaktualny"
+    elif day - fitted_day(cfg, rows) > cfg.max_model_age_days:
+        state = "model_nieaktualny"  # worker dopasowuje co 30 dni (S27f): wersja z dziennika
     elif d is None:
         state = "brak_decyzji"
     elif d.side is None:
@@ -111,7 +112,7 @@ def forecast(
             status=live.status,
             reason=live.reason,
         ),
-        model_version=cfg.version,
+        model_version=f"s27b-{fitted_day(cfg, rows)}",
         disclaimer=DISCLAIMER,
     )
 

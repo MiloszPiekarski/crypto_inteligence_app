@@ -184,8 +184,11 @@ from goatcash.signals._impl.volatility import (
     VolatilityRun,
     day_ranges,
     decide,
+    fit_coef,
+    fitted_day,
     live_state,
     load_volatility,
+    refit_day,
 )
 
 __all__ = [
@@ -334,6 +337,8 @@ __all__ = [
     "expected_net",
     "expire",
     "fit",
+    "fit_coef",
+    "fitted_day",
     "from_plan",
     "funding_forecast",
     "guard",
@@ -361,6 +366,7 @@ __all__ = [
     "quarterly_views",
     "read_guard",
     "reasons",
+    "refit_day",
     "reliable",
     "save_model",
     "select",

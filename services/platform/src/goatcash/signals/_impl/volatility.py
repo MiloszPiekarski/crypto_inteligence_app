@@ -9,9 +9,12 @@ Binance spot (`ext_klines`, te same świece co w teście) i zapisuje decyzję do
 po 2 dniach = pudło). Funkcja zakresu i projekt cech są te same co w
 `ml/sygnaly/s27b_wahania.py` (pilnuje test na tych samych danych).
 
-Odstępstwo od preregistracji (jawnie, raport S27b): na żywo współczynniki pochodzą z pliku typu
-dopasowanego na danych do dnia `fitted_until_day`, a nie z ponownego dopasowania co 30 dni
-w workerze; plik starszy niż `max_model_age_days` wyłącza prognozę („model nieaktualny”).
+Dopasowanie co 30 dni jak w preregistracji (S27f, 21.12.2026; wcześniej jawne odstępstwo):
+współczynniki z pliku typu obowiązują do dnia `fitted_until_day` + 30, potem worker dopasowuje
+model HAR (`fit_coef`, ta sama metoda co `fit` w `ml/sygnaly/s27b_wahania.py`, pilnuje test) na
+świecach z bazy, na wszystkich dniach z celem przed dniem dopasowania, i zapisuje decyzje
+z wersją `s27b-<dzień dopasowania>`. Gdy dopasowanie się nie uda, zostaje poprzedni model, a po
+`max_model_age_days` dniach bez nowego prognoza się wyłącza („model nieaktualny”).
 
 Strażnik na żywo (preregistracja): obserwacja = dzień (trafność twierdzeń wszystkich par tego
 dnia), quasi-SPRT H0 p = trafność z testu, H1 p = 0,75, α = β = 0,05; „potwierdzone” po ≥ 100
@@ -22,9 +25,10 @@ dniach.
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from importlib.resources import files
 from typing import Any, Literal, LiteralString, Protocol, cast
@@ -49,6 +53,10 @@ CONFIRM_DAYS = 100
 GUARD_DAYS = 30
 GUARD_MIN = 0.72
 CONFIG = "wahania.json"
+FIT_START_DAY = 18_262  # 2020-01-01: początek danych w teście S27b
+REFIT_DAYS = 30
+MIN_FIT_ROWS = 2_000
+REFIT_RETRY_MS = HOUR_MS
 
 Side = Literal[-1, 1]
 Status = Literal["testowy", "potwierdzony", "wyłączony"]
@@ -172,6 +180,55 @@ def decide(cfg: VolatilityConfig, ranges: Mapping[int, float | None], t: int) ->
     return Decision(t + 1, math.exp(x), xhat, delta, side)
 
 
+def refit_day(cfg: VolatilityConfig, day: int) -> int:
+    """Dzień dopasowania modelu dla decyzji na dzień `day`: co 30 dni od `fitted_until_day`."""
+    if day <= cfg.fitted_until_day:
+        return cfg.fitted_until_day
+    return cfg.fitted_until_day + REFIT_DAYS * ((day - cfg.fitted_until_day) // REFIT_DAYS)
+
+
+def fit_coef(
+    ranges: Mapping[str, Mapping[int, float | None]], before_day: int
+) -> tuple[float, ...]:
+    """Współczynniki HAR (wyraz wolny, x, m5, m22, 6 dni tygodnia jutra) metodą najmniejszych
+    kwadratów na wierszach para × dzień t z 22 kolejnymi zakresami do t i zakresem t+1, gdy
+    t+1 < `before_day` (jak `fit` w `ml/sygnaly/s27b_wahania.py`)."""
+    rows: list[list[float]] = []
+    ys: list[float] = []
+    for rg in ranges.values():
+        if not rg:
+            continue
+        lo, hi = min(rg), max(rg)
+        x = np.full(hi - lo + 1, np.nan)
+        for d, r in rg.items():
+            if r is not None and r > 0:
+                x[d - lo] = math.log(r)
+        for i in range(WINDOW - 1, len(x) - 1):
+            t = lo + i
+            if t + 1 >= before_day:
+                break
+            w = x[i - WINDOW + 1 : i + 1]
+            if not (np.all(np.isfinite(w)) and math.isfinite(x[i + 1])):
+                continue
+            dow = weekday(t + 1)
+            rows.append(
+                [1.0, float(w[-1]), float(w[-5:].mean()), float(w.mean())]
+                + [1.0 if dow == k else 0.0 for k in range(1, 7)]
+            )
+            ys.append(float(x[i + 1]))
+    if len(rows) < MIN_FIT_ROWS:
+        raise ValueError(f"za mało wierszy do dopasowania ({len(rows)})")
+    coef, *_ = np.linalg.lstsq(np.asarray(rows), np.asarray(ys), rcond=None)
+    return tuple(float(c) for c in coef)
+
+
+def fitted_day(cfg: VolatilityConfig, rows: Sequence[LedgerRow]) -> int:
+    """Najnowszy dzień dopasowania: z wersji decyzji w dzienniku (worker dopasowuje co 30 dni)
+    albo z pliku typu."""
+    days = [int(r.version[5:]) for r in rows if r.version.startswith("s27b-")]
+    return max([cfg.fitted_until_day, *days])
+
+
 def hit(side: int, r_today: float, r_next: float | None) -> bool:
     """Trafienie (preregistracja): brak zakresu jutra = pudło."""
     if r_next is None:
@@ -194,6 +251,7 @@ class LedgerRow:
     status: str  # open, hit, miss, abstain
     r_next: float | None = None
     late: bool = False  # decyzja uzupełniona po oknie 00:15 (recenzja S27b, W1)
+    version: str = ""  # wersja modelu decyzji (`s27b-<dzień dopasowania>`)
 
 
 class VolatilityStore(Protocol):
@@ -232,6 +290,7 @@ class InMemoryVolatilityStore:
                 d.xhat,
                 d.side,
                 status,
+                version=version,
             )
         )
 
@@ -253,6 +312,7 @@ class InMemoryVolatilityStore:
                 status,
                 None,
                 late=True,
+                version=version,
             )
         )
 
@@ -308,6 +368,37 @@ class VolatilityJob:
     bases: Sequence[str]
     quote: str = "USDT"
     _next_retry_ms: int = 0
+    _models: dict[int, VolatilityConfig] = field(default_factory=dict[int, VolatilityConfig])
+    _refit_after_ms: int = 0
+
+    def model(self, day: int, now_ms: int | None = None) -> VolatilityConfig:
+        """Model dla decyzji na dzień `day`: plik typu, a od `fitted_until_day` + 30 dopasowanie
+        co 30 dni na świecach z bazy (pamięć procesu; po błędzie ponowienie najwcześniej za
+        godzinę, do tego czasu poprzedni model)."""
+        r = refit_day(self.cfg, day)
+        if r <= self.cfg.fitted_until_day:
+            return self.cfg
+        if r in self._models:
+            return self._models[r]
+        earlier = [k for k in self._models if k < r]
+        fallback = self._models[max(earlier)] if earlier else self.cfg
+        if now_ms is not None and now_ms < self._refit_after_ms:
+            return fallback
+        try:
+            ranges = {
+                p: day_ranges(
+                    self.data.klines("binance", p, self.quote, FIT_START_DAY * DAY_MS, r * DAY_MS)
+                )
+                for p in self.cfg.pairs
+            }
+            coef = fit_coef(ranges, r)
+        except Exception:
+            logging.getLogger("goatcash.signals").exception("prognoza wahań: dopasowanie modelu")
+            self._refit_after_ms = (now_ms or 0) + REFIT_RETRY_MS
+            return fallback
+        fitted = replace(self.cfg, version=f"s27b-{r}", coef=coef, fitted_until_day=r)
+        self._models[r] = fitted
+        return fitted
 
     def run(self, now_ms: int) -> VolatilityRun:
         """Decyzja w oknie (najpierw, recenzja D1), rozliczenie i uzupełnienie brakujących
@@ -318,18 +409,18 @@ class VolatilityJob:
         reason = ""
         if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS:
             reason = "poza oknem decyzji"
-        elif self.cfg.stale(day):
+        elif (cfg := self.model(day, now_ms)).stale(day):
             reason = "model nieaktualny"
         else:
             done = self.store.decided(day)
             for base in self.bases:
                 if base in done:
                     continue
-                d = self._decision(base, day)
+                d = self._decision(cfg, base, day)
                 if d is None:
                     missing.append(base)
                     continue
-                self.store.insert(self.cfg.version, base, d, now_ms)
+                self.store.insert(cfg.version, base, d, now_ms)
                 if d.side is None:
                     abst += 1
                 else:
@@ -337,11 +428,11 @@ class VolatilityJob:
         settled = self._settle(day) + self._late(day, now_ms)
         return VolatilityRun(rec, abst, settled, missing, reason)
 
-    def _decision(self, base: str, target: int) -> Decision | None:
+    def _decision(self, cfg: VolatilityConfig, base: str, target: int) -> Decision | None:
         k = self.data.klines(
             "binance", base, self.quote, (target - WINDOW) * DAY_MS, target * DAY_MS
         )
-        return decide(self.cfg, day_ranges(k), target - 1)
+        return decide(cfg, day_ranges(k), target - 1)
 
     def _late(self, day: int, now_ms: int) -> int:
         """Pary bez decyzji na miniony dzień (od początku pracy na żywo, najwyżej `LATE_DAYS`
@@ -353,16 +444,17 @@ class VolatilityJob:
             return 0  # prognoza jeszcze nie działała: dni sprzed startu się nie liczą
         first = max(self.cfg.live_from_day, started, day - LATE_DAYS)
         for target in range(first, day):
-            if self.cfg.stale(target):
+            cfg = self.model(target, now_ms)
+            if cfg.stale(target):
                 continue
             done = self.store.decided(target)
             for base in self.bases:
                 if base in done:
                     continue
-                d = self._decision(base, target)
+                d = self._decision(cfg, base, target)
                 if d is None:
                     continue  # brak świec: nie da się policzyć, ślad w logu workera
-                self.store.insert_late(self.cfg.version, base, d, now_ms)
+                self.store.insert_late(cfg.version, base, d, now_ms)
                 n += 1 if d.side is not None else 0
         return n
 
@@ -370,7 +462,7 @@ class VolatilityJob:
         """W oknie decyzji, gdy brakuje decyzji którejś pary (świece spóźnione); najwyżej raz na
         minutę (pętla workera kręci się co sekundę)."""
         day = now_ms // DAY_MS
-        if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS or self.cfg.stale(day):
+        if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS or self.model(day, now_ms).stale(day):
             return False
         if now_ms < self._next_retry_ms:
             return False
@@ -455,7 +547,7 @@ def _num(d: date) -> int:
 
 _SELECT: LiteralString = (
     "SELECT decision_id, asset, target_day, (extract(epoch FROM made_at) * 1000)::bigint, "
-    "r_today, xhat, side, status, r_next, late FROM volatility_ledger "
+    "r_today, xhat, side, status, r_next, late, config_version FROM volatility_ledger "
 )
 _ORDER: LiteralString = "ORDER BY target_day, asset"
 
@@ -544,6 +636,7 @@ class PostgresVolatilityStore:
                 str(r[7]),
                 None if r[8] is None else float(r[8]),
                 bool(r[9]),
+                str(r[10]),
             )
             for r in rows
         ]
