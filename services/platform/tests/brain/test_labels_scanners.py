@@ -182,7 +182,8 @@ def test_label_equals_independent_candle_by_candle_engine(
     lab = label_r(bars, c, NO_COST)
     if lab.reason not in {"stop", "target"}:
         return
-    target = dec(entry) + (1 if long else -1) * dec(target_r) * dec(dist)
+    # cel z tej samej definicji co etykieta: wejście ± R × |wejście − stop kandydata|
+    target = dec(entry) + dec(target_r) * (dec(entry) - dec(stop))
     events = [
         Bar.archived(INST, int(bars.ts[i]), dec(o), dec(h), dec(lo), dec(cl), Decimal(1))
         for i, (o, h, lo, cl) in enumerate(rows)

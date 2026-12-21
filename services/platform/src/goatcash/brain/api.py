@@ -34,6 +34,7 @@ from goatcash.brain._impl.labels import (
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.scanners import FAMILIES, ScanParams, episodes, scan
+from goatcash.brain._impl.windows import Windows, three_windows
 
 __all__ = [
     "FAMILIES",
@@ -55,6 +56,7 @@ __all__ = [
     "ScanParams",
     "VennAbersCalibrator",
     "Verdict",
+    "Windows",
     "auc",
     "bootstrap_p_value",
     "classify",
@@ -66,4 +68,5 @@ __all__ = [
     "scan",
     "shrunk_mean",
     "stationary_bootstrap_means",
+    "three_windows",
 ]
