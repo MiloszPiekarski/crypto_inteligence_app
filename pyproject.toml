@@ -58,6 +58,9 @@ dev = [
   # z 27.08.2026). Tylko testy, nie trafiają do obrazu.
   "arch==9.0.0",
   "statsmodels==0.15.0",
+  # E5-6: odczyt miesięcznego eksportu cech (Parquet) w DuckDB i porównanie z bazą, jak
+  # w treningu (karta E5, tabela „Testy”); wersja z 20.11.2026, tylko testy, nie trafia do obrazu.
+  "duckdb==2.0.1",
 ]
 
 # ---------------- ruff (lint + format) ----------------
