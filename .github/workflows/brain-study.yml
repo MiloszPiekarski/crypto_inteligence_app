@@ -47,6 +47,7 @@ jobs:
           set -o pipefail
           mkdir -p out
           for exchange in okx bybit; do
+            # shellcheck disable=SC2029 # $exchange celowo po stronie klienta: stała lista okx/bybit
             ssh goatcash-staging \
               "tag=\"\$(cat /srv/goatcash/compose/.image-tag)\" && echo \"obraz: \$tag\" >&2 && docker run --rm --name goatcash-brain-study --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro -v goatcash_labdata:/data/lab \"ghcr.io/miloszpiekarski/goatcash-platform:\$tag\" timeout 6600 python -m goatcash.brain study --history-root /data/stream/history --registry /data/lab/trials.jsonl --exchange $exchange --market perp" \
               | tee "out/brain-study-$exchange.md"
