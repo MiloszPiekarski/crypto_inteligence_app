@@ -33,3 +33,22 @@ describe("język interfejsu (E12-5)", () => {
     expect(pl.porada.tekst).toBe(TEKST_PORADY);
   });
 });
+
+describe("napisy ramy dla klienta (lib/napisy.ts)", () => {
+  it("wstaw: podstawia {nazwa}, zostawia nieznane, nie tworzy HTML", async () => {
+    const { wstaw } = await import("./napisy");
+    expect(wstaw("Aktywo: {nazwa}", { nazwa: "BTC" })).toBe("Aktywo: BTC");
+    expect(wstaw("Dane do {czas}", {})).toBe("Dane do {czas}");
+    expect(wstaw("{a}{a}", { a: "<b>" })).toBe("<b><b>");
+  });
+
+  it("słowniki ramy bez składni ICU (plural, select, #), bo klient tylko podstawia {nazwa}", () => {
+    for (const slownik of [pl, en]) {
+      for (const ns of ["rama", "animacje", "jezyk", "porada"] as const) {
+        for (const [k, v] of Object.entries(slownik[ns])) {
+          expect(v, `${ns}.${k}`).not.toMatch(/,\s*(plural|select|selectordinal)\b|#/);
+        }
+      }
+    }
+  });
+});

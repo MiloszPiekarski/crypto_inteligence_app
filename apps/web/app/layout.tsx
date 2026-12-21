@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { NextIntlClientProvider } from "next-intl";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { BanerPorady } from "@/components/BanerPorady";
 import { Scena } from "@/components/kino/Scena";
@@ -10,6 +9,8 @@ import { StrefaCzasu } from "@/components/Strefa";
 import { pobierzAktywa } from "@/lib/api";
 import { BRAND, pageTitle } from "@/lib/brand";
 import { robotyIndeksowania } from "@/lib/indeksowanie";
+import { jezykZCiasteczka } from "@/lib/jezyk";
+import type { Napisy } from "@/lib/napisy";
 import { poradaZwinieta } from "@/lib/porada-serwer";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import "./globals.css";
@@ -52,13 +53,17 @@ export const dynamic = "force-dynamic";
 // z nawigacją, wyszukiwarką i czasem danych daje scena. Czasy są w strefie przeglądarki
 // (ciasteczko `strefa`, decyzja właściciela 08.12.2026; bez ciasteczka UTC).
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [strefa, aktywa, zwinieta, jezyk, rama] = await Promise.all([
+  const [strefa, aktywa, zwinieta, locale, rama, slownik] = await Promise.all([
     strefaZadania(),
     pobierzAktywa(),
     poradaZwinieta(),
     getLocale(),
     getTranslations("rama"),
+    getMessages(),
   ]);
+  const jezyk = jezykZCiasteczka(locale);
+  // napisy ramy dla komponentów klienckich (bez next-intl w przeglądarce, lib/napisy.ts)
+  const napisy = slownik as unknown as Napisy;
   // podpowiedzi wyszukiwarki: tylko id, symbol i nazwa (bez reszty odpowiedzi API w HTML)
   const doSzukania = aktywa.ok
     ? aktywa.data.items.map(({ id, symbol, name }) => ({ id, symbol, name }))
@@ -66,20 +71,21 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang={jezyk}>
       <body>
-        <NextIntlClientProvider>
-          <a href="#tresc" className="pomin">
-            {rama("pomin")}
-          </a>
-          <BanerPorady zwiniety={zwinieta} />
-          <main id="tresc" className="ramka widok">
-            <StrefaCzasu strefa={strefa}>
-              <Scena stopka={<Stopka />} aktywa={doSzukania}>
-                {children}
-              </Scena>
-            </StrefaCzasu>
-          </main>
-          <RejestracjaSW />
-        </NextIntlClientProvider>
+        <a href="#tresc" className="pomin">
+          {rama("pomin")}
+        </a>
+        <BanerPorady
+          zwiniety={zwinieta}
+          napisy={{ ...napisy.porada, metody: napisy.rama.metody }}
+        />
+        <main id="tresc" className="ramka widok">
+          <StrefaCzasu strefa={strefa}>
+            <Scena stopka={<Stopka />} aktywa={doSzukania} napisy={napisy} jezyk={jezyk}>
+              {children}
+            </Scena>
+          </StrefaCzasu>
+        </main>
+        <RejestracjaSW />
       </body>
     </html>
   );
