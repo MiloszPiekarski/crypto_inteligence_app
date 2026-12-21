@@ -36,17 +36,21 @@ export const test = baza.extend<{ rendererSprzetowy: boolean }>({
   // przechodzi wtedy w tryb bez WebGL (lib/kino/gpu.ts, E12-10). Żeby e2e dalej sprawdzały
   // scenę z cząstkami, testy domyślnie widzą nazwę renderera sprzętowego (sam WebGL działa
   // jak dotąd); `test.use({ rendererSprzetowy: false })` sprawdza zachowanie bez GPU.
+  // Działa tylko w Chromium (niżej).
   rendererSprzetowy: [true, { option: true }],
   // Ciasteczko strefy jak u powracającego użytkownika (strefa = `timezoneId` konfiguracji):
   // bez niego pierwsze wejście zapisuje strefę i odświeża widok, a na stronie 404 Next robi
   // z tego pełne przeładowanie dokumentu, które przerywało `page.evaluate` testu
   // (G12p3 na macOS, PR #250). Pierwszą wizytę sprawdzają osobne testy w `kino.spec.ts`
   // (własny kontekst bez ciasteczka).
-  context: async ({ context, baseURL, rendererSprzetowy }, use, testInfo) => {
+  context: async ({ context, baseURL, rendererSprzetowy, browserName }, use, testInfo) => {
     const strefa = testInfo.project.use.timezoneId;
     expect(strefa, "timezoneId w playwright.config.ts").toBeTruthy();
     await context.addCookies([{ name: "strefa", value: String(strefa), url: String(baseURL) }]);
-    if (rendererSprzetowy) {
+    // tylko Chromium: tam podmiana pilnuje pokrycia sceny z cząstkami; Firefox i WebKit idą
+    // prawdziwą ścieżką wykrywania renderera (Firefox w CI z WebGL programowym i wymuszonymi
+    // cząstkami ulegał awarii strony Laboratorium, G12)
+    if (rendererSprzetowy && browserName === "chromium") {
       await context.addInitScript(() => {
         const RENDERER = 0x1f01;
         const UNMASKED_RENDERER_WEBGL = 0x9246;

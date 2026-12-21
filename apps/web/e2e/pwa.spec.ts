@@ -47,7 +47,15 @@ test("manifest: nazwa, tryb, barwy z tokenów i ikony 192 i 512 (także maskable
 test("service worker przejmuje stronę; bez sieci „Brak połączenia”, z siecią świeża strona", async ({
   page,
   context,
+  browserName,
 }) => {
+  // Firefox w Playwright: `setOffline` nie obejmuje żądań service workera (w CI 21.12.2026
+  // strona „bez sieci” przyszła z serwera: „Trafność modeli · GoatCash @ /metody”), więc
+  // tego scenariusza nie da się tam sprawdzić; manifest sprawdza test wyżej (raport G12)
+  test.skip(
+    browserName === "firefox",
+    "Playwright Firefox: setOffline bez wpływu na service worker",
+  );
   await page.goto("/rynek");
   const zakres = await page.evaluate(async () => {
     const rej = await navigator.serviceWorker.ready;
