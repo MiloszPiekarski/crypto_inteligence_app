@@ -89,6 +89,7 @@ def worker_account(db_url: str, tmp_path_factory: pytest.TempPathFactory) -> str
 # levels, baseline_persistence, baseline_vol).
 N_AGENTS = 10
 
+
 def _bounds() -> tuple[int, int]:
     src = real_series_source()
     ts = [b.ts_ms for p in PAIRS for b in src.ref_bars(p, close_until_ms=2**62, known_at_ms=None)]

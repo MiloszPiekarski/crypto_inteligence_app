@@ -1,7 +1,8 @@
 """Brak zaglądania w przyszłość agentów (bramka G7p; tabela testów E7, „Point-in-time”).
 
-Dla 200 losowych chwil t (ziarno stałe, połowa dokładnie na pełnej godzinie, połowa dowolnie): dowód
-każdego z 10 agentów (od E7 pełnego) z danych **obciętych do t** (źródło bez świec zamkniętych po t, jak replay)
+Dla 200 losowych chwil t (ziarno stałe, połowa dokładnie na pełnej godzinie, połowa dowolnie):
+dowód każdego z 10 agentów (od E7 pełnego) z danych **obciętych do t** (źródło bez świec
+zamkniętych po t, jak replay)
 = dowód z **pełnych danych** w chwili t (panel całej historii obcięty do t, droga kalibracji
 walk-forward), bit w bit (tekst JSON treści), albo w obu przypadkach brak dowodu. Dane:
 prawdziwa cena referencyjna z kaset E4 (5 par × 2000 h, z lukami giełd), parametry agentów
