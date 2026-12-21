@@ -212,6 +212,21 @@ brain-status-test: ## Mózg AI M1: GET /v1/brain/data-status z plików stanu (wr
 	uv run pytest --no-cov services/platform/tests/api/test_api_brain.py
 	pnpm --filter @goatcash/web exec vitest run lib/mozg.test.ts
 
+# Mózg AI, krok M2 (E20b, ADR-0012): bramka G20b (testy.md 3c); część na serwerze: dowód
+# z workflow lab-report.yml (raport strategii odniesienia na historii, gates/G20b.yaml).
+.PHONY: lab-ledger-test lab-replay-test lab-features-test lab-stats-test
+lab-ledger-test: ## Mózg AI M2: księga Decimal i prowizje, model wypełnień, silnik zdarzeniowy (≥ 20 scenariuszy ręcznych, Hypothesis) (G20b)
+	uv run pytest --no-cov services/platform/tests/bot_core services/platform/tests/backtest/test_minute_fills.py services/platform/tests/backtest/test_minute_engine.py
+
+lab-replay-test: ## Mózg AI M2: kaseta ze staging = backtest (te same zlecenia i wypełnienia) (G20b)
+	uv run pytest --no-cov services/platform/tests/backtest/test_minute_replay.py
+
+lab-features-test: ## Mózg AI M2: cechy minutowe fm-1 (referencja 1e-9, bez zaglądania w przyszłość), znikające zlecenia ≥ 90% przy ≤ 5% (G20b)
+	uv run pytest --no-cov services/platform/tests/features/test_minute_features.py services/platform/tests/features/test_vanishing.py
+
+lab-stats-test: ## Mózg AI M2: rejestr prób, DSR i PBO niezależnie, Monte Carlo, strategie odniesienia, raport laboratorium (G20b)
+	uv run pytest --no-cov services/platform/tests/backtest/test_lab_stats.py services/platform/tests/backtest/test_lab_registry_baselines.py services/platform/tests/backtest/test_lab_report.py
+
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py

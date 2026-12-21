@@ -109,43 +109,26 @@ class Extreme:
 
 
 class RollingWindow:
-    """Suma (`Decimal`, dokładna) oraz średnia i odchylenie (float) ostatnich `size` wartości.
+    """Suma, średnia i odchylenie populacyjne ostatnich `size` wartości.
 
-    Wariancja z sum przesuniętych o punkt odniesienia `ref` (bez odejmowania wielkich liczb);
-    co `size` dodań sumy są liczone od zera z nowym `ref` = bieżąca średnia, więc błąd się nie
-    kumuluje (koszt zamortyzowany O(1))."""
+    Sumy wartości i kwadratów w `Decimal`: ceny giełd mają kilka cyfr znaczących, więc obie
+    sumy są dokładne (bez odejmowania wielkich liczb zmiennoprzecinkowych przy wariancji);
+    zaokrąglenie tylko przy dzieleniu (28 cyfr)."""
 
     def __init__(self, size: int) -> None:
         self.size = size
         self.values: deque[Decimal] = deque()
         self.total = ZERO
-        self.ref = 0.0
-        self.s1 = 0.0
-        self.s2 = 0.0
-        self.since = 0
-
-    def _rebase(self) -> None:
-        floats = [float(v) for v in self.values]
-        self.ref = sum(floats) / len(floats)
-        self.s1 = sum(f - self.ref for f in floats)
-        self.s2 = sum((f - self.ref) ** 2 for f in floats)
-        self.since = 0
+        self.squares = ZERO
 
     def push(self, value: Decimal) -> None:
         self.values.append(value)
         self.total += value
-        d = float(value) - self.ref
-        self.s1 += d
-        self.s2 += d * d
+        self.squares += value * value
         if len(self.values) > self.size:
             old = self.values.popleft()
             self.total -= old
-            do = float(old) - self.ref
-            self.s1 -= do
-            self.s2 -= do * do
-        self.since += 1
-        if self.since >= self.size:
-            self._rebase()
+            self.squares -= old * old
 
     @property
     def full(self) -> bool:
@@ -153,9 +136,9 @@ class RollingWindow:
 
     def mean_std(self) -> tuple[float, float]:
         n = len(self.values)
-        m1 = self.s1 / n
-        var = max(self.s2 / n - m1 * m1, 0.0)
-        return self.ref + m1, var**0.5
+        mean = self.total / n
+        var = self.squares / n - mean * mean
+        return float(mean), float(var.sqrt()) if var > 0 else 0.0
 
 
 @dataclass(slots=True)

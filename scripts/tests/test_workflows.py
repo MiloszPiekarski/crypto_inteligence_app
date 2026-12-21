@@ -50,6 +50,7 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G4p:data-report",
         "G10p:llm-eval",
         "G20a:stream-report",
+        "G20b:lab-report",
     } <= set(evidence_rules())
 
 
@@ -1422,13 +1423,11 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
 
 def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
     """Laboratorium M2 (decyzja M48): jak stream-report, ale z jednym wolumenem do zapisu
-    (rejestr prób labdata); historia tylko do odczytu, bez sieci, niska waga CPU, wejścia
-    workflow tylko z listy i sprawdzone przed użyciem w poleceniu SSH."""
+    (rejestr prób labdata); historia tylko do odczytu, bez sieci, niska waga CPU, stała
+    konfiguracja bez wejść ręcznych (dowód G20b)."""
     text = (WF / "lab-report.yml").read_text(encoding="utf-8")
     wf = load_wf("lab-report.yml")
-    dispatch = cast(dict[str, dict[str, dict[str, object]]], wf["on"])["workflow_dispatch"]
-    for name in ("exchange", "market"):
-        assert dispatch["inputs"][name]["type"] == "choice"
+    assert wf["on"] == {"workflow_dispatch": None}
     assert wf["permissions"] == {}
     job = job_by_name(wf, "report")
     assert job["environment"] == "staging"
@@ -1451,9 +1450,9 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
     ):
         assert flag in runs
     assert runs.count(" -v ") == 2
-    assert 'case "$EXCHANGE" in okx|bybit)' in runs
-    assert 'case "$MARKET" in perp|spot)' in runs
-    assert "${{" not in runs  # wejścia tylko przez env
+    assert "for exchange in okx bybit; do" in runs
+    assert "--market perp" in runs
+    assert "${{" not in runs
     key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
     assert len(key_steps) == 1
     cleanup = steps[-1]
