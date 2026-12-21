@@ -34,11 +34,19 @@ from goatcash.onchain._impl.rpc import (
     RpcUnavailableError,
     ScanBudget,
     SolanaRpc,
+    TransportError,
     transport_from_env,
 )
-from goatcash.onchain._impl.scan import DISCLAIMER, ScanConfig, ScanResult, scan_token
+from goatcash.onchain._impl.scan import (
+    DISCLAIMER,
+    InvalidMintError,
+    ScanConfig,
+    ScanResult,
+    scan_token,
+)
 from goatcash.onchain._impl.score import FLAG_TEXT, Inputs, Score, load_weights, score
 from goatcash.onchain._impl.service import (
+    BusyError,
     DailyLimitError,
     NotConfiguredError,
     ScanService,
@@ -69,6 +77,7 @@ __all__ = [
     "BondingCurve",
     "Budget",
     "BudgetExceededError",
+    "BusyError",
     "Case",
     "Command",
     "CommandError",
@@ -79,6 +88,7 @@ __all__ = [
     "Edge",
     "EvidenceError",
     "Inputs",
+    "InvalidMintError",
     "Launch",
     "LaunchBuffer",
     "LaunchLog",
@@ -100,6 +110,7 @@ __all__ = [
     "SolanaRpc",
     "TokenAccount",
     "TokenComparison",
+    "TransportError",
     "associated_token_address",
     "auc",
     "b58decode",

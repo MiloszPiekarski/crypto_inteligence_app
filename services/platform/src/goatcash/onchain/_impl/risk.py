@@ -71,6 +71,22 @@ def facts(result: ScanResult) -> list[str]:
     return [f[:300] for f in out][:12]
 
 
+def incomplete_reasons(raw: tuple[str, ...]) -> list[str]:
+    """Stałe komunikaty zamiast surowych błędów dostawcy i stanu budżetu (recenzja PR 2, D2):
+    na zewnątrz tylko krok skanu, szczegóły zostają w logu procesu."""
+    out: list[str] = []
+    for reason in raw:
+        step = reason.split(":", 1)[0].strip()
+        text = (
+            f"nie zmierzono składowej {reason.split(':', 1)[1].strip()}"
+            if step == "brak składowej" and ":" in reason
+            else f"{step[:60]}: odczyt niepełny"
+        )
+        if text not in out:
+            out.append(text)
+    return out
+
+
 def onchain_risk_evidence(result: ScanResult) -> dict[str, Any]:
     s = result.score
     if s is None:
@@ -96,7 +112,7 @@ def onchain_risk_evidence(result: ScanResult) -> dict[str, Any]:
             else None
         ),
         "facts": facts(result),
-        "incomplete_reasons": [r[:300] for r in s.incomplete_reasons],
+        "incomplete_reasons": incomplete_reasons(s.incomplete_reasons),
         "disclaimer": result.disclaimer,
     }
     errors = sorted(str(e.message) for e in _validator().iter_errors(evidence))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportUnknownVariableType]

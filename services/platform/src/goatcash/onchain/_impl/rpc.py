@@ -42,6 +42,8 @@ CREDITS: dict[str, int] = {
     "getProgramAccounts": 10,
 }
 DEFAULT_CREDITS = 10
+# Górna granica czekania po 429 (Retry-After od dostawcy nie może zawiesić skanu).
+MAX_RETRY_AFTER_S = 10.0
 HTTP_OK = 200
 HTTP_TOO_MANY = 429
 HTTP_SERVER_ERROR = 500
@@ -91,6 +93,18 @@ class Budget:
     max_share: float = 0.8
     used_this_month: int = 0
     calls: dict[str, int] = field(default_factory=dict[str, int])
+    month: str = ""
+    clock: Callable[[], float] = time.time
+
+    def _roll(self) -> None:
+        """Nowy miesiąc UTC = nowy budżet (licznik w pamięci procesu; restart też go zeruje,
+        dlatego przed G16 przenosimy go do Valkey: recenzja PR 2, W2, stan 11.md)."""
+        now = time.strftime("%Y-%m", time.gmtime(self.clock()))
+        if now != self.month:
+            if self.month:
+                self.used_this_month = 0
+                self.calls = {}
+            self.month = now
 
     @property
     def cap(self) -> int:
@@ -101,6 +115,7 @@ class Budget:
         return self.used_this_month / self.monthly_limit
 
     def charge(self, method: str) -> int:
+        self._roll()
         cost = CREDITS.get(method, DEFAULT_CREDITS)
         if self.used_this_month + cost > self.cap:
             raise BudgetExceededError(
@@ -187,7 +202,7 @@ class SolanaRpc:
             try:
                 reply = await self.transport.post(payload)
             except RateLimitedError as exc:
-                delay = exc.retry_after_s or self.base_delay_s * 2**attempt
+                delay = min(MAX_RETRY_AFTER_S, exc.retry_after_s or self.base_delay_s * 2**attempt)
             except TransportError:
                 delay = self.base_delay_s * 2**attempt
             else:
@@ -233,7 +248,8 @@ class AiohttpTransport:
                     raise RpcError("http", resp.status, "odpowiedź inna niż 200")
                 data: dict[str, Any] = await resp.json()
                 return data
-        except (aiohttp.ClientError, TimeoutError) as exc:
+        except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+            # ValueError: uszkodzony JSON od dostawcy (recenzja PR 2, W1)
             raise TransportError(type(exc).__name__) from None
 
     async def close(self) -> None:

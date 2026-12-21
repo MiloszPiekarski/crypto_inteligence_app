@@ -11,7 +11,13 @@ from goatcash.onchain._impl.accounts import TOKEN_PROGRAM
 from goatcash.onchain._impl.operators import Edge
 from goatcash.onchain._impl.scan import Holder, OperatorView, ScanResult
 from goatcash.onchain._impl.score import Inputs, score
-from goatcash.onchain.api import ScanService
+from goatcash.onchain.api import (
+    BudgetExceededError,
+    InvalidMintError,
+    RpcUnavailableError,
+    ScanService,
+    TransportError,
+)
 
 KEYS = ad.Keys()
 MINT = "So11111111111111111111111111111111111111112"
@@ -116,3 +122,37 @@ def fake_service() -> ScanService:
         return result(mint=mint)
 
     return ScanService(scanner=scanner, daily_per_account=10_000)
+
+
+def test_provider_errors_are_503_and_keep_limit() -> None:
+    """Recenzja PR 2, W1: awaria dostawcy, budżet kredytów i uszkodzona odpowiedź to 503
+    z Retry-After bez szczegółów, a limit konta zostaje; zły mint to 422."""
+
+    errors: list[BaseException] = [
+        BudgetExceededError("limit kredytów: 1 + 1 > 1"),
+        RpcUnavailableError("getAccountInfo"),
+        TransportError("JSONDecodeError"),
+    ]
+
+    async def scanner(mint: str) -> ScanResult:
+        raise errors.pop(0)
+
+    service = ScanService(scanner=scanner, daily_per_account=1)
+    api = app_with(service)
+    for _ in range(3):
+        r = api.get(f"/v1/onchain/tokens/{MINT}", headers=H)
+        assert r.status_code == 503
+        assert r.headers["Retry-After"] == "60"
+        assert "kredyt" not in r.text
+    assert service.remaining(ad.ALICE) == 1
+
+    async def bad(mint: str) -> ScanResult:
+        raise InvalidMintError("brak konta")
+
+    r = app_with(ScanService(scanner=bad)).get(f"/v1/onchain/tokens/{MINT}", headers=H)
+    assert r.status_code == 422
+
+
+def test_response_is_not_cached_by_browsers() -> None:
+    r = app_with(svc([])).get(f"/v1/onchain/tokens/{MINT}", headers=H)
+    assert r.headers["Cache-Control"] == "no-store"

@@ -15,10 +15,17 @@ from test_onchain_scan import INFRA, build
 from goatcash.onchain._impl import cli
 from goatcash.onchain._impl.compare import CompareReport, compare_token
 from goatcash.onchain._impl.creator import CreatorHistory
-from goatcash.onchain._impl.risk import EvidenceError, onchain_risk_evidence
-from goatcash.onchain._impl.rpc import SolanaRpc
+from goatcash.onchain._impl.risk import EvidenceError, incomplete_reasons, onchain_risk_evidence
+from goatcash.onchain._impl.rpc import (
+    MAX_RETRY_AFTER_S,
+    Budget,
+    BudgetExceededError,
+    RateLimitedError,
+    SolanaRpc,
+)
 from goatcash.onchain._impl.scan import ScanConfig, ScanResult, scan_token
 from goatcash.onchain._impl.service import (
+    BusyError,
     DailyLimitError,
     NotConfiguredError,
     ScanService,
@@ -201,3 +208,161 @@ def test_cli_scan_without_key(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_fake_chain_unused_import_guard() -> None:
     assert FakeChain().calls == []
+
+
+# Poprawki recenzji bezpieczeństwa PR 2 (docs/recenzje/E18-pr2-skaner-api.md)
+
+
+def test_failed_scan_refunds_limits() -> None:
+
+    async def broke(mint: str) -> ScanResult:
+        raise BudgetExceededError("limit kredytów")
+
+    svc = ScanService(scanner=broke, daily_per_account=1, daily_global=1)
+    for _ in range(3):
+        with pytest.raises(BudgetExceededError):
+            asyncio.run(svc.scan("m", "u"))
+    assert svc.remaining("u") == 1
+
+
+def test_global_daily_limit_and_busy_queue() -> None:
+
+    clock = Clock()
+    res = scanned()
+    gate = asyncio.Event()
+
+    async def slow(mint: str) -> ScanResult:
+        await gate.wait()
+        return res
+
+    async def go() -> None:
+        svc = ScanService(
+            scanner=slow, daily_global=3, max_concurrent=1, max_waiting=1, clock=clock
+        )
+        t1 = asyncio.ensure_future(svc.scan("a", "u1"))
+        t2 = asyncio.ensure_future(svc.scan("b", "u2"))
+        await asyncio.sleep(0)
+        with pytest.raises(BusyError):
+            await svc.scan("c", "u3")
+        gate.set()
+        await asyncio.gather(t1, t2)
+        await svc.scan("c", "u3")
+        with pytest.raises(DailyLimitError) as e:
+            await svc.scan("d", "u4")
+        assert e.value.scope == "cały skaner"
+
+    asyncio.run(go())
+
+
+def test_cancelled_leader_does_not_cancel_follower() -> None:
+    res = scanned()
+    gate = asyncio.Event()
+
+    async def slow(mint: str) -> ScanResult:
+        await gate.wait()
+        return res
+
+    async def go() -> None:
+        svc = ScanService(scanner=slow)
+        leader = asyncio.ensure_future(svc.scan("m", "u"))
+        await asyncio.sleep(0)
+        follower = asyncio.ensure_future(svc.scan("m", "v"))
+        await asyncio.sleep(0)
+        leader.cancel()
+        await asyncio.sleep(0)
+        gate.set()
+        got = await follower
+        assert got.result is res
+
+    asyncio.run(go())
+
+
+def test_scan_timeout() -> None:
+    async def hang(mint: str) -> ScanResult:
+        await asyncio.sleep(10)
+        raise AssertionError
+
+    svc = ScanService(scanner=hang, scan_timeout_s=0.01)
+    with pytest.raises(TimeoutError):
+        asyncio.run(svc.scan("m", "u"))
+    assert svc.remaining("u") == svc.daily_per_account
+
+
+def test_cache_is_bounded_and_pruned() -> None:
+    clock = Clock()
+    res = scanned()
+
+    async def fast(mint: str) -> ScanResult:
+        return res
+
+    async def go() -> None:
+        svc = ScanService(
+            scanner=fast, max_cache=5, daily_per_account=10**6, daily_global=10**6, clock=clock
+        )
+        for i in range(20):
+            await svc.scan(f"m{i}", "u")
+        assert len(svc._cache) == 5  # pyright: ignore[reportPrivateUsage]
+        clock.t += 10_000
+        await svc.scan("nowy", "u")
+        assert list(svc._cache) == ["nowy"]  # pyright: ignore[reportPrivateUsage]
+
+    asyncio.run(go())
+
+
+def test_daily_counters_reset_on_new_day() -> None:
+    clock = Clock()
+    svc = ScanService(scanner=None, clock=clock)
+    svc._day()  # pyright: ignore[reportPrivateUsage]
+    svc._used["u"] = 20  # pyright: ignore[reportPrivateUsage]
+    assert svc.remaining("u") == 0
+    clock.t += 86_400
+    assert svc.remaining("u") == 20
+    assert svc._used == {}  # pyright: ignore[reportPrivateUsage]
+
+
+def test_monthly_budget_rolls_over() -> None:
+
+    t = [1_766_000_000.0]  # grudzień 2026
+    b = Budget(monthly_limit=1000, clock=lambda: t[0])
+    b.charge("getTransaction")
+    b.used_this_month = 800
+    t[0] += 31 * 86_400  # styczeń
+    b.charge("getTransaction")
+    assert b.used_this_month == 10
+
+
+def test_retry_after_is_capped() -> None:
+
+    waits: list[float] = []
+
+    async def sleep(d: float) -> None:
+        waits.append(d)
+
+    class T:
+        n = 0
+
+        async def post(self, payload: dict[str, Any]) -> dict[str, Any]:
+            self.n += 1
+            if self.n == 1:
+                raise RateLimitedError(86_400.0)
+            return {"result": 1}
+
+    asyncio.run(SolanaRpc(T(), sleep=sleep).call("getSlot", []))
+    assert max(waits) <= MAX_RETRY_AFTER_S
+
+
+def test_incomplete_reasons_hide_provider_details() -> None:
+
+    out = incomplete_reasons(
+        (
+            "posiadacze: limit kredytów: 790 + 10 > 800 (80% z 1000000)",
+            "brak składowej: fresh_wallets",
+        )
+    )
+    assert out == ["posiadacze: odczyt niepełny", "nie zmierzono składowej fresh_wallets"]
+    assert not any(ch.isdigit() for ch in out[0])
+
+
+def test_bad_rpc_url_is_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GOATCASH_SOLANA_RPC_URL", "http://zly")
+    assert not service_from_env().configured

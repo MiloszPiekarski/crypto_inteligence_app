@@ -19,13 +19,33 @@ from goatcash.http_api.auth import CurrentUser
 from goatcash.http_api.errors import responses
 from goatcash.http_api.schemas import Model
 from goatcash.onchain.api import (
+    BudgetExceededError,
+    BusyError,
     DailyLimitError,
+    DecodeError,
     EvidenceError,
+    InvalidMintError,
     NotConfiguredError,
+    RpcError,
+    RpcUnavailableError,
     ScanService,
+    TransportError,
     onchain_risk_evidence,
     service_from_env,
 )
+
+# Chwilowa niedostępność skanu (dostawca RPC, budżet kredytów, kolejka, limit czasu): 503
+# z Retry-After, bez szczegółów błędu (recenzja PR 2, W1); limit konta nie jest zużyty.
+UNAVAILABLE = (
+    BudgetExceededError,
+    BusyError,
+    DecodeError,
+    RpcError,
+    RpcUnavailableError,
+    TransportError,
+    TimeoutError,
+)
+RETRY_AFTER_S = 60
 
 router = APIRouter(tags=["onchain"])
 log = logging.getLogger("goatcash.http_api.onchain")
@@ -98,15 +118,23 @@ async def get_onchain_token(
             status_code=503, detail="Skaner Solana nie jest skonfigurowany."
         ) from None
     except DailyLimitError as e:
-        response.headers["Retry-After"] = str(e.retry_after_s)
         raise HTTPException(
             status_code=429,
-            detail=f"Dzienny limit skanów ({e.limit}) wyczerpany.",
+            detail=f"Dzienny limit skanów ({e.limit}, {e.scope}) wyczerpany.",
             headers={"Retry-After": str(e.retry_after_s)},
         ) from None
-    except ValueError:
+    except InvalidMintError:
         raise HTTPException(status_code=422, detail="To nie jest mint tokena SPL.") from None
+    except UNAVAILABLE as e:
+        log.warning("onchain: skan niedostępny (%s)", type(e).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Skaner chwilowo niedostępny; spróbuj za minutę.",
+            headers={"Retry-After": str(RETRY_AFTER_S)},
+        ) from None
     result = got.result
+    # `remaining_today` dotyczy jednej osoby (recenzja PR 2, D3; jak `account.py`)
+    response.headers["Cache-Control"] = "no-store"
     try:
         evidence = onchain_risk_evidence(result)
     except EvidenceError as e:  # dowód niezgodny ze schematem nie wychodzi na zewnątrz
