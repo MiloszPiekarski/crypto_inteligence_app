@@ -73,3 +73,7 @@ export type AdminDqItem = S["AdminDqItem"];
 export type AuditList = S["AuditList"];
 export type QuarterlyLedger = S["QuarterlyLedger"];
 export type QuarterlyLedgerEntry = S["QuarterlyLedgerEntry"];
+// E18 (rozmowa 11): skaner tokenów Solana
+export type OnchainScan = S["OnchainScan"];
+export type OnchainHolder = S["OnchainHolder"];
+export type OnchainOperator = S["OnchainOperator"];

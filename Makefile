@@ -485,7 +485,7 @@ web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2
 # („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
 web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (G12p3, F-44)
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts
+	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts e2e/kino-skaner.spec.ts
 	uv run python scripts/web_text_check.py --kino
 
 web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)

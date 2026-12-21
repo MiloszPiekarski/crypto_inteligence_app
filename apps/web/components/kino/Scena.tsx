@@ -1318,6 +1318,8 @@ export function Scena({
   // prywatności na tle Konta; zakładkę odróżnia adres strony
   const naSygnalach = klucz?.split("?")[0] === "/sygnaly";
   const naMozgu = klucz?.split("?")[0] === "/mozg";
+  // Skaner Solana (E18) stoi na tle Zapytaj rynek (miejsce „rozmowa”)
+  const naSkanerze = klucz?.split("?")[0] === "/skaner";
 
   // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
   useEffect(() => {
@@ -1440,8 +1442,19 @@ export function Scena({
                 </Link>
               </li>
               <li>
-                <Link href="/zapytaj" aria-current={miejsce === "rozmowa" ? "page" : undefined}>
+                <Link
+                  href="/zapytaj"
+                  aria-current={miejsce === "rozmowa" && !naSkanerze ? "page" : undefined}
+                >
                   <span className="kino-nawigacja__zakladka">Zapytaj rynek</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/skaner"
+                  aria-current={miejsce === "rozmowa" && naSkanerze ? "page" : undefined}
+                >
+                  <span className="kino-nawigacja__zakladka">Skaner Solana</span>
                 </Link>
               </li>
             </ul>

@@ -47,6 +47,9 @@ export const SCENARIUSZE = [
   "konto-awaria",
   // zgoda na prywatność udzielona na poprzednią wersję tekstu (recenzja panelu, R4)
   "zgoda-stara",
+  // E18 (rozmowa 11): skaner Solana bez klucza RPC (503) i skan niepełny
+  "skaner-brak-klucza",
+  "skaner-niepelny",
 ];
 
 let scenariusz = "dane";
@@ -872,6 +875,34 @@ async function kontoPuste(metoda, s, naglowki) {
   return null;
 }
 
+// --- E18 (rozmowa 11): skaner tokenów Solana ----------------------------------------------
+// Jak `http_api/onchain.py`: tylko z tokenem (401), bez klucza RPC 503, dzienny limit 429
+// z Retry-After (scenariusz „ai-limit”), skan niepełny w „skaner-niepelny”. Pliki z prawdziwej
+// aplikacji API na atrapie łańcucha z testów `services/platform/tests/onchain`.
+const MINT = /^\/v1\/onchain\/tokens\/([1-9A-HJ-NP-Za-km-z]{32,44})$/;
+const SKANER_BEZ_KLUCZA = problem(503, "Skaner Solana nie jest skonfigurowany.");
+const SKANER_LIMIT = {
+  ...problem(429, "Dzienny limit skanów (20) wyczerpany."),
+  naglowki: { "retry-after": "3600" },
+};
+
+async function skaner(s, naglowki) {
+  const m = MINT.exec(s);
+  if (!m) return NIE_MA;
+  if (!(await sprawdzToken(naglowki.authorization))) return BEZ_TOKENA;
+  // jak `auth.current_user`: magazyn kont niedostępny i konto zablokowane przed skanem
+  if (scenariusz === "konto-awaria") return LOGOWANIE_NIEDOSTEPNE;
+  if (scenariusz === "konto-zablokowane") return ZABLOKOWANE;
+  if (scenariusz === "blad") return AWARIA;
+  if (scenariusz === "skaner-brak-klucza") return SKANER_BEZ_KLUCZA;
+  if (scenariusz === "ai-limit") return SKANER_LIMIT;
+  const dane = plik(scenariusz === "skaner-niepelny" ? "onchain-token-niepelny" : "onchain-token");
+  return {
+    status: 200,
+    cialo: { ...dane, mint: m[1], evidence: { ...dane.evidence, mint: m[1] } },
+  };
+}
+
 async function trasa(metoda, url, cialo, naglowki) {
   const s = url.pathname;
   if (s === "/v1/health") return { status: 200, cialo: { status: "ok", version: "atrapa" } };
@@ -885,6 +916,7 @@ async function trasa(metoda, url, cialo, naglowki) {
     s === "/v1/strategy-drafts"
   )
     return (await kontoPuste(metoda, s, naglowki)) ?? trasaKonta(metoda, s, cialo, naglowki, url);
+  if (s.startsWith("/v1/onchain/tokens/") && metoda === "GET") return skaner(s, naglowki);
   if (scenariusz === "blad") return AWARIA;
   if (s === "/v1/market/overview") return { status: 200, cialo: przeglad() };
   if (s === "/v1/assets") return { status: 200, cialo: plik("assets") };
