@@ -1,0 +1,43 @@
+# Pełna bramka G10a (E10a: Agent Zdarzeń). Ścieżka produktu, rozmowa 05
+# (docs/produkt/stan/05.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3
+# (wiersz G10a), tabela „Testy” karty E10a w roadmapie; wymaganie F-21 (docs/wymagania.yaml).
+# Uruchomienie: make gate G=10a.
+#
+# Bramka jest w jobie `gate-next` (poza ci-ok) do zaliczenia. Sprawdzenia, których kod jeszcze
+# nie powstał, mają cele Makefile kończące się błędem z opisem: bramka nie przejdzie, dopóki
+# nie zostaną zastąpione prawdziwymi testami (bez osłabiania kryteriów). Dane historycznych
+# zdarzeń i newsów dostarcza Mózg AI (M5, moduł `news`); ekstraktor LLM i jego zbiór 300 zdarzeń
+# wymagają płatnych wywołań (budżet W3).
+gate: G10a
+stage: E10a
+criteria: >-
+  0 fałszywych zdarzeń „potwierdzonych” na zbiorze 100 przypadków (prawdziwe, plotki,
+  zdementowane, przejęte konta) i ≥ 90% prawdziwych potwierdzonych; event study zgodne
+  z ręcznym przeliczeniem do 1e-9; brak wycieku w pamięci zdarzeń (odpowiedniki tylko sprzed
+  chwili replay); wiarygodność źródeł 90/60/30% w poprawnej kolejności i ±10 pp.; prognozy
+  reakcji skalibrowane (Brier lepszy od średniego ruchu typu, ECE ≤ 0,05) albo uczciwie
+  raportowane; zasady wobec osób; ekstrakcja (typ ≥ 90%, podmioty ≥ 95%); opóźnienie p95 ≤ 5 min
+checks:
+  - id: events-study
+    name: "event study: nadwyżkowe stopy zwrotu z modelu rynku zgodne z niezależnym przeliczeniem do 1e-9 na 20 zdarzeniach, przykład ręczny, okno estymacji bez świecy zdarzenia, brak zaglądania w przyszłość (F-21)"
+    run: make -s events-study-test
+  - id: events-memory
+    name: "pamięć zdarzeń: odpowiedniki tylko z reakcją znaną w chwili replay (właściwości, Hypothesis), replay = na żywo, rozkład reakcji i „ile już w cenie” liczone ręcznie (F-21)"
+    run: make -s events-memory-test
+  - id: events-verifier
+    name: "weryfikator na 100 przypadkach: 0 fałszywych potwierdzonych, ≥ 90% prawdziwych potwierdzonych; dementi, przejęte konta, niezależność po właścicielu, zasady wobec osób; wiarygodność źródeł 90/60/30% (F-21)"
+    run: make -s events-verifier-test
+  - id: events-calibration
+    name: "prognozy reakcji walk-forward na bazie historycznej: Brier lepszy od „średniego ruchu typu”, ECE ≤ 0,05, albo publikacja tylko rozkładu (F-21)"
+    run: make -s events-calibration-test
+  - id: events-extraction
+    name: "ekstraktor struktury (LLM) na 300 opisanych zdarzeniach: typ ≥ 90%, podmioty ≥ 95% (F-21; budżet W3)"
+    run: make -s events-extraction-test
+  - id: events-persons
+    name: "zasady wobec osób na 50 zdarzeniach (także niepotwierdzone plotki) i przegląd ręczny: 0 kart z niepotwierdzonymi zarzutami (F-21)"
+    run: make -s events-persons-test
+  - id: events-latency
+    name: "opóźnienie od źródła do karty zdarzenia: p95 ≤ 5 min dla zdarzeń wysokiej wagi (F-21; staging)"
+    run: make -s events-latency-test
+reports:
+  - docs/gates/G10a.md
