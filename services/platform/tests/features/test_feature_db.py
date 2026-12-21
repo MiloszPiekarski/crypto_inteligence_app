@@ -302,7 +302,7 @@ def test_readonly_role_reads_but_cannot_write(loaded: str) -> None:
 def test_exo_source_in_database_matches_memory(loaded: str) -> None:
     """E5-1: `PostgresExoSource` kontem worker (wersje wartości dziennych z chwilą zobaczenia,
     funding i OI kontraktów wieczystych) = te same punkty co źródło w pamięci."""
-    from goatcash.features._impl.exogenous import DAY_MS, SERIES  # noqa: PLC0415
+    from goatcash.features._impl.exogenous import DAY_MS  # noqa: PLC0415
     from goatcash.features.api import Pair, PostgresExoSource  # noqa: PLC0415
 
     with psycopg.connect(loaded, autocommit=True) as admin, admin.transaction():
@@ -333,12 +333,11 @@ def test_exo_source_in_database_matches_memory(loaded: str) -> None:
             )
     src = PostgresExoSource(_app(loaded))
     fng = src.daily("fng")
-    day = int(datetime(2024, 3, 1, tzinfo=UTC).timestamp() * 1000)
-    lag = SERIES["fng"].lag_ms
+    day = int(datetime(2024, 3, 1, 1, tzinfo=UTC).timestamp() * 1000)  # F&G: dzień D, 01:00 UTC
     assert [(p.available_ms, p.value) for p in fng] == [
-        (day + lag, 40.0),
-        (day + lag, 41.0),
-        (day + DAY_MS + lag, 55.0),
+        (day, 40.0),
+        (day, 41.0),
+        (day + DAY_MS, 55.0),
     ]
     assert fng[0].seen_ms <= fng[1].seen_ms
     eth = Pair("ETH", "USDT")

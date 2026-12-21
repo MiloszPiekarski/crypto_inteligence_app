@@ -3,9 +3,15 @@
 - brak zaglądania w przyszłość (Hypothesis, 300 losowych chwil): wartości z pełnych danych
   = wartości z danych obciętych do tego, co było dostępne (`available_ms ≤ t`) i, w replay,
   zobaczone (`seen_ms ≤ known_at`);
-- wartości referencyjne liczone niezależnie (`statistics`): opóźnienie FRED (dzień D od D+2),
-  zmiana w k dniach, z-score funding z 90 rozliczeń, zmiana OI w 24 h, zbyt stare dane =
-  NaN ze statusem `missing_data`;
+- wartości referencyjne liczone niezależnie (`statistics`): zmiana w k dniach, z-score
+  funding z rozliczeń 30 dni, zmiana OI w 24 h, zbyt stare dane = NaN ze statusem
+  `missing_data`;
+- reguły dostępności sprawdzone na datach z kalendarza publikacji (wartości wpisane ręcznie,
+  nie liczone tą samą regułą): FRED w następny dzień roboczy USA o 22:00 UTC, indeks dolara
+  H.10 w poniedziałek po tygodniu, święta rezerwy federalnej 2024;
+- poprawki wartości dziennych: przed zobaczeniem poprawki pierwsza wersja, nie późniejsza;
+- funding z mieszanymi interwałami (8 h i 1 h) przeliczany na 8 h;
+- zmiana reguły punktowości zmienia wersję `fs-1`;
 - cechy na żywo (`features_at`) = pełne przeliczenie (`recompute_history`) w tej samej chwili.
 """
 
@@ -14,19 +20,25 @@ from __future__ import annotations
 import math
 import statistics
 from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime
 
+import pytest
 from fs_helpers import BTC, ETH, T0, H, gbm_bars
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from goatcash.features._impl import exogenous
 from goatcash.features._impl.exogenous import (
     DAY_MS,
     EXO_NAMES,
     FS1_NAMES,
+    SERIES,
     ExoPoint,
     InMemoryExoSource,
+    available_ms,
     exo_values,
     fs1_version,
+    us_holidays,
 )
 from goatcash.features.api import (
     InMemoryRefSource,
@@ -129,10 +141,12 @@ def test_reference_values() -> None:
     assert math.isclose(
         v["tvl_chg_7d"][0], math.log((1 + 0.01 * 29) / (1 + 0.01 * 22)), rel_tol=1e-12
     )
-    # funding: średnia dwóch giełd = ta sama seria; z-score z 90 ostatnich rozliczeń
+    # funding: średnia dwóch giełd = ta sama seria (interwał 8 h, więc przeliczenie na 8 h nie
+    # zmienia wartości); z-score z rozliczeń z (t - 30 dni, t], bez pierwszego (brak interwału)
     rates = [0.0001 * math.sin(k / 5) for k in range(DAYS * 3)]
     k = (t - T0) // (8 * H)
-    window = rates[k - 89 : k + 1]
+    window = [rates[i] for i in range(1, k + 1) if T0 + i * 8 * H > t - 30 * DAY_MS]
+    assert len(window) == 90
     z = (window[-1] - statistics.fmean(window)) / statistics.pstdev(window)
     assert math.isclose(v["funding_rate"][0], rates[k], rel_tol=1e-12)
     assert math.isclose(v["funding_z_30d"][0], z, rel_tol=1e-9)
@@ -144,7 +158,7 @@ def test_reference_values() -> None:
 
 def test_stale_source_gives_missing_data() -> None:
     src = source()
-    late = D0 + (DAYS + 10) * DAY_MS
+    late = D0 + (DAYS + 12) * DAY_MS  # dłużej niż najdłuższy wiek (indeks dolara, 9 dni)
     out = exo_values(src, ETH, [late])
     assert all(out[n][0][1] == "missing_data" for n in EXO_NAMES)
     assert all(math.isnan(out[n][0][0]) for n in EXO_NAMES)
@@ -168,3 +182,93 @@ def test_live_equals_full_recomputation_and_new_version() -> None:
                 math.isnan(value) and math.isnan(live.values[feature])
             )
     assert fs1_version() != feature_set_version()
+
+
+def _utc(*args: int) -> int:
+    return int(datetime(*args, tzinfo=UTC).timestamp() * 1000)
+
+
+@pytest.mark.parametrize(
+    ("key", "day", "expected"),
+    [
+        ("fng", date(2024, 3, 1), _utc(2024, 3, 1, 1)),
+        ("stable", date(2024, 3, 1), _utc(2024, 3, 2, 1)),
+        ("dgs10", date(2024, 3, 6), _utc(2024, 3, 7, 22)),  # środa → czwartek
+        ("dgs10", date(2024, 3, 1), _utc(2024, 3, 4, 22)),  # piątek → poniedziałek, nie niedziela
+        ("vix", date(2024, 1, 12), _utc(2024, 1, 16, 22)),  # piątek przed MLK → wtorek
+        ("t10y2y", date(2024, 11, 27), _utc(2024, 11, 29, 22)),  # przed Świętem Dziękczynienia
+        ("dxy", date(2024, 3, 6), _utc(2024, 3, 11, 22)),  # środa → poniedziałek po tygodniu
+        ("dxy", date(2024, 3, 8), _utc(2024, 3, 11, 22)),  # piątek → poniedziałek
+        ("dxy", date(2024, 3, 11), _utc(2024, 3, 18, 22)),  # poniedziałek → za tydzień
+        ("dxy", date(2024, 1, 10), _utc(2024, 1, 16, 22)),  # tydzień z MLK → wtorek
+    ],
+)
+def test_availability_follows_publication_calendar(key: str, day: date, expected: int) -> None:
+    assert SERIES[key].available_ms(day) == expected
+
+
+def test_federal_reserve_holidays_2024() -> None:
+    assert us_holidays(2024) == {
+        date(2024, 1, 1),
+        date(2024, 1, 15),
+        date(2024, 2, 19),
+        date(2024, 5, 27),
+        date(2024, 6, 19),
+        date(2024, 7, 4),
+        date(2024, 9, 2),
+        date(2024, 10, 14),
+        date(2024, 11, 11),
+        date(2024, 11, 28),
+        date(2024, 12, 25),
+    }
+    assert date(2022, 6, 20) in us_holidays(2022)  # Juneteenth w niedzielę → poniedziałek
+    with pytest.raises(ValueError, match="reguła"):
+        available_ms("nieznana", date(2024, 1, 1))
+
+
+def test_revision_is_not_used_before_it_was_seen() -> None:
+    avail = _utc(2024, 3, 1, 1)
+    first = ExoPoint(avail, 40.0, avail)
+    revised = ExoPoint(avail, 99.0, avail + 2 * DAY_MS)
+    src = InMemoryExoSource(daily={"fng": [revised, first]})  # kolejność wejścia bez znaczenia
+    at = [avail + H, avail + 2 * DAY_MS - 1, avail + 2 * DAY_MS]
+    got = [v for v, _ in exo_values(src, ETH, at)["fng_value"]]
+    assert got == [40.0, 40.0, 99.0]
+    # historia dociągnięta wstecz: obie wersje zobaczone później niż t → pierwsza zobaczona
+    late = InMemoryExoSource(
+        daily={
+            "fng": [
+                ExoPoint(avail, 40.0, avail + DAY_MS),
+                ExoPoint(avail, 99.0, avail + 9 * DAY_MS),
+            ]
+        }
+    )
+    assert exo_values(late, ETH, [avail + H])["fng_value"][0][0] == 40.0
+
+
+def test_funding_with_mixed_intervals_is_per_8h() -> None:
+    hourly = 0.0001
+    t0 = T0
+    eight = [ExoPoint(t0 + k * 8 * H, hourly * 8, t0 + k * 8 * H) for k in range(4)]
+    one = [ExoPoint(t0 + k * H, hourly, t0 + k * H) for k in range(25)]
+    src = InMemoryExoSource(funding={ETH: {"okx": eight, "bybit": one}})
+    value, status = exo_values(src, ETH, [t0 + 24 * H])["funding_rate"][0]
+    assert status == "ok"
+    assert math.isclose(value, hourly * 8, rel_tol=1e-12)
+    # pierwsze rozliczenie bez poprzedniego nie ma znanego interwału → brak wartości
+    single = InMemoryExoSource(funding={ETH: {"okx": eight[:1]}})
+    assert exo_values(single, ETH, [t0 + H])["funding_rate"][0][1] == "missing_data"
+
+
+def test_point_in_time_rules_are_part_of_the_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = fs1_version()
+    monkeypatch.setattr(exogenous, "US_RELEASE_HOUR_UTC", 23)
+    assert fs1_version() != before
+    monkeypatch.undo()
+    changed = dict(SERIES)
+    changed["dxy"] = exogenous.DailySeries("fred", "DTWEXBGS", "us_next_business_22h", 9 * DAY_MS)
+    monkeypatch.setattr(exogenous, "SERIES", changed)
+    assert fs1_version() != before
+    monkeypatch.undo()
+    monkeypatch.setattr(exogenous, "OI_MAX_AGE_MS", 4 * H)
+    assert fs1_version() != before

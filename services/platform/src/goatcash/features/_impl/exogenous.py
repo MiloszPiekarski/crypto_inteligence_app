@@ -14,8 +14,18 @@ Dostępność wartości dziennej dnia D (początek dnia `day_ms`):
 
 - strach i chciwość (alternative.me): publikowana o 00:00 UTC dnia D → `day_ms + 1 h`;
 - DefiLlama (podaż stablecoinów, TVL): dzień zamknięty → `day_ms + 1 d + 1 h`;
-- FRED: publikacja w następnym dniu roboczym po południu czasu USA → `day_ms + 2 d`
-  (zachowawczo; piątek dostępny w niedzielę).
+- FRED, serie dzienne (DGS10 i T10Y2Y z H.15, VIXCLS): publikacja w następnym dniu roboczym
+  USA po dniu D, ok. 16:15 czasu Nowego Jorku → następny dzień roboczy (bez weekendów i świąt
+  federalnych USA) o 22:00 UTC; piątek jest dostępny w poniedziałek wieczorem, nie w niedzielę;
+- FRED, szeroki indeks dolara (DTWEXBGS z H.10): publikacja raz w tygodniu, w poniedziałek
+  (po święcie we wtorek), z wartościami dziennymi za poprzedni tydzień → pierwszy dzień
+  roboczy po piątku tygodnia dnia D, 22:00 UTC (środa jest dostępna w następny poniedziałek).
+
+Ta sama wartość dnia może mieć poprawki (`ext_daily_values`: kilka wersji z różnym `seen_ms`).
+W chwili `t` cecha bierze wersję widzianą najpóźniej do `t`; gdy żadnej jeszcze nie widziano
+(historia dociągnięta wstecz), pierwszą zobaczoną, bo tylko ona przybliża to, co było znane
+wtedy, a późniejsze poprawki byłyby zaglądaniem w przyszłość. Reguły dostępności, progi
+wieku i okna wchodzą do definicji zbioru, więc ich zmiana daje nową wersję `fs-1`.
 
 Wartość starsza niż `max_age` (brak nowych danych źródła, np. weekend FRED albo awaria) daje
 `NaN` ze statusem `missing_data`, nigdy przeniesienie w nieskończoność. Zmiana w k dniach:
@@ -23,8 +33,11 @@ Wartość starsza niż `max_age` (brak nowych danych źródła, np. weekend FRED
 rentowność i spread), gdzie `v_{t-k}` to wartość dostępna w chwili `as_of - k dni`.
 
 Derywaty pary (tabele E19 `funding_rates` i `open_interest`, kontrakty wieczyste OKX i Bybit):
-funding = średnia ostatnich stóp obu giełd (dostępna w chwili rozliczenia), z-score funding
-wobec ostatnich 30 dni (90 rozliczeń), zmiana OI w 24 h (średnia giełd z `ln(OI_t / OI_{t-24h})`,
+stopa funding przeliczona na 8 h (`stopa / interwał_h × 8`, interwał = odstęp od poprzedniego
+rozliczenia tej giełdy, bo Bybit i OKX zmieniają go między 1, 2, 4 i 8 h; pierwsze rozliczenie
+bez poprzedniego jest pomijane), średnia obu giełd, dostępna w chwili rozliczenia; z-score tej
+stopy wobec rozliczeń z ostatnich 30 dni liczonych po czasie (co najmniej 30 rozliczeń, okno
+pokryte od 29 dni), zmiana OI w 24 h (średnia giełd z `ln(OI_t / OI_{t-24h})`,
 dostępna godzinę po pomiarze).
 """
 
@@ -34,6 +47,9 @@ import math
 from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from functools import cache
+from itertools import pairwise
 from typing import Protocol
 
 from goatcash.features._impl.definitions import (
@@ -56,28 +72,106 @@ class ExoPoint:
     seen_ms: int
 
 
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    """n-ty (1..) dzień tygodnia `weekday` w miesiącu; n = -1 to ostatni."""
+    if n > 0:
+        first = date(year, month, 1)
+        return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+    last = date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)  # noqa: PLR2004
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+def _observed(d: date) -> date:
+    """Święto w sobotę obchodzone w piątek, w niedzielę w poniedziałek (rezerwa federalna)."""
+    if d.weekday() == 5:  # noqa: PLR2004
+        return d - timedelta(days=1)
+    if d.weekday() == 6:  # noqa: PLR2004
+        return d + timedelta(days=1)
+    return d
+
+
+@cache
+def us_holidays(year: int) -> frozenset[date]:
+    """Dni wolne systemu rezerwy federalnej USA (publikacje H.10 i H.15 tego dnia nie wychodzą).
+
+    Rezerwa federalna nie przesuwa święta z soboty na piątek (wtedy dzień jest roboczy), ale
+    przyjęcie tego przesunięcia tylko opóźnia dostępność o dzień, czyli jest bezpieczne.
+    Juneteenth od 2021.
+    """
+    days = {
+        _observed(date(year, 1, 1)),
+        _nth_weekday(year, 1, 0, 3),  # Martin Luther King
+        _nth_weekday(year, 2, 0, 3),  # Washington
+        _nth_weekday(year, 5, 0, -1),  # Memorial Day
+        _observed(date(year, 7, 4)),
+        _nth_weekday(year, 9, 0, 1),  # Labor Day
+        _nth_weekday(year, 10, 0, 2),  # Columbus
+        _observed(date(year, 11, 11)),
+        _nth_weekday(year, 11, 3, 4),  # Thanksgiving
+        _observed(date(year, 12, 25)),
+    }
+    if year >= 2021:  # noqa: PLR2004
+        days.add(_observed(date(year, 6, 19)))
+    return frozenset(days)
+
+
+def _business_day_after(d: date) -> date:
+    nxt = d + timedelta(days=1)
+    while nxt.weekday() >= 5 or nxt in us_holidays(nxt.year):  # noqa: PLR2004
+        nxt += timedelta(days=1)
+    return nxt
+
+
+def _ms_at(d: date, hour: int) -> int:
+    return int(datetime(d.year, d.month, d.day, hour, tzinfo=UTC).timestamp() * 1000)
+
+
+US_RELEASE_HOUR_UTC = 22  # 16:15 w Nowym Jorku to 20:15 lub 21:15 UTC; zapas na opóźnienie
+
+
+def available_ms(rule: str, day: date) -> int:
+    """Chwila, od której wartość dnia `day` mogła być znana platformie (reguła serii)."""
+    if rule == "same_day_1h":
+        return _ms_at(day, 1)
+    if rule == "next_day_1h":
+        return _ms_at(day + timedelta(days=1), 1)
+    if rule == "us_next_business_22h":
+        return _ms_at(_business_day_after(day), US_RELEASE_HOUR_UTC)
+    if rule == "us_weekly_h10_22h":
+        friday = day + timedelta(days=(4 - day.weekday()) % 7)
+        return _ms_at(_business_day_after(friday), US_RELEASE_HOUR_UTC)
+    raise ValueError(f"nieznana reguła dostępności {rule!r}")
+
+
 @dataclass(frozen=True, slots=True)
 class DailySeries:
-    """Seria dzienna `ext_daily` i jej opóźnienie publikacji."""
+    """Seria dzienna `ext_daily`, reguła jej publikacji i maksymalny wiek wartości."""
 
     source: str
     series: str
-    lag_ms: int
+    rule: str
     max_age_ms: int
+
+    def available_ms(self, day: date) -> int:
+        return available_ms(self.rule, day)
 
 
 SERIES: Mapping[str, DailySeries] = {
-    "fng": DailySeries("alternative", "fng", HOUR_MS, 3 * DAY_MS),
-    "stable": DailySeries("defillama", "stable_usd", DAY_MS + HOUR_MS, 4 * DAY_MS),
-    "tvl": DailySeries("defillama", "tvl_total", DAY_MS + HOUR_MS, 4 * DAY_MS),
-    "dgs10": DailySeries("fred", "DGS10", 2 * DAY_MS, 6 * DAY_MS),
-    "dxy": DailySeries("fred", "DTWEXBGS", 2 * DAY_MS, 6 * DAY_MS),
-    "vix": DailySeries("fred", "VIXCLS", 2 * DAY_MS, 6 * DAY_MS),
-    "t10y2y": DailySeries("fred", "T10Y2Y", 2 * DAY_MS, 6 * DAY_MS),
+    "fng": DailySeries("alternative", "fng", "same_day_1h", 3 * DAY_MS),
+    "stable": DailySeries("defillama", "stable_usd", "next_day_1h", 4 * DAY_MS),
+    "tvl": DailySeries("defillama", "tvl_total", "next_day_1h", 4 * DAY_MS),
+    "dgs10": DailySeries("fred", "DGS10", "us_next_business_22h", 6 * DAY_MS),
+    # tydzień między publikacjami plus święto: 9 dni
+    "dxy": DailySeries("fred", "DTWEXBGS", "us_weekly_h10_22h", 9 * DAY_MS),
+    "vix": DailySeries("fred", "VIXCLS", "us_next_business_22h", 6 * DAY_MS),
+    "t10y2y": DailySeries("fred", "T10Y2Y", "us_next_business_22h", 6 * DAY_MS),
 }
-FUNDING_MAX_AGE_MS = 12 * HOUR_MS  # rozliczenia co 8 h (Bybit i OKX), zapas jednego cyklu
+FUNDING_MAX_AGE_MS = 12 * HOUR_MS  # najdłuższy interwał 8 h plus zapas
 OI_MAX_AGE_MS = 3 * HOUR_MS
-FUNDING_Z_N = 90  # 30 dni × 3 rozliczenia
+OI_DELAY_MS = HOUR_MS  # OI dostępne godzinę po pomiarze
+FUNDING_Z_DAYS = 30
+FUNDING_Z_MIN_N = 30
+FUNDING_BASIS_H = 8  # stopa przeliczona na 8 h
 
 
 def _src(key: str) -> str:
@@ -159,14 +253,14 @@ EXO: tuple[FeatureDef, ...] = (
         "funding_rate",
         "funding",
         ("funding_rates:perp",),
-        "średnia ostatnich stóp funding OKX i Bybit",
+        "średnia ostatnich stóp funding OKX i Bybit przeliczonych na 8 h",
     ),
     _e(
         "funding_z_30d",
         "funding_z",
         ("funding_rates:perp",),
-        "z-score funding wobec 30 dni (90 rozliczeń)",
-        n=FUNDING_Z_N,
+        "z-score stopy funding (na 8 h) wobec rozliczeń z 30 dni",
+        days=FUNDING_Z_DAYS,
     ),
     _e(
         "oi_chg_24h",
@@ -203,9 +297,18 @@ def _visible(points: Sequence[ExoPoint], known_at_ms: int | None) -> list[ExoPoi
 
 
 def _at(points: Sequence[ExoPoint], keys: Sequence[int], t: int) -> ExoPoint | None:
-    """Ostatnia wartość z `available_ms ≤ t` (`keys` = lista `available_ms`)."""
+    """Ostatnia wartość z `available_ms ≤ t` (`keys` = lista `available_ms`, punkty rosnąco
+    po `(available_ms, seen_ms)`): z wersji tej samej chwili dostępności ostatnia widziana do
+    `t`, a gdy żadnej jeszcze nie widziano (dociągnięta historia), pierwsza zobaczona."""
     i = bisect_right(keys, t)
-    return points[i - 1] if i else None
+    if i == 0:
+        return None
+    j = bisect_right(keys, keys[i - 1] - 1)  # początek grupy wersji tej chwili
+    chosen = points[j]
+    for p in points[j + 1 : i]:
+        if p.seen_ms <= t:
+            chosen = p
+    return chosen
 
 
 Value = tuple[float, FeatureStatus]
@@ -237,12 +340,37 @@ def _index(series: Mapping[str, Sequence[ExoPoint]], known_at_ms: int | None) ->
     """Giełdy w stałej kolejności, wartości widoczne i klucze `available_ms` (raz na wywołanie)."""
     out: Indexed = []
     for ex in sorted(series):
-        pts = sorted(_visible(series[ex], known_at_ms), key=lambda p: p.available_ms)
-        out.append((pts, [p.available_ms for p in pts]))
+        out.append(_sorted_index(_visible(series[ex], known_at_ms)))
     return out
 
 
-def _funding(series: Indexed, t: int, z_n: int | None) -> Value:
+def _sorted_index(points: Sequence[ExoPoint]) -> tuple[list[ExoPoint], list[int]]:
+    pts = sorted(points, key=lambda p: (p.available_ms, p.seen_ms))
+    return pts, [p.available_ms for p in pts]
+
+
+def per_basis(series: Indexed) -> Indexed:
+    """Funding przeliczony na `FUNDING_BASIS_H` godzin wg odstępu od poprzedniego rozliczenia
+    (wersje tego samego rozliczenia łączone w pierwszą; pierwsze rozliczenie pomijane)."""
+    out: Indexed = []
+    for pts, _ in series:
+        settled: list[ExoPoint] = []
+        for p in pts:
+            if not settled or p.available_ms != settled[-1].available_ms:
+                settled.append(p)
+        norm = [
+            ExoPoint(
+                cur.available_ms,
+                cur.value / (cur.available_ms - prev.available_ms) * FUNDING_BASIS_H * HOUR_MS,
+                cur.seen_ms,
+            )
+            for prev, cur in pairwise(settled)
+        ]
+        out.append((norm, [p.available_ms for p in norm]))
+    return out
+
+
+def _funding(series: Indexed, t: int, z_days: int | None) -> Value:
     latest: list[float] = []
     zs: list[float] = []
     for pts, keys in series:
@@ -250,13 +378,17 @@ def _funding(series: Indexed, t: int, z_n: int | None) -> Value:
         if i == 0 or t - pts[i - 1].available_ms > FUNDING_MAX_AGE_MS:
             continue
         latest.append(pts[i - 1].value)
-        if z_n is not None and i >= z_n:
-            window = [p.value for p in pts[i - z_n : i]]
-            mean = math.fsum(window) / z_n
-            sd = math.sqrt(math.fsum((x - mean) ** 2 for x in window) / z_n)
+        if z_days is not None:
+            start = t - z_days * DAY_MS
+            j = bisect_right(keys, start)
+            window = [p.value for p in pts[j:i]]
+            if len(window) < FUNDING_Z_MIN_N or keys[j] > start + DAY_MS:
+                continue
+            mean = math.fsum(window) / len(window)
+            sd = math.sqrt(math.fsum((x - mean) ** 2 for x in window) / len(window))
             if sd > 0:
                 zs.append((pts[i - 1].value - mean) / sd)
-    if z_n is None:
+    if z_days is None:
         return (math.fsum(latest) / len(latest), "ok") if latest else NAN_MISSING
     return (math.fsum(zs) / len(zs), "ok") if zs else NAN_MISSING
 
@@ -281,9 +413,8 @@ def exo_values(
     """Wartości cech `EXO` w podanych chwilach `as_of` (ms UTC, rosnąco)."""
     daily: dict[str, tuple[list[ExoPoint], list[int]]] = {}
     for key in SERIES_ORDER:
-        pts = sorted(_visible(source.daily(key), known_at_ms), key=lambda p: p.available_ms)
-        daily[key] = (pts, [p.available_ms for p in pts])
-    funding = _index(source.funding(pair), known_at_ms)
+        daily[key] = _sorted_index(_visible(source.daily(key), known_at_ms))
+    funding = per_basis(_index(source.funding(pair), known_at_ms))
     oi = _index(source.open_interest(pair), known_at_ms)
     out: dict[str, list[Value]] = {name: [] for name in EXO_NAMES}
     for t in as_of:
@@ -295,7 +426,7 @@ def exo_values(
             elif f.formula == "funding":
                 out[f.name].append(_funding(funding, t, None))
             elif f.formula == "funding_z":
-                out[f.name].append(_funding(funding, t, f.param("n")))
+                out[f.name].append(_funding(funding, t, f.param("days")))
             else:
                 out[f.name].append(_oi_change(oi, t, f.param("hours")))
     return out
@@ -310,7 +441,7 @@ class InMemoryExoSource:
         funding: Mapping[Pair, Mapping[str, Sequence[ExoPoint]]] | None = None,
         open_interest: Mapping[Pair, Mapping[str, Sequence[ExoPoint]]] | None = None,
     ) -> None:
-        self._daily = {k: sorted(v, key=lambda p: p.available_ms) for k, v in (daily or {}).items()}
+        self._daily = {k: list(v) for k, v in (daily or {}).items()}
         self._funding = funding or {}
         self._oi = open_interest or {}
 
@@ -332,7 +463,35 @@ FS1_NAMES: tuple[str, ...] = tuple(f.name for f in FS_1)
 def fs1_definition() -> dict[str, object]:
     """Kanoniczna definicja `fs-1` (te same reguły co `fs-1p` plus cechy spoza świec)."""
     base = feature_set_definition()
-    return {**base, "name": FS1_NAME, "features": [f.as_json() for f in FS_1]}
+    return {
+        **base,
+        "name": FS1_NAME,
+        "features": [f.as_json() for f in FS_1],
+        "point_in_time": point_in_time_rules(),
+    }
+
+
+def point_in_time_rules() -> dict[str, object]:
+    """Reguły dostępności i progi wieku: część definicji, więc ich zmiana zmienia wersję."""
+    return {
+        "daily": {
+            key: {
+                "source": s.source,
+                "series": s.series,
+                "rule": s.rule,
+                "release_hour_utc": US_RELEASE_HOUR_UTC,
+                "max_age_ms": s.max_age_ms,
+            }
+            for key, s in sorted(SERIES.items())
+        },
+        "funding": {
+            "max_age_ms": FUNDING_MAX_AGE_MS,
+            "basis_h": FUNDING_BASIS_H,
+            "z_min_n": FUNDING_Z_MIN_N,
+            "revisions": "first_seen_then_seen_by_t",
+        },
+        "open_interest": {"max_age_ms": OI_MAX_AGE_MS, "delay_ms": OI_DELAY_MS},
+    }
 
 
 def fs1_version() -> str:

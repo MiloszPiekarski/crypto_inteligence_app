@@ -17,7 +17,7 @@ from typing import Any, LiteralString, cast
 import polars as pl
 import psycopg
 
-from goatcash.features._impl.exogenous import SERIES, ExoPoint
+from goatcash.features._impl.exogenous import OI_DELAY_MS, SERIES, ExoPoint
 from goatcash.features._impl.store import LONG_SCHEMA, Changed, FeatureSetMismatchError
 from goatcash.features._impl.types import HOUR_MS, Pair, RefBar
 from goatcash.marketdata.api import OutboxEvent
@@ -245,7 +245,7 @@ class PostgresExoSource:
     `open_interest`, `instruments`, `assets`).
 
     Wartość dzienna: każda wersja z `ext_daily_values` (pierwsza i poprawki) z chwilą
-    zobaczenia `seen_at`; dostępność = początek dnia + opóźnienie publikacji serii. Funding:
+    zobaczenia `seen_at`; dostępność według reguły publikacji serii (`DailySeries.rule`). Funding:
     dostępny w chwili rozliczenia (`ts`); OI: godzinę po pomiarze. Chwila zobaczenia funding
     i OI = `ingested_at`.
     """
@@ -259,7 +259,7 @@ class PostgresExoSource:
         rows = self._conn.execute(_DAILY, {"source": s.source, "series": s.series}).fetchall()
         return [
             ExoPoint(
-                available_ms=_day_ms(cast(date, r[0])) + s.lag_ms,
+                available_ms=s.available_ms(cast(date, r[0])),
                 value=float(r[1]),
                 seen_ms=_ms(cast(datetime, r[2])),
             )
@@ -284,8 +284,4 @@ class PostgresExoSource:
         return self._perp(pair, "funding_rates", "rate", 0)
 
     def open_interest(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
-        return self._perp(pair, "open_interest", "open_interest", HOUR_MS)
-
-
-def _day_ms(d: date) -> int:
-    return int(datetime(d.year, d.month, d.day, tzinfo=UTC).timestamp() * 1000)
+        return self._perp(pair, "open_interest", "open_interest", OI_DELAY_MS)
