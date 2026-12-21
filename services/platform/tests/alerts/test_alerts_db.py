@@ -187,7 +187,7 @@ def test_concurrent_workers_and_restart_mid_send_deliver_once(db_url: str) -> No
 
     for c in second:
         send(c.channel, c.message, f"delivery:{c.delivery_id}")
-        b.sent(c.delivery_id, now)
+        b.sent(c, now)
     assert deliver_alerts(b, {"telegram": send}, now + 1000).sent == 0  # dzierżawa A trwa
     out = deliver_alerts(b, {"telegram": send}, now + LEASE)
     assert out.sent == len(ids_a)
@@ -218,7 +218,7 @@ def test_failures_disable_channel_and_success_resets(db_url: str) -> None:
     def bad(channel: Channel, message: Message, key: str) -> None:
         raise PermanentError("Resend: HTTP 422")
 
-    out = deliver_alerts(s, {"telegram": ok, "email": bad}, T0 + 10**8)
+    out = deliver_alerts(s, {"telegram": ok, "email": bad}, T0 + 10**6)
     assert out.disabled == (em,)
     row = sql(
         db_url,
@@ -235,12 +235,12 @@ def test_failures_disable_channel_and_success_resets(db_url: str) -> None:
     assert sent_tg == CHANNEL_MAX_FAILURES + 1
     # nowe zdarzenie: bez wiersza dla wyłączonego kanału
     before = sql(db_url, "SELECT count(*) FROM deliveries WHERE channel_id = %s", (em,))[0][0]
-    run_rules(s, rules, s.states([rid]), [Snapshot("CCC", T0 + 10**8, regime="trend_up")])
+    run_rules(s, rules, s.states([rid]), [Snapshot("CCC", T0 + 2 * 10**6, regime="trend_up")])
     after = sql(db_url, "SELECT count(*) FROM deliveries WHERE channel_id = %s", (em,))[0][0]
     assert after == before
     # sukces zeruje licznik (kanał Telegram po jednym błędzie)
     sql(db_url, "UPDATE notification_channels SET failures = 3 WHERE channel_id = %s", (tg,))
-    deliver_alerts(s, {"telegram": ok}, T0 + 10**9)
+    deliver_alerts(s, {"telegram": ok}, T0 + 3 * 10**6)
     assert (
         sql(db_url, "SELECT failures FROM notification_channels WHERE channel_id = %s", (tg,))[0][0]
         == 0
@@ -263,3 +263,56 @@ def test_deleted_rule_skipped_and_bad_rule_ignored(db_url: str) -> None:
     assert sql(
         db_url, "SELECT count(*) FROM alert_rule_state WHERE alert_rule_id = %s", (rid,)
     ) == [(0,)]
+
+
+def test_stale_worker_cannot_overwrite_result_after_lease_expired(db_url: str) -> None:
+    """Recenzja PR 1, W2: worker A zawiesza się dłużej niż dzierżawa; B przejmuje wiersz;
+    spóźnione `retry` i `sent` A nic nie zmieniają (strażnik dzierżawy w UPDATE)."""
+    drain(db_url)
+    uid = make_user(db_url)
+    rid = make_rule(db_url, uid, "EEE", '{"type": "regime"}')
+    make_channel(db_url, uid, "telegram", "5005")
+    a, b = store(db_url), store(db_url)
+    rules = [r for r in a.rules() if r.rule_id == rid]
+    run_rules(a, rules, {}, regime_snaps("EEE", 1))
+    now = T0 + 10**7
+    (ca,) = a.claim(10, now, ("telegram",))
+    (cb,) = b.claim(10, now + LEASE, ("telegram",))  # dzierżawa A wygasła
+    assert cb.delivery_id == ca.delivery_id
+    assert cb.attempts == 2
+    a.retry(ca, "TransientError: Telegram: HTTP 502", now + 10)  # spóźnione: bez skutku
+    assert b.claim(10, now + LEASE + 20, ("telegram",)) == []  # dzierżawa B nadal trwa
+    a.sent(ca, now + LEASE + 30)  # spóźnione: bez skutku
+    row = sql(
+        db_url, "SELECT status, lease_until IS NOT NULL FROM deliveries WHERE delivery_id = %s",
+        (cb.delivery_id,),
+    )  # fmt: skip
+    assert row == [("pending", True)]
+    b.sent(cb, now + LEASE + 40)
+    assert sql(
+        db_url, "SELECT status FROM deliveries WHERE delivery_id = %s", (cb.delivery_id,)
+    ) == [("sent",)]
+
+
+def test_old_alert_not_sent_and_disable_closes_pending_rows(db_url: str) -> None:
+    drain(db_url)
+    uid = make_user(db_url)
+    rid = make_rule(db_url, uid, "FFF", '{"type": "regime"}')
+    ch = make_channel(db_url, uid, "email", "f@x.pl")
+    s = store(db_url)
+    rules = [r for r in s.rules() if r.rule_id == rid]
+    run_rules(s, rules, {}, regime_snaps("FFF", CHANNEL_MAX_FAILURES + 3))
+    day = 24 * 3_600_000
+    assert s.claim(10, T0 + 2 * day, ("email",)) == []  # alerty sprzed doby nie wychodzą
+
+    def bad(channel: Channel, message: Message, key: str) -> None:
+        raise PermanentError("Resend: HTTP 422")
+
+    out = deliver_alerts(s, {"email": bad}, T0 + 10**6)
+    assert out.disabled == (ch,)
+    assert out.failed == CHANNEL_MAX_FAILURES
+    rows = sql(
+        db_url, "SELECT status, count(*) FROM deliveries WHERE channel_id = %s GROUP BY status",
+        (ch,),
+    )  # fmt: skip
+    assert rows == [("failed", CHANNEL_MAX_FAILURES + 3)]  # bez wiszących `pending`

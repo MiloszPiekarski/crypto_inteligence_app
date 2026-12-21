@@ -121,11 +121,31 @@ def test_upgrade_backfills_owner_and_constraints(db_url: str) -> None:
         assert execute(db_url, f"SELECT count(*) FROM {table}") == [(0,)]  # noqa: S608
 
 
+def test_user_alert_data_not_readable_by_readonly(db_url: str) -> None:
+    alembic(db_url, "0026")
+    for table in (
+        "alert_rules",
+        "alert_events",
+        "alert_rule_state",
+        "alert_settings",
+        "telegram_link_codes",
+        "notification_channels",
+        "deliveries",
+    ):
+        rows = execute(
+            db_url, "SELECT has_table_privilege('goatcash_readonly', %s, 'SELECT')", (table,)
+        )
+        assert rows == [(False,)], table
+
+
 def test_downgrade_and_upgrade_again(db_url: str) -> None:
     alembic(db_url, "0025", down=True)
     names = {r[0] for r in execute(db_url, "SELECT tablename FROM pg_tables")}
     assert "alert_settings" not in names
     assert "alert_rule_state" not in names
+    assert execute(
+        db_url, "SELECT has_table_privilege('goatcash_readonly', 'alert_rules', 'SELECT')"
+    ) == [(True,)]  # stan sprzed migracji
     alembic(db_url, "0026")
     names = {r[0] for r in execute(db_url, "SELECT tablename FROM pg_tables")}
     assert {"alert_settings", "alert_rule_state", "telegram_link_codes", "alert_cursor"} <= names

@@ -171,7 +171,10 @@ def test_channel_disabled_after_five_failures_other_channels_work() -> None:
     assert 2 in store.disabled
     assert "5 nieudanych wysyłek z rzędu" in store.reasons[2]
     assert out.failed == CHANNEL_MAX_FAILURES  # szósty wiersz e-mail już niewysyłany
-    assert out.retried == 1
+    (sixth,) = (
+        r for r in store.rows.values() if r.channel_id == 2 and r.error == "kanał wyłączony"
+    )
+    assert sixth.status == "failed"  # zamknięty przy wyłączeniu kanału (bez zalewu po włączeniu)
     assert sum(1 for a, _ in p.received if a == "adres-1") == len(keys)  # Telegram: wszystkie
     # nowe zdarzenie nie tworzy wiersza dla wyłączonego kanału
     before = len(store.rows)
@@ -241,10 +244,10 @@ def test_property_exactly_once_under_crashes(plan: list[str], n_events: int) -> 
                 tg_crash_after += c.channel.kind == "telegram"
                 continue
             if action == "transient":
-                store.retry(c.delivery_id, "TransientError", now + backoff_ms(c.attempts))
+                store.retry(c, "TransientError", now + backoff_ms(c.attempts))
                 continue
             p.sender(c.channel.kind)(c.channel, c.message, key)
-            store.sent(c.delivery_id, now)
+            store.sent(c, now)
     # koniec awarii: kolejne przebiegi do skutku
     for _ in range(200):
         now += BACKOFF_MAX
@@ -458,3 +461,70 @@ def test_senders_from_env_only_with_keys() -> None:
             )
             .decode()
         )
+
+
+def test_stale_claim_cannot_change_row_in_memory() -> None:
+    """Recenzja PR 1, W2 (bez bazy): spóźniony wynik po wygaśnięciu dzierżawy nic nie zmienia."""
+    store = _store(("telegram",))
+    _fire(store)
+    now = T0 + 10**6
+    (a,) = store.claim(10, now, ("telegram",))
+    (b,) = store.claim(10, now + LEASE, ("telegram",))
+    store.retry(a, "TransientError", now + 1)
+    store.sent(a, now + 2)
+    assert store.failed(a, "PermanentError: x") is None
+    row = store.rows[b.delivery_id]
+    assert (row.status, row.lease_until) == ("pending", b.lease_until_ms)
+    store.sent(b, now + LEASE + 1)
+    assert row.status == "sent"
+
+
+def test_deliver_skips_row_without_enough_lease_left() -> None:
+    store = _store(("telegram",))
+    _fire(store)
+    ticks = iter([T0 + 10**6, T0 + 10**6 + 100_000] + [T0 + 10**6 + 100_000] * 10)
+    p = Provider()
+    out = deliver_alerts(store, p.senders(), T0 + 10**6, clock=lambda: next(ticks))
+    assert out.sent == 0  # 100 s z dzierżawy 120 s minęło: za mało na wysyłkę
+    assert p.received == []
+
+
+def test_deliver_processes_many_rows_in_small_batches() -> None:
+    store = _store(("telegram", "email"))
+    _fire(store, n_events=9)
+    p = Provider()
+    out = deliver_alerts(store, p.senders(), T0 + 10**7)
+    assert out.sent == 18  # paczki po 4 wiersze z nową dzierżawą, wszystkie w jednym przebiegu
+
+
+def test_secret_with_control_char_never_reaches_error_or_reason() -> None:
+    """Recenzja PR 1, W1: token z końcem linii daje `InvalidURL` z adresem; ani `last_error`,
+    ani powód wyłączenia kanału nie zawierają sekretu."""
+    secret = "123456:SECRETTOKEN"  # noqa: S105 (atrapa)
+    send = telegram_channel_sender(secret + "\n")  # domyślny otwieracz, bez sieci (błąd adresu)
+    store = _store(("telegram",))
+    _fire(store, n_events=CHANNEL_MAX_FAILURES)
+    deliver_alerts(store, {"telegram": send}, T0 + 10**7)
+    texts = [r.error or "" for r in store.rows.values()] + list(store.reasons.values())
+    assert any(texts)
+    assert all("SECRET" not in t and "123456" not in t for t in texts)
+    assert senders_from_env({"GOATCASH_TELEGRAM_BOT_TOKEN": " x\n"}) != {}  # brzegi obcięte
+    assert senders_from_env({"GOATCASH_TELEGRAM_BOT_TOKEN": "a\nb"}) == {}  # znak w środku
+
+
+def test_other_exception_saved_as_type_only() -> None:
+    store = _store(("telegram",))
+    _fire(store)
+
+    def boom(channel: Channel, message: Message, key: str) -> None:
+        raise ValueError("Invalid header value b'Bearer re_SECRET'")
+
+    deliver_alerts(store, {"telegram": boom}, T0 + 10**6)
+    (row,) = (r for r in store.rows.values() if r.channel_id == 1)
+    assert row.error == "ValueError"
+
+
+def test_old_alert_not_claimed_in_memory() -> None:
+    store = _store(("telegram",))
+    _fire(store)
+    assert store.claim(10, T0 + 2 * 24 * 3_600_000, ("telegram",)) == []

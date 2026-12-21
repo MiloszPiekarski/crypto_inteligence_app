@@ -65,6 +65,7 @@ PUSH_TTL_S = 3600
 VAPID_EXP_S = 12 * 3600
 MAX_TELEGRAM = 4000
 MAX_ENDPOINT = 1024
+MAX_RESPONSE = 65_536
 
 Opener = Callable[..., Any]
 
@@ -115,7 +116,7 @@ def _post(  # noqa: PLR0913 (nazwa kanału, adres, treść, nagłówki, otwierac
     req = urllib.request.Request(url, data=data, headers=dict(headers), method="POST")  # noqa: S310
     try:
         with opener(req, timeout=TIMEOUT_S) as resp:
-            return bytes(resp.read())
+            return bytes(resp.read(MAX_RESPONSE))
     except urllib.error.HTTPError as exc:
         kind: type[Exception]
         if exc.code in transient:
@@ -127,6 +128,11 @@ def _post(  # noqa: PLR0913 (nazwa kanału, adres, treść, nagłówki, otwierac
         raise kind(f"{name}: HTTP {exc.code}") from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise TransientError(f"{name}: brak połączenia ({type(exc).__name__})") from None
+    except Exception:
+        # np. `InvalidURL` albo `ValueError` nagłówka, gdy sekret ma znak sterujący: ich treść
+        # zawiera adres z tokenem albo nagłówek z kluczem, więc zostaje tylko nazwa kanału
+        # (recenzja PR 1, W1)
+        raise PermanentError(f"{name}: błąd żądania") from None
 
 
 def telegram_channel_sender(token: str, *, opener: Opener | None = None) -> Sender:
@@ -250,14 +256,22 @@ def web_push_sender(
     return send
 
 
+def _secret(raw: str) -> str:
+    """Sekret ze środowiska bez białych znaków na brzegach; ze znakiem sterującym w środku
+    odrzucony (pusty), bo trafiłby do adresu albo nagłówka (recenzja PR 1, W1)."""
+    v = raw.strip()
+    return "" if any(not ch.isprintable() for ch in v) else v
+
+
 def senders_from_env(environ: Mapping[str, str] | None = None) -> dict[ChannelKind, Sender]:
     """Nadawcy kanałów, które mają klucze w środowisku; bez klucza kanał czeka w kolejce."""
     env = environ if environ is not None else os.environ
     out: dict[ChannelKind, Sender] = {}
-    token = env.get(TELEGRAM_TOKEN_ENV, "")
+    token = _secret(env.get(TELEGRAM_TOKEN_ENV, ""))
     if token:
         out["telegram"] = telegram_channel_sender(token)
-    api_key, mail_from = env.get(RESEND_KEY_ENV, ""), env.get(MAIL_FROM_ENV, "")
+    api_key = _secret(env.get(RESEND_KEY_ENV, ""))
+    mail_from = _secret(env.get(MAIL_FROM_ENV, ""))
     if api_key.startswith("re_") and mail_from:
         out["email"] = email_sender(api_key, mail_from)
     pem = env.get(VAPID_KEY_ENV, "")

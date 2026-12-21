@@ -8,6 +8,7 @@ deterministyczna (ten sam stan i migawka = te same klucze zdarzeń).
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 from collections.abc import Sequence
 from typing import Any
@@ -246,9 +247,10 @@ def test_news_fires_once_per_item_and_respects_importance() -> None:
     a = NewsItem("n1", 4, "ETF zatwierdzony")
     b = NewsItem("n2", 2, "drobiazg")
     out, st1 = evaluate_rule(r, Snapshot("BTC", T0, news=(a, b)), RuleState())
-    assert [t.dedup_key for t in out] == ["r-1:news:n1"]
+    key = "r-1:news:" + hashlib.sha256(b"n1").hexdigest()[:32]
+    assert [t.dedup_key for t in out] == [key]
     out2, _ = evaluate_rule(r, Snapshot("BTC", T0 + MIN, news=(a,)), st1)
-    assert [t.dedup_key for t in out2] == ["r-1:news:n1"]  # ten sam klucz: zapis odrzuci duplikat
+    assert [t.dedup_key for t in out2] == [key]  # ten sam klucz: zapis odrzuci duplikat
     store = InMemoryAlertStore()
     assert store.record(out + out2, {}, {}) == 1
 
@@ -352,3 +354,19 @@ def test_evaluation_is_deterministic(prices: list[float], regimes: list[str]) ->
     out2 = run_rules(InMemoryAlertStore(), rules, {}, snaps)[1]
     assert [t.dedup_key for t in out1] == [t.dedup_key for t in out2]
     assert len({t.dedup_key for t in out1}) == len(out1)
+
+
+def test_long_news_id_gives_fixed_length_key() -> None:
+    """Recenzja PR 1, W4: identyfikator newsa o długości 500 nie łamie limitu klucza (200)."""
+    r = rule({"type": "news"}, asset=None)
+    long_id = "https://example.com/" + "x" * 480
+    out, _ = evaluate_rule(
+        r, Snapshot("BTC", T0, news=(NewsItem(long_id, 5, "t" * 5000),)), RuleState()
+    )
+    (t,) = out
+    assert len(t.dedup_key) <= 80
+    assert len(str(t.value)) == 300
+    other, _ = evaluate_rule(
+        r, Snapshot("BTC", T0, news=(NewsItem(long_id + "y", 5, "t"),)), RuleState()
+    )
+    assert other[0].dedup_key != t.dedup_key

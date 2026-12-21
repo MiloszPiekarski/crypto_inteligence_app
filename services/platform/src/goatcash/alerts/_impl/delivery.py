@@ -14,8 +14,12 @@ wynik. Gwarancja (decyzja D1 w `docs/produkt/stan/08.md`):
   tego samego wiersza (dzierżawa, `FOR UPDATE SKIP LOCKED`); po awarii między przyjęciem
   wiadomości przez dostawcę a zapisem wyniku ponowienie niesie ten sam klucz idempotencji
   (`delivery:<id>`), który e-mail (Resend `Idempotency-Key`, 24 h) odrzuca. Telegram i Web Push
-  nie mają klucza idempotencji: w tym oknie (czas jednego zapisu do bazy) możliwy jest jeden
-  duplikat, opisany jawnie w raporcie G13.
+  nie mają klucza idempotencji: duplikat jest możliwy, gdy dostawca przyjął wiadomość, a worker
+  nie zapisał wyniku (awaria w czasie zapisu) albo nie dostał odpowiedzi (zerwane połączenie,
+  limit czasu odczytu → błąd przejściowy → ponowienie); okno do `TIMEOUT_S` na wysyłkę,
+  opisane jawnie w raporcie G13 (recenzja PR 1, U2);
+- **spóźniony worker:** wynik zapisuje się tylko pod dzierżawą przejęcia, paczka (4 wiersze)
+  mieści się w dzierżawie, a wiersz bez zapasu dzierżawy nie jest wysyłany (recenzja, W2).
 
 Ponowienia: błąd przejściowy (sieć, 429, 5xx) wraca z wykładniczym odstępem (30 s, 60 s, …,
 najwyżej 1 h) do `MAX_ATTEMPTS` prób; potem albo przy błędzie trwałym wiersz kończy się
@@ -36,7 +40,10 @@ ChannelKind = Literal["telegram", "email", "web_push"]
 CHANNEL_KINDS: tuple[ChannelKind, ...] = ("telegram", "email", "web_push")
 MAX_ATTEMPTS = 6
 CHANNEL_MAX_FAILURES = 5
-LEASE_MS = 120_000  # dłużej niż najdłuższa wysyłka (limit czasu 10 s) z zapasem
+LEASE_MS = 120_000
+SEND_BUDGET_MS = 25_000  # najdłuższa wysyłka: połączenie i odczyt po 10 s, z zapasem
+CLAIM_LIMIT = 4  # paczka mieści się w dzierżawie: 4 × 25 s < 120 s (recenzja PR 1, W2)
+MAX_AGE_MS = 24 * 3_600_000  # starszy alert nie wychodzi (np. po ponownym włączeniu kanału)
 BACKOFF_BASE_MS = 30_000
 BACKOFF_MAX_MS = 3_600_000
 
@@ -70,6 +77,7 @@ class Claimed:
     channel: Channel
     message: Message
     attempts: int  # z bieżącą próbą
+    lease_until_ms: int  # dzierżawa tego przejęcia: wynik zapisuje się tylko pod nią (W2)
 
 
 class TransientError(RuntimeError):
@@ -116,19 +124,25 @@ class AlertStore(Protocol):
         kanału bez klucza w środowisku czeka i nie zużywa prób)."""
         ...
 
-    def sent(self, delivery_id: int, now_ms: int) -> None: ...
-    def retry(self, delivery_id: int, error: str, next_ms: int) -> None: ...
-    def failed(self, delivery_id: int, error: str, *, gone: bool = False) -> int | None:
-        """Kończy wiersz błędem; zwraca id kanału, jeśli właśnie został wyłączony."""
+    # Wynik zapisuje się tylko wtedy, gdy wiersz jest nadal `pending` pod dzierżawą tego
+    # przejęcia (`lease_until_ms`): spóźniony worker po wygaśnięciu dzierżawy nie nadpisze
+    # wyniku workera, który przejął wiersz po nim (recenzja PR 1, W2).
+    def sent(self, c: Claimed, now_ms: int) -> None: ...
+    def retry(self, c: Claimed, error: str, next_ms: int) -> None: ...
+    def failed(self, c: Claimed, error: str, *, gone: bool = False) -> int | None:
+        """Kończy wiersz błędem; zwraca id kanału, jeśli właśnie został wyłączony (wtedy
+        pozostałe oczekujące wiersze kanału też kończą się błędem: bez zalewu starych alertów
+        po ponownym włączeniu kanału)."""
         ...
 
 
-def deliver(
+def deliver(  # noqa: PLR0913 (magazyn, nadawcy, czas, limity paczki i przebiegu, zegar)
     store: AlertStore,
     senders: Mapping[str, Sender],
     now_ms: int,
     *,
-    limit: int = 100,
+    limit: int = CLAIM_LIMIT,
+    max_rows: int = 1000,
     clock: Callable[[], int] | None = None,
 ) -> Outcome:
     """Jeden przebieg wysyłki. Kanał bez nadawcy (brak klucza w środowisku) nie jest przejmowany
@@ -137,34 +151,45 @@ def deliver(
     sent = retried = failed = 0
     disabled: list[int] = []
     kinds: list[ChannelKind] = [k for k in CHANNEL_KINDS if k in senders]
-    for c in store.claim(limit, now_ms, kinds):
+    claimed: list[Claimed] = []
+    seen = 0
+    while seen < max_rows:
+        if not claimed:
+            # kolejna mała paczka z nową dzierżawą (paczka mieści się w dzierżawie, W2)
+            claimed = store.claim(limit, now(), kinds)
+            if not claimed:
+                break
+        c = claimed.pop(0)
+        seen += 1
         send = senders.get(c.channel.kind)
         if c.channel.channel_id in disabled:
-            # kanał wyłączony w tym przebiegu: reszta jego wierszy nie jest wysyłana
-            store.retry(c.delivery_id, "kanał wyłączony", now() + BACKOFF_MAX_MS)
-            retried += 1
+            # kanał wyłączony w tym przebiegu: `failed` zamknął już jego wiersze w bazie
+            continue
+        if now() + SEND_BUDGET_MS > c.lease_until_ms:
+            # za mało dzierżawy na wysyłkę: wiersz wróci po jej końcu (bez wysyłki z ryzykiem
+            # duplikatu z drugim workerem)
             continue
         if send is None:
-            store.retry(c.delivery_id, "kanał bez konfiguracji", now() + BACKOFF_MAX_MS)
+            store.retry(c, "kanał bez konfiguracji", now() + BACKOFF_MAX_MS)
             retried += 1
             continue
         try:
             send(c.channel, c.message, f"delivery:{c.delivery_id}")
         except TransientError as exc:
             if c.attempts < MAX_ATTEMPTS:
-                store.retry(c.delivery_id, _err(exc), now() + backoff_ms(c.attempts))
+                store.retry(c, _err(exc), now() + backoff_ms(c.attempts))
                 retried += 1
                 continue
-            off = store.failed(c.delivery_id, _err(exc))
+            off = store.failed(c, _err(exc))
             failed += 1
         except GoneError as exc:
-            off = store.failed(c.delivery_id, _err(exc), gone=True)
+            off = store.failed(c, _err(exc), gone=True)
             failed += 1
         except Exception as exc:  # błąd jednego wiersza nie zatrzymuje kolejnych
-            off = store.failed(c.delivery_id, _err(exc))
+            off = store.failed(c, _err(exc))
             failed += 1
         else:
-            store.sent(c.delivery_id, now())
+            store.sent(c, now())
             sent += 1
             continue
         if off is not None:
@@ -173,7 +198,13 @@ def deliver(
 
 
 def _err(exc: BaseException) -> str:
-    return f"{type(exc).__name__}: {exc}"[:500]
+    """Opis błędu do `last_error` i powodu wyłączenia kanału. Treść tylko z błędów kanałów
+    (`channels.py` buduje je bez sekretów: kanał i kod HTTP); inny wyjątek może nieść adres
+    z tokenem albo nagłówek z kluczem (np. `InvalidURL` przy tokenie z końcem linii), więc
+    zapisujemy tylko jego typ (recenzja PR 1, W1)."""
+    if isinstance(exc, TransientError | PermanentError):
+        return f"{type(exc).__name__}: {exc}"[:500]
+    return type(exc).__name__
 
 
 # --- magazyn w pamięci (testy jednostkowe, test właściwości „dokładnie raz”) ---
@@ -240,29 +271,43 @@ class InMemoryAlertStore:
                 ch = self.channels[r.channel_id]
                 if ch.channel_id in self.disabled or ch.kind not in kinds:
                     continue
+                if now_ms - self.created_ms[r.event_key] > MAX_AGE_MS:
+                    continue  # nieaktualny alert nie wychodzi (U3)
                 r.lease_until = now_ms + lease_ms
                 r.attempts += 1
                 msg = _pick(self.messages[r.event_key], ch.language)
-                out.append(Claimed(r.delivery_id, ch, msg, r.attempts))
+                out.append(Claimed(r.delivery_id, ch, msg, r.attempts, r.lease_until))
         return out
 
-    def sent(self, delivery_id: int, now_ms: int) -> None:
-        r = self.rows[delivery_id]
+    def _mine(self, c: Claimed) -> _Row | None:
+        r = self.rows[c.delivery_id]
+        return r if r.status == "pending" and r.lease_until == c.lease_until_ms else None
+
+    def sent(self, c: Claimed, now_ms: int) -> None:
+        r = self._mine(c)
+        if r is None:
+            return
         r.status, r.sent_ms, r.lease_until, r.error = "sent", now_ms, None, None
         self.failures[r.channel_id] = 0
 
-    def retry(self, delivery_id: int, error: str, next_ms: int) -> None:
-        r = self.rows[delivery_id]
-        r.lease_until, r.next_ms, r.error = None, next_ms, error
+    def retry(self, c: Claimed, error: str, next_ms: int) -> None:
+        r = self._mine(c)
+        if r is not None:
+            r.lease_until, r.next_ms, r.error = None, next_ms, error
 
-    def failed(self, delivery_id: int, error: str, *, gone: bool = False) -> int | None:
-        r = self.rows[delivery_id]
+    def failed(self, c: Claimed, error: str, *, gone: bool = False) -> int | None:
+        r = self._mine(c)
+        if r is None:
+            return None
         r.status, r.lease_until, r.error = "failed", None, error
         n = self.failures.get(r.channel_id, 0) + 1
         self.failures[r.channel_id] = n
         if (gone or n >= CHANNEL_MAX_FAILURES) and r.channel_id not in self.disabled:
             self.disabled.add(r.channel_id)
             self.reasons[r.channel_id] = disabled_reason(error, gone=gone)
+            for other in self.rows.values():
+                if other.channel_id == r.channel_id and other.status == "pending":
+                    other.status, other.lease_until, other.error = "failed", None, "kanał wyłączony"
             return r.channel_id
         return None
 

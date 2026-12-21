@@ -24,6 +24,7 @@ import psycopg
 from goatcash.alerts._impl.delivery import (
     CHANNEL_MAX_FAILURES,
     LEASE_MS,
+    MAX_AGE_MS,
     Channel,
     ChannelKind,
     Claimed,
@@ -123,7 +124,8 @@ class PostgresAlertStore:
         conn = self._c()
         with conn.transaction():
             for t in fired:
-                payload = {"asset": t.asset, "kind": t.kind, "value": t.value}
+                value = t.value[:300] if isinstance(t.value, str) else t.value
+                payload = {"asset": t.asset, "kind": t.kind, "value": value}
                 row = conn.execute(
                     "INSERT INTO alert_events "
                     "(alert_rule_id, user_id, triggered_at, dedup_key, payload, messages) "
@@ -175,6 +177,8 @@ class PostgresAlertStore:
                 " WHERE d.status = 'pending' AND d.next_attempt_at <= %(now)s"
                 " AND (d.lease_until IS NULL OR d.lease_until <= %(now)s)"
                 " AND c.disabled_at IS NULL AND c.kind = ANY(%(kinds)s)"
+                " AND EXISTS (SELECT 1 FROM alert_events e"
+                " WHERE e.alert_event_id = d.alert_event_id AND e.triggered_at > %(oldest)s)"
                 " ORDER BY d.next_attempt_at, d.delivery_id LIMIT %(limit)s"
                 " FOR UPDATE OF d SKIP LOCKED),"
                 " u AS (UPDATE deliveries d SET lease_until = %(lease)s, attempts = d.attempts + 1"
@@ -190,6 +194,7 @@ class PostgresAlertStore:
                     "kinds": list(kinds),
                     "limit": limit,
                     "lease": now + timedelta(milliseconds=lease_ms),
+                    "oldest": now - timedelta(milliseconds=MAX_AGE_MS),
                 },
             )
             .fetchall()
@@ -198,17 +203,18 @@ class PostgresAlertStore:
         for r in rows:
             ch = Channel(int(r[2]), str(r[3]), r[4], str(r[5]), str(r[6]))
             msgs = _messages_from(r[7]) or {"pl": Message("GoatCash", "Alert")}
-            out.append(Claimed(int(r[0]), ch, pick_message(msgs, ch.language), int(r[1])))
+            msg = pick_message(msgs, ch.language)
+            out.append(Claimed(int(r[0]), ch, msg, int(r[1]), now_ms + lease_ms))
         return out
 
-    def sent(self, delivery_id: int, now_ms: int) -> None:
+    def sent(self, c: Claimed, now_ms: int) -> None:
         conn = self._c()
         with conn.transaction():
             row = conn.execute(
                 "UPDATE deliveries SET status = 'sent', sent_at = %s, lease_until = NULL, "
                 "last_error = NULL WHERE delivery_id = %s AND status = 'pending' "
-                "RETURNING channel_id",
-                (_ts(now_ms), delivery_id),
+                "AND lease_until = %s RETURNING channel_id",
+                (_ts(now_ms), c.delivery_id, _ts(c.lease_until_ms)),
             ).fetchone()
             if row is not None:
                 conn.execute(
@@ -217,20 +223,21 @@ class PostgresAlertStore:
                     (row[0],),
                 )
 
-    def retry(self, delivery_id: int, error: str, next_ms: int) -> None:
+    def retry(self, c: Claimed, error: str, next_ms: int) -> None:
         self._c().execute(
             "UPDATE deliveries SET lease_until = NULL, next_attempt_at = %s, last_error = %s "
-            "WHERE delivery_id = %s AND status = 'pending'",
-            (_ts(next_ms), error[:500], delivery_id),
+            "WHERE delivery_id = %s AND status = 'pending' AND lease_until = %s",
+            (_ts(next_ms), error[:500], c.delivery_id, _ts(c.lease_until_ms)),
         )
 
-    def failed(self, delivery_id: int, error: str, *, gone: bool = False) -> int | None:
+    def failed(self, c: Claimed, error: str, *, gone: bool = False) -> int | None:
         conn = self._c()
         with conn.transaction():
             row = conn.execute(
                 "UPDATE deliveries SET status = 'failed', lease_until = NULL, last_error = %s "
-                "WHERE delivery_id = %s AND status = 'pending' RETURNING channel_id",
-                (error[:500], delivery_id),
+                "WHERE delivery_id = %s AND status = 'pending' AND lease_until = %s "
+                "RETURNING channel_id",
+                (error[:500], c.delivery_id, _ts(c.lease_until_ms)),
             ).fetchone()
             if row is None:
                 return None
@@ -252,4 +259,13 @@ class PostgresAlertStore:
                     "id": row[0],
                 },
             ).fetchone()
-            return int(row[0]) if off is not None and off[0] else None
+            if off is None or not off[0]:
+                return None
+            # kanał właśnie wyłączony: jego oczekujące wiersze kończą się błędem (bez zalewu
+            # starych alertów po ponownym włączeniu kanału; recenzja PR 1, U3)
+            conn.execute(
+                "UPDATE deliveries SET status = 'failed', lease_until = NULL, "
+                "last_error = 'kanał wyłączony' WHERE channel_id = %s AND status = 'pending'",
+                (row[0],),
+            )
+            return int(row[0])

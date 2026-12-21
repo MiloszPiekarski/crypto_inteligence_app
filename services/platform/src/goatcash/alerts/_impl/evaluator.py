@@ -16,11 +16,13 @@ reguła progowa odpala przy **przejściu** przez próg (pierwsza obserwacja tylk
 także gdy cena już jest za progiem), jak alerty „crossing” w aplikacjach giełdowych; potem
 czeka, aż wartość wróci poza pas histerezy. Okres wyciszenia (`cooldown`) blokuje ponowne
 odpalenie tej samej reguły; reguła progowa zostaje wtedy uzbrojona i odpali po wyciszeniu,
-jeśli warunek nadal trwa.
+jeśli warunek nadal trwa. Reguła zmiany stanu (reżim, kierunek, anomalia) w czasie
+wyciszenia zapisuje nowy stan bez alertu: ta zmiana nie odpali później (recenzja PR 1, U5).
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -193,13 +195,22 @@ def _eval_change(rule: Rule, snap: Snapshot, state: RuleState) -> Result:
     return _fire(rule, snap, state, new, value) if fires else ([], new)
 
 
+MAX_TITLE = 300
+
+
+def news_key(rule: Rule, n: NewsItem) -> str:
+    """Klucz zdarzenia newsa o stałej długości: identyfikator newsa (np. adres URL) przez
+    SHA-256, żeby długi identyfikator nie łamał limitu klucza w bazie i nie cofał całego zapisu
+    przebiegu (recenzja PR 1, W4)."""
+    digest = hashlib.sha256(n.news_id.encode()).hexdigest()[:32]
+    return f"{rule.public_id}:news:{digest}"
+
+
 def _eval_news(rule: Rule, snap: Snapshot, state: RuleState) -> Result:
     """Każde ważne zdarzenie raz (klucz z identyfikatorem newsa), bez wyciszenia."""
     least = rule.condition.min_importance or 3
     out = [
-        Triggered(
-            rule, snap.asset, snap.at_ms, f"{rule.public_id}:news:{n.news_id}", "news", n.title
-        )
+        Triggered(rule, snap.asset, snap.at_ms, news_key(rule, n), "news", n.title[:MAX_TITLE])
         for n in snap.news
         if n.importance >= least
     ]

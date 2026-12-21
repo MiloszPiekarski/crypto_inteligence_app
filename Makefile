@@ -237,10 +237,10 @@ derivatives-test: ## Derywaty: stronicowanie Bybit i OKX, zapis od ostatniej war
 	uv run pytest --no-cov -m "db or not db" services/platform/tests/marketdata/test_derivatives.py services/platform/tests/signals/test_signals_model.py -k "derivative or bybit or okx or job or postgres"
 
 derivatives-alerts-unit-test: ## Derywaty i powiadomienia bez bazy (adaptery na atrapie API, cechy point-in-time, kolejka w pamięci; G19c także na macOS)
-	uv run pytest --no-cov services/platform/tests/marketdata/test_derivatives.py services/platform/tests/alerts
+	uv run pytest --no-cov services/platform/tests/marketdata/test_derivatives.py services/platform/tests/alerts/test_alerts_notify.py
 
 alerts-test: ## Powiadomienia: podwójne zdarzenie i restart = jedno powiadomienie, token poza błędami, kolejka na Postgresie, migracja 0011 (G19c)
-	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts services/platform/tests/migrations/test_migration_0011.py
+	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts/test_alerts_notify.py services/platform/tests/migrations/test_migration_0011.py
 
 # E13 (rozmowa 08 ścieżki produktu): alerty użytkowników, bramka G13 (gates/G13.yaml)
 .PHONY: alerts-rules-test alerts-delivery-test alerts-db-test

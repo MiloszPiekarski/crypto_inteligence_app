@@ -22,7 +22,8 @@ ale do E13 nic ich nie używało (inwentaryzacja E13-1, E13-3). Migracja tylko d
   nie sam kod), `alert_cursor`: ostatnia przetworzona aktualizacja Bot API.
 
 Uprawnienia kont (worker, users) nadaje `infra/compose/staging/ensure-writer-role.sh` przy
-wdrożeniu; tabele z danymi użytkowników nie trafiają do `goatcash_readonly`.
+wdrożeniu. Tabele z danymi użytkowników nie trafiają do `goatcash_readonly`, a SELECT na
+`alert_rules` i `alert_events` z v0001 jest odbierany (reguły i treść alertów mają właściciela).
 """
 
 from alembic import op
@@ -103,9 +104,15 @@ CREATE TABLE alert_cursor (
     name  text PRIMARY KEY CHECK (name IN ('telegram_updates')),
     value bigint NOT NULL
 );
+
+-- v0001 dał goatcash_readonly SELECT na alert_rules i alert_events (pętla GRANTS); od E13
+-- mają właściciela i treść alertów, więc to dane użytkowników jak notification_channels
+-- (recenzja PR 1, W3)
+REVOKE SELECT ON alert_rules, alert_events FROM goatcash_readonly;
 """
 
 _DOWN = """
+GRANT SELECT ON alert_rules, alert_events TO goatcash_readonly;
 DROP TABLE alert_cursor;
 DROP TABLE telegram_link_codes;
 DROP TABLE alert_settings;
