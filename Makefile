@@ -76,6 +76,7 @@ marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed,
 
 marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest z jawnymi uprawnieniami (Docker; G4p)
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
+	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_read_timeout_db.py
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_writer_role_script.py -k "not worker"
 
 features-reference-test: ## Cechy fs-1p vs TA-Lib, czysty Python i przykłady ręczne, dane syntetyczne i prawdziwe (G5p)
