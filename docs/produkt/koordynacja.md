@@ -218,6 +218,16 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   (cogodzinny przebieg workera, kompaktacja; każde wdrożenie to pojedyncze minuty do 82%);
   wdrożenie, które odtwarza kontenery `stream*`, zapowiadasz Mózgowi AI z godziną. Rozłożenie
   przebiegu workera w czasie: po G20a, przez właściciela kodu workera.
+- **Macierz `gate-next` w `ci.yml` (od 21.12.2026, propozycja rozmowy 09, #442):** lista
+  wielowierszowa, jedna bramka w wierszu (`- "20a"`, `- "15"` …); każda rozmowa dopisuje
+  własny wiersz, kto scala później, zostawia oba. Tak samo wiersz po wierszu: kontrakty
+  import-linter w `pyproject.toml` (nowy pakiet platformy dopisujesz też do
+  `forbidden_modules` kontraktu `learning`, który jest listą dozwolonych, uwaga rozmowy 06)
+  i własna linia `.PHONY` dla nowych celów w `Makefile`.
+- **Pliki wspólne sceny (`apps/web/lib/kino/trasy.ts`, `components/kino/Scena.tsx`,
+  `e2e/pomoc.ts` `WIDOKI`):** nowe zakładki dopisują rozmowy 08 (Alerty) i 11 (Skaner Solana)
+  osobnymi wierszami, za zgodą rozmowy 07 (właściciel panelu); `public/sw.js` (PWA, #455)
+  należy do 07, obsługę `push` dla alertów dopisuje 07 albo 08 za jej zgodą po #455.
 - Nowa bramka trafia do `ci.yml` jako job `gate-next` (poza `ci-ok`) do zaliczenia, potem do
   macierzy `gate` (`ci.yml`, komentarz na początku) **i do jednej z 4 grup joba `gate-macos`**
   (G1, panel z Playwright, dane i infrastruktura, modele i sygnały; `testy.md`, sekcja 4).
