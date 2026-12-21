@@ -161,6 +161,10 @@ def test_run_from_marketview_equals_evaluate() -> None:
         t = first + h * H
         view = MarketView(_truncated(t), t)
         for agent in _agents():
+            if agent.name == "derivatives":  # bez danych derywatów w kasetach: brak dowodu
+                with pytest.raises(InsufficientDataError):
+                    agent.run(view, ETH)
+                continue
             ran = check_evidence(agent.run(view, ETH))
             assert _text(ran) == _text(agent.evaluate(Panel.from_view(view, PAIRS), ETH))
 
