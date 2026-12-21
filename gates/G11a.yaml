@@ -1,0 +1,41 @@
+# Pełna bramka G11a (E11a: pętla samouczenia). Ścieżka produktu, rozmowa 06
+# (docs/produkt/stan/06.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3 (wiersz
+# G11a), tabela „Testy” karty E11a w roadmapie; wymaganie F-24 (docs/wymagania.yaml).
+# Uruchomienie: make gate G=11a.
+#
+# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). Sprawdzenie `db` (konto
+# bazy learning bez zapisu do tabel limitów, tabela trade_outcomes) celowo pada do kolejnego
+# PR rozmowy 06. Meta-model (L4) i mistrz/pretendent z 14 dniami cienia należą do kroków M3 i M6
+# Mózgu AI: tu jest procedura włączania filtra decyzji (z przewagą albo wyłączony) i monitor
+# z automatycznym powrotem, na których te kroki się opierają.
+gate: G11a
+stage: E11a
+criteria: >-
+  Brak wycieku w etykietach (etykieta trzech barier tylko z danych po wejściu, cechy tylko sprzed
+  decyzji, cecha-pułapka z przyszłości odrzucona); filtr decyzji włączony tylko przy wyższym
+  Sharpe po kosztach, nie większym obsunięciu i p < 0,05, inaczej wyłączony z raportem; bandyta:
+  po 500 rundach ≥ 80% wyborów najlepszej strategii, strata względem optimum rośnie wolniej niż
+  liniowo, eksploracja tylko w paper; granice uczenia nienaruszalne (próba zmiany limitu ryzyka:
+  odmowa i wpis w audycie; import-linter; konto bazy bez zapisu do tabel limitów); automatyczny
+  powrót przy spadku Sharpe po kosztach o ≥ 30% (14 dni, ≥ 30 transakcji) w ≤ 1 cykl z alertem
+  w 100% przypadków; strojenie: zmiany w limicie ±20%, wynik powtarzalny
+checks:
+  - id: labels
+    name: "etykiety trzech barier: znany wynik (TP, SL, limit czasu, najpierw strata, krótka), koszty, zmiana świec przed wejściem i po wyjściu bez wpływu (Hypothesis), cecha-pułapka z przyszłości = LookAheadError, wyniki backtestu po kosztach z reżimem"
+    run: make -s learning-labels-test
+  - id: loop
+    name: "bandyta (200 symulacji × 500 rund), strojenie ±20% powtarzalne, powrót polityki w ≤ 1 cykl z alertem (20 przypadków), filtr decyzji z przewagą albo wyłączony, odmowa i audyt zmiany limitu (F-24)"
+    run: make -s learning-loop-test
+  - id: imports
+    name: "import-linter: learning tylko przez api; learning bez bot_core, wykonawcy, kont, API, alertów i sygnałów, także pośrednio (F-24)"
+    run: make -s learning-imports-test
+  - id: db
+    name: "konto bazy learning bez prawa zapisu do tabel limitów: próba zapisu = odmowa i wpis w audycie; tabela trade_outcomes (F-24)"
+    run: make -s learning-db-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera; sprawdzenie działa na ubuntu-latest"
+  - id: coverage
+    name: "pokrycie modułu learning ≥ 95% (testy.md, definicja ukończenia: moduły obliczeniowe)"
+    run: make -s learning-coverage-test
+reports:
+  - docs/gates/G11a.md

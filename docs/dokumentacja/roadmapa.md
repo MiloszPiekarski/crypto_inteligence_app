@@ -1407,7 +1407,7 @@ pamięć rozmów, regresja promptów w każdym PR na prawdziwym modelu. Pełna b
 
 ## E10a. Agent Zdarzeń (Event Intelligence)
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku: rozmowa 06 ścieżki produktu od 21.12.2026 (moduł `learning`: etykiety trzech barier, bandyta, strojenie ±20%, rejestr polityk z automatycznym powrotem, strażnik granic, bramka filtra decyzji; `gates/G11a.yaml` w `gate-next`; decyzje w `docs/produkt/stan/06.md`); meta-model (L4) i mistrz/pretendent: kroki M3 i M6 Mózgu AI; G11a niezaliczona (konto bazy i tabela `trade_outcomes` w kolejnym PR)
 
 Etap kończy się, gdy platforma w ciągu kilku minut od pojawienia się istotnego zdarzenia pokazuje:
 

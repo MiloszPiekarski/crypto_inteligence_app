@@ -241,3 +241,19 @@ type = "forbidden"
 allow_indirect_imports = true
 source_modules = ["goatcash"]
 forbidden_modules = ["goatcash_executor"]
+
+[[tool.importlinter.contracts]]
+name = "learning: tylko przez goatcash.learning.api"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+forbidden_modules = ["goatcash.learning._impl"]
+
+[[tool.importlinter.contracts]]
+# E11a-6 (F-24, rozmowa 06): pętla uczenia tylko czyta konfigurację ryzyka. Zakaz modułów,
+# które zapisują limity, składają zlecenia albo zmieniają konta (także pośrednio).
+name = "learning: bez zapisu ryzyka i zleceń"
+type = "forbidden"
+allow_indirect_imports = false
+source_modules = ["goatcash.learning"]
+forbidden_modules = ["goatcash.bot_core", "goatcash_executor", "goatcash.users", "goatcash.http_api", "goatcash.alerts", "goatcash.signals"]

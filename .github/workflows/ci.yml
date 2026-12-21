@@ -452,7 +452,8 @@ jobs:
         # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
         # (gates/G20a.yaml, blok evidence)
         # 11: rozmowa 06 ścieżki produktu (E11, pełny DSL); F-36 czeka na M3 (gates/G11.yaml)
-        gate: ["20a", "11"]
+        # 11a: rozmowa 06 (E11a, moduł learning); konto bazy w kolejnym PR (gates/G11a.yaml)
+        gate: ["20a", "11", "11a"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
