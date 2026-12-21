@@ -17,7 +17,9 @@
  * stronę, daleko (do `uPromien`), więc cząstki rozlatują się po całym ekranie i dopiero potem
  * zbiegają do celu; podmuchy to pole zależne od położenia (smugi, nie obrót wokół środka).
  */
+
 import { type Ksztalt, POLA } from "@/lib/kino/uklad";
+import { nazwaRenderera, rendererProgramowy } from "./gpu";
 
 const WIERZCHOLKI = `#version 300 es
 precision highp float;
@@ -170,6 +172,11 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
     powerPreference: "high-performance",
   });
   if (!gl) return null;
+  // renderer programowy (bez GPU): tryb bez WebGL zamiast cząstek na procesorze (lib/kino/gpu.ts)
+  if (rendererProgramowy(nazwaRenderera(gl))) {
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return null;
+  }
   const program = gl.createProgram();
   gl.attachShader(program, shader(gl, gl.VERTEX_SHADER, WIERZCHOLKI));
   gl.attachShader(program, shader(gl, gl.FRAGMENT_SHADER, FRAGMENTY));

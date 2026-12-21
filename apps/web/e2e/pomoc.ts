@@ -31,16 +31,36 @@ export async function gotowyWidok(page: Page): Promise<void> {
  * specyfikacje e2e). `reload` to też pełne wczytanie strony z tym samym ukrytym fragmentem
  * (G6p2 na PR #239: `formularz-czatu` dwa razy po `page.reload()`); powrót z OIDC czeka
  * w `zaloguj`. */
-export const test = baza.extend({
+export const test = baza.extend<{ rendererSprzetowy: boolean }>({
+  // Chromium w CI i w sesji asystenta nie ma GPU (renderer programowy SwiftShader), a scena
+  // przechodzi wtedy w tryb bez WebGL (lib/kino/gpu.ts, E12-10). Żeby e2e dalej sprawdzały
+  // scenę z cząstkami, testy domyślnie widzą nazwę renderera sprzętowego (sam WebGL działa
+  // jak dotąd); `test.use({ rendererSprzetowy: false })` sprawdza zachowanie bez GPU.
+  rendererSprzetowy: [true, { option: true }],
   // Ciasteczko strefy jak u powracającego użytkownika (strefa = `timezoneId` konfiguracji):
   // bez niego pierwsze wejście zapisuje strefę i odświeża widok, a na stronie 404 Next robi
   // z tego pełne przeładowanie dokumentu, które przerywało `page.evaluate` testu
   // (G12p3 na macOS, PR #250). Pierwszą wizytę sprawdzają osobne testy w `kino.spec.ts`
   // (własny kontekst bez ciasteczka).
-  context: async ({ context, baseURL }, use, testInfo) => {
+  context: async ({ context, baseURL, rendererSprzetowy }, use, testInfo) => {
     const strefa = testInfo.project.use.timezoneId;
     expect(strefa, "timezoneId w playwright.config.ts").toBeTruthy();
     await context.addCookies([{ name: "strefa", value: String(strefa), url: String(baseURL) }]);
+    if (rendererSprzetowy) {
+      await context.addInitScript(() => {
+        const RENDERER = 0x1f01;
+        const UNMASKED_RENDERER_WEBGL = 0x9246;
+        for (const proto of [WebGL2RenderingContext.prototype, WebGLRenderingContext.prototype]) {
+          const oryginal = proto.getParameter;
+          Object.defineProperty(proto, "getParameter", {
+            value: function (this: WebGLRenderingContext, p: number) {
+              if (p === RENDERER || p === UNMASKED_RENDERER_WEBGL) return "Testowy GPU (e2e)";
+              return Reflect.apply(oryginal, this, [p]);
+            },
+          });
+        }
+      });
+    }
     await use(context);
   },
   page: async ({ page }, use) => {
