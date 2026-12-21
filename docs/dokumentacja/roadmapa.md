@@ -51,6 +51,10 @@ i zasady współistnienia z E19 i Mózgiem AI: `docs/produkt/koordynacja.md`; pr
 (M1–M7) robi tamta ścieżka; bot E14 to kroki M6–M7. Statusy „⏸ odłożone (produkt)” w kartach
 zmienia na ⬜ rozmowa, która startuje dany etap, a na ✅ dopiero z dowodem pełnej bramki.
 
+**Reguła przyspieszenia 20.12.2026** (ADR-0013 „Zmiany”, decyzja właściciela „nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”):
+rozmowy 03–11 startują od razu, bez czekania na pełne bramki poprzednich etapów; zaliczenie
+etapu nadal wymaga jego pełnej bramki z kryteriami z `testy.md`.
+
 ### Rozszerzenie ścieżki pracy 07.12.2026: AI na pokaz i logowanie (wiersze 10–14)
 
 Decyzja właściciela 07.12.2026 („ok robimy to”, ADR-0008 „Zmiany”, ADR-0009): do ścieżki
