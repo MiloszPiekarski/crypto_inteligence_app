@@ -460,6 +460,8 @@ jobs:
           - "12"
           # 18: rozmowa 11 ścieżki produktu (E18, docs/produkt/stan/11.md), od PR 1 (20.12.2026)
           - "18"
+          # 13: rozmowa 08 ścieżki produktu (E13, docs/produkt/stan/08.md), od PR 1 (#445)
+          - "13"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

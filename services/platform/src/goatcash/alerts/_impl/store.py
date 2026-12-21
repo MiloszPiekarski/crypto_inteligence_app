@@ -1,0 +1,255 @@
+"""Reguły, stan, zdarzenia i dostarczenia alertów w Postgresie (roadmapa E13; migracja 0026).
+
+Konto procesu worker (`goatcash_worker`, uprawnienia w `ensure-writer-role.sh`): odczyt reguł
+i kanałów, zapis stanu reguł, zdarzeń i wierszy dostarczeń, UPDATE wyniku wysyłki i licznika
+błędów kanału. Reguły zapisuje API kontem `goatcash_users`.
+
+`record` zapisuje zdarzenia, wiersze dostarczeń i stany reguł w jednej transakcji: awaria
+w środku cofa wszystko, a powtórzenie po restarcie daje te same klucze zdarzeń
+(`ON CONFLICT (dedup_key) DO NOTHING`), więc ani nie gubi, ani nie dubluje alertu. Reguła
+usunięta w międzyczasie przez użytkownika jest pomijana (INSERT … SELECT z istniejącej reguły
+zamiast błędu klucza obcego, który cofnąłby cały przebieg).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any, cast
+
+import psycopg
+
+from goatcash.alerts._impl.delivery import (
+    CHANNEL_MAX_FAILURES,
+    LEASE_MS,
+    Channel,
+    ChannelKind,
+    Claimed,
+    Message,
+    disabled_reason,
+    pick_message,
+)
+from goatcash.alerts._impl.evaluator import RuleState, Triggered
+from goatcash.alerts._impl.rules import Rule, RuleError, parse_condition
+
+log = logging.getLogger(__name__)
+
+
+def _ts(ms: int) -> datetime:
+    return datetime.fromtimestamp(ms / 1000, UTC)
+
+
+def _messages_json(by_lang: Mapping[str, Message]) -> str:
+    return json.dumps(
+        {k: {"title": m.title, "body": m.body, "link": m.link} for k, m in by_lang.items()}
+    )
+
+
+def _messages_from(raw: Any) -> dict[str, Message]:
+    out: dict[str, Message] = {}
+    if not isinstance(raw, dict):
+        return out
+    for k, v in cast(dict[str, Any], raw).items():
+        if not isinstance(v, dict):
+            continue
+        m = cast(dict[str, Any], v)
+        title, body, link = m.get("title"), m.get("body"), m.get("link")
+        if isinstance(title, str) and isinstance(body, str):
+            out[k] = Message(title, body, link if isinstance(link, str) else None)
+    return out
+
+
+_RULES = """
+SELECT r.alert_rule_id, r.public_id, r.user_id, a.symbol, r.condition,
+       extract(epoch FROM r.cooldown)::int, coalesce(p.language, 'pl')
+FROM alert_rules r
+LEFT JOIN assets a ON a.asset_id = r.asset_id
+LEFT JOIN profiles p ON p.user_id = r.user_id
+WHERE r.active
+ORDER BY r.alert_rule_id
+"""
+
+
+class PostgresAlertStore:
+    def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
+        self._connect = connect
+        self._conn: psycopg.Connection[Any] | None = None
+
+    def _c(self) -> psycopg.Connection[Any]:
+        if self._conn is None or self._conn.closed:
+            self._conn = self._connect()
+            self._conn.autocommit = True
+        return self._conn
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+
+    # --- reguły i stan ---
+
+    def rules(self) -> list[Rule]:
+        """Aktywne reguły; reguła o złym warunku jest pomijana z wpisem w logu (bez treści)."""
+        out: list[Rule] = []
+        for r in self._c().execute(_RULES).fetchall():
+            try:
+                cond = parse_condition(r[4])
+            except RuleError as exc:
+                log.warning("reguła %s pominięta: %s", r[1], exc)
+                continue
+            lang = str(r[6]) if str(r[6]) in ("pl", "en") else "pl"
+            out.append(Rule(int(r[0]), str(r[1]), str(r[2]), r[3], cond, int(r[5]), True, lang))
+        return out
+
+    def states(self, rule_ids: Sequence[int]) -> dict[int, RuleState]:
+        rows = (
+            self._c()
+            .execute(
+                "SELECT alert_rule_id, state FROM alert_rule_state WHERE alert_rule_id = ANY(%s)",
+                (list(rule_ids),),
+            )
+            .fetchall()
+        )
+        return {int(r[0]): RuleState.from_json(r[1]) for r in rows}
+
+    def record(
+        self,
+        fired: Sequence[Triggered],
+        states: Mapping[int, RuleState],
+        messages: Mapping[str, Mapping[str, Message]],
+    ) -> int:
+        new = 0
+        conn = self._c()
+        with conn.transaction():
+            for t in fired:
+                payload = {"asset": t.asset, "kind": t.kind, "value": t.value}
+                row = conn.execute(
+                    "INSERT INTO alert_events "
+                    "(alert_rule_id, user_id, triggered_at, dedup_key, payload, messages) "
+                    "SELECT alert_rule_id, user_id, %s, %s, %s, %s FROM alert_rules "
+                    "WHERE alert_rule_id = %s "
+                    "ON CONFLICT (dedup_key) DO NOTHING RETURNING alert_event_id",
+                    (
+                        _ts(t.at_ms),
+                        t.dedup_key,
+                        json.dumps(payload),
+                        _messages_json(messages.get(t.dedup_key, {})),
+                        t.rule.rule_id,
+                    ),
+                ).fetchone()
+                if row is None:
+                    continue
+                new += 1
+                conn.execute(
+                    "INSERT INTO deliveries (alert_event_id, channel_id, status, next_attempt_at) "
+                    "SELECT %s, channel_id, 'pending', %s FROM notification_channels "
+                    "WHERE user_id = %s AND verified AND disabled_at IS NULL "
+                    "ON CONFLICT (alert_event_id, channel_id) DO NOTHING",
+                    (row[0], _ts(t.at_ms), t.user_id),
+                )
+            for rule_id, st in states.items():
+                conn.execute(
+                    "INSERT INTO alert_rule_state (alert_rule_id, state, updated_at) "
+                    "SELECT alert_rule_id, %s, now() FROM alert_rules WHERE alert_rule_id = %s "
+                    "ON CONFLICT (alert_rule_id) DO UPDATE "
+                    "SET state = EXCLUDED.state, updated_at = EXCLUDED.updated_at",
+                    (json.dumps(st.as_json()), rule_id),
+                )
+        return new
+
+    # --- dostarczenia ---
+
+    def claim(
+        self, limit: int, now_ms: int, kinds: Sequence[ChannelKind], lease_ms: int = LEASE_MS
+    ) -> list[Claimed]:
+        if not kinds:
+            return []
+        now = _ts(now_ms)
+        rows = (
+            self._c()
+            .execute(
+                "WITH s AS ("
+                " SELECT d.delivery_id FROM deliveries d"
+                " JOIN notification_channels c ON c.channel_id = d.channel_id"
+                " WHERE d.status = 'pending' AND d.next_attempt_at <= %(now)s"
+                " AND (d.lease_until IS NULL OR d.lease_until <= %(now)s)"
+                " AND c.disabled_at IS NULL AND c.kind = ANY(%(kinds)s)"
+                " ORDER BY d.next_attempt_at, d.delivery_id LIMIT %(limit)s"
+                " FOR UPDATE OF d SKIP LOCKED),"
+                " u AS (UPDATE deliveries d SET lease_until = %(lease)s, attempts = d.attempts + 1"
+                " FROM s WHERE d.delivery_id = s.delivery_id"
+                " RETURNING d.delivery_id, d.attempts, d.channel_id, d.alert_event_id)"
+                " SELECT u.delivery_id, u.attempts, c.channel_id, c.user_id, c.kind, c.address,"
+                " c.language, e.messages FROM u"
+                " JOIN notification_channels c ON c.channel_id = u.channel_id"
+                " JOIN alert_events e ON e.alert_event_id = u.alert_event_id"
+                " ORDER BY u.delivery_id",
+                {
+                    "now": now,
+                    "kinds": list(kinds),
+                    "limit": limit,
+                    "lease": now + timedelta(milliseconds=lease_ms),
+                },
+            )
+            .fetchall()
+        )
+        out: list[Claimed] = []
+        for r in rows:
+            ch = Channel(int(r[2]), str(r[3]), r[4], str(r[5]), str(r[6]))
+            msgs = _messages_from(r[7]) or {"pl": Message("GoatCash", "Alert")}
+            out.append(Claimed(int(r[0]), ch, pick_message(msgs, ch.language), int(r[1])))
+        return out
+
+    def sent(self, delivery_id: int, now_ms: int) -> None:
+        conn = self._c()
+        with conn.transaction():
+            row = conn.execute(
+                "UPDATE deliveries SET status = 'sent', sent_at = %s, lease_until = NULL, "
+                "last_error = NULL WHERE delivery_id = %s AND status = 'pending' "
+                "RETURNING channel_id",
+                (_ts(now_ms), delivery_id),
+            ).fetchone()
+            if row is not None:
+                conn.execute(
+                    "UPDATE notification_channels SET failures = 0 "
+                    "WHERE channel_id = %s AND failures <> 0",
+                    (row[0],),
+                )
+
+    def retry(self, delivery_id: int, error: str, next_ms: int) -> None:
+        self._c().execute(
+            "UPDATE deliveries SET lease_until = NULL, next_attempt_at = %s, last_error = %s "
+            "WHERE delivery_id = %s AND status = 'pending'",
+            (_ts(next_ms), error[:500], delivery_id),
+        )
+
+    def failed(self, delivery_id: int, error: str, *, gone: bool = False) -> int | None:
+        conn = self._c()
+        with conn.transaction():
+            row = conn.execute(
+                "UPDATE deliveries SET status = 'failed', lease_until = NULL, last_error = %s "
+                "WHERE delivery_id = %s AND status = 'pending' RETURNING channel_id",
+                (error[:500], delivery_id),
+            ).fetchone()
+            if row is None:
+                return None
+            off = conn.execute(
+                "UPDATE notification_channels c SET failures = c.failures + 1, "
+                "disabled_at = CASE WHEN o.was IS NULL "
+                " AND (%(gone)s OR c.failures + 1 >= %(max)s) THEN now() ELSE c.disabled_at END, "
+                "disabled_reason = CASE WHEN o.was IS NULL "
+                " AND (%(gone)s OR c.failures + 1 >= %(max)s) THEN %(reason)s "
+                " ELSE c.disabled_reason END "
+                "FROM (SELECT channel_id, disabled_at AS was FROM notification_channels "
+                " WHERE channel_id = %(id)s FOR UPDATE) o "
+                "WHERE c.channel_id = o.channel_id "
+                "RETURNING o.was IS NULL AND c.disabled_at IS NOT NULL",
+                {
+                    "gone": gone,
+                    "max": CHANNEL_MAX_FAILURES,
+                    "reason": disabled_reason(error, gone=gone),
+                    "id": row[0],
+                },
+            ).fetchone()
+            return int(row[0]) if off is not None and off[0] else None

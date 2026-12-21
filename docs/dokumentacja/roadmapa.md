@@ -1980,7 +1980,7 @@ Wymóg licencyjny: plan CoinGecko Demo wymaga atrybucji, więc widoki z danymi C
 
 ## E13. Alerty, powiadomienia i monitoring rynku
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku od 20.12.2026 (ścieżka produktu, rozmowa 08; stan, granica z E19c i decyzje: `docs/produkt/stan/08.md`); bramka G13 w `gate-next`
 
 Etap kończy się, gdy reguły alertów użytkowników są sprawdzane po każdej nowej ocenie, a powiadomienie dociera każdym kanałem dokładnie raz, w ciągu 60 sekund.
 
