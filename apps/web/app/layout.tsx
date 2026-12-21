@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { BanerPorady } from "@/components/BanerPorady";
 import { Scena } from "@/components/kino/Scena";
+import { RejestracjaSW } from "@/components/RejestracjaSW";
 import { Stopka } from "@/components/Stopka";
 import { StrefaCzasu } from "@/components/Strefa";
 import { pobierzAktywa } from "@/lib/api";
@@ -16,13 +17,18 @@ import "./kino.css";
 export const metadata: Metadata = {
   title: { default: pageTitle(), template: `%s · ${BRAND.name}` },
   description: BRAND.tagline,
-  icons: { icon: "/logo.png" },
+  icons: { icon: "/logo.png", apple: "/apple-touch-icon.png" },
+  // PWA (E12-7): manifest z app/manifest.ts, tryb pełnoekranowy na iOS
+  appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: "black-translucent" },
   // Audyt 19.12.2026 (decyzja S46): app.goatcash.app to środowisko testowe z sygnałami tylko
   // dla właściciela (ADR-0011), więc bez indeksowania; to samo mówi nagłówek `X-Robots-Tag`
   // w Caddy. Bez `Disallow` w robots.txt: robot musi wejść, żeby zobaczyć `noindex` (recenzja
   // S26, D1).
   robots: { index: false, follow: false },
 };
+
+// barwa paska przeglądarki = tło sceny (token `kino.tlo`)
+export const viewport: Viewport = { themeColor: "#04060B" };
 
 // Strony zależą od danych z API i od nagłówka CSP z nonce: zawsze renderowane na żądanie.
 export const dynamic = "force-dynamic";
@@ -57,6 +63,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </Scena>
           </StrefaCzasu>
         </main>
+        <RejestracjaSW />
       </body>
     </html>
   );

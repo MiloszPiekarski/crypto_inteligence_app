@@ -428,6 +428,27 @@ web-kino-tokens-check: ## [E12d] kolory sceny w źródle tokenów, kontrast WCAG
 web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md; G12p3)
 	pnpm --filter @goatcash/web test test/spojnosc-kina.test.ts lib/kino/trasy.test.ts
 
+# Pełna bramka G12 (rozmowa produktu 07, E12-7…E12-10): przeglądarki Firefox, WebKit i telefony
+# (projekty Playwright włączane przez E2E_PRZEGLADARKI=1; przeglądarki: `pnpm --filter
+# @goatcash/web exec playwright install chromium firefox webkit`), PWA, regresja wizualna
+# (wzorce dla Linuksa) i Lighthouse ≥ 90 (gates/G12.yaml).
+.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test
+
+web-browsers-e2e-test: ## [E12] zadania kluczowe, axe i PWA w Chromium, Firefox, WebKit, Pixel 7 i iPhone 15 (G12, E12-8)
+	E2E_PRZEGLADARKI=1 $(PLAYWRIGHT) e2e/zadania.spec.ts e2e/dostepnosc.spec.ts e2e/pwa.spec.ts
+
+web-pwa-test: ## [E12] PWA: manifest z ikonami, service worker, strona „Brak połączenia” bez sieci (G12, E12-7)
+	$(PLAYWRIGHT) e2e/pwa.spec.ts
+
+web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844 względem wzorców (G12, E12-9)
+	$(PLAYWRIGHT) e2e/wizualne.spec.ts
+
+web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
+	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+
+web-lighthouse-test: ## [E12] Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO) na 7 zakładkach, telefon i komputer (G12, E12-10)
+	$(PLAYWRIGHT) e2e/lighthouse.spec.ts
+
 
 user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)
 	uv run pytest --no-cov scripts/tests/test_web_checks.py

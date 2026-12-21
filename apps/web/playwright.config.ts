@@ -17,6 +17,22 @@ const WSPOLNE = {
   NEXT_TELEMETRY_DISABLED: "1",
 };
 
+// E12-8 (bramka G12): zadania kluczowe, dostępność i PWA także w Firefox, WebKit i na
+// telefonach (emulacja Pixel 7 w Chromium i iPhone 15 w WebKit). Projekty dodatkowe tylko
+// z `E2E_PRZEGLADARKI=1` (cel `make web-browsers-e2e-test`): pozostałe cele uruchamiają
+// pliki testów bez `--project`, a runner bramek pracy ma zainstalowany tylko Chromium.
+const PRZEGLADARKI = process.env.E2E_PRZEGLADARKI === "1";
+const ZESTAW_PRZEGLADAREK = /(zadania|dostepnosc|pwa)\.spec\.ts$/;
+const DODATKOWE = [
+  {
+    name: "firefox",
+    use: { ...devices["Desktop Firefox"], viewport: { width: 1440, height: 900 } },
+  },
+  { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
+  { name: "telefon-chromium", use: { ...devices["Pixel 7"] } },
+  { name: "telefon-webkit", use: { ...devices["iPhone 15"] } },
+].map((p) => ({ ...p, testMatch: ZESTAW_PRZEGLADAREK }));
+
 // Testy E2E panelu (G12p): produkcyjna wersja aplikacji (samodzielny serwer, CSP jak na
 // staging) i atrapa API z prawdziwymi odpowiedziami. Jeden proces testów, bo scenariusz
 // atrapy jest wspólny.
@@ -41,12 +57,17 @@ export default defineConfig({
     trace: "off",
     // zrzut ekranu przy błędzie (do artefaktu bramki w CI razem z error-context.md)
     screenshot: "only-on-failure",
+    // service worker PWA (E12-7) tylko w `e2e/pwa.spec.ts`; w pozostałych testach bez niego,
+    // żeby pamięć workera nie zmieniała wyników
+    // (`E2E_SW=1`: wszystkie testy z workerem, sprawdzenie logowania i konta, recenzja PWA)
+    serviceWorkers: process.env.E2E_SW === "1" ? "allow" : "block",
   },
   projects: [
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    ...(PRZEGLADARKI ? DODATKOWE : []),
   ],
   webServer: [
     {

@@ -172,6 +172,8 @@ test("nagłówki bezpieczeństwa i CSP z nonce; brak naruszeń CSP na widokach",
     "img-src": "'self' data: blob:",
     "font-src": "'self'",
     "connect-src": "'self'",
+    "worker-src": "'self'",
+    "manifest-src": "'self'",
     "object-src": "'none'",
     "base-uri": "'self'",
     // logowanie: strona Google i (tylko w testach) atrapa OIDC na 127.0.0.1 (G12p2)
