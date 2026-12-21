@@ -116,7 +116,8 @@ G19a ──► M1 (G20a) ──► 03/E4 (G4) ──► 03/E5 (G5) ──► 04 
   dokumentacji (także Codexa) `E0` albo etykiety etapu, którego dotyczą.
 - **Mózg AI `E20a`–`E21c`** (od 17.12.2026, decyzja M36): wpisy w obu mapach. Etykieta kroku
   wymaga bramki poprzedniego (`E20a`: G19a, `E20b`: G20a…), więc praca kroku M2 idzie pod
-  `E20b` dopiero po G20a; po zaliczeniu bramki etykieta starszego kroku służy tylko poprawkom
+  `E20b` dopiero po G20a (wyjątek od 20.12.2026, decyzja M51: `E20b` i `E20c` mają wpis
+  przejściowy [G19a] do dowodu G20a i G20b); po zaliczeniu bramki etykieta starszego kroku służy tylko poprawkom
   utrzymaniowym tego kroku (jak `E19c`), nie pracy kolejnego (recenzja M36).
 - **`E12d`** wpuszcza tylko poprawki trwającej rozmowy interfejsu; praca pełnego E12
   (rozmowa 07) idzie pod `E12b`/`E12c` (od 20.12.2026 z wpisem przejściowym G6, G19b).
