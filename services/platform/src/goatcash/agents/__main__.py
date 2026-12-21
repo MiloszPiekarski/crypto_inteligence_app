@@ -58,8 +58,14 @@ def _env(name: str) -> str:
 
 def _connect(url: str, *, read_only: bool = False) -> psycopg.Connection[Any]:
     options = "-c default_transaction_read_only=on" if read_only else ""
+    # connect_timeout (#464): nawiązanie połączenia nie wisi bez końca, gdy baza nie odpowiada
+    # (worker i raporty mają jedno połączenie na wątek; healthcheck heartbeat restartuje proces,
+    # gdy wywołanie na otwartym połączeniu się zawiesi)
     return psycopg.connect(
-        url.replace("postgresql+psycopg://", "postgresql://"), autocommit=True, options=options
+        url.replace("postgresql+psycopg://", "postgresql://"),
+        autocommit=True,
+        options=options,
+        connect_timeout=10,
     )
 
 
