@@ -47,9 +47,9 @@ async function porownaj(page: Page, nazwa: string): Promise<void> {
       [...document.images].map((i) => (i.complete ? null : i.decode().catch(() => null))),
     );
   });
-  await expect(page).toHaveScreenshot(`${nazwa}.png`, {
-    animations: "disabled",
-    caret: "hide",
+  const opcje = {
+    animations: "disabled" as const,
+    caret: "hide" as const,
     // Atrapa przesuwa dane na bieżącą godzinę (liczby stałe, chwile nie), więc maskujemy
     // wszystko, co pokazuje datę albo godzinę: teksty z datą lub godziną, `time` i wykresy
     // z osią czasu (lightweight-charts, ECharts); płótno sceny bez WebGL jest puste
@@ -65,7 +65,20 @@ async function porownaj(page: Page, nazwa: string): Promise<void> {
       page.getByTestId("prognoza-wahan"),
     ],
     maxDiffPixelRatio: 0.01,
-  });
+  };
+  try {
+    await expect(page).toHaveScreenshot(`${nazwa}.png`, opcje);
+  } catch (blad) {
+    // W CI wzorce muszą pochodzić z tej samej wersji Chromium (różnica wersji: 2–4% pikseli),
+    // a artefakty CI nie są dostępne z sesji asystenta: aktualny zrzut idzie do raportu
+    // bramki jednym wierszem („✘ wzorzec <plik> <base64>”), skąd można odtworzyć wzorzec.
+    if (process.env.CI) {
+      const { maxDiffPixelRatio: _, ...zrzut } = opcje;
+      const png = await page.screenshot(zrzut);
+      console.log(`✘ wzorzec ${nazwa}.png ${png.toString("base64")}`);
+    }
+    throw blad;
+  }
 }
 
 for (const [ekran, rozmiar] of EKRANY) {
