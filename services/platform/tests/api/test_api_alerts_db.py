@@ -226,17 +226,8 @@ def test_telegram_codes_on_postgres(pg: ad.Api, monkeypatch: pytest.MonkeyPatch)
     ta.test_link_code_is_stored_only_as_hash(pg, monkeypatch)
 
 
-def test_telegram_codes_single_use_and_limit_on_postgres(pg: ad.Api) -> None:
-    ta.test_link_code_is_single_use_and_links_telegram(pg)
-    ta.test_expired_or_unknown_link_code_is_invalid(pg)
-
-
-def test_telegram_code_limit_on_postgres(pg: ad.Api) -> None:
-    ta.test_link_codes_limited_to_five_active(pg)
-
-
-def test_telegram_relink_on_postgres(pg: ad.Api) -> None:
-    ta.test_relinking_disabled_telegram_enables_it(pg)
+# Zużycie kodu, limit aktywnych kodów po zużyciu i ponowne powiązanie: ścieżka bota kontem
+# goatcash_alerts (tests/alerts/test_alerts_role_db.py; recenzja PR 2, W4).
 
 
 def test_settings_and_inbox_on_postgres(pg: ad.Api, db_url: str) -> None:

@@ -63,9 +63,15 @@ def mem(client: ad.Api) -> InMemoryAlertUserStore:
     return found
 
 
-def store_of(client: ad.Api) -> InMemoryAlertUserStore:
-    store: AlertUserStore = client.app.state.alert_users
-    assert isinstance(store, InMemoryAlertUserStore)  # atrapa bota: consume_link_code
+def store_of(client: ad.Api) -> AlertUserStore:
+    return client.app.state.alert_users
+
+
+def bot_of(client: ad.Api) -> InMemoryAlertUserStore:
+    """Atrapa bota (`consume_link_code` tylko w pamięci); w produkcji kod zużywa worker kontem
+    goatcash_alerts (`store.link_telegram`, testy w tests/alerts/test_alerts_role_db.py)."""
+    store = store_of(client)
+    assert isinstance(store, InMemoryAlertUserStore)
     return store
 
 
@@ -346,7 +352,7 @@ def test_link_code_without_bot_has_no_link(client: ad.Api, monkeypatch: pytest.M
 
 
 def test_link_code_is_single_use_and_links_telegram(client: ad.Api) -> None:
-    store = store_of(client)
+    store = bot_of(client)
     code = link_code(client, A)["code"]
     now = clock()
     assert store.consume_link_code(code.lower(), "123456789", now) == ad.ALICE
@@ -359,7 +365,7 @@ def test_link_code_is_single_use_and_links_telegram(client: ad.Api) -> None:
 
 
 def test_expired_or_unknown_link_code_is_invalid(client: ad.Api) -> None:
-    store = store_of(client)
+    store = bot_of(client)
     code = link_code(client, A)["code"]
     later = clock() + timedelta(minutes=10)
     assert store.consume_link_code(code, "123", later) is None  # wygasł dokładnie po 10 min
@@ -371,7 +377,7 @@ def test_expired_or_unknown_link_code_is_invalid(client: ad.Api) -> None:
 
 
 def test_link_codes_limited_to_five_active(client: ad.Api) -> None:
-    store = store_of(client)
+    store = bot_of(client)
     codes = [link_code(client, A)["code"] for _ in range(MAX_ACTIVE_LINK_CODES)]
     r = client.post("/v1/alerts/telegram/link-code", headers=A)
     assert r.status_code == 409
@@ -381,7 +387,7 @@ def test_link_codes_limited_to_five_active(client: ad.Api) -> None:
 
 
 def test_relinking_disabled_telegram_enables_it(client: ad.Api) -> None:
-    store = store_of(client)
+    store = bot_of(client)
     assert store.consume_link_code(link_code(client, A)["code"], "555", clock()) == ad.ALICE
     channel = client.get("/v1/alerts/channels", headers=A).json()["items"][0]
     disable(client, UUID(channel["id"]))
