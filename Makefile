@@ -212,6 +212,23 @@ brain-status-test: ## Mózg AI M1: GET /v1/brain/data-status z plików stanu (wr
 	uv run pytest --no-cov services/platform/tests/api/test_api_brain.py
 	pnpm --filter @goatcash/web exec vitest run lib/mozg.test.ts
 
+.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test
+
+onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_decode.py services/platform/tests/onchain/test_onchain_api.py
+
+onchain-operators-test: ## Skaner Solana: operatorzy na syntetycznych grafach (Hypothesis: wszystkie grupy, 0 fałszywych połączeń), giełdy nie sklejają portfeli (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_operators.py
+
+onchain-impact-test: ## Skaner Solana: wzór wpływu sprzedaży = symulacja puli x*y=k (różnica < 1e-9) (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_impact.py
+
+onchain-score-test: ## Skaner Solana: ocena 0-100 z jawnymi wagami, flagi, skan niepełny nigdy czysty, AUC, ECE, Platt, raport z regułą twórcy (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_score.py services/platform/tests/onchain/test_onchain_calibration.py
+
+onchain-scan-test: ## Skaner Solana: skan na atrapie sieci, strumień PumpPortal z kasety, odporność (429, zerwanie, brak sieci), budżet kredytów <= 80% (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_scan.py services/platform/tests/onchain/test_onchain_stream.py services/platform/tests/onchain/test_onchain_rpc.py
+
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py
