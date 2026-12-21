@@ -43,7 +43,9 @@ def app_origin(value: str | None) -> str:
     origin = value.strip()
     if _ORIGIN_RE.fullmatch(origin) is None:
         raise ValueError(f"{ENV_APP_ORIGIN}: oczekiwano https://host[:port] bez ścieżki")
-    return origin
+    # przeglądarka wysyła `Origin` bez domyślnego portu: jawne :443 nie pasowałoby nigdy
+    # (CORS i strumień po cichu wyłączone; audyt końcowy rozmowy 02, F4)
+    return origin.removesuffix(":443")
 
 
 def app_origin_from_env() -> str:

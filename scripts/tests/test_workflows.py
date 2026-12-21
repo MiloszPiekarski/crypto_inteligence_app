@@ -197,9 +197,12 @@ def test_container_logs_reach_collector_without_root_or_docker_secrets() -> None
     assert set(logging["options"]) == {
         "fluentd-address",
         "fluentd-async",
+        "fluentd-buffer-limit",
         "fluentd-sub-second-precision",
         "tag",
     }
+    # bufor ograniczony (domyślnie ponad milion zdarzeń na kontener w pamięci dockerd; F2)
+    assert 0 < int(logging["options"]["fluentd-buffer-limit"]) <= 65536
     services = compose["services"]
     for name, svc in services.items():
         expected = compose["x-logging-local"] if name == "otel-collector" else logging

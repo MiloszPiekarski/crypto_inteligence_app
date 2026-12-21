@@ -179,6 +179,7 @@ def account_calls() -> list[Call]:
         ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_TARGET}/block", {"blocked": True}),
         ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_GONE}/block", {"blocked": True}),
         ("adminAudit", "GET", "/v1/admin/audit?limit=20", None),
+        ("adminDq", "GET", "/v1/admin/dq", None),
         ("adminAudit", "GET", "/v1/admin/audit?limit=2&before=1000", None),
         ("getWatchlist", "GET", "/v1/me/watchlist", None),
         ("listStrategies", "GET", "/v1/me/strategies", None),

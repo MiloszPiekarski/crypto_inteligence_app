@@ -39,6 +39,7 @@ from goatcash.fusion.api import AssessmentReader, PostgresAssessmentReader
 from goatcash.http_api import (
     account,
     admin,
+    admin_dq,
     analysis,
     backtests,
     brain,
@@ -260,6 +261,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     funding_reader: FundingReader | None = None,
     brain_status_dir: Path | None = None,
     app_origin: str | None = None,
+    dq_reader: admin_dq.DqReader | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -390,6 +392,8 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(brain.router)
     v1.include_router(admin.router)
     v1.include_router(stream_ws.router)
+    # podgląd DQ w panelu administratora (karta E6 pkt 9; baza rynkowa jak `reader`)
+    app.state.dq_reader = dq_reader if dq_reader is not None else admin_dq.dq_from_env()
     stream_ws.install(app.state)
     app.include_router(v1)
     errors.install(app)

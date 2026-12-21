@@ -741,6 +741,30 @@ function trasaAdmina(metoda, url, cialo, sub, amr) {
     const dalej = strona.length === limit ? (strona.at(-1)?.id ?? null) : null;
     return { status: 200, cialo: { items: strona, next_cursor: dalej } };
   }
+  // podgląd DQ (karta E6 pkt 9): jak API, najgorsze najpierw, z liczbą wpisów według stanu
+  if (s === "/v1/admin/dq" && metoda === "GET") {
+    const wpis = (exchange, symbol, pair, status, completeness) => ({
+      exchange,
+      symbol,
+      kind: "spot",
+      pair,
+      dataset: "candles_1h",
+      status,
+      completeness,
+      last_ts: "2026-12-21T11:00:00Z",
+      updated_at: "2026-12-21T11:05:00Z",
+    });
+    const items = [
+      wpis("bybit", "ETHUSDT", "ETH/USDT", "down", null),
+      wpis("okx", "SOL-USDT", "SOL/USDT", "stale", 0.5),
+      wpis("bybit", "BTCUSDT", "BTC/USDT", "degraded", 0.97),
+      wpis("okx", "BTC-USDT", "BTC/USDT", "ok", 1),
+    ];
+    return {
+      status: 200,
+      cialo: { items, counts: { down: 1, stale: 1, degraded: 1, ok: 1 } },
+    };
+  }
   if (s === "/v1/admin/audit" && metoda === "GET") {
     if (typeof limit === "string") return problem(422, limit);
     const przed = url.searchParams.get("before");

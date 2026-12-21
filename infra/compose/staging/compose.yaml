@@ -21,6 +21,10 @@ x-logging: &logging
   options:
     fluentd-address: "tcp://127.0.0.1:${GOATCASH_FLUENT_PORT:-24224}"
     fluentd-async: "true"
+    # bufor przy niedziałającym kolektorze: 8192 zdarzenia na kontener zamiast domyślnych
+    # 1 048 576 (pamięć dockerd na serwerze A1; nadmiar przepada w Grafanie, zostaje
+    # w `docker logs`; audyt końcowy rozmowy 02, F2)
+    fluentd-buffer-limit: "8192"
     fluentd-sub-second-precision: "true"
     tag: "goatcash.{{.Name}}"
 # Kolektor sam loguje lokalnie (nie przez siebie).

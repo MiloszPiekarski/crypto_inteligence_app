@@ -216,6 +216,7 @@ def test_cors_preflight_rejects_custom_headers() -> None:
         ("https://beta.goatcash.app", "https://beta.goatcash.app"),
         (" https://beta.goatcash.app ", "https://beta.goatcash.app"),
         ("https://panel.example.com:8443", "https://panel.example.com:8443"),
+        ("https://beta.goatcash.app:443", "https://beta.goatcash.app"),
     ],
 )
 def test_app_origin_accepts_https_host(value: str | None, expected: str) -> None:
