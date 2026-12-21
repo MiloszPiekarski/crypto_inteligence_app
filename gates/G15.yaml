@@ -1,0 +1,32 @@
+# Pełna bramka G15 (E15: bezpieczeństwo, wydajność, odporność). Ścieżka produktu, rozmowa 09
+# (docs/produkt/stan/09.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3 (wiersz
+# G15), tabela „Testy” karty E15 w roadmapie; wymagania F-32, NF-01, NF-02, NF-04, NF-05
+# (docs/wymagania.yaml). Uruchomienie: make gate G=15.
+#
+# PR 1 rozmowy 09 (20.12.2026): lista ASVS L2, SBOM, runbooki; bramka w jobie `gate-next`
+# (poza ci-ok). PR 2 dokłada: pełny ZAP i testy ręczne (IDOR, CSRF, XSS w narracjach
+# i newsach, SSRF), k6 profil beta × 10 i 24 h, tabelę degradacji z Toxiproxy i docker stop,
+# a w bloku `evidence` (dowód mixed) przebiegi na stagingu: ćwiczenie DR z pomiarem RTO
+# i RPO oraz test obciążeniowy. Do tego czasu bramki nie da się zaliczyć: kryteria niżej są
+# pełne, a sprawdzenia w toku są wymienione w docs/produkt/stan/09.md.
+gate: G15
+stage: E15
+criteria: >-
+  0 podatności wysokich i krytycznych otwartych (lista ASVS L2 z dowodami, pełny ZAP i testy
+  ręczne: IDOR, CSRF, XSS w narracjach i newsach, SSRF); zależności i obrazy: 0 krytycznych
+  bez uzasadnionego wyjątku, SBOM obrazów i źródeł; NF-01 i NF-02 pod obciążeniem profilu
+  beta × 10 (k6), 0 błędów 5xx > 0,1%, 24 h bez wycieków; zachowanie przy awarii każdej
+  zależności zgodne z tabelą degradacji (komunikat w UI); ćwiczenie DR: RTO ≤ 4 h, RPO ≤ 24 h;
+  usunięcie konta: brak danych osobowych w bazie i logach po 30 dniach; runbooki incydentów
+checks:
+  - id: asvs
+    name: "lista ASVS L2 (docs/bezpieczenstwo/asvs-l2.yaml): rozdziały V1–V14, każdy dowód istnieje, 0 otwartych ustaleń wysokich i krytycznych (F-32, NF-05)"
+    run: make -s asvs-check
+  - id: sbom
+    name: "SBOM źródeł (Syft, CycloneDX): 100% pakietów uv.lock i zależności apps/web w wersjach z plików blokad; SBOM obrazów w jobie obrazów ci.yml (E15-3)"
+    run: make -s sbom-test
+  - id: runbooks
+    name: "runbooki incydentów: wyciek klucza, awaria giełdy przy pozycjach bota, przeciążenie, błędne dane, koszt LLM; sekcje i istniejące ścieżki (E15-9)"
+    run: make -s runbooks-test
+reports:
+  - docs/gates/G15.md

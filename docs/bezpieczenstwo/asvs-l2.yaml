@@ -1,0 +1,1026 @@
+# Lista kontrolna OWASP ASVS 4.0.3, poziom 2 (E15-1, bramka G15, NF-05).
+# Źródło prawdy przeglądu: każdy wiersz ma status, dowód (ścieżka w repo, test albo cel make)
+# i przy luce ważność oraz opis. Kontrola: `make asvs-check` (scripts/asvs_check.py):
+# poprawne pola, rozdziały V1–V14, istniejące ścieżki i cele make w dowodach, a kod 1, gdy
+# jest otwarte ustalenie o ważności wysokiej albo krytycznej (G15: „0 wysokich”).
+# Wymagania tylko z poziomu 3 pominięte; `nd` = nie dotyczy (z powodem w dowodzie).
+# Przegląd 1: 20.12.2026, rozmowa 09, main cfbe04a; dowody zebrane przez osobnego agenta
+# i sprawdzone (ustalenia średnie potwierdzone w kodzie przez rozmowę 09). Wartości domyślnych
+# Better Auth (scrypt, kody zapasowe, sekret TOTP, entropia tokenu) nie sprawdzono w kodzie
+# biblioteki: te wiersze mówią to wprost.
+standard: OWASP ASVS 4.0.3
+poziom: 2
+przeglad:
+  nr: 1
+  data: "2026-12-20"
+  commit: cfbe04a
+rozdzialy:
+  V1:
+    - id: V1.1.1
+      tytul: bezpieczny cykl wytwarzania
+      status: spełnione
+      dowod: docs/dokumentacja/testy.md (bramki), .github/workflows/gate-guard.yml, .github/workflows/ci.yml, CLAUDE.md (tryby pracy)
+    - id: V1.1.2
+      tytul: modelowanie zagrożeń
+      status: spełnione
+      dowod: docs/architektura/stride.md
+    - id: V1.1.3
+      tytul: wymagania bezpieczeństwa w historyjkach
+      status: spełnione
+      dowod: docs/wymagania.yaml (F-10, F-11), docs/adr/0004-uwierzytelnianie.md
+    - id: V1.1.4
+      tytul: granice zaufania udokumentowane
+      status: spełnione
+      dowod: docs/architektura/stride.md
+    - id: V1.1.5
+      tytul: architektura wysokiego poziomu
+      status: spełnione
+      dowod: docs/adr/ (ADR-0001…0013)
+    - id: V1.1.6
+      tytul: scentralizowane kontrole
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (current_user, require_role, require_owner), services/platform/src/goatcash/users/_impl/tokens.py
+    - id: V1.1.7
+      tytul: lista kontrolna bezpiecznego kodu
+      status: częściowo
+      dowod: docs/frontend-kinowy/spojnosc.md (tylko UI); ta lista ASVS
+      waznosc: niska
+      luka: Brak checklisty bezpiecznego kodowania dla PR (poza UI).
+    - id: V1.2.1
+      tytul: osobne konta o niskich uprawnieniach
+      status: spełnione
+      dowod: apps/web/Dockerfile, services/platform/Dockerfile (USER), infra/compose/staging/ensure-api-role.sh, infra/compose/staging/ensure-writer-role.sh
+    - id: V1.2.2
+      tytul: uwierzytelnienie komunikacji między komponentami
+      status: częściowo
+      dowod: "infra/compose/staging/compose.yaml (Postgres: osobne konta z hasłami; Valkey bez hasła)"
+      waznosc: niska
+      luka: Valkey (limity, cache, budżet LLM) bez uwierzytelnienia; ochrona tylko przez sieć wewnętrzną Dockera.
+    - id: V1.2.3
+      tytul: jeden sprawdzony mechanizm uwierzytelniania
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (Better Auth), services/platform/src/goatcash/users/_impl/tokens.py, docs/adr/0004-uwierzytelnianie.md
+    - id: V1.2.4
+      tytul: spójna siła uwierzytelniania ścieżek
+      status: częściowo
+      dowod: "apps/web/lib/auth.ts (twoFactor: TOTP tylko przy haśle; Google i passkey bez TOTP)"
+      waznosc: średnia
+      luka: Konto z włączonym TOTP i podłączonym Google loguje się przez Google bez drugiego składnika GoatCash (decyzja świadoma w komentarzu kodu, bez zapisu ryzyka w ADR).
+    - id: V1.4.1
+      tytul: kontrola dostępu po stronie serwera
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py; apps/web/app/api/auth/[...all]/route.ts (trasy HTTP Better Auth zamknięte)
+    - id: V1.4.4
+      tytul: jeden mechanizm kontroli dostępu
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py; make auth-owner-test, make auth-roles-test
+    - id: V1.4.5
+      tytul: kontrola oparta o role z bazy
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (rola z profiles.role, nie z tokena)
+    - id: V1.5.1
+      tytul: wymagania wejścia i wyjścia
+      status: spełnione
+      dowod: packages/contracts/openapi/openapi.json, services/platform/src/goatcash/http_api/schemas.py; make web-api-types-test
+    - id: V1.5.2
+      tytul: brak serializacji z niezaufanych źródeł
+      status: spełnione
+      dowod: services/platform/src/goatcash/ml/_impl/artifact.py (artefakty bez pickle)
+    - id: V1.5.3
+      tytul: walidacja w zaufanej warstwie
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/schemas.py (Pydantic extra=forbid)
+    - id: V1.5.4
+      tytul: kodowanie wyjścia blisko interpretera
+      status: spełnione
+      dowod: apps/web (React JSX, brak dangerouslySetInnerHTML), zapytania parametryzowane psycopg
+    - id: V1.6.1
+      tytul: polityka zarządzania kluczami
+      status: spełnione
+      dowod: infra/secrets/README.md, infra/secrets/.sops.yaml (SOPS + age)
+    - id: V1.6.2
+      tytul: ochrona kluczy u konsumentów
+      status: spełnione
+      dowod: infra/compose/staging/deploy.sh (pliki env tworzone na serwerze, openssl rand)
+    - id: V1.6.3
+      tytul: wymienialność kluczy i haseł
+      status: częściowo
+      dowod: docs/runbooks/rotacja-sekretow.md; apps/web/lib/auth.ts (jwt() bez rotationInterval)
+      waznosc: niska
+      luka: Brak okresowej rotacji kluczy JWKS EdDSA (tylko ręczna).
+    - id: V1.7.1
+      tytul: wspólny format logów
+      status: częściowo
+      dowod: infra/compose/staging/compose.yaml (json-file), audit_log
+      waznosc: niska
+      luka: Logi aplikacji bez jednolitego, ustrukturyzowanego formatu.
+    - id: V1.7.2
+      tytul: logi wysyłane bezpiecznie na zewnątrz
+      status: spełnione
+      dowod: infra/compose/staging/otel/collector.yaml (filelog kontenerów → Grafana Cloud przez HTTPS)
+    - id: V1.8.1
+      tytul: identyfikacja danych wrażliwych
+      status: spełnione
+      dowod: docs/bezpieczenstwo/dane-osobowe.md, apps/web/app/prywatnosc/page.tsx
+    - id: V1.8.2
+      tytul: poziomy ochrony danych
+      status: częściowo
+      dowod: docs/bezpieczenstwo/dane-osobowe.md
+      waznosc: niska
+      luka: Brak formalnej klasyfikacji danych z przypisanymi wymaganiami ochrony.
+    - id: V1.9.1
+      tytul: szyfrowanie komunikacji między komponentami
+      status: częściowo
+      dowod: infra/compose/staging/caddy/Caddyfile (TLS od Cloudflare); Postgres i Valkey w sieci Dockera bez TLS
+      waznosc: niska
+      luka: Ruch wewnętrzny (Postgres, Valkey, web→api) bez TLS na jednej maszynie.
+    - id: V1.9.2
+      tytul: weryfikacja autentyczności stron połączenia
+      status: częściowo
+      dowod: infra/terraform/cloudflare/main.tf (Full strict)
+      waznosc: niska
+      luka: Brak weryfikacji tożsamości między usługami wewnętrznymi.
+    - id: V1.10.1
+      tytul: kontrola wersji z przeglądem zmian
+      status: spełnione
+      dowod: ".github/CODEOWNERS, .github/workflows/gate-guard.yml (ruleset main-protection: tylko PR)"
+    - id: V1.11.1
+      tytul: przepływy biznesowe udokumentowane
+      status: spełnione
+      dowod: docs/dokumentacja/roadmapa.md, docs/dokumentacja/mozg-ai.md
+    - id: V1.11.2
+      tytul: przepływy wysokiej wartości bez współdzielonego stanu
+      status: nd
+      dowod: services/executor/src/goatcash_executor/__main__.py (szkielet; bot E14 to krok M7)
+    - id: V1.12.2
+      tytul: pliki użytkownika z innej domeny
+      status: nd
+      dowod: brak wysyłania plików w aplikacji
+    - id: V1.14.1
+      tytul: segregacja komponentów
+      status: spełnione
+      dowod: infra/compose/staging/compose.yaml (sieci internal), docs/adr/0006-izolacja-executora.md
+    - id: V1.14.2
+      tytul: podpisy binariów
+      status: spełnione
+      dowod: .github/workflows/ci.yml (cosign sign), .github/workflows/deploy-staging.yml (cosign verify)
+    - id: V1.14.3
+      tytul: ostrzeżenia o przestarzałych komponentach
+      status: spełnione
+      dowod: .github/dependabot.yml, .github/workflows/ci.yml (Trivy)
+    - id: V1.14.4
+      tytul: automatyczne wdrożenie
+      status: spełnione
+      dowod: .github/workflows/deploy-staging.yml, infra/compose/staging/deploy.sh
+    - id: V1.14.5
+      tytul: piaskownica kontenerów
+      status: spełnione
+      dowod: infra/compose/staging/compose.yaml (read_only, cap_drop ALL, no-new-privileges)
+    - id: V1.14.6
+      tytul: brak przestarzałych technologii klienta
+      status: spełnione
+      dowod: apps/web/package.json (Next 16, React 19)
+  V2:
+    - id: V2.1.1
+      tytul: hasło co najmniej 12 znaków
+      status: niespełnione
+      dowod: apps/web/lib/auth.ts (HASLO_MIN = 10)
+      waznosc: średnia
+      luka: Minimalna długość hasła 10 znaków (NIST 800-63B dopuszcza 8), ASVS L2 wymaga 12.
+    - id: V2.1.2
+      tytul: hasła do 64 znaków przyjmowane
+      ponad 128 odrzucane: null
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (HASLO_MAX = 128)
+    - id: V2.1.3
+      tytul: brak obcinania hasła
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (maxPasswordLength odrzuca, nie obcina)
+    - id: V2.1.4
+      tytul: dowolne znaki Unicode
+      status: częściowo
+      dowod: apps/web/lib/hasla.ts
+      waznosc: niska
+      luka: Brak testu haseł Unicode.
+    - id: V2.1.5
+      tytul: zmiana hasła
+      status: spełnione
+      dowod: apps/web/app/konto/konto-akcje.ts
+    - id: V2.1.6
+      tytul: zmiana wymaga obecnego hasła
+      status: spełnione
+      dowod: apps/web/app/konto/konto-akcje.ts (currentPassword, revokeOtherSessions)
+    - id: V2.1.7
+      tytul: sprawdzanie haseł z wycieków
+      status: spełnione
+      dowod: apps/web/lib/hasla.ts (lokalna lista NCSC), apps/web/lib/hasla.test.ts
+    - id: V2.1.8
+      tytul: miernik siły hasła
+      status: niespełnione
+      dowod: brak miernika w formularzach konta
+      waznosc: niska
+      luka: Brak miernika siły hasła przy rejestracji i zmianie.
+    - id: V2.1.9
+      tytul: brak reguł złożoności
+      status: spełnione
+      dowod: apps/web/lib/hasla.ts
+    - id: V2.1.10
+      tytul: brak wymuszonej rotacji
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (brak wygasania haseł)
+    - id: V2.1.11
+      tytul: wklejanie i menedżery haseł
+      status: spełnione
+      dowod: apps/web/app/konto (autoComplete new-password i current-password, brak blokady wklejania)
+    - id: V2.1.12
+      tytul: podgląd wpisywanego hasła
+      status: niespełnione
+      dowod: brak przełącznika „pokaż hasło” w apps/web/app/konto
+      waznosc: niska
+      luka: Brak opcji tymczasowego pokazania wpisywanego hasła.
+    - id: V2.2.1
+      tytul: ochrona przed zgadywaniem
+      status: częściowo
+      dowod: apps/web/lib/limity.ts (okno w pamięci procesu; świadome ryzyko ADR-0004 „Zmiany” 08.12.2026), apps/web/app/konto/drugi-skladnik-akcje.ts
+      waznosc: średnia
+      luka: Liczniki prób w pamięci procesu zerowane przy każdym wdrożeniu; kody TOTP limitowane tylko per IP, bez licznika na konto.
+    - id: V2.2.2
+      tytul: słabe uwierzytelniacze nie jako jedyny składnik
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (e-mail tylko do potwierdzenia i resetu; brak SMS)
+    - id: V2.2.3
+      tytul: powiadomienia o zmianie danych uwierzytelniania
+      status: częściowo
+      dowod: apps/web/lib/auth.ts (nowy sposób logowania), apps/web/lib/poczta.ts
+      waznosc: niska
+      luka: Zmiana i reset hasła nie wysyłają powiadomienia na adres konta.
+    - id: V2.3.1
+      tytul: hasła startowe generowane przez system
+      status: nd
+      dowod: brak haseł nadawanych przez system
+    - id: V2.3.2
+      tytul: obsługa WebAuthn
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (passkey, userVerification required)
+    - id: V2.4.1
+      tytul: odporne skróty haseł
+      status: spełnione
+      dowod: docs/adr/0004-uwierzytelnianie.md (scrypt Better Auth)
+    - id: V2.4.2
+      tytul: sól co najmniej 32 bity
+      status: spełnione
+      dowod: docs/adr/0004-uwierzytelnianie.md (scrypt, sól losowa per hasło; parametry domyślne biblioteki, niesprawdzone w kodzie biblioteki)
+    - id: V2.4.5
+      tytul: dodatkowa iteracja z tajną solą
+      status: niespełnione
+      dowod: apps/web/lib/auth.ts (bez własnego password.hash)
+      waznosc: niska
+      luka: Brak tajnego pieprzu w skrócie hasła.
+    - id: V2.5.1
+      tytul: sekret aktywacji i odzysku nie jawnym tekstem
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (jednorazowy token w linku, 1 h)
+    - id: V2.5.2
+      tytul: brak pytań pomocniczych
+      status: spełnione
+      dowod: apps/web/lib/auth.ts
+    - id: V2.5.3
+      tytul: odzysk nie ujawnia hasła
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (link resetu)
+    - id: V2.5.4
+      tytul: brak kont współdzielonych i domyślnych
+      status: spełnione
+      dowod: .github/workflows/staging-admin.yml (rola admin nadawana skryptem), services/platform/tests/api/test_api_role_script.py
+    - id: V2.5.5
+      tytul: powiadomienie po zmianie czynnika
+      status: częściowo
+      dowod: jak V2.2.3
+      waznosc: niska
+      luka: Brak powiadomienia o zmianie i resecie hasła.
+    - id: V2.5.6
+      tytul: bezpieczny odzysk konta
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (token 1 h, revokeSessionsOnPasswordReset, brak wyliczania kont)
+    - id: V2.5.7
+      tytul: odzysk przy utracie drugiego składnika
+      status: spełnione
+      dowod: apps/web/app/konto/drugi-skladnik-akcje.ts (kody zapasowe)
+    - id: V2.6.1
+      tytul: kody zapasowe jednorazowe
+      status: spełnione
+      dowod: apps/web/app/konto/drugi-skladnik-akcje.ts (verifyBackupCode); make auth-e2e-test (kod zapasowy raz)
+    - id: V2.6.2
+      tytul: entropia kodów zapasowych
+      status: częściowo
+      dowod: domyślne Better Auth; brak testu w repo
+      waznosc: niska
+      luka: Brak dowodu w repo na długość i entropię kodów zapasowych.
+    - id: V2.6.3
+      tytul: kody odporne na ataki offline
+      status: częściowo
+      dowod: domyślne Better Auth (tabela two_factor)
+      waznosc: niska
+      luka: Nie wykazano, że kody zapasowe są przechowywane zaszyfrowane albo jako skróty.
+    - id: V2.7.1
+      tytul: brak telefonu jako kanału
+      status: nd
+      dowod: brak SMS i telefonu
+    - id: V2.7.2
+      tytul: wygasanie żądań poza pasmem
+      status: nd
+      dowod: e-mail nie jest składnikiem logowania (tylko potwierdzenie i reset, 1 h)
+    - id: V2.8.1
+      tytul: czas życia TOTP
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (twoFactor, okres domyślny 30 s)
+    - id: V2.8.2
+      tytul: ochrona sekretu TOTP
+      status: częściowo
+      dowod: domyślne Better Auth (sekret szyfrowany BETTER_AUTH_SECRET)
+      waznosc: niska
+      luka: Brak testu w repo na szyfrowanie sekretu TOTP w tabeli two_factor.
+    - id: V2.8.4
+      tytul: kod TOTP jednorazowy w oknie
+      status: częściowo
+      dowod: apps/web/app/konto/drugi-skladnik-akcje.ts (verifyTOTP bez rejestru użytych kodów)
+      waznosc: niska
+      luka: Nie wykazano odrzucania ponownego użycia tego samego kodu TOTP.
+    - id: V2.8.5
+      tytul: logowanie prób ponownego użycia kodu
+      status: niespełnione
+      dowod: apps/web/app/konto/drugi-skladnik-akcje.ts (błąd bez wpisu w audit_log)
+      waznosc: niska
+      luka: Nieudane i powtórzone kody TOTP nie są logowane.
+    - id: V2.8.6
+      tytul: unieważnienie utraconego urządzenia
+      status: spełnione
+      dowod: apps/web/app/konto/drugi-skladnik-akcje.ts (wyłączenie TOTP, usunięcie passkey)
+    - id: V2.9.1
+      tytul: klucze weryfikatora kryptograficznego chronione
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (WebAuthn, klucz w uwierzytelniaczu)
+    - id: V2.9.2
+      tytul: wyzwanie jednorazowe
+      status: spełnione
+      dowod: apps/web/e2e/konto.spec.ts (ceremonia WebAuthn z wirtualnym uwierzytelniaczem)
+    - id: V2.10.1
+      tytul: sekrety usług poza kodem
+      status: spełnione
+      dowod: infra/secrets/ (SOPS), infra/compose/staging/deploy.sh
+    - id: V2.10.2
+      tytul: brak domyślnych poświadczeń usług
+      status: częściowo
+      dowod: infra/compose/staging/ensure-roles.sh (Postgres z hasłami); Valkey bez hasła
+      waznosc: niska
+      luka: Valkey działa bez uwierzytelnienia (jak V1.2.2).
+    - id: V2.10.3
+      tytul: hasła usług chronione
+      status: spełnione
+      dowod: infra/secrets/.sops.yaml
+    - id: V2.10.4
+      tytul: sekrety poza kodem źródłowym
+      status: spełnione
+      dowod: make secrets-scan (gitleaks), .github/workflows/ci.yml
+  V3:
+    - id: V3.1.1
+      tytul: brak tokenu sesji w URL
+      status: spełnione
+      dowod: apps/web/lib/auth.test.ts (ciasteczko HttpOnly); JWT tylko po stronie serwera panelu
+    - id: V3.2.1
+      tytul: nowy token przy logowaniu
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (session.create)
+    - id: V3.2.2
+      tytul: token co najmniej 64 bity entropii
+      status: spełnione
+      dowod: generator Better Auth (niesprawdzony w kodzie biblioteki w tej sesji)
+    - id: V3.2.3
+      tytul: token tylko w bezpiecznym magazynie przeglądarki
+      status: spełnione
+      dowod: ciasteczko HttpOnly; localStorage tylko preferencja animacji (apps/web/components/PrzelacznikAnimacji.tsx)
+    - id: V3.3.1
+      tytul: wylogowanie unieważnia sesję
+      status: częściowo
+      dowod: apps/web/lib/auth.ts (usunięcie sesji); services/platform/src/goatcash/users/_impl/tokens.py (JWT ≤ 15 min)
+      waznosc: niska
+      luka: Wydany JWT pozostaje ważny w API do 15 min po wylogowaniu albo zmianie hasła (blokada konta sprawdzana z bazy od razu).
+    - id: V3.3.2
+      tytul: okresowe ponowne uwierzytelnienie
+      status: niespełnione
+      dowod: "apps/web/lib/auth.ts (session expiresIn 7 dni, updateAge 1 dzień: sesja przesuwa się bez limitu bezwzględnego); wyjątek admin: services/platform/src/goatcash/http_api/auth.py (12 h)"
+      waznosc: średnia
+      luka: "Sesja zwykłego użytkownika odnawia się bez końca: brak limitu bezwzględnego (L2: 12 h) i wylogowania po bezczynności (30 min)."
+    - id: V3.3.3
+      tytul: zakończenie innych sesji po zmianie hasła
+      status: spełnione
+      dowod: apps/web/app/konto/konto-akcje.ts (revokeOtherSessions)
+    - id: V3.3.4
+      tytul: podgląd i kończenie aktywnych sesji
+      status: spełnione
+      dowod: apps/web/app/konto/konto-akcje.ts (listSessions)
+    - id: V3.4.1
+      tytul: atrybut Secure
+      status: spełnione
+      dowod: apps/web/lib/auth.test.ts
+    - id: V3.4.2
+      tytul: atrybut HttpOnly
+      status: spełnione
+      dowod: apps/web/lib/auth.test.ts, apps/web/e2e/logowanie.spec.ts
+    - id: V3.4.3
+      tytul: atrybut SameSite
+      status: spełnione
+      dowod: apps/web/lib/auth.test.ts (Lax)
+    - id: V3.4.4
+      tytul: prefiks __Host-
+      status: częściowo
+      dowod: apps/web/lib/auth.test.ts (prefiks __Secure-)
+      waznosc: niska
+      luka: Ciasteczko sesji ma prefiks __Secure- zamiast __Host-.
+    - id: V3.4.5
+      tytul: atrybut Path przy współdzielonej domenie
+      status: nd
+      dowod: panel na własnej subdomenie (infra/compose/staging/caddy/Caddyfile)
+    - id: V3.5.1
+      tytul: odwołanie zgody OAuth
+      status: spełnione
+      dowod: apps/web/app/konto/konto-akcje.ts (odłączenie Google)
+    - id: V3.5.2
+      tytul: tokeny sesji zamiast statycznych sekretów API
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (JWT 15 min z sesji)
+    - id: V3.5.3
+      tytul: tokeny bezstanowe podpisane i weryfikowane
+      status: spełnione
+      dowod: services/platform/src/goatcash/users/_impl/tokens.py (tylko EdDSA, kid, iss, aud, exp, nbf); make auth-jwt-test
+    - id: V3.7.1
+      tytul: ponowne uwierzytelnienie przy operacjach wrażliwych
+      status: spełnione
+      dowod: apps/web/app/konto/konto-akcje.ts (SWIEZA_SESJA_MIN 10), apps/web/lib/potwierdzenie.ts
+  V4:
+    - id: V4.1.1
+      tytul: egzekwowanie po stronie serwera
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py
+    - id: V4.1.2
+      tytul: atrybuty uprawnień nie do zmiany przez klienta
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (rola z bazy)
+    - id: V4.1.3
+      tytul: najmniejsze uprawnienia
+      status: spełnione
+      dowod: infra/compose/staging/ensure-api-role.sh (goatcash_api tylko SELECT)
+    - id: V4.1.5
+      tytul: bezpieczne niepowodzenie kontroli
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (503 bez weryfikatora, 401, 403)
+    - id: V4.2.1
+      tytul: ochrona przed IDOR
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (require_owner, 404); make auth-owner-test, make auth-account-delete-test
+    - id: V4.2.2
+      tytul: ochrona CSRF
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (trustedOrigins, kontrola CSRF), apps/web/lib/auth.test.ts; API tylko Bearer
+    - id: V4.3.1
+      tytul: MFA dla interfejsów administracyjnych
+      status: częściowo
+      dowod: services/platform/src/goatcash/http_api/auth.py (admin tylko z silnym logowaniem ≤ 12 h; Google liczone jako silne)
+      waznosc: średnia
+      luka: Logowanie Google uznawane za silne bez sprawdzenia MFA u dostawcy (brak acr/amr z IdP).
+    - id: V4.3.2
+      tytul: brak listowania katalogów i metadanych
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/app.py (docs_url i redoc_url wyłączone)
+    - id: V4.3.3
+      tytul: dodatkowa autoryzacja
+      status: spełnione
+      dowod: apps/web/lib/potwierdzenie.ts
+  V5:
+    - id: V5.1.1
+      tytul: zanieczyszczenie parametrów HTTP
+      status: spełnione
+      dowod: typowane parametry FastAPI; make api-schema-test
+    - id: V5.1.2
+      tytul: mass assignment
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/schemas.py (extra=forbid, frozen)
+    - id: V5.1.3
+      tytul: walidacja pozytywna
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/schemas.py (Literal, Field), services/platform/src/goatcash/http_api/errors.py
+    - id: V5.1.4
+      tytul: dane ustrukturyzowane typowane
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/schemas.py (allow_inf_nan=False)
+    - id: V5.1.5
+      tytul: przekierowania tylko na listę dozwolonych
+      status: spełnione
+      dowod: apps/web/app/konto/konto-akcje.ts (stałe callbackURL)
+    - id: V5.2.1
+      tytul: sanityzacja HTML z edytorów
+      status: nd
+      dowod: brak edytorów WYSIWYG
+    - id: V5.2.2
+      tytul: sanityzacja danych niestrukturyzowanych
+      status: spełnione
+      dowod: apps/web/components/OdpowiedzCzatu.tsx (treść LLM jako tekst JSX); make llm-validator-test, make llm-injection-test
+    - id: V5.2.4
+      tytul: brak eval i dynamicznego kodu
+      status: spełnione
+      dowod: apps/web/lib/csp.ts (bez unsafe-eval w produkcji)
+    - id: V5.2.6
+      tytul: ochrona SSRF
+      status: spełnione
+      dowod: services/platform/src/goatcash/stream/_impl/news.py (stałe adresy źródeł); brak adresów URL od użytkownika
+    - id: V5.2.7
+      tytul: sanityzacja SVG od użytkownika
+      status: nd
+      dowod: brak wysyłania SVG
+    - id: V5.2.8
+      tytul: sanityzacja markdown i szablonów
+      status: nd
+      dowod: apps/web/package.json (brak renderowania markdown)
+    - id: V5.3.1
+      tytul: kodowanie wyjścia zależne od kontekstu
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/brain.py (linki newsów tylko https), apps/web/app/mozg/page.tsx (rel noopener noreferrer nofollow)
+    - id: V5.3.3
+      tytul: ochrona przed XSS
+      status: spełnione
+      dowod: apps/web/lib/csp.ts (nonce, strict-dynamic), apps/web/proxy.ts; make web-ai-disclaimer-csp-test
+    - id: V5.3.4
+      tytul: zapytania parametryzowane SQL
+      status: spełnione
+      dowod: services/platform/src/goatcash/users/_impl/store.py (sql.Identifier, Placeholder), apps/web/lib/audyt.ts
+    - id: V5.3.8
+      tytul: wstrzykiwanie poleceń systemu
+      status: spełnione
+      dowod: brak subprocess i os.system w services/platform/src/goatcash/http_api/
+    - id: V5.3.10
+      tytul: wstrzykiwanie XML
+      status: spełnione
+      dowod: services/platform/src/goatcash/stream/_impl/news.py (xml.etree, expat bez encji zewnętrznych)
+    - id: V5.4.1
+      tytul: bezpieczeństwo pamięci
+      status: nd
+      dowod: języki zarządzane (Python, TypeScript)
+    - id: V5.5.1
+      tytul: integralność obiektów serializowanych
+      status: spełnione
+      dowod: services/platform/src/goatcash/ml/_impl/artifact.py (manifest SHA-256)
+    - id: V5.5.2
+      tytul: ochrona przed XXE
+      status: spełnione
+      dowod: services/platform/src/goatcash/stream/_impl/news.py
+    - id: V5.5.3
+      tytul: brak deserializacji niezaufanych danych
+      status: spełnione
+      dowod: tylko JSON; brak pickle i joblib.load w services/
+  V6:
+    - id: V6.1.1
+      tytul: dane osobowe szyfrowane w spoczynku
+      status: częściowo
+      dowod: infra/compose/staging/postgres/pgbackrest.conf (kopie aes-256-cbc); apps/web/lib/auth.ts (encryptOAuthTokens)
+      waznosc: niska
+      luka: Brak dowodu szyfrowania wolumenu bazy (e-maile, IP sesji) poza domyślnym szyfrowaniem dysków Oracle.
+    - id: V6.1.3
+      tytul: dane finansowe szyfrowane
+      status: nd
+      dowod: bot E14 niewdrożony (krok M7)
+    - id: V6.2.1
+      tytul: bezpieczne niepowodzenie modułów kryptograficznych
+      status: spełnione
+      dowod: services/platform/src/goatcash/users/_impl/tokens.py (JWKS niedostępny → 503)
+    - id: V6.2.2
+      tytul: sprawdzone algorytmy
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (EdDSA Ed25519), docs/adr/0004-uwierzytelnianie.md (scrypt)
+    - id: V6.2.3
+      tytul: bezpieczne tryby szyfrowania
+      status: częściowo
+      dowod: infra/compose/staging/postgres/pgbackrest.conf (aes-256-cbc)
+      waznosc: niska
+      luka: Kopie szyfrowane AES-CBC bez AEAD (ograniczenie pgBackRest).
+    - id: V6.2.4
+      tytul: zwinność kryptograficzna
+      status: częściowo
+      dowod: services/platform/src/goatcash/users/_impl/tokens.py (lista algorytmów)
+      waznosc: niska
+      luka: Brak udokumentowanej procedury wymiany algorytmów i kluczy JWT.
+    - id: V6.3.1
+      tytul: CSPRNG
+      status: spełnione
+      dowod: apps/web/proxy.ts (crypto.randomUUID), infra/compose/staging/deploy.sh (openssl rand)
+    - id: V6.4.1
+      tytul: zarządzanie sekretami
+      status: spełnione
+      dowod: infra/secrets/.sops.yaml, infra/secrets/README.md
+    - id: V6.4.2
+      tytul: klucze nie ujawniane klientowi
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (JWT nigdy do przeglądarki)
+  V7:
+    - id: V7.1.1
+      tytul: brak poświadczeń i tokenów w logach
+      status: spełnione
+      dowod: apps/web/lib/audyt.ts, services/platform/src/goatcash/http_api/auth.py
+    - id: V7.1.2
+      tytul: brak innych danych wrażliwych w logach
+      status: częściowo
+      dowod: apps/web/lib/audyt.ts (bez IP i e-maili); docs/bezpieczenstwo/dane-osobowe.md (ustalenie 1)
+      waznosc: średnia
+      luka: Brak testu na prawdziwych logach i filtra w kolektorze OTel; pomiar w PR 2.
+    - id: V7.1.3
+      tytul: logowanie zdarzeń bezpieczeństwa
+      status: częściowo
+      dowod: apps/web/lib/audyt.ts (tylko udane akcje), services/platform/src/goatcash/http_api/admin.py
+      waznosc: średnia
+      luka: Nieudane logowania, błędne kody 2FA i odmowy dostępu nie trafiają do audit_log.
+    - id: V7.1.4
+      tytul: kompletność wpisu
+      status: częściowo
+      dowod: audit_log (actor, action, target, details, czas)
+      waznosc: niska
+      luka: Wpisy audytu bez adresu źródłowego (celowo, minimalizacja danych).
+    - id: V7.2.1
+      tytul: logowanie decyzji uwierzytelniania
+      status: częściowo
+      dowod: jak V7.1.3
+      waznosc: średnia
+      luka: Logowane są tylko udane decyzje uwierzytelniania.
+    - id: V7.2.2
+      tytul: logowanie odmów dostępu
+      status: częściowo
+      dowod: services/platform/src/goatcash/http_api/auth.py (403 bez wpisu; dziennik dostępu uvicorn z kodem)
+      waznosc: niska
+      luka: Odmowy autoryzacji nie są logowane jako zdarzenia bezpieczeństwa.
+    - id: V7.3.1
+      tytul: kodowanie logów przeciw wstrzykiwaniu
+      status: częściowo
+      dowod: apps/web/lib/audyt.ts (details jako JSON)
+      waznosc: niska
+      luka: Logi tekstowe Pythona bez jawnego kodowania danych wejściowych.
+    - id: V7.3.3
+      tytul: ochrona logów przed modyfikacją
+      status: spełnione
+      dowod: services/platform/src/goatcash/migrations/versions/v0001_schemat_poczatkowy.py (wyzwalacz audit_log bez UPDATE i DELETE); make auth-account-delete-test
+    - id: V7.3.4
+      tytul: synchronizacja czasu
+      status: częściowo
+      dowod: infra/ansible
+      waznosc: niska
+      luka: Brak jawnej konfiguracji synchronizacji czasu (domyślne systemd-timesyncd Ubuntu).
+    - id: V7.4.1
+      tytul: ogólny komunikat błędu
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/errors.py (RFC 9457, 500 bez szczegółów), apps/web/app/error.tsx
+    - id: V7.4.2
+      tytul: obsługa wyjątków
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/errors.py
+    - id: V7.4.3
+      tytul: ostatnia linia obsługi błędów
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/security.py, services/platform/tests/api/test_api_security.py
+  V8:
+    - id: V8.1.1
+      tytul: ochrona danych w cache serwera
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/cache.py (tylko publiczne dane rynkowe), services/platform/src/goatcash/http_api/account.py (no-store)
+    - id: V8.1.2
+      tytul: usuwanie kopii tymczasowych
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (sprzątanie wygasłych wpisów)
+    - id: V8.1.3
+      tytul: minimalizacja parametrów
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (JWT tylko sub, sat, amr)
+    - id: V8.1.4
+      tytul: wykrywanie nienaturalnej liczby żądań
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/readlimit.py, infra/terraform/cloudflare/main.tf; make auth-limits-test, make api-k6-test
+    - id: V8.1.5
+      tytul: regularne kopie
+      status: spełnione
+      dowod: infra/compose/staging/backup.sh, .github/workflows/restore-test.yml; make backup-restore-test
+    - id: V8.1.6
+      tytul: kopie przechowywane bezpiecznie
+      status: spełnione
+      dowod: infra/compose/staging/postgres/pgbackrest.conf (szyfrowanie), infra/compose/staging/backup.sh (retencja 30 dni)
+    - id: V8.2.1
+      tytul: nagłówki zakazu cache dla danych wrażliwych
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/account.py, apps/web/app/konto/eksport/route.ts
+    - id: V8.2.2
+      tytul: brak danych wrażliwych w magazynie przeglądarki
+      status: spełnione
+      dowod: apps/web/components/PrzelacznikAnimacji.tsx (tylko preferencja)
+    - id: V8.2.3
+      tytul: czyszczenie danych po sesji
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (wylogowanie usuwa wiersz sesji)
+    - id: V8.3.1
+      tytul: dane wrażliwe nie w query string
+      status: częściowo
+      dowod: apps/web/lib/auth.ts (token resetu w adresie linku); apps/web/proxy.ts (Referrer-Policy)
+      waznosc: niska
+      luka: Tokeny resetu i potwierdzenia przekazywane w parametrach URL (jednorazowe, 1 h).
+    - id: V8.3.2
+      tytul: eksport i usunięcie danych
+      status: spełnione
+      dowod: apps/web/app/konto/eksport/route.ts, services/platform/src/goatcash/http_api/account.py; make auth-account-delete-test
+    - id: V8.3.3
+      tytul: jasna informacja o przetwarzaniu
+      status: spełnione
+      dowod: apps/web/app/prywatnosc/page.tsx
+    - id: V8.3.4
+      tytul: polityka danych wrażliwych
+      status: spełnione
+      dowod: apps/web/app/prywatnosc/page.tsx, docs/bezpieczenstwo/dane-osobowe.md
+    - id: V8.3.5
+      tytul: audyt dostępu do danych wrażliwych
+      status: częściowo
+      dowod: services/platform/src/goatcash/http_api/admin.py (tylko zmiany roli i blokady)
+      waznosc: niska
+      luka: Odczyty danych kont przez administratora nie są audytowane.
+    - id: V8.3.6
+      tytul: czyszczenie pamięci z danych wrażliwych
+      status: nd
+      dowod: języki zarządzane
+    - id: V8.3.7
+      tytul: szyfrowanie danych wymagających poufności
+      status: spełnione
+      dowod: apps/web/lib/auth.ts (encryptOAuthTokens)
+    - id: V8.3.8
+      tytul: retencja danych
+      status: częściowo
+      dowod: apps/web/app/prywatnosc/page.tsx; docs/bezpieczenstwo/dane-osobowe.md (ustalenie 2)
+      waznosc: niska
+      luka: audit_log bez retencji.
+  V9:
+    - id: V9.1.1
+      tytul: TLS dla całej komunikacji klienta
+      status: spełnione
+      dowod: infra/terraform/cloudflare/main.tf (always_use_https), infra/compose/staging/caddy/Caddyfile (HSTS)
+    - id: V9.1.2
+      tytul: silne szyfry
+      status: spełnione
+      dowod: infra/terraform/cloudflare/main.tf (min TLS 1.2)
+    - id: V9.1.3
+      tytul: tylko TLS 1.2 i 1.3
+      status: spełnione
+      dowod: infra/terraform/cloudflare/main.tf, .github/workflows/external-scan.yml
+    - id: V9.2.1
+      tytul: zaufane certyfikaty
+      status: spełnione
+      dowod: infra/terraform/cloudflare/main.tf (Full strict, Origin CA)
+    - id: V9.2.2
+      tytul: szyfrowanie połączeń wewnętrznych
+      status: częściowo
+      dowod: infra/compose/staging/compose.yaml (redis:// i Postgres bez TLS w sieci Dockera)
+      waznosc: niska
+      luka: Połączenia do Postgresa i Valkey bez TLS (jedna maszyna, sieć wewnętrzna).
+    - id: V9.2.3
+      tytul: szyfrowanie połączeń zewnętrznych
+      status: spełnione
+      dowod: services/platform/src/goatcash/stream/_impl/ (wyłącznie https i wss), apps/web/lib/poczta.ts
+    - id: V9.2.5
+      tytul: logowanie błędów TLS backendu
+      status: częściowo
+      dowod: brak dowodu
+      waznosc: niska
+      luka: Brak dowodu logowania nieudanych połączeń TLS do usług zewnętrznych.
+  V10:
+    - id: V10.2.1
+      tytul: brak nieautoryzowanej komunikacji
+      status: spełnione
+      dowod: apps/web/lib/csp.ts (connect-src self); make web-kino-assets-test
+    - id: V10.2.2
+      tytul: brak zbędnych uprawnień
+      status: spełnione
+      dowod: apps/web/proxy.ts (Permissions-Policy), infra/compose/staging/compose.yaml
+    - id: V10.3.2
+      tytul: integralność kodu i aktualizacji
+      status: spełnione
+      dowod: .github/workflows/ci.yml (cosign sign), .github/workflows/deploy-staging.yml (cosign verify), obrazy bazowe przypięte do skrótu
+    - id: V10.3.3
+      tytul: ochrona przed przejęciem subdomen
+      status: częściowo
+      dowod: infra/terraform/cloudflare/main.tf
+      waznosc: niska
+      luka: Brak kontroli wiszących rekordów DNS.
+  V11:
+    - id: V11.1.1
+      tytul: kroki w kolejności
+      status: spełnione
+      dowod: apps/web/app/konto/drugi-skladnik-akcje.ts (krok 2FA wymaga ciasteczka pierwszego kroku)
+    - id: V11.1.2
+      tytul: realistyczne tempo człowieka
+      status: częściowo
+      dowod: apps/web/lib/limity.ts, services/platform/src/goatcash/http_api/auth.py
+      waznosc: niska
+      luka: Brak kontroli zbyt szybkiego wykonywania kroków.
+    - id: V11.1.3
+      tytul: limity akcji biznesowych
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (czat, generator); make auth-limits-test
+    - id: V11.1.4
+      tytul: ochrona przed automatyzacją i kosztem
+      status: spełnione
+      dowod: services/platform/src/goatcash/llm/_impl/guard.py (budżet fail-closed); make llm-resilience-test
+    - id: V11.1.5
+      tytul: zagrożenia logiki w modelu zagrożeń
+      status: spełnione
+      dowod: docs/architektura/stride.md
+    - id: V11.1.6
+      tytul: wyścigi i współbieżność
+      status: częściowo
+      dowod: services/platform/src/goatcash/llm/_impl/guard.py (rezerwacja jednym skryptem Lua)
+      waznosc: niska
+      luka: Brak testów wyścigów dla limitera w pamięci panelu i operacji konta.
+    - id: V11.1.7
+      tytul: monitorowanie nietypowych zdarzeń
+      status: częściowo
+      dowod: .github/workflows/alert-drill.yml (alerty infrastruktury)
+      waznosc: niska
+      luka: Brak alertów na serie nieudanych logowań i odmów.
+    - id: V11.1.8
+      tytul: konfigurowalne alerty
+      status: częściowo
+      dowod: infra/terraform/observability/main.tf
+      waznosc: niska
+      luka: Alerty nie obejmują zdarzeń bezpieczeństwa.
+  V12:
+    - id: V12.1.1
+      tytul: limit rozmiaru plików
+      status: nd
+      dowod: "brak wysyłania plików; limit ciała: services/platform/src/goatcash/http_api/limits.py, infra/compose/staging/caddy/Caddyfile"
+    - id: V12.3.1
+      tytul: metadane plików i ścieżki
+      status: nd
+      dowod: brak operacji na plikach od użytkownika
+    - id: V12.4.1
+      tytul: przechowywanie plików od użytkownika
+      status: nd
+      dowod: brak wysyłania plików
+    - id: V12.5.1
+      tytul: serwowanie tylko dozwolonych typów
+      status: spełnione
+      dowod: infra/compose/staging/caddy/Caddyfile (X-Content-Type-Options)
+    - id: V12.6.1
+      tytul: lista dozwolonych celów połączeń wychodzących
+      status: spełnione
+      dowod: services/platform/src/goatcash/stream/_impl/news.py, services/platform/src/goatcash/stream/_impl/history.py (stałe adresy)
+  V13:
+    - id: V13.1.1
+      tytul: jedno kodowanie i parsery
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/errors.py (JSON, RFC 9457)
+    - id: V13.1.3
+      tytul: brak sekretów w URL API
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (Bearer w nagłówku)
+    - id: V13.1.4
+      tytul: autoryzacja na poziomie URI i zasobu
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py; make auth-owner-test, make auth-roles-test
+    - id: V13.1.5
+      tytul: walidacja Content-Type
+      status: częściowo
+      dowod: brak testu odrzucenia innego Content-Type
+      waznosc: niska
+      luka: Nie wykazano odrzucania ciał POST z nieoczekiwanym Content-Type.
+    - id: V13.2.1
+      tytul: dozwolone metody HTTP
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/security.py (GET, POST), services/platform/tests/api/test_api_security.py
+    - id: V13.2.2
+      tytul: walidacja schematu JSON
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/schemas.py; make api-schema-test, make api-zap-test
+    - id: V13.2.3
+      tytul: CSRF dla REST z ciasteczkami
+      status: nd
+      dowod: "API bez ciasteczek (services/platform/src/goatcash/http_api/security.py: allow_credentials False)"
+    - id: V13.2.5
+      tytul: sprawdzanie Content-Type przez usługę
+      status: częściowo
+      dowod: jak V13.1.5
+      waznosc: niska
+      luka: Brak dowodu wymuszania application/json.
+    - id: V13.2.6
+      tytul: nagłówki zaufane tylko po walidacji
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (client_ip), infra/compose/staging/caddy/Caddyfile (nadpisanie X-GoatCash-Client-IP)
+    - id: V13.3.1
+      tytul: SOAP
+      status: nd
+      dowod: brak SOAP
+    - id: V13.4.1
+      tytul: GraphQL
+      status: nd
+      dowod: brak GraphQL
+  V14:
+    - id: V14.1.1
+      tytul: zautomatyzowany build
+      status: spełnione
+      dowod: .github/workflows/ci.yml
+    - id: V14.1.2
+      tytul: flagi kompilatora
+      status: nd
+      dowod: brak kodu natywnego
+    - id: V14.1.3
+      tytul: utwardzona konfiguracja serwera
+      status: spełnione
+      dowod: infra/ansible; make ansible-test, make iac-lint
+    - id: V14.1.4
+      tytul: powtarzalne wdrożenie
+      status: spełnione
+      dowod: .github/workflows/deploy-staging.yml; make compose-staging-test
+    - id: V14.1.5
+      tytul: weryfikacja integralności konfiguracji
+      status: spełnione
+      dowod: .github/workflows/deploy-staging.yml (cosign verify)
+    - id: V14.2.1
+      tytul: aktualne komponenty
+      status: częściowo
+      dowod: ".github/dependabot.yml; .github/workflows/ci.yml (Trivy: web HIGH i CRITICAL, platform i executor tylko CRITICAL)"
+      waznosc: niska
+      luka: Obrazy platform i executor blokowane tylko przy podatnościach CRITICAL (decyzja drugiego audytu E12b, U7).
+    - id: V14.2.2
+      tytul: usunięte zbędne funkcje
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/app.py (bez /docs), infra/compose/staging/caddy/Caddyfile (admin off)
+    - id: V14.2.3
+      tytul: SRI dla zasobów zewnętrznych
+      status: nd
+      dowod: brak zasobów z CDN (make web-kino-assets-test)
+    - id: V14.2.4
+      tytul: komponenty z zaufanych źródeł
+      status: spełnione
+      dowod: uv.lock, pnpm-lock.yaml, akcje przypięte do SHA, obrazy przypięte do skrótu
+    - id: V14.2.5
+      tytul: SBOM
+      status: spełnione
+      dowod: scripts/sbom.py, .github/workflows/ci.yml (SBOM obrazów); make sbom-test
+    - id: V14.2.6
+      tytul: izolacja powierzchni ataku
+      status: spełnione
+      dowod: infra/compose/staging/compose.yaml (sieci internal)
+    - id: V14.3.2
+      tytul: tryb debug wyłączony
+      status: spełnione
+      dowod: apps/web/proxy.ts, services/platform/src/goatcash/http_api/app.py
+    - id: V14.3.3
+      tytul: brak ujawniania wersji
+      status: spełnione
+      dowod: infra/compose/staging/caddy/Caddyfile (-Server), apps/web/next.config.ts (poweredByHeader false)
+    - id: V14.4.1
+      tytul: Content-Type z kodowaniem
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/errors.py
+    - id: V14.4.2
+      tytul: Content-Disposition w odpowiedziach API
+      status: niespełnione
+      dowod: services/platform/src/goatcash/http_api/security.py (brak nagłówka)
+      waznosc: niska
+      luka: Odpowiedzi API bez Content-Disposition (ochrona przed interpretacją JSON jako HTML).
+    - id: V14.4.3
+      tytul: CSP
+      status: spełnione
+      dowod: apps/web/lib/csp.ts (nonce, strict-dynamic, object-src none, frame-ancestors none), services/platform/src/goatcash/http_api/security.py; make web-ai-disclaimer-csp-test
+    - id: V14.4.4
+      tytul: X-Content-Type-Options
+      status: spełnione
+      dowod: apps/web/proxy.ts, services/platform/src/goatcash/http_api/security.py
+    - id: V14.4.5
+      tytul: HSTS
+      status: spełnione
+      dowod: infra/compose/staging/caddy/Caddyfile, services/platform/src/goatcash/http_api/security.py
+    - id: V14.4.6
+      tytul: Referrer-Policy
+      status: spełnione
+      dowod: apps/web/proxy.ts, services/platform/src/goatcash/http_api/security.py
+    - id: V14.4.7
+      tytul: ochrona przed osadzaniem w ramkach
+      status: spełnione
+      dowod: apps/web/proxy.ts (X-Frame-Options DENY), services/platform/tests/api/test_api_security.py
+    - id: V14.5.1
+      tytul: tylko dozwolone metody
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/security.py, infra/terraform/cloudflare/main.tf
+    - id: V14.5.2
+      tytul: Origin nie do uwierzytelniania
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/auth.py (tylko Bearer)
+    - id: V14.5.3
+      tytul: CORS ścisła lista
+      status: spełnione
+      dowod: services/platform/src/goatcash/http_api/security.py, services/platform/tests/api/test_api_security.py
+    - id: V14.5.4
+      tytul: zaufane nagłówki pośrednika
+      status: częściowo
+      dowod: infra/compose/staging/compose.yaml (uvicorn --forwarded-allow-ips *); Caddyfile nadpisuje X-GoatCash-Client-IP
+      waznosc: niska
+      luka: Uvicorn ufa X-Forwarded-* od dowolnego nadawcy w sieci wewnętrznej (limity używają nagłówka od Caddy, nie request.client).
