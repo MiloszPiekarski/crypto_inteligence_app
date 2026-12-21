@@ -201,9 +201,13 @@ class _Session:
         self,
         connect: Callable[[], psycopg.Connection[Any]],
         abort: Callable[[psycopg.Connection[Any]], None] = _shutdown_socket,
+        connect_timed: Callable[[int], psycopg.Connection[Any]] | None = None,
     ) -> None:
         self.connect = connect
         self.abort = abort
+        # połączenie z `connect_timeout` = pozostały czas backtestu (uwaga rozmowy 03, #465:
+        # po przerwaniu zawieszonego połączenia nowe łączyłoby się z serwerem jeszcze 5 s)
+        self.connect_timed = connect_timed
         self.conn: psycopg.Connection[Any] | None = None
         self.lock = threading.Lock()
 
@@ -219,6 +223,15 @@ class _Session:
         elif not self.lock.acquire(timeout=max(0.0, deadline - clock())):
             raise BacktestTimeoutError("backtest przekroczył limit czasu (czekanie na bazę)")
         try:
+            if self.conn is None or self.conn.closed or self.conn.broken:
+                left_s = None if deadline is None else deadline - clock()
+                if left_s is not None and left_s <= 0:
+                    raise BacktestTimeoutError("backtest przekroczył limit czasu")
+                if left_s is not None and self.connect_timed is not None:
+                    # libpq przyjmuje najmniej 2 s; całość i tak pilnuje limit poniżej
+                    self.conn = self.connect_timed(max(2, min(5, math.ceil(left_s))))
+                else:
+                    self.conn = self.connect()
             timeout_ms = STATEMENT_TIMEOUT_MS
             if deadline is not None:
                 left_ms = math.floor((deadline - clock()) * 1000)
@@ -296,11 +309,11 @@ class PostgresBacktestData:
     def from_url(cls, url: str) -> PostgresBacktestData:
         dsn = url.replace("postgresql+psycopg://", "postgresql://", 1)
 
-        def connect() -> psycopg.Connection[Any]:
+        def connect_timed(timeout_s: int) -> psycopg.Connection[Any]:
             return psycopg.connect(
                 dsn,
                 autocommit=True,
-                connect_timeout=5,
+                connect_timeout=timeout_s,
                 # bez przygotowanych zapytań: plan zawsze dla konkretnych granic czasu, więc
                 # Timescale pomija fragmenty spoza zakresu (plan ogólny skanuje wszystkie;
                 # psycopg przygotowuje zapytanie po 5 wykonaniach; drugi audyt E11, U11)
@@ -309,7 +322,10 @@ class PostgresBacktestData:
                 f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
 
-        return cls(connect)
+        return cls(
+            lambda: connect_timed(5),
+            session=_Session(lambda: connect_timed(5), connect_timed=connect_timed),
+        )
 
     def until(self, deadline: float) -> PostgresBacktestData:
         return PostgresBacktestData(
