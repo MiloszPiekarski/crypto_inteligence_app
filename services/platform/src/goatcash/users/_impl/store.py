@@ -22,6 +22,8 @@ właściciela, runbook), API zmienia role `user` i `pro_tester`.
 
 from __future__ import annotations
 
+import os
+import socket
 import threading
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -38,6 +40,13 @@ MAX_STRATEGIES = 50
 WATCHLIST_NAME = "obserwowane"
 STATEMENT_TIMEOUT_MS = 5000
 LOCK_TIMEOUT_S = 2.0
+# Limit po stronie klienta (#464, test degradacji E15-6): `statement_timeout` liczy serwer, więc
+# przy połączeniu, które wisi (TCP potwierdzane, odpowiedzi brak), zapytanie czekałoby bez końca,
+# a z nim blokada jedynego połączenia. Po tym czasie wątek nadzorujący zamyka gniazdo: zapytanie
+# kończy się `OperationalError` (503), następne otwiera nowe połączenie. Dwa limity zapytania:
+# transakcja ma czasem kilka zapytań (np. usunięcie konta); inne zapytania czekające na blokadę
+# i tak dostają 503 po `LOCK_TIMEOUT_S`.
+WATCHDOG_S = 2 * STATEMENT_TIMEOUT_MS / 1000
 
 
 class UnknownUserError(Exception):
@@ -507,13 +516,30 @@ def _admin_row(row: tuple[Any, ...]) -> AdminUser:
     return AdminUser(row[0], row[1], row[2], row[3], bool(row[4]), row[5])
 
 
+def _cut(conn: psycopg.Connection[Any]) -> None:
+    """Zamknij gniazdo wiszącego połączenia z innego wątku (`shutdown` działa na samym gnieździe,
+    więc oczekiwanie w libpq kończy się błędem); błędy pomijane (połączenie już zamknięte)."""
+    try:
+        fd = conn.fileno()
+    except (psycopg.Error, ValueError, OSError):
+        return
+    try:
+        with socket.socket(fileno=os.dup(fd)) as sock:
+            sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        return
+
+
 class PostgresAccountStore:
     """Jedno połączenie, operacje szeregowane blokadą (każda w swojej transakcji)."""
 
-    def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
+    def __init__(
+        self, connect: Callable[[], psycopg.Connection[Any]], watchdog_s: float = WATCHDOG_S
+    ) -> None:
         self._connect = connect
         self._conn: psycopg.Connection[Any] | None = None
         self._lock = threading.Lock()
+        self._watchdog_s = watchdog_s
 
     @classmethod
     def from_url(cls, url: str, password: str | None = None) -> PostgresAccountStore:
@@ -554,6 +580,9 @@ class PostgresAccountStore:
         if self._conn is None or self._conn.closed or self._conn.broken:
             self._conn = self._connect()
         conn = self._conn
+        watchdog = threading.Timer(self._watchdog_s, _cut, args=(conn,))
+        watchdog.daemon = True
+        watchdog.start()
         try:
             with conn.transaction():
                 return work(conn)
@@ -562,6 +591,8 @@ class PostgresAccountStore:
             raise
         except psycopg.errors.ForeignKeyViolation as exc:
             raise fk_error from exc
+        finally:
+            watchdog.cancel()
 
     @staticmethod
     def _require_user(conn: psycopg.Connection[Any], user_id: str) -> None:
