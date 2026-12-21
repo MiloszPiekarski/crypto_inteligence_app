@@ -257,6 +257,17 @@ def test_names_in_data_are_not_numbers() -> None:
     assert V.problems("Cecha ret_1d i metoda fs-1p (Model ML): 1,2%.", f) == []
 
 
+def test_name_glued_to_fraction_is_checked_as_number() -> None:
+    """#270: „var_95,5%” nie może sprawdzić samego „5%” (ułamek przyklejony do nazwy). Cały
+    zapis „95,5%” idzie do kontroli liczb, więc wartość spoza danych jest naruszeniem."""
+    f = facts_of({"var_95": 0.05}, {"BTC"})
+    assert V.problems("VaR: var_95 wynosi 5%.", f) == []
+    assert V.problems("VaR: var_95,5%.", f) != []
+    assert V.problems("VaR: var_95.5%.", f) != []
+    # nazwa na końcu zdania (kropka bez cyfry) dalej jest nazwą
+    assert V.problems("Ryzyko opisuje var_95.", f) == []
+
+
 def test_symbols_that_are_words_need_capitals() -> None:
     assert V.assets.mentioned("link do wykresu, near i dot") == set()
     assert V.assets.mentioned("LINK i DOT") == {"LINK", "DOT"}

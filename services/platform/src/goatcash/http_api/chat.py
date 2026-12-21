@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Any, cast
@@ -86,8 +87,11 @@ def gateway_from_env() -> Gateway:
 
 
 def chat_from_env() -> Chat:
-    """Czat procesu api (brama z `gateway_from_env`)."""
-    return new_chat(gateway_from_env())
+    """Czat procesu api (brama z `gateway_from_env`) z kontrolą świeżości historii ceny
+    (zegar systemowy, #267)."""
+    chat = new_chat(gateway_from_env())
+    chat.now_ms = lambda: time.time_ns() // 1_000_000
+    return chat
 
 
 def new_chat(gateway: Gateway) -> Chat:

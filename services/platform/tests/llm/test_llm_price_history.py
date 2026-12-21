@@ -257,3 +257,50 @@ def test_new_fields_have_no_look_ahead(cut: int) -> None:
     main = _walk_bars(6)
     trimmed = [b for b in main if b.ts_ms <= cut * H]
     assert btc_correlation(past, main) == btc_correlation(past, trimmed)
+
+
+def test_short_history_reports_actual_period() -> None:
+    """#268: przy historii krótszej niż 30 dni zakres ma faktyczny okres, nie „30 dni”."""
+    bars = flat()[-(10 * 24) :]  # 10 dni świec 1 h
+    s = price_stats(bars)
+    assert s is not None
+    assert s["zakres_30_dni"]["okres"] == "10 dni"
+    assert price_stats(flat())["zakres_30_dni"]["okres"] == "30 dni"  # type: ignore[index]
+    one = price_stats(flat()[-3:])
+    assert one is not None
+    assert one["zakres_30_dni"]["okres"] == "1 dni"
+
+
+def _stale_chat(now_offset_h: int | None):
+    from llm_chat_data import AGENTS, END_MS, SYMBOLS, chat_cases, world  # noqa: PLC0415
+    from llm_chat_fake import responder  # noqa: PLC0415
+
+    from goatcash.llm.api import (  # noqa: PLC0415
+        Chat,
+        Gateway,
+        MemoryGuard,
+        QueueProvider,
+        load_config,
+        universe_validator,
+    )
+
+    case = next(c for c in chat_cases() if any(p.tool == "historia_ceny" for p in c.plan))
+    clock = None if now_offset_h is None else (lambda: END_MS + now_offset_h * H)
+    gw = Gateway(QueueProvider(responder(case, 0)), load_config(), MemoryGuard())
+    chat = Chat(gw, universe_validator(), SYMBOLS, AGENTS, now_ms=clock)
+    return chat.ask(case.question, world(case)), case
+
+
+@pytest.mark.parametrize(
+    ("offset", "stale"), [(None, False), (1, False), (3, False), (4, True), (50, True)]
+)
+def test_stale_price_history_adds_code_note(offset: int | None, stale: bool) -> None:
+    """#267: nieaktualna ostatnia świeca (ponad 3 h) = uwaga dopisana przez kod do odpowiedzi;
+    bez zegara (testy, ewaluacja) i przy świeżych danych odpowiedź bez zmian."""
+    answer, case = _stale_chat(offset)
+    assert answer.status == "answered"
+    symbol = next(p.args["symbol"] for p in case.plan if p.tool == "historia_ceny")
+    has_note = f"dane cenowe {symbol} są nieaktualne" in answer.text
+    assert has_note is stale
+    if stale:
+        assert f"sprzed {offset} h" in answer.text
