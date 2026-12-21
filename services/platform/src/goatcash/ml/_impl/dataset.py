@@ -45,6 +45,7 @@ from goatcash.ml._impl.labels import (
     HORIZON_HOURS,
     HORIZON_MS,
     LABEL_DEFINITION,
+    label_definition,
     direction,
     forward_log_returns,
 )
@@ -102,6 +103,7 @@ class Dataset:
     candles_hash: str
     fs_version: str
     rejected: Mapping[str, str] = field(default_factory=dict[str, str])
+    horizon_hours: int = HORIZON_HOURS  # E8 pełne: 4, 24 albo 168
 
     @property
     def n(self) -> int:
@@ -129,7 +131,7 @@ class Dataset:
     def digest(self) -> str:
         """SHA-256 zbioru: definicje (cechy, etykieta, wersja fs-1p), bity cech i obu etykiet."""
         h = hashlib.sha256()
-        h.update(f"{LABEL_DEFINITION}|{self.fs_version}|{self.until_ms}|".encode())
+        h.update(f"{label_definition(self.horizon_hours)}|{self.fs_version}|{self.until_ms}|".encode())
         h.update(("|".join(self.feature_names) + "|").encode())
         h.update(("|".join(str(p) for p in self.pairs) + "|").encode())
         h.update(np.ascontiguousarray(self.pair_idx, dtype="<i4").tobytes())
@@ -242,8 +244,10 @@ def build_dataset(  # noqa: PLR0913 (parametry zbioru)
     providers: Sequence[FeatureProvider] = (FS1P,),
     pit_samples: int = 12,
     seed: int = 0,
+    horizon_hours: int = HORIZON_HOURS,
 ) -> Dataset:
-    """Zbiór wierszy z etykietą znaną w `until_ms` (`as_of + 24 h ≤ until_ms`).
+    """Zbiór wierszy z etykietą znaną w `until_ms` (`as_of + horyzont ≤ until_ms`; domyślnie
+    24 h, od E8 pełnego także 4 h i 7 d: `horizon_hours`).
 
     Warstwy 1 i 2 strażnika wycieku działają tu (bez etykiet); kolumny odrzucone nie trafiają
     do `X`, a powód jest w `Dataset.rejected`.
@@ -286,8 +290,8 @@ def build_dataset(  # noqa: PLR0913 (parametry zbioru)
             for c in provider.columns:
                 if c in kept:
                     x[:, kept.index(c)] = joined[c].cast(pl.Float64).fill_null(np.nan).to_numpy()
-        ret = forward_log_returns(_close_grid(view, pair, as_of))
-        ok = np.isfinite(ret) & (as_of + HORIZON_MS <= until_ms)
+        ret = forward_log_returns(_close_grid(view, pair, as_of), horizon_hours)
+        ok = np.isfinite(ret) & (as_of + horizon_hours * HOUR_MS <= until_ms)
         parts_idx.append(np.full(int(ok.sum()), k, dtype=np.int32))
         parts_as_of.append(as_of[ok])
         parts_x.append(x[ok])
@@ -315,6 +319,7 @@ def build_dataset(  # noqa: PLR0913 (parametry zbioru)
         candles_hash=candles_hash(view, chosen),
         fs_version=feature_set_version(),
         rejected=dict(guard.rejected),
+        horizon_hours=horizon_hours,
     )
 
 
