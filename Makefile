@@ -444,7 +444,7 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
-	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots=all
 
 web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
 	$(PLAYWRIGHT) e2e/animacje.spec.ts

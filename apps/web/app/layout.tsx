@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { BanerPorady } from "@/components/BanerPorady";
 import { Scena } from "@/components/kino/Scena";
@@ -50,30 +52,34 @@ export const dynamic = "force-dynamic";
 // z nawigacją, wyszukiwarką i czasem danych daje scena. Czasy są w strefie przeglądarki
 // (ciasteczko `strefa`, decyzja właściciela 08.12.2026; bez ciasteczka UTC).
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [strefa, aktywa, zwinieta] = await Promise.all([
+  const [strefa, aktywa, zwinieta, jezyk, rama] = await Promise.all([
     strefaZadania(),
     pobierzAktywa(),
     poradaZwinieta(),
+    getLocale(),
+    getTranslations("rama"),
   ]);
   // podpowiedzi wyszukiwarki: tylko id, symbol i nazwa (bez reszty odpowiedzi API w HTML)
   const doSzukania = aktywa.ok
     ? aktywa.data.items.map(({ id, symbol, name }) => ({ id, symbol, name }))
     : [];
   return (
-    <html lang="pl">
+    <html lang={jezyk}>
       <body>
-        <a href="#tresc" className="pomin">
-          Przejdź do treści
-        </a>
-        <BanerPorady zwiniety={zwinieta} />
-        <main id="tresc" className="ramka widok">
-          <StrefaCzasu strefa={strefa}>
-            <Scena stopka={<Stopka />} aktywa={doSzukania}>
-              {children}
-            </Scena>
-          </StrefaCzasu>
-        </main>
-        <RejestracjaSW />
+        <NextIntlClientProvider>
+          <a href="#tresc" className="pomin">
+            {rama("pomin")}
+          </a>
+          <BanerPorady zwiniety={zwinieta} />
+          <main id="tresc" className="ramka widok">
+            <StrefaCzasu strefa={strefa}>
+              <Scena stopka={<Stopka />} aktywa={doSzukania}>
+                {children}
+              </Scena>
+            </StrefaCzasu>
+          </main>
+          <RejestracjaSW />
+        </NextIntlClientProvider>
       </body>
     </html>
   );
