@@ -19,6 +19,7 @@ from goatcash.marketdata._impl.types import HOUR_MS, Candle, InstrumentInfo, Tim
 from goatcash.marketdata._impl.universe import Universe
 
 BACKFILL_JOB = "candles_1h"
+HISTORY_JOB = "candles_1h_history"  # E4-6: kursor pobierania wstecz (od najstarszej świecy)
 
 
 @dataclass(frozen=True, slots=True)
