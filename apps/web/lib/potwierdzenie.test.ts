@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Stan = {
   sesja: { amr: unknown; createdAt: Date } | null;
   sesjaBlad?: boolean;
+  kontaBlad?: boolean;
+  kluczeBlad?: boolean;
   totp: boolean;
   klucze: number;
   konta: { providerId: string }[];
@@ -34,8 +36,18 @@ vi.mock("@/lib/auth", () => ({
       },
     },
     $context: Promise.resolve({
-      internalAdapter: { findAccounts: async () => stan.konta },
-      adapter: { count: async () => stan.klucze },
+      internalAdapter: {
+        findAccounts: async () => {
+          if (stan.kontaBlad) throw new Error("baza");
+          return stan.konta;
+        },
+      },
+      adapter: {
+        count: async () => {
+          if (stan.kluczeBlad) throw new Error("baza");
+          return stan.klucze;
+        },
+      },
     }),
   }),
 }));
@@ -51,6 +63,8 @@ beforeEach(() => {
   Object.assign(stan, {
     sesja: { amr: "haslo", createdAt: godzinTemu(0) },
     sesjaBlad: false,
+    kontaBlad: false,
+    kluczeBlad: false,
     totp: false,
     klucze: 0,
     konta: [{ providerId: "credential" }],
@@ -114,5 +128,32 @@ describe("strazSkladnikow", () => {
     expect(await strazSkladnikow(h)).toContain("Sesja wygasła");
     stan.sesjaBlad = true;
     expect(await strazSkladnikow(h)).toContain("nie udała");
+  });
+
+  it("błąd odczytu kont albo kluczy: odmowa (awaria), nie zgoda", async () => {
+    stan.kontaBlad = true;
+    expect(await strazSkladnikow(h)).toContain("nie udała");
+    stan.kontaBlad = false;
+    stan.kluczeBlad = true;
+    expect(await strazSkladnikow(h)).toContain("nie udała");
+  });
+
+  it("granica 12 h: tuż przed zgoda, tuż po odmowa", async () => {
+    stan.totp = true;
+    stan.sesja = { amr: "passkey", createdAt: new Date(Date.now() - 12 * 3_600_000 + 5_000) };
+    expect(await strazSkladnikow(h)).toBeNull();
+    stan.sesja = { amr: "passkey", createdAt: new Date(Date.now() - 12 * 3_600_000 - 5_000) };
+    expect(await strazSkladnikow(h)).toBe(WYMAGA_SILNEJ_SESJI);
+  });
+
+  it("słaba sesja bez silnych składników: pro_tester jak użytkownik (zgoda)", async () => {
+    stan.profil = { ok: true, data: { role: "pro_tester" } };
+    expect(await strazSkladnikow(h)).toBeNull();
+  });
+
+  it("słaby sposób przy koncie bez składników nie jest brany za silny (sesja istnieje)", async () => {
+    stan.sesja = { amr: "TOTP", createdAt: godzinTemu(0) };
+    stan.profil = { ok: true, data: { role: "admin" } };
+    expect(await strazSkladnikow(h)).toBe(WYMAGA_SILNEJ_SESJI);
   });
 });

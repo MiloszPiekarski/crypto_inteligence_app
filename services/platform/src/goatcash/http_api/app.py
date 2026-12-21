@@ -404,7 +404,9 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     # Limit odczytu przed cache (odpowiedź z cache też liczona) i wewnątrz nagłówków
     # bezpieczeństwa i CORS (429 dostaje je tak samo); pełny E6, rozmowa 02.
     app.add_middleware(readlimit.ReadLimit)
-    security.install(app, app_origin or security.app_origin_from_env())
+    # parametr (testy) przechodzi tę samą walidację co zmienna (recenzja R3)
+    origin = security.app_origin(app_origin) if app_origin else security.app_origin_from_env()
+    security.install(app, origin)
 
     def openapi() -> dict[str, Any]:
         if app.openapi_schema is None:

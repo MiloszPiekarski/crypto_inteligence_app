@@ -31,8 +31,10 @@ from goatcash.http_api.errors import problem
 # i bez `*`: zła wartość zatrzymuje start api zamiast otwierać CORS.
 APP_ORIGIN = "https://app.goatcash.app"
 ENV_APP_ORIGIN = "GOATCASH_APP_ORIGIN"
+MAX_PORT = 65535
 _ORIGIN_RE = re.compile(
-    r"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?"
+    r"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
+    r"(:(?P<port>[1-9][0-9]{0,4}))?"
 )
 
 
@@ -41,7 +43,8 @@ def app_origin(value: str | None) -> str:
     if value is None or not value.strip():
         return APP_ORIGIN
     origin = value.strip()
-    if _ORIGIN_RE.fullmatch(origin) is None:
+    match = _ORIGIN_RE.fullmatch(origin)
+    if match is None or int(match.group("port") or 1) > MAX_PORT:
         raise ValueError(f"{ENV_APP_ORIGIN}: oczekiwano https://host[:port] bez ścieżki")
     # przeglądarka wysyła `Origin` bez domyślnego portu: jawne :443 nie pasowałoby nigdy
     # (CORS i strumień po cichu wyłączone; audyt końcowy rozmowy 02, F4)

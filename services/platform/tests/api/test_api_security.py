@@ -235,6 +235,9 @@ def test_app_origin_accepts_https_host(value: str | None, expected: str) -> None
         "https://localhost",
         "https://BETA.goatcash.app",
         "https://beta.goatcash.app:99999x",
+        "https://beta.goatcash.app:99999",
+        "https://beta.goatcash.app:0",
+        "https://beta.goatcash.app:0443",
         "null",
     ],
 )
@@ -261,6 +264,10 @@ def test_bad_origin_config_stops_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ENV_APP_ORIGIN, "*")
     with pytest.raises(ValueError, match=ENV_APP_ORIGIN):
         create_app(reader())
+    monkeypatch.delenv(ENV_APP_ORIGIN)
+    # parametr przechodzi tę samą walidację (recenzja R3)
+    with pytest.raises(ValueError, match=ENV_APP_ORIGIN):
+        create_app(reader(), app_origin="https://*.goatcash.app")
 
 
 def test_stream_origin_follows_configured_origin(tmp_path: Any) -> None:

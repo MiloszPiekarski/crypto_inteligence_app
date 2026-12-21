@@ -4,10 +4,12 @@ Ustalenie audytu końcowego rozmowy 02 (21.12.2026, F12): „Panel administrator
 użytkowników, blokada konta, globalny kill switch bota, podgląd statusu DQ”. Kill switch
 należy do bota (E14-3, krok M7 Mózgu AI); podgląd DQ jest tutaj.
 
-Źródło: tabela `dq_status` (proces `ingest` zapisuje stan każdego instrumentu i zbioru danych),
-z `instruments` i `assets`. Konto bazy procesu `api` (`goatcash_api`) ma już `SELECT` na tych
-tabelach (`infra/compose/staging/ensure-api-role.sh`); połączenie tylko do odczytu i z limitem
-czasu zapytania, jak `marketdata.PostgresReader` (bez zmian w module `marketdata`).
+Tylko aktywne instrumenty; kolejność (najgorsze najpierw) już w SQL, więc limit wierszy nie
+ucina najgorszych (recenzja R1, R2). Źródło: tabela `dq_status` (proces `ingest` zapisuje stan
+każdego instrumentu i zbioru danych), z `instruments` i `assets`. Konto bazy procesu `api`
+(`goatcash_api`) ma już `SELECT` na tych tabelach (`infra/compose/staging/ensure-api-role.sh`);
+połączenie tylko do odczytu i z limitem czasu zapytania, jak `marketdata.PostgresReader` (bez
+zmian w module `marketdata`).
 """
 
 from __future__ import annotations
@@ -31,7 +33,9 @@ FROM dq_status s
 JOIN instruments i ON i.instrument_id = s.instrument_id
 JOIN assets a ON a.asset_id = i.base_asset_id
 JOIN assets q ON q.asset_id = i.quote_asset_id
-ORDER BY i.exchange, i.symbol, i.kind, s.dataset
+WHERE i.active
+ORDER BY CASE s.status WHEN 'down' THEN 0 WHEN 'stale' THEN 1 WHEN 'degraded' THEN 2 ELSE 3 END,
+         i.exchange, i.symbol, i.kind, s.dataset
 LIMIT %(limit)s
 """
 

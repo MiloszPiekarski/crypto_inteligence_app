@@ -44,3 +44,22 @@ Zakres względem roadmapy (karta E6, „subskrypcja świec i ocen”): strumień
 (ostatnie ceny, stan kontraktów, likwidacje, newsy); świece 1 min M1 są tylko w archiwum
 plików, a oceny zmieniają się co godzinę i dobę (REST), więc to realizacja częściowa
 (decyzja 19).
+
+## Audyt końcowy rozmowy 02 i recenzja poprawek (21.12.2026)
+
+Niezależny audyt końcowy (osobny agent, tylko odczyt, gałąź #439 na `b076088`) sprawdził cele
+z promptu rozmowy 02, bezpieczeństwo, siłę testów (8 mutacji: 7 wykrytych lokalnie, 1 tylko
+w CI na Postgresie) i spójność dokumentacji. Ustalenia i stan: decyzja 22 w
+`docs/produkt/stan/02.md` (F1–F12). Zmiany po audycie (`GOATCASH_APP_ORIGIN`, `GET /v1/admin/dq`
+i widok „Jakość danych”, `fluentd-buffer-limit`, testy strażnika składników) przejrzał drugi
+niezależny recenzent: nic krytycznego ani wysokiego.
+
+| ID  | Waga   | Ustalenie                                                                                | Stan                                                       |
+| --- | ------ | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| R1  | niska  | limit wierszy DQ przed sortowaniem w Pythonie mógł uciąć najgorsze                       | naprawione: kolejność według stanu w SQL                   |
+| R2  | niska  | instrumenty wyłączone szumiałyby w podglądzie DQ                                         | naprawione: `WHERE i.active`                               |
+| R3  | niska  | parametr `app_origin=` w `create_app` omijał walidację                                   | naprawione: ta sama walidacja; test                        |
+| R4  | niska  | port `:0`, `:99999`, `:0443` przechodził                                                 | naprawione: 1–65535 bez wiodących zer; testy               |
+| R5  | drobna | komentarz `pobierzAudyt` przy złej funkcji                                               | naprawione                                                 |
+| R6  | drobna | brak gałęzi testu strażnika: błąd kont i kluczy, granica 12 h, `pro_tester`, słaby `amr` | dodane (21 testów); mutacja „bez sprawdzenia roli” wykryta |
+| R7  | uwaga  | przy pełnym buforze `fluentd` dockerd loguje każdy odrzucony wpis                        | przyjęte; `docker logs` zostaje (podwójne logowanie)       |
