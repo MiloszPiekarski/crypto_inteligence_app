@@ -190,7 +190,7 @@ def test_report_requires_history_from_universe_start() -> None:
         del store.candles[("okx", "BTC-USDT", ts)]
     rows = report_rows(store, ing.universe, ing.now_ms())
     okx_btc = next(r for r in rows if (r.exchange, r.symbol) == ("okx", "BTC-USDT"))
-    assert "pierwsza świeca ≠ początek uniwersum" in okx_btc.problems
+    assert "pierwsza świeca po początku uniwersum" in okx_btc.problems
 
 
 def test_report_counts_missing_rows_as_failure() -> None:
