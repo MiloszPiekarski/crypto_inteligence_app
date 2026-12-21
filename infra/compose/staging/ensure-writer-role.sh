@@ -78,8 +78,8 @@
 # serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
-TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts sha-<commit>}"
 CONNLIMIT=10
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
@@ -200,7 +200,24 @@ case "$KIND" in
     # administrator przez API kontem goatcash_users), bez UPDATE i DELETE
     GRANTS+=";audit_log=INSERT(actor|action|target|details)"
     ;;
-  *) echo "nieznane konto: $KIND (ingest, worker, users albo panel)"; exit 1 ;;
+  alerts)
+    # Alerty użytkowników (E13, rozmowa 08 ścieżki produktu; `goatcash.alerts`, zadanie w procesie
+    # worker za flagą GOATCASH_ALERTS_ENABLED): osobne konto, bo goatcash_worker celowo nie widzi
+    # danych użytkowników (#155: adresy kanałów, e-maile, profile). Odczyt ocen i cen do migawek;
+    # reguły tylko do odczytu (zapisuje je API kontem goatcash_users); stan reguły, zdarzenie
+    # i wiersz dostarczenia zapisane raz, UPDATE tylko kolumn wyniku wysyłki i stanu; kanał:
+    # licznik błędów i wyłączenie, a przy powiązaniu Telegrama kodem nowy kanał (INSERT) i zużycie
+    # kodu (UPDATE used_at). Bez DELETE. Uprawnienia sprawdza tests/alerts/test_alerts_role_db.py.
+    GRANTS="assets=SELECT(asset_id|symbol);candles_ref=SELECT;assessments=SELECT"
+    GRANTS+=";user=SELECT(id);profiles=SELECT(user_id|language|role);watchlists=SELECT(user_id|asset_ids)"
+    GRANTS+=";alert_rules=SELECT;alert_settings=SELECT"
+    GRANTS+=";alert_rule_state=SELECT,INSERT(alert_rule_id|state|updated_at),UPDATE(state|updated_at)"
+    GRANTS+=";alert_events=SELECT,INSERT(alert_rule_id|user_id|kind|triggered_at|dedup_key|payload|messages)"
+    GRANTS+=";deliveries=SELECT,INSERT(alert_event_id|channel_id|status|next_attempt_at),UPDATE(status|attempts|last_error|sent_at|lease_until|next_attempt_at)"
+    GRANTS+=";notification_channels=SELECT,INSERT(public_id|user_id|kind|address|verified|language),UPDATE(failures|disabled_at|disabled_reason)"
+    GRANTS+=";telegram_link_codes=SELECT,UPDATE(used_at);alert_cursor=SELECT,INSERT(name|value),UPDATE(value)"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest, worker, users, panel albo alerts)"; exit 1 ;;
 esac
 ENV_FILE="./env/$KIND-db.env"
 PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"

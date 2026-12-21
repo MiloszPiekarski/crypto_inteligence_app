@@ -33,6 +33,7 @@ from goatcash.alerts._impl.delivery import (
     pick_message,
 )
 from goatcash.alerts._impl.evaluator import RuleState, Triggered
+from goatcash.alerts._impl.guard import Plan, Settings
 from goatcash.alerts._impl.rules import Rule, RuleError, parse_condition
 
 log = logging.getLogger(__name__)
@@ -71,6 +72,17 @@ LEFT JOIN profiles p ON p.user_id = r.user_id
 WHERE r.active
 ORDER BY r.alert_rule_id
 """
+
+
+def _fan_out(conn: psycopg.Connection[Any], event_id: int, user_id: str, not_before: int) -> None:
+    """Wiersz dostarczenia na każdy zweryfikowany, niewyłączony kanał właściciela."""
+    conn.execute(
+        "INSERT INTO deliveries (alert_event_id, channel_id, status, next_attempt_at) "
+        "SELECT %s, channel_id, 'pending', %s FROM notification_channels "
+        "WHERE user_id = %s AND verified AND disabled_at IS NULL "
+        "ON CONFLICT (alert_event_id, channel_id) DO NOTHING",
+        (event_id, _ts(not_before), user_id),
+    )
 
 
 class PostgresAlertStore:
@@ -119,8 +131,11 @@ class PostgresAlertStore:
         fired: Sequence[Triggered],
         states: Mapping[int, RuleState],
         messages: Mapping[str, Mapping[str, Message]],
+        plan: Plan | None = None,
     ) -> int:
         new = 0
+        quiet: Mapping[str, int] = plan.not_before if plan is not None else {}
+        silent = plan.in_app_only if plan is not None else frozenset[str]()
         conn = self._c()
         with conn.transaction():
             for t in fired:
@@ -143,13 +158,20 @@ class PostgresAlertStore:
                 if row is None:
                     continue
                 new += 1
-                conn.execute(
-                    "INSERT INTO deliveries (alert_event_id, channel_id, status, next_attempt_at) "
-                    "SELECT %s, channel_id, 'pending', %s FROM notification_channels "
-                    "WHERE user_id = %s AND verified AND disabled_at IS NULL "
-                    "ON CONFLICT (alert_event_id, channel_id) DO NOTHING",
-                    (row[0], _ts(t.at_ms), t.user_id),
-                )
+                if t.dedup_key not in silent:
+                    _fan_out(conn, row[0], t.user_id, quiet.get(t.dedup_key, t.at_ms))
+            for n in plan.notices if plan is not None else ():
+                row = conn.execute(
+                    "INSERT INTO alert_events "
+                    "(user_id, kind, triggered_at, dedup_key, payload, messages) "
+                    "SELECT id, %s, %s, %s, '{}', %s FROM \"user\" WHERE id = %s "
+                    "ON CONFLICT (dedup_key) DO NOTHING RETURNING alert_event_id",
+                    (n.kind, _ts(n.at_ms), n.dedup_key, _messages_json(n.messages), n.user_id),
+                ).fetchone()
+                if row is None:
+                    continue
+                new += 1
+                _fan_out(conn, row[0], n.user_id, n.not_before_ms or n.at_ms)
             for rule_id, st in states.items():
                 conn.execute(
                     "INSERT INTO alert_rule_state (alert_rule_id, state, updated_at) "
@@ -159,6 +181,100 @@ class PostgresAlertStore:
                     (json.dumps(st.as_json()), rule_id),
                 )
         return new
+
+    # --- dane ochrony przed zalewem, podsumowania i monitoringu (guard.py) ---
+
+    def sent_last_hour(self, user_ids: Sequence[str], now_ms: int) -> dict[str, int]:
+        """Zdarzenia z wysyłką (choć jeden wiersz dostarczenia) z ostatniej godziny."""
+        rows = (
+            self._c()
+            .execute(
+                "SELECT e.user_id, count(DISTINCT e.alert_event_id) FROM alert_events e "
+                "JOIN deliveries d ON d.alert_event_id = e.alert_event_id "
+                "WHERE e.user_id = ANY(%s) AND e.triggered_at > %s GROUP BY e.user_id",
+                (list(user_ids), _ts(now_ms - 3_600_000)),
+            )
+            .fetchall()
+        )
+        return {str(r[0]): int(r[1]) for r in rows}
+
+    def settings(self, user_ids: Sequence[str]) -> dict[str, Settings]:
+        rows = (
+            self._c()
+            .execute(
+                "SELECT u.id, s.timezone, s.quiet_from, s.quiet_to, s.hourly_limit, s.digest, "
+                "s.digest_hour, coalesce(p.language, 'pl') FROM \"user\" u "
+                "LEFT JOIN alert_settings s ON s.user_id = u.id "
+                "LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = ANY(%s)",
+                (list(user_ids),),
+            )
+            .fetchall()
+        )
+        out: dict[str, Settings] = {}
+        for r in rows:
+            base = Settings(language=str(r[7]) if r[7] in ("pl", "en") else "pl")
+            if r[1] is None:
+                out[str(r[0])] = base
+                continue
+            out[str(r[0])] = Settings(
+                str(r[1]),
+                None if r[2] is None else int(r[2]),
+                None if r[3] is None else int(r[3]),
+                int(r[4]),
+                bool(r[5]),
+                int(r[6]),
+                base.language,
+            )
+        return out
+
+    def digest_users(self) -> list[str]:
+        rows = self._c().execute("SELECT user_id FROM alert_settings WHERE digest").fetchall()
+        return [str(r[0]) for r in rows]
+
+    def admins(self) -> list[str]:
+        rows = self._c().execute("SELECT user_id FROM profiles WHERE role = 'admin'").fetchall()
+        return [str(r[0]) for r in rows]
+
+    def kinds_since(self, user_id: str, since_ms: int) -> dict[str, int]:
+        rows = (
+            self._c()
+            .execute(
+                "SELECT coalesce(payload->>'kind', kind), count(*) FROM alert_events "
+                "WHERE user_id = %s AND triggered_at > %s AND kind IN ('rule', 'system') "
+                "GROUP BY 1",
+                (user_id, _ts(since_ms)),
+            )
+            .fetchall()
+        )
+        return {str(r[0]): int(r[1]) for r in rows}
+
+    def watchlist(self, user_id: str) -> list[str]:
+        rows = (
+            self._c()
+            .execute(
+                "SELECT DISTINCT a.symbol FROM watchlists w "
+                "CROSS JOIN LATERAL unnest(w.asset_ids) AS x(asset_id) "
+                "JOIN assets a ON a.asset_id = x.asset_id WHERE w.user_id = %s ORDER BY 1",
+                (user_id,),
+            )
+            .fetchall()
+        )
+        return [str(r[0]) for r in rows]
+
+    def watchlists(self) -> dict[str, frozenset[str]]:
+        """Watchlisty właścicieli reguł bez aktywa (reguły `news`)."""
+        rows = (
+            self._c()
+            .execute(
+                "SELECT w.user_id, array_agg(DISTINCT a.symbol) FROM watchlists w "
+                "CROSS JOIN LATERAL unnest(w.asset_ids) AS x(asset_id) "
+                "JOIN assets a ON a.asset_id = x.asset_id "
+                "WHERE w.user_id IN (SELECT user_id FROM alert_rules "
+                "WHERE active AND asset_id IS NULL) GROUP BY w.user_id"
+            )
+            .fetchall()
+        )
+        return {str(r[0]): frozenset(str(x) for x in r[1]) for r in rows}
 
     # --- dostarczenia ---
 

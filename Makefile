@@ -243,7 +243,7 @@ alerts-test: ## Powiadomienia: podwójne zdarzenie i restart = jedno powiadomien
 	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts/test_alerts_notify.py services/platform/tests/migrations/test_migration_0011.py
 
 # E13 (rozmowa 08 ścieżki produktu): alerty użytkowników, bramka G13 (gates/G13.yaml)
-.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test
+.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test alerts-flood-test alerts-latency-test
 
 alerts-rules-test: ## Alerty E13: tabela przypadków każdego typu reguły z histerezą, właściwości ewaluatora (G13)
 	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_rules.py
@@ -252,7 +252,13 @@ alerts-delivery-test: ## Alerty E13: dokładnie raz w pamięci (podwójne zdarze
 	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py
 
 alerts-db-test: ## Alerty E13 na Postgresie: dokładnie raz przy dwóch workerach i restarcie w trakcie wysyłki, wyłączenie kanału, migracja 0026 (G13, F-27)
-	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py
+	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py services/platform/tests/migrations/test_migration_0027.py
+
+alerts-flood-test: ## Alerty E13: zalew (krach: 150 aktywów zmienia reżim naraz), grupowanie, limit na godzinę, ciche godziny, podsumowanie dzienne, alerty systemowe (G13)
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_guard.py
+
+alerts-latency-test: ## Alerty E13 na Postgresie kontem goatcash_alerts: 1000 reguł, strumień ocen, p95 od oceny do wysłania ≤ 60 s, 0 duplikatów i 0 zgubionych; uprawnienia konta (G13, F-27)
+	uv run pytest --no-cov -s -m db services/platform/tests/alerts/test_alerts_role_db.py
 
 backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"
