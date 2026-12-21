@@ -162,7 +162,7 @@ def external_job(universe: object) -> object:
     )
 
 
-def report_main() -> int:
+def report_main(*, verify: bool = False) -> int:
     import time  # noqa: PLC0415
 
     from goatcash.marketdata._impl.pgstore import PostgresStore  # noqa: PLC0415
@@ -170,8 +170,15 @@ def report_main() -> int:
 
     universe = load_universe()
     store = PostgresStore(connect(env("GOATCASH_DATABASE_URL"), read_only=True))
-    rows = report_rows(store, universe, int(time.time() * 1000))
-    return print_report(rows, universe)
+    now = int(time.time() * 1000)
+    rows = report_rows(store, universe, now)
+    code = print_report(rows, universe)
+    if verify:  # E4-10 i E4-11: 500 świec i agregaty 4 h wobec giełdy (publiczne API)
+        from goatcash.marketdata._impl.verify import print_verify, run_verify  # noqa: PLC0415
+
+        sources = {name: cls() for name, cls in SOURCES.items() if name in universe.exchanges}
+        code = max(code, print_verify(run_verify(store, sources, universe.symbols, now_ms=now)))
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -183,14 +190,17 @@ def main(argv: list[str] | None = None) -> int:
     prb = sub.add_parser("probe", help="sonda dostępu do giełd (opcjonalnie z nagraniem kaset)")
     prb.add_argument("--record", choices=sorted(SOURCES), default=None)
     sub.add_parser("ingest", help="proces pobierania świec (pętla co godzinę)")
-    sub.add_parser("report", help="raport danych G4p (kod 1 przy niespełnionym kryterium)")
+    rep = sub.add_parser("report", help="raport danych G4p (kod 1 przy niespełnionym kryterium)")
+    rep.add_argument(
+        "--verify", action="store_true", help="też 500 świec i agregaty 4 h wobec giełdy (E4-10/11)"
+    )
     args = parser.parse_args(argv)
     if args.command == "probe":
         return run_probe(load_universe(), record_exchange=args.record)
     if args.command == "ingest":
         return ingest_main()
     if args.command == "report":
-        return report_main()
+        return report_main(verify=bool(args.verify))
     files = record(str(args.exchange), load_universe(), Path(args.out))
     print(f"zapisano {len(files)} kaset w {args.out}")
     return 0

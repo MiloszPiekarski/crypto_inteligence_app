@@ -287,6 +287,34 @@ class PostgresStore:
         ).fetchall()
         return found, {datetime_to_ms(cast(datetime, r[0])) for r in rows}
 
+    def sample_candles(self, n: int, seed: int, before_ms: int) -> list[Candle]:
+        """Losowe zapisane świece 1 h sprzed `before_ms` (weryfikacja E4-10, odczyt)."""
+        self._load_ids()
+        if n <= 0:
+            return []
+        self._conn.execute("SELECT setseed(%s)", (((seed % 1_000_000) / 1_000_000) * 2 - 1,))
+        return self._candles(
+            "SELECT c.instrument_id, c.ts, c.open, c.high, c.low, c.close, c.volume "
+            "FROM candles c WHERE c.timeframe = '1h' AND c.ts < %(before)s "
+            "ORDER BY random() LIMIT %(n)s",
+            {"before": ms_to_datetime(before_ms), "n": n},
+        )
+
+    def hourly(self, exchange: str, symbol: str, time_range: TimeRange) -> list[Candle]:
+        iid = self._id(exchange, symbol)
+        if iid is None:
+            return []
+        return self._candles(
+            "SELECT c.instrument_id, c.ts, c.open, c.high, c.low, c.close, c.volume "
+            "FROM candles c WHERE c.instrument_id = %(iid)s AND c.timeframe = '1h' "
+            "AND c.ts >= %(start)s AND c.ts < %(end)s ORDER BY c.ts",
+            {
+                "iid": iid,
+                "start": ms_to_datetime(time_range.start_ms),
+                "end": ms_to_datetime(time_range.end_ms),
+            },
+        )
+
     def good_at(self, symbol: str, ts: Iterable[int]) -> dict[int, dict[str, Candle]]:
         wanted = [ms_to_datetime(t) for t in ts]
         if not wanted:
