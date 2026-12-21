@@ -752,3 +752,15 @@ def test_huge_ids_are_422_not_500(client: ad.Api) -> None:
     assert r.status_code == 422
     r = client.post("/v1/alerts/inbox/read", json={"ids": [2**64]}, headers=A)
     assert r.status_code == 422
+
+
+def test_email_channel_follows_account_address(client: ad.Api) -> None:
+    """Recenzja PR 2, U6: po zmianie e-maila konta „Odśwież adres” zastępuje stary kanał."""
+    store = bot_of(client)
+    first = email_channel(client, A)
+    store.emails[ad.ALICE] = "nowy@example.test"
+    second = email_channel(client, A)
+    items = client.get("/v1/alerts/channels", headers=A).json()["items"]
+    emails = [c for c in items if c["kind"] == "email"]
+    assert len(emails) == 1
+    assert emails[0]["id"] == second["id"] != first["id"]
