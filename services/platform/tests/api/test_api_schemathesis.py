@@ -38,6 +38,7 @@ from api_data import (
 from hypothesis import HealthCheck, settings
 from test_api_brain import write_sample
 from test_api_chat import MemoryLimits
+from test_api_onchain import fake_service
 
 from goatcash.http_api.app import create_app
 from goatcash.http_api.chat import new_chat
@@ -106,8 +107,10 @@ E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAss
 E19_SHADOW = {"getShadowMode", "getAssetVolatility"}
 # Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo
 E20_BRAIN = {"getBrainDataStatus"}
+# E18 (rozmowa 11): skaner tokenów Solana, tylko dla zalogowanych (atrapa skanera)
+E18_ONCHAIN = {"getOnchainToken"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
-AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
+AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/onchain")
 ALL = (
     E6_OPERATIONS
     | E7_OPERATIONS
@@ -122,7 +125,9 @@ ALL = (
     | E19A_OPERATIONS
     | E19_SHADOW
     | E20_BRAIN
+    | E18_ONCHAIN
 )
+APP.state.onchain = fake_service()
 schema = conformance_schema(APP)
 
 
