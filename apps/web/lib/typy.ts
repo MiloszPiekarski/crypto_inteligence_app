@@ -73,3 +73,17 @@ export type AdminDqItem = S["AdminDqItem"];
 export type AuditList = S["AuditList"];
 export type QuarterlyLedger = S["QuarterlyLedger"];
 export type QuarterlyLedgerEntry = S["QuarterlyLedgerEntry"];
+// E13 (rozmowa 08): alerty użytkownika (reguły, kanały, ustawienia, skrzynka, wypisanie)
+export type AlertRule = S["AlertRule"];
+export type AlertRuleList = S["AlertRuleList"];
+export type RuleInput = S["RuleInput"];
+export type RulePatch = S["RulePatch"];
+export type NotificationChannel = S["NotificationChannel"];
+export type ChannelKind = S["NotificationChannel"]["kind"];
+export type ChannelInput = S["ChannelInput"];
+export type TelegramLinkCode = S["TelegramLinkCode"];
+export type PushKey = S["PushKey"];
+export type AlertSettings = S["AlertSettingsBody"];
+export type AlertInbox = S["Inbox"];
+export type AlertInboxEntry = S["InboxEntry"];
+export type UnsubscribeResult = S["UnsubscribeResult"];

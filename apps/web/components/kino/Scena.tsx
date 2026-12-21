@@ -1318,6 +1318,8 @@ export function Scena({
   // prywatności na tle Konta; zakładkę odróżnia adres strony
   const naSygnalach = klucz?.split("?")[0] === "/sygnaly";
   const naMozgu = klucz?.split("?")[0] === "/mozg";
+  // Alerty (E13, rozmowa 08) stoją na tle Konta; zakładkę odróżnia adres strony
+  const naAlertach = klucz?.split("?")[0] === "/alerty";
 
   // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
   useEffect(() => {
@@ -1444,6 +1446,11 @@ export function Scena({
                   <span className="kino-nawigacja__zakladka">Zapytaj rynek</span>
                 </Link>
               </li>
+              <li>
+                <Link href="/alerty" aria-current={naAlertach ? "page" : undefined}>
+                  <span className="kino-nawigacja__zakladka">Alerty</span>
+                </Link>
+              </li>
             </ul>
           </nav>
           <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} />
@@ -1459,7 +1466,7 @@ export function Scena({
           <Link
             href="/konto"
             className="kino-konto"
-            aria-current={miejsce === "konto" ? "page" : undefined}
+            aria-current={miejsce === "konto" && !naAlertach ? "page" : undefined}
             aria-label="Moje konto"
             title="Moje konto"
           >

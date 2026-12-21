@@ -191,6 +191,16 @@ export const WIDOKI: Record<string, Widok> = {
       odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Mózg AI$/ }),
     },
   },
+  // E13 (rozmowa 08): Alerty na tle Konta; stan bez sesji (zalogowany w e2e/alerty.spec.ts)
+  "alerty/page.tsx": { adres: "/alerty", scenariusze: ["dane"] },
+  "alerty/loading.tsx": {
+    adres: "/alerty",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/rynek",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Alerty$/ }),
+    },
+  },
   "aktywa/[id]/loading.tsx": {
     adres: `/aktywa/${BTC}`,
     scenariusze: ["wolno"],
