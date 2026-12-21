@@ -10,6 +10,10 @@
 // Nazwa pamięci zawiera skrót `offline.html` (sprawdza go test/pwa-wersja.test.ts): zmiana
 // strony offline albo podbicie numeru daje nową pamięć, a stara znika w `activate`.
 // Awaryjne wyłączenie workera: docs/gates/G12.md, „Service worker: wyłączenie awaryjne”.
+// Web Push alertów (E13, rozmowa 08, uzgodnienie z rozmową 07, docs/produkt/stan/08.md):
+// powiadomienie bez treści (serwer push nie widzi alertu, worker nie ma tokenu API), więc
+// pokazujemy ogólne „Nowe alerty”; kliknięcie otwiera albo przenosi kartę na `/alerty`.
+// Bez `fetch` i bez pamięci.
 const WERSJA = "goatcash-1-0c284d6dcb8c";
 const OFFLINE = "/offline.html";
 const POCZATKOWE = [OFFLINE, "/ikona-192.png"];
@@ -71,4 +75,34 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (adres.pathname.startsWith("/_next/static/")) event.respondWith(statyczny(request));
+});
+
+const ALERTY = "/alerty";
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    self.registration.showNotification("GoatCash: nowe alerty", {
+      body: "Zobacz alerty w panelu.",
+      icon: "/ikona-192.png",
+      tag: "goatcash-alerty",
+      renotify: true,
+      data: { url: ALERTY },
+    }),
+  );
+});
+
+async function otworzAlerty() {
+  const karty = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const karta of karty) {
+    if (new URL(karta.url).origin !== self.location.origin) continue;
+    const przeniesiona =
+      new URL(karta.url).pathname === ALERTY ? karta : await karta.navigate(ALERTY);
+    return (przeniesiona ?? karta).focus();
+  }
+  return self.clients.openWindow(ALERTY);
+}
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(otworzAlerty());
 });
