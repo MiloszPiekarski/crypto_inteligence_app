@@ -272,6 +272,10 @@ i detektor znikających zleceń w `features`; workflow `lab-report.yml`. Testy l
 PR po scaleniu #434: najpierw M43 (E20a), potem M2 (E20b). Dalej: przebieg `lab-report` na
 serwerze po wdrożeniu, raport, `G20b.yaml` z niezależnym recenzentem. Kontrola nocna 21.12:
 bez błędów (stream, derywaty, likwidacje REST, historia do 2020-01, 4 dni Parquet).
+**M3 rozpoczęty (21.12.2026, decyzja M52):** moduł `goatcash.brain`: etykiety w R zgodne
+z silnikiem M2, skanery czterech rodzin, epizody, dowód historyczny (shrinkage, bootstrap
+stacjonarny, Holm), ACI, detektor nowości (Isolation Forest + z-score), zespół 20 modeli
+kwantylowych. Dalej: kalibracja, meta-labeling, klasy, okna z embargiem, `G20c.yaml`.
 G20a domykamy 24.12.2026 raportem tygodnia.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
