@@ -60,9 +60,14 @@ test("service worker przejmuje stronę; bez sieci „Brak połączenia”, z sie
   await expect(page.getByRole("heading", { level: 1, name: "Przegląd rynku" })).toBeVisible();
 
   await context.setOffline(true);
-  await page.goto("/metody", { waitUntil: "commit" });
+  await page.goto("/metody", { waitUntil: "commit" }).catch(() => undefined);
+  // co pokazała przeglądarka bez sieci (diagnostyka Firefox w G12: wiersz w raporcie bramki)
+  const pokazane = await page
+    .evaluate(() => `${document.title} @ ${location.href}`)
+    .catch((e: Error) => `brak strony: ${e.message.split("\n")[0]}`);
   await expect(
     page.getByRole("heading", { level: 1, name: "Brak połączenia z internetem" }),
+    `strona bez sieci: ${pokazane}`,
   ).toBeVisible();
   await expect(page.getByText("To nie jest porada inwestycyjna.")).toBeVisible();
 

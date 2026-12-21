@@ -118,11 +118,13 @@ test("klawiatura: pominięcie nawigacji, fokus widoczny, wiersz tabeli dostępny
   await expect(page).toHaveURL(new RegExp(`/aktywa/${BTC}$`));
 });
 
-/** Naciska Tab, aż fokus trafi na element (tylko klawiatura, bez `focus()` i myszy). */
-async function tabDo(page: Page, cel: Locator, maks = 250): Promise<void> {
+/** Naciska Tab (albo Shift+Tab: `wstecz`), aż fokus trafi na element (tylko klawiatura, bez
+ * `focus()` i myszy). Do nagłówka sceny wstecz: Firefox po końcu strony oddaje fokus
+ * interfejsowi przeglądarki i nie wraca na początek (G12, E12-8). */
+async function tabDo(page: Page, cel: Locator, maks = 250, wstecz = false): Promise<void> {
   for (let i = 0; i < maks; i++) {
     if (await cel.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(wstecz ? "Shift+Tab" : "Tab");
   }
   const fokus = await page.evaluate(() => {
     const e = document.activeElement;
@@ -163,7 +165,12 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeVisible();
   // Z4: Laboratorium z nawigacji, strategia strzałką, test klawiszem Enter
   // zakładka w nawigacji sceny: „Laboratorium strategii” (poprawki interfejsu 10.12.2026)
-  await tabDo(page, naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }));
+  await tabDo(
+    page,
+    naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }),
+    250,
+    true,
+  );
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
   await gotowyWidok(page);
