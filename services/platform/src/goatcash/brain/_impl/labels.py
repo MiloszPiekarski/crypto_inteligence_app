@@ -1,0 +1,150 @@
+"""Etykieta potrójnej bariery w R na świecach 1 min (Mózg AI, krok M3, karta M3 pkt 2).
+
+Uogólnienie `signals/_impl/barriers.py` (E19) w nowym pliku: zamiast barier w σ stop = 1 R
+(odległość wejścia od stopu kandydata), cel = `target_r` R (asymetryczny, z rodziny), limit
+czasu w minutach, koszty w R. Te same zasady co silnik minutowy M2 (`backtest`):
+
+- wejście: otwarcie pierwszej minuty zaczynającej się nie wcześniej niż `decided_ms +
+  latency_ms` (chwila decyzji = chwila poznania świecy, archiwum t + 65 s, M44);
+- bariery sprawdzane od minuty wejścia (otwarcie minuty to pierwsza cena po wejściu);
+- stop: otwarcie za stopem (luka) = wyjście po otwarciu, dotknięcie = wyjście po stopie;
+- cel: cena musi przejść przez cel (limit, kolejka), wyjście po celu z prowizją maker;
+- świeca z obiema barierami = stop;
+- koniec czasu: wyjście po zamknięciu ostatniej minuty limitu;
+- koszty: prowizja taker na wejściu i na wyjściu stopem albo czasem, maker na celu, plus
+  poślizg `slippage` (ułamek ceny) na stronach taker; w R = koszt / ryzyko na jednostkę.
+
+Etykieta jest znana po poznaniu minuty wyjścia (`known_ms` = jej początek + 65 s): trening
+może jej użyć tylko, gdy `known_ms` ≤ początek okna walidacji (decyzja M17).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+import numpy as np
+import numpy.typing as npt
+
+MINUTE_MS = 60_000
+KNOWN_AFTER_MS = MINUTE_MS + 5_000  # decyzja M44
+FloatArray = npt.NDArray[np.float64]
+IntArray = npt.NDArray[np.int64]
+Side = Literal["long", "short"]
+Reason = Literal["target", "stop", "time", "invalid", "unknown"]
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """Kandydat skanera: kierunek, stop i parametry rodziny (skaner nie decyduje)."""
+
+    family: str
+    side: Side
+    decided_ms: int  # chwila poznania danych, na których skaner go zgłosił
+    reference: float  # cena odniesienia skanera (zamknięcie minuty decyzji)
+    stop: float
+    target_r: float
+    max_minutes: int
+
+
+@dataclass(frozen=True, slots=True)
+class Costs:
+    taker: float = 0.0005
+    maker: float = 0.0002
+    slippage: float = 0.0003  # na stronę taker (ułamek ceny)
+
+
+@dataclass(frozen=True, slots=True)
+class RLabel:
+    reason: Reason
+    entry_ms: int
+    entry: float
+    exit_ms: int
+    exit: float
+    risk: float  # |wejście − stop| na jednostkę
+    r_gross: float
+    cost_r: float
+    known_ms: int
+
+    @property
+    def r_net(self) -> float:
+        return self.r_gross - self.cost_r
+
+
+@dataclass(frozen=True, slots=True)
+class MinuteBars:
+    """Kolumny świec jednej pary, posortowane po `ts`, bez powtórzeń."""
+
+    ts: IntArray
+    open: FloatArray
+    high: FloatArray
+    low: FloatArray
+    close: FloatArray
+
+    def __post_init__(self) -> None:
+        n = len(self.ts)
+        if any(len(a) != n for a in (self.open, self.high, self.low, self.close)):
+            raise ValueError("kolumny świec różnej długości")
+        if n > 1 and not bool(np.all(np.diff(self.ts) > 0)):
+            raise ValueError("świece nieposortowane albo z powtórzeniem")
+
+
+def _none(reason: Reason, cand: Candidate) -> RLabel:
+    return RLabel(reason, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, cand.decided_ms)
+
+
+def label_r(
+    bars: MinuteBars, cand: Candidate, costs: Costs = Costs(), latency_ms: int = 500
+) -> RLabel:
+    long = cand.side == "long"
+    start = int(np.searchsorted(bars.ts, cand.decided_ms + latency_ms, side="left"))
+    if start >= len(bars.ts):
+        return _none("unknown", cand)
+    entry = float(bars.open[start])
+    risk = entry - cand.stop if long else cand.stop - entry
+    if risk <= 0 or cand.target_r <= 0:
+        return _none("invalid", cand)  # stop już przekroczony przy wejściu
+    target = entry + cand.target_r * risk if long else entry - cand.target_r * risk
+    last = start + cand.max_minutes - 1
+    if last >= len(bars.ts):
+        return _none("unknown", cand)  # limit czasu poza danymi: wynik nieznany
+    reason: Reason = "time"
+    exit_i, exit_price = last, float(bars.close[last])
+    for i in range(start, last + 1):
+        o, h, low = float(bars.open[i]), float(bars.high[i]), float(bars.low[i])
+        if long:
+            if i > start and o <= cand.stop:
+                reason, exit_i, exit_price = "stop", i, o
+                break
+            if low <= cand.stop:
+                reason, exit_i, exit_price = "stop", i, cand.stop
+                break
+            if h > target:
+                reason, exit_i, exit_price = "target", i, target
+                break
+        else:
+            if i > start and o >= cand.stop:
+                reason, exit_i, exit_price = "stop", i, o
+                break
+            if h >= cand.stop:
+                reason, exit_i, exit_price = "stop", i, cand.stop
+                break
+            if low < target:
+                reason, exit_i, exit_price = "target", i, target
+                break
+    move = exit_price - entry if long else entry - exit_price
+    exit_fee = costs.maker if reason == "target" else costs.taker
+    exit_slip = 0.0 if reason == "target" else costs.slippage
+    cost = entry * (costs.taker + costs.slippage) + exit_price * (exit_fee + exit_slip)
+    exit_ms = int(bars.ts[exit_i])
+    return RLabel(
+        reason,
+        int(bars.ts[start]),
+        entry,
+        exit_ms,
+        exit_price,
+        risk,
+        move / risk,
+        cost / risk,
+        exit_ms + KNOWN_AFTER_MS,
+    )
