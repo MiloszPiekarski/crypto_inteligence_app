@@ -130,3 +130,21 @@ def test_monte_carlo_permutation_keeps_sum_and_bounds() -> None:
     assert blocks.drawdown_p95 > 0
     again = monte_carlo_drawdown(pnl, runs=2_000, seed=3)
     assert again == res  # ten sam zarodek → ten sam wynik
+
+
+def test_expected_max_sharpe_matches_monte_carlo_on_synthetic_trials() -> None:
+    """DSR na danych syntetycznych: średnie maksimum Sharpe'a z N prób bez przewagi
+    (Sharpe ~ N(0, V)) = oczekiwane maksimum z wzoru (±2%); rośnie z liczbą prób."""
+    rng = np.random.default_rng(11)
+    var = 0.04
+    # wzór Baileya to przybliżenie asymptotyczne: przy N = 10 odchyłka ok. 2,5%, maleje z N
+    for n, tol in ((10, 0.03), (100, 0.02), (1_000, 0.02)):
+        draws = rng.normal(0, math.sqrt(var), size=(20_000, n)).max(axis=1)
+        assert float(draws.mean()) == pytest.approx(expected_max_sharpe(n, var), rel=tol)
+    assert (
+        expected_max_sharpe(10, var)
+        < expected_max_sharpe(100, var)
+        < expected_max_sharpe(1000, var)
+    )
+    # ten sam Sharpe przy większej liczbie prób daje mniejszy DSR
+    assert dsr(0.1, 1_000, 0.0, 3.0, 10, 0.001) > dsr(0.1, 1_000, 0.0, 3.0, 1_000, 0.001)

@@ -206,3 +206,40 @@ def test_no_look_ahead_future_bars_do_not_change_past(
         return [(f.fill.ts_ms, f.fill.price) for f in res.fills if f.fill.ts_ms < T0 + cut * M]
 
     assert run(tail_a) == run(tail_b)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    closes=st.lists(st.integers(90, 110), min_size=6, max_size=30),
+    plan=st.lists(st.tuples(st.integers(0, 29), st.booleans(), st.integers(1, 5)), max_size=8),
+    latency=st.sampled_from([0, 500, 70_000]),
+)
+def test_random_market_orders_equal_independent_recompute(
+    closes: list[int], plan: list[tuple[int, bool, int]], latency: int
+) -> None:
+    """Losowe zlecenia market (bez kosztów): każde wypełnia się po otwarciu pierwszej minuty
+    zaczynającej się nie wcześniej niż decyzja + opóźnienie; kapitał na końcu = niezależne
+    przeliczenie z przepływów gotówki i ostatniego zamknięcia."""
+    bars = [bar(i, str(c), str(c + 2), str(c - 2), str(c + 1)) for i, c in enumerate(closes)]
+    orders: dict[int, list[Order]] = {}
+    for i, buy, q in plan:
+        if i < len(bars):
+            orders.setdefault(i, []).append(Order(BTC, "buy" if buy else "sell", "market", D(q)))
+    zero = FeeTable([FeeRate("okx", "perp", D(0), D(0), "https://www.okx.com/fees", "2026-12-20")])
+    res = MinuteEngine(zero, sqrt_params=NO_IMPACT, latency_ms=latency).run(bars, Script(orders))
+    cash, pos = D(0), D(0)
+    expected_fills: list[tuple[int, Decimal, Decimal]] = []
+    for i in sorted(orders):
+        active = bars[i].known_at_ms + latency
+        nxt = next((b for b in bars if b.ts_ms >= active), None)
+        for o in orders[i]:
+            if nxt is None:
+                continue
+            sign = 1 if o.side == "buy" else -1
+            cash -= sign * o.qty * nxt.open
+            pos += sign * o.qty
+            expected_fills.append((nxt.ts_ms, nxt.open, o.qty))
+    got = sorted((f.fill.ts_ms, f.fill.price, f.fill.qty) for f in res.fills)
+    assert got == sorted(expected_fills)
+    last_close = bars[-1].close
+    assert res.equity[-1][1] == cash + pos * last_close

@@ -1451,6 +1451,7 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
         assert flag in runs
     assert runs.count(" -v ") == 2
     assert "for exchange in okx bybit; do" in runs
+    assert "set -o pipefail" in runs  # błąd ssh nie znika za `tee` (recenzja G20b, uwaga 1)
     assert "--market perp" in runs
     assert "${{" not in runs
     key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]

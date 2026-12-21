@@ -14,6 +14,7 @@ W1), Sharpe na transakcję, PSR i DSR. Brak przewagi raportujemy tak samo jak pr
 from __future__ import annotations
 
 import argparse
+import hashlib
 import heapq
 import itertools
 import json
@@ -101,24 +102,43 @@ def sqrt_params(frame: pl.DataFrame, half_spread: Decimal = DEFAULT_HALF_SPREAD)
     return SqrtParams(half_spread, Decimal(repr(sigma)), Decimal(repr(max(volume, 1.0))))
 
 
-def funding_events(root: Path, instrument: Instrument, frame: pl.DataFrame) -> list[FundingEvent]:
-    """Funding z archiwum derywatów; cena znaku = zamknięcie minuty rozliczenia z historii
-    (archiwum nie ma ceny znaku; różnica rzędu ułamka procenta wartości płatności)."""
+def funding_events(
+    root: Path, instrument: Instrument, frame: pl.DataFrame
+) -> tuple[list[FundingEvent], int]:
+    """Funding z archiwum derywatów i liczba stawek pominiętych (minuta rozliczenia bez świecy
+    w historii, więc bez ceny znaku). Cena znaku = zamknięcie minuty rozliczenia (archiwum nie
+    ma ceny znaku; różnica rzędu ułamka procenta wartości płatności)."""
     path = root / "derivs" / instrument.exchange / "funding" / f"{instrument.symbol}.parquet"
     if instrument.market != "perp" or not path.is_file():
-        return []
+        return [], 0
     funding = (
         pl.read_parquet(path)
         .select("ts_ms", "value")
         .drop_nulls()
         .with_columns((pl.col("ts_ms") - pl.col("ts_ms") % 60_000).alias("minute"))
     )
+    start, end = int(frame["ts_ms"][0]), int(frame["ts_ms"][-1]) + 60_000
+    inside = funding.filter((pl.col("ts_ms") >= start) & (pl.col("ts_ms") < end))
     marks = frame.select(pl.col("ts_ms").alias("minute"), pl.col("close"))
-    joined = funding.join(marks, on="minute", how="inner").sort("ts_ms")
-    return [
+    joined = inside.join(marks, on="minute", how="inner").sort("ts_ms")
+    events = [
         FundingEvent(instrument, int(ts), Decimal(repr(float(v))), Decimal(repr(float(c))))
         for ts, v, _, c in joined.iter_rows()
     ]
+    return events, inside.height - joined.height
+
+
+def data_hash(root: Path, exchange: str, market: str, symbol: str) -> str:
+    """SHA-256 treści plików historii pary (i fundingu), nie opisu."""
+    digest = hashlib.sha256()
+    files = sorted((root / exchange / market / symbol).glob("*.parquet"))
+    funding = root / "derivs" / exchange / "funding" / f"{symbol}.parquet"
+    if market == "perp" and funding.is_file():
+        files.append(funding)
+    for path in files:
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,13 +216,11 @@ def run_pair(  # noqa: PLR0913, PLR0917
 ) -> dict[str, Any]:
     frame = load_history(root, exchange, market, symbol)
     instrument = Instrument(exchange, symbol, "perp" if market == "perp" else "spot")
-    funding = funding_events(root, instrument, frame)
+    funding, skipped = funding_events(root, instrument, frame)
     params = sqrt_params(frame)
     period = (int(frame["ts_ms"][0]), int(frame["ts_ms"][-1]) + 60_000)
-    data_hash = f"{exchange}/{market}/{symbol}:{frame.height}:{period[0]}:{period[1]}"
-    trial = Trial(
-        family.name, f"{exchange}-{market}-{symbol}", family.params, period, code, data_hash
-    )
+    digest = data_hash(root, exchange, market, symbol)
+    trial = Trial(family.name, f"{exchange}-{market}-{symbol}", family.params, period, code, digest)
 
     def go() -> list[tuple[int, float]]:
         engine = MinuteEngine(
@@ -216,8 +234,11 @@ def run_pair(  # noqa: PLR0913, PLR0917
         result = engine.run(events, family.build(instrument, risk), presorted=True)
         return trip_r(result.book.trips, risk)
 
-    _, r = run_trial(registry, trial, go, summarize)
-    return summarize(r)
+    def metrics(r: list[tuple[int, float]]) -> dict[str, Any]:
+        return {**summarize(r), "funding_events": len(funding), "funding_skipped": skipped}
+
+    number, r = run_trial(registry, trial, go, metrics)
+    return {**metrics(r), "trial": number}
 
 
 def render_markdown(report: dict[str, Any]) -> str:
@@ -228,12 +249,17 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"{report['risk']} USDT; prowizje VIP 0; model bez arkusza (prawo pierwiastka); "
         "krachy ×10.",
         "",
+        "PSR i DSR to diagnostyka Sharpe'a transakcji, nie „pewność przewagi” z zasady W1 "
+        "(ADR-0012); strategie odniesienia nie dają kart A/B.",
+        "",
     ]
     for family, data in report["families"].items():
         lines += [
             f"## {family}",
             "",
-            f"Prób w rejestrze: {data['n_trials']}; DSR najlepszej próby: {data['dsr']}",
+            f"Prób rodziny w rejestrze: {data['n_trials']}; wariancja Sharpe'a prób: "
+            f"{data['var_sharpe']}; DSR najlepszej pary przebiegu ({data['dsr_trial']}): "
+            f"{data['dsr']}",
             "",
             "| Para | Transakcje | Suma R | Średnia R | Wygrane | Śr. wygrana | Śr. strata"
             " | Obsunięcie R | PSR |",
@@ -245,6 +271,9 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"| {name} | {s['trades']} | {s['sum_r']} | {s['mean_r']} | {s['win_rate']} | "
                 f"{s['avg_win_r']} | {s['avg_loss_r']} | {s['max_dd_r']} | {s['psr']} |"
             )
+        if data["missing"]:
+            lines += ["", "Brak historii (pominięte, bez wpisu w rejestrze):", ""]
+            lines += [f"- {k}: {v}" for k, v in sorted(data["missing"].items())]
         lines += ["", "Według lat (suma R / transakcje, wszystkie pary):", ""]
         for year, y in sorted(data["years"].items()):
             lines.append(f"- {year}: {y['sum_r']} R w {y['trades']} transakcjach")
@@ -282,11 +311,12 @@ def lab_report(  # noqa: PLR0913
             for year, y in summary["years"].items():
                 years[year]["sum_r"] = round(years[year]["sum_r"] + y["sum_r"], 4)
                 years[year]["trades"] += y["trades"]
-        trial_entries = [e for e in registry.family(family.name) if e["status"] == "ok"]
-        sharpes = [e["metrics"].get("sharpe") for e in trial_entries]
-        dsr_value = None
-        if any(s is not None for s in sharpes):
-            top = max(trial_entries, key=lambda e: e["metrics"].get("sharpe") or -1e9)["metrics"]
+        n_trials = registry.n_trials(family.name)
+        var_trials = registry.sharpe_variance(family.name)
+        current = [(k, v) for k, v in pairs.items() if "error" not in v and v["sharpe"] is not None]
+        best_name, dsr_value = None, None
+        if current:
+            best_name, top = max(current, key=lambda kv: kv[1]["sharpe"])
             try:
                 dsr_value = round(
                     dsr(
@@ -294,15 +324,19 @@ def lab_report(  # noqa: PLR0913
                         int(top["trades"]),
                         float(top.get("skew", 0.0)),
                         float(top.get("kurt", 3.0)),
-                        registry.n_trials(family.name),
-                        registry.sharpe_variance(family.name),
+                        n_trials,
+                        var_trials,
                     ),
                     4,
                 )
             except ValueError:
                 dsr_value = None
         report["families"][family.name] = {
-            "n_trials": registry.n_trials(family.name),
+            # DSR najlepszej pary tego przebiegu; N i wariancja Sharpe'a z całej rodziny
+            # w rejestrze (wszystkie przebiegi i giełdy: ostrożniej, bo większa korekta)
+            "n_trials": n_trials,
+            "var_sharpe": round(var_trials, 8),
+            "dsr_trial": best_name,
             "dsr": dsr_value,
             "pairs": {k: v for k, v in pairs.items() if "error" not in v},
             "missing": {k: v["error"] for k, v in pairs.items() if "error" in v},
@@ -336,8 +370,14 @@ def lab_from_args(argv: Sequence[str] | None = None) -> int:
         risk=args.risk,
     )
     report["seconds"] = round(time.monotonic() - started, 1)
+    incomplete = [
+        name for name, data in report["families"].items() if not data["pairs"] or data["missing"]
+    ]
     sys.stdout.write(
         json.dumps(report, ensure_ascii=False, indent=1) if args.json else render_markdown(report)
     )
     sys.stdout.write("\n")
+    if incomplete:
+        sys.stderr.write(f"raport niepełny (brak par albo historii): {', '.join(incomplete)}\n")
+        return 1
     return 0

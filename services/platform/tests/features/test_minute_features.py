@@ -124,6 +124,11 @@ def test_reference_values_atr_rv_imbalance_to_1e9() -> None:
             (c[-1]["close"] - lows) / (highs - lows), rel=1e-9
         )
     assert last["imb_1"] == pytest.approx(b[-1]["imbalance_1"], rel=1e-12)
+    # nierównowaga = (bid − ask) / (bid + ask) z głębokości ±1% (wartość z `book_1m`, liczona
+    # w `stream.book_metrics`; dokładne przeliczenie na ułamkach: test G20a
+    # test_metrics_match_independent_exact)
+    bd, ad = b[-1]["bid_depth_1"], b[-1]["ask_depth_1"]
+    assert last["imb_1"] == pytest.approx((bd - ad) / (bd + ad), rel=1e-9)
     assert last["rv_1440"] is None  # okno niepełne
     gains = [max(math.log(c[i]["close"] / c[i - 1]["close"]), 0) for i in range(n - 14, n)]
     losses = [max(-math.log(c[i]["close"] / c[i - 1]["close"]), 0) for i in range(n - 14, n)]

@@ -129,6 +129,17 @@ def random_rows(seed: int, n: int = 60) -> list[Row]:
     return rows
 
 
+def test_l08_touch_exactly_at_target_is_not_a_fill_despite_float_error() -> None:
+    """Regresja (Hypothesis, zarodek 5137): short od 101,06, stop 103,08, cel 2 R = 97,02;
+    we float 97,02000000000001, więc dołek 97,02 dawał fałszywe wypełnienie celu."""
+    flat = (101.06, 101.06, 101.06, 101.06)
+    rows = [flat, flat, flat, (100.0, 100.5, 97.02, 98.0)] + [flat] * 3
+    c = Candidate("t", "short", T0 + KNOWN_AFTER_MS, 101.06, 103.08, 2.0, 4)
+    assert label_r(bars_of(rows), c, NO_COST).reason == "time"
+    rows[3] = (100.0, 100.5, 97.01, 98.0)
+    assert label_r(bars_of(rows), c, NO_COST).reason == "target"
+
+
 class EngineBracket:
     """Ta sama transakcja w silniku M2: market, stop i limit (OCO) w chwili decyzji."""
 

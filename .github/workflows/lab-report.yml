@@ -40,7 +40,11 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
       - name: przebieg laboratorium (historia tylko do odczytu, rejestr prób na labdata)
+        # pipefail: błąd ssh, dockera, timeout albo kod 1 raportu (brak par albo historii) oblewa
+        # krok, zamiast zniknąć za `tee` (recenzja G20b, uwaga 1). Uruchamiać po wdrożeniu obrazu
+        # z punktem /data/lab (inaczej nowy wolumen labdata dostałby właściciela root).
         run: |
+          set -o pipefail
           mkdir -p out
           for exchange in okx bybit; do
             ssh goatcash-staging \

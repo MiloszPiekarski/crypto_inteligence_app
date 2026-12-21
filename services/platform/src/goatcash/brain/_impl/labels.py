@@ -21,6 +21,7 @@ może jej użyć tylko, gdy `known_ms` ≤ początek okna walidacji (decyzja M17
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal
 
 import numpy as np
@@ -89,6 +90,16 @@ class MinuteBars:
             raise ValueError("świece nieposortowane albo z powtórzeniem")
 
 
+def _beyond(price: float, level: Decimal, *, above: bool) -> bool:
+    """Czy cena przeszła przez poziom (ściśle). Daleko od granicy porównanie float; przy
+    granicy dokładne (Decimal z zapisu ceny), żeby błąd zaokrąglenia nie dał wypełnienia."""
+    lv = float(level)
+    if abs(price - lv) > 1e-9 * abs(lv):
+        return price > lv if above else price < lv
+    exact = Decimal(repr(price))
+    return exact > level if above else exact < level
+
+
 def _none(reason: Reason, cand: Candidate) -> RLabel:
     return RLabel(reason, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, cand.decided_ms)
 
@@ -104,7 +115,15 @@ def label_r(
     risk = entry - cand.stop if long else cand.stop - entry
     if risk <= 0 or cand.target_r <= 0:
         return _none("invalid", cand)  # stop już przekroczony przy wejściu
-    target = entry + cand.target_r * risk if long else entry - cand.target_r * risk
+    # cel dokładnie (Decimal z zapisu cen): float dawał np. 97,02000000000001 i „przejście”
+    # przez cel przy dołku równym celowi (Hypothesis, zgodność z silnikiem M2)
+    d_entry, d_stop, d_r = (
+        Decimal(repr(entry)),
+        Decimal(repr(cand.stop)),
+        Decimal(repr(cand.target_r)),
+    )
+    d_target = d_entry + d_r * (d_entry - d_stop) if long else d_entry - d_r * (d_stop - d_entry)
+    target = float(d_target)
     last = start + cand.max_minutes - 1
     if last >= len(bars.ts):
         return _none("unknown", cand)  # limit czasu poza danymi: wynik nieznany
@@ -119,7 +138,7 @@ def label_r(
             if low <= cand.stop:
                 reason, exit_i, exit_price = "stop", i, cand.stop
                 break
-            if h > target:
+            if _beyond(h, d_target, above=True):
                 reason, exit_i, exit_price = "target", i, target
                 break
         else:
@@ -129,7 +148,7 @@ def label_r(
             if h >= cand.stop:
                 reason, exit_i, exit_price = "stop", i, cand.stop
                 break
-            if low < target:
+            if _beyond(low, d_target, above=False):
                 reason, exit_i, exit_price = "target", i, target
                 break
     move = exit_price - entry if long else entry - exit_price

@@ -105,20 +105,64 @@ def test_funding_events_use_close_of_settlement_minute(tmp_path: Path) -> None:
     from goatcash.bot_core.api import Instrument  # noqa: PLC0415
 
     write_history(tmp_path, "AAA-USDT", 1, 4)
-    frame = load_history(tmp_path, "okx", "perp", "AAA-USDT")
+    settle = T0 + 8 * 3_600_000
+    missing = T0 + 16 * 3_600_000
+    frame = load_history(tmp_path, "okx", "perp", "AAA-USDT").filter(pl.col("ts_ms") != missing)
     path = tmp_path / "derivs" / "okx" / "funding"
     path.mkdir(parents=True)
-    settle = T0 + 8 * 3_600_000
-    pl.DataFrame(
-        {
-            "ts_ms": [settle + 123, T0 + 10 * 86_400_000],
-            "value": [0.0001, 0.0002],
-            "value_usd": [None, None],
-        }
-    ).write_parquet(path / "AAA-USDT.parquet")
-    events = funding_events(tmp_path, Instrument("okx", "AAA-USDT", "perp"), frame)
-    assert len(events) == 1  # druga stawka poza historią: bez ceny, pominięta
+    rates = {
+        "ts_ms": [settle + 123, missing + 50, T0 + 10 * 86_400_000],
+        "value": [0.0001, 0.0003, 0.0002],
+    }
+    pl.DataFrame(rates).write_parquet(path / "AAA-USDT.parquet")
+    events, skipped = funding_events(tmp_path, Instrument("okx", "AAA-USDT", "perp"), frame)
+    # trzecia stawka poza okresem historii: nie należy do przebiegu; druga bez świecy: pominięta
+    assert len(events) == 1
+    assert skipped == 1
     close = frame.filter(pl.col("ts_ms") == settle)["close"].item()
     assert events[0].mark == Decimal(repr(close))
     assert events[0].rate == Decimal("0.0001")
-    assert funding_events(tmp_path, Instrument("okx", "AAA-USDT", "spot"), frame) == []
+    assert funding_events(tmp_path, Instrument("okx", "AAA-USDT", "spot"), frame) == ([], 0)
+
+
+def test_cli_fails_on_missing_or_empty_history(tmp_path: Path) -> None:
+    write_history(tmp_path, "AAA-USDT", 2, 5)
+    args = ["--history-root", str(tmp_path), "--registry", str(tmp_path / "r.jsonl")]
+    assert lab_from_args([*args, "--symbols", "AAA-USDT", "BRAK-USDT"]) == 1
+    (tmp_path / "bybit" / "perp").mkdir(parents=True)
+    assert lab_from_args([*args, "--exchange", "bybit"]) == 1  # pusta historia giełdy
+    assert lab_from_args([*args, "--symbols", "AAA-USDT"]) == 0
+
+
+def test_markdown_shows_missing_pairs_and_dsr_trial(tmp_path: Path) -> None:
+    write_history(tmp_path, "AAA-USDT", 3, 6)
+    report = lab_report(tmp_path, TrialRegistry(tmp_path / "r.jsonl"), ["AAA-USDT", "BRAK-USDT"])
+    md = lab_markdown(report)
+    assert "Brak historii" in md
+    assert "BRAK-USDT" in md
+    assert "nie „pewność przewagi”" in md
+
+
+def test_dsr_in_report_equals_independent_recompute_from_registry(tmp_path: Path) -> None:
+    from statistics import variance  # noqa: PLC0415
+
+    from goatcash.backtest.api import dsr  # noqa: PLC0415
+
+    write_history(tmp_path, "AAA-USDT", 6, 7)
+    write_history(tmp_path, "BBB-USDT", 6, 8)
+    registry = TrialRegistry(tmp_path / "r.jsonl")
+    lab_report(tmp_path, registry, ["AAA-USDT"])  # starsza próba rodziny
+    report = lab_report(tmp_path, registry, ["AAA-USDT", "BBB-USDT"])
+    for family, data in report["families"].items():
+        entries = [e for e in registry.entries() if e["family"] == family]
+        sharpes = [e["metrics"]["sharpe"] for e in entries if e["metrics"]["sharpe"] is not None]
+        assert data["n_trials"] == len(entries) == 3
+        assert data["var_sharpe"] == pytest.approx(variance(sharpes), abs=1e-8)
+        if data["dsr"] is None:
+            continue
+        pairs = data["pairs"]
+        best = max(pairs, key=lambda k: pairs[k]["sharpe"])
+        assert data["dsr_trial"] == best
+        top = pairs[best]
+        want = dsr(top["sharpe"], top["trades"], top["skew"], top["kurt"], 3, variance(sharpes))
+        assert data["dsr"] == pytest.approx(round(want, 4))
