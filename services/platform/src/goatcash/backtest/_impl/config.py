@@ -262,7 +262,7 @@ def check_plan(
     if (
         isinstance(strategy, EmaCross)
         and (strategy.stop_loss is not None or strategy.take_profit is not None)
-        and not exits.empty
+        and (exits.stop_loss is not None or exits.take_profit is not None)
     ):
         raise ValueError("SL i TP podaj w jednym miejscu: w strategii albo w exits")
     stop = exits.stop_loss

@@ -153,8 +153,9 @@ class Trade:
 
     @property
     def ret(self) -> float:
-        """Zwrot transakcji: zysk netto / wartość otwarcia (kupna dla długiej, sprzedaży
-        dla krótkiej)."""
+        """Zwrot transakcji: zysk netto / gotówka zaangażowana w transakcji: suma kupn
+        pozycji długiej (wejście i dokupienia przy rebalansie), suma sprzedaży krótkiej; bez
+        zmian udziału to wartość otwarcia."""
         base = self.cost if self.side == "long" else self.proceeds
         return self.pnl / base
 
@@ -253,11 +254,17 @@ class _Book:
         self.fee, self.slip = costs.taker_fee, costs.slippage
         self.pos: _Open | None = None
         self.trades: list[Trade] = []
+        self.liquidated = False
 
     def current(self) -> _Open:
         if self.pos is None:
             raise RuntimeError("brak otwartej transakcji")
         return self.pos
+
+    def liquidation_price(self) -> float:
+        """Cena odkupienia pozycji krótkiej (z poślizgiem i prowizją), przy której gotówka po
+        zamknięciu spada do zera."""
+        return self.cash / (-self.q * (1 + self.slip) * (1 + self.fee))
 
     def equity(self, price: float) -> float:
         return self.cash + self.q * price
@@ -285,6 +292,8 @@ class _Book:
         take_profit: float | None,
     ) -> None:
         """Otwarcie z gotówki: udział `weight` (> 0) kapitału, po cenie `price`."""
+        if self.cash <= 0 or self.q != 0:
+            raise RuntimeError("otwarcie bez dodatniej gotówki albo przy otwartej pozycji")
         sign = 1.0 if side == "long" else -1.0
         fill = price * (1 + sign * self.slip)
         self.pos = _Open(
@@ -315,8 +324,13 @@ class _Book:
             dq = (w * c - q * price * (1 - w)) / (price * (1 - w) + w * b)
             self._sell(-dq if w != 0 else q, price)
 
-    def close(self, bar_ms: int, price: float, reason: ExitReason) -> None:
+    def close(self, bar_ms: int, price: float, reason: ExitReason) -> ExitReason:
+        """Zamknięcie po `price`. Pozycja krótka zamknięta po cenie, przy której kapitał
+        ≤ 0 (także po luce w danych), to likwidacja: kapitał 0 i koniec handlu
+        (`liquidated`); zwraca faktyczny powód wyjścia."""
         p = self.current()
+        if self.q < 0 and price >= self.liquidation_price():
+            reason = "liquidation"
         if self.q > 0:
             self._sell(self.q, price)
             fill = price * (1 - self.slip)
@@ -340,6 +354,10 @@ class _Book:
             )
         )
         self.pos = None
+        if self.cash <= 0:  # tylko po pozycji krótkiej (bez dźwigni długa nie schodzi do 0)
+            self.cash = 0.0
+            self.liquidated = True
+        return reason
 
 
 def _size(
@@ -367,7 +385,7 @@ def _size(
     return min(f, limits.max_exposure)
 
 
-def _intrabar(book: _Book, c: Candle, trailing: float | None) -> ExitReason | None:  # noqa: PLR0911
+def _intrabar(book: _Book, c: Candle, trailing: float | None) -> ExitReason | None:
     """SL albo trailing stop (najpierw strata), TP i likwidacja pozycji krótkiej na high/low
     świecy; potem aktualizacja najkorzystniejszej ceny. Zwraca powód wyjścia."""
     p = book.current()
@@ -386,18 +404,19 @@ def _intrabar(book: _Book, c: Candle, trailing: float | None) -> ExitReason | No
         return None
     trail = None if trailing is None else p.extreme * (1 + trailing)
     stop = p.stop if trail is None else trail if p.stop is None else min(p.stop, trail)
-    if stop is not None and c.high >= stop:
-        why = "stop_loss" if stop == p.stop else "trailing_stop"
-        book.close(t, max(c.open, stop), why)
-        return why
+    liq = book.liquidation_price()  # gotówka po odkupieniu = 0
+    level = liq if stop is None else min(stop, liq)
+    if c.high >= level:  # najpierw strata: SL, trailing stop albo likwidacja, potem TP
+        why = (
+            "liquidation"
+            if level == liq and (stop is None or liq < stop)
+            else "stop_loss"
+            if stop == p.stop
+            else "trailing_stop"
+        )
+        return book.close(t, max(c.open, level), why)
     if p.take is not None and c.low <= p.take:
-        book.close(t, p.take, "take_profit")
-        return "take_profit"
-    liq = book.cash / -book.q  # cena, przy której kapitał = 0
-    if c.high >= liq:
-        book.close(t, max(c.open, liq), "liquidation")
-        book.cash = max(book.cash, 0.0)
-        return "liquidation"
+        return book.close(t, p.take, "take_profit")
     p.extreme = min(p.extreme, c.low)
     return None
 
@@ -463,6 +482,8 @@ def simulate(  # noqa: PLR0912, PLR0913, PLR0915 (kroki 2a–2d w jednej pętli,
         ):
             blocked = pos.side
             book.close(t, c.open, "time_limit")
+        if book.liquidated and halted_ms is None:
+            halted_ms = t
         weight = 0.0
         if last_close is not None and prev_eq > 0:
             weight = book.q * last_close / prev_eq
@@ -476,7 +497,9 @@ def simulate(  # noqa: PLR0912, PLR0913, PLR0915 (kroki 2a–2d w jednej pętli,
             side = "long" if w > 0 else "short"
             if book.pos is not None and (w == 0 or book.pos.side != side):
                 book.close(t, c.open, "signal")
-            if w != 0 and book.pos is None:
+            if book.liquidated:
+                halted_ms = t
+            elif w != 0 and book.pos is None:
                 book.open(
                     side=side,
                     weight=abs(w),
@@ -496,7 +519,9 @@ def simulate(  # noqa: PLR0912, PLR0913, PLR0915 (kroki 2a–2d w jednej pętli,
             want = None if target == FLAT else ("long" if target == LONG else "short")
             if book.pos is not None and book.pos.side != want:
                 book.close(t, c.open, "signal")
-            if want is not None and book.pos is None:
+            if book.liquidated:
+                halted_ms = t
+            elif want is not None and book.pos is None:
                 f = _size(sizing, limits, tape.close, stop_loss)
                 if f is None:
                     no_size += 1
@@ -522,7 +547,8 @@ def simulate(  # noqa: PLR0912, PLR0913, PLR0915 (kroki 2a–2d w jednej pętli,
         equity.append(book.equity(c.close))
     if book.pos is not None:
         last = candles[-1]
-        book.close(last.ts_ms, last.close, "end_of_test")
+        if book.close(last.ts_ms, last.close, "end_of_test") == "liquidation":
+            halted_ms = halted_ms or last.ts_ms
         equity[-1] = book.cash
     n = len(candles) - first
     without = (
@@ -563,8 +589,11 @@ def data_start_ms(strategy: StrategyConfig, start_ms: int, sizing: Sizing | None
 
 
 # Wersja kodu silnika w kluczu cache: zmiana zasad symulacji = nowa wartość (E11-7).
-ENGINE_VERSION = "e11-dsl-1"
+ENGINE_VERSION = "e11-dsl-2"
 CACHE_SIZE = 32
+# Limit pamięci cache: łączna liczba świec w wynikach (świece testu i historii reżimu); wynik
+# 3 lat to ok. 26 tys. świec i kilka MB obiektów Pythona (recenzja silnika, uwaga 7).
+CACHE_MAX_BARS = 200_000
 
 
 class ResultCache:
@@ -573,8 +602,9 @@ class ResultCache:
     wersji kodu (`ENGINE_VERSION`), więc poprawka danych albo zmiana silnika daje nowy klucz.
     Oszczędza symulację (czytanie danych zostaje). LRU, najwyżej `CACHE_SIZE` wyników."""
 
-    def __init__(self, size: int = CACHE_SIZE) -> None:
+    def __init__(self, size: int = CACHE_SIZE, max_bars: int = CACHE_MAX_BARS) -> None:
         self._size = size
+        self._max_bars = max_bars
         self._data: OrderedDict[str, BacktestResult] = OrderedDict()
         self._lock = threading.Lock()
         self.hits = 0
@@ -591,7 +621,11 @@ class ResultCache:
         with self._lock:
             self._data[key] = value
             self._data.move_to_end(key)
-            while len(self._data) > self._size:
+            while len(self._data) > 1 and (
+                len(self._data) > self._size
+                or sum(len(r.candles) + len(r.regime_history) for r in self._data.values())
+                > self._max_bars
+            ):
                 self._data.popitem(last=False)
 
 

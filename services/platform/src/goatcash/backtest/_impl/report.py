@@ -73,11 +73,15 @@ def regime_labels(history: Sequence[Candle], candles: Sequence[Candle]) -> list[
     return out
 
 
-def _compound(run: Run, idx: list[int]) -> float:
+def compound_return(run: Run, idx: list[int]) -> float:
+    """Zwrot złożony godzin `idx`; godzina z kapitałem 0 na początku (po likwidacji) ma zwrot
+    0, a spadek z kapitału dodatniego do 0 to −100% całego reżimu."""
     eq = run.equity
     logs = 0.0
     for i in idx:
-        if eq[i] <= 0 or eq[i + 1] <= 0:
+        if eq[i] <= 0:
+            continue
+        if eq[i + 1] <= 0:
             return -1.0
         logs += math.log(eq[i + 1] / eq[i])
     return math.expm1(logs)
@@ -98,8 +102,8 @@ def regime_report(res: BacktestResult) -> list[RegimeStats]:
             RegimeStats(
                 regime=regime,
                 hours=len(idx),
-                strategy_return=_compound(res.run, idx),
-                benchmark_return=_compound(res.benchmark, idx),
+                strategy_return=compound_return(res.run, idx),
+                benchmark_return=compound_return(res.benchmark, idx),
                 trades=len(opened),
                 win_rate=wins / len(opened) if opened else None,
             )

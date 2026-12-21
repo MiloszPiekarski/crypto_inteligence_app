@@ -1479,7 +1479,7 @@
             "type": "string"
           },
           "trade_return": {
-            "description": "zwrot netto transakcji (ułamek)",
+            "description": "zwrot netto transakcji (ułamek): zysk / gotówka zaangażowana (suma kupn pozycji długiej, suma sprzedaży krótkiej; bez rebalansu = wartość otwarcia)",
             "title": "Trade Return",
             "type": "number"
           }

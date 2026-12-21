@@ -121,6 +121,7 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
     take_profit: float | None = None,
     trailing: float | None = None,
     max_hold_hours: int | None = None,
+    max_drawdown_stop: float | None = None,
     fee: float = 0.001,
     slip: float = 0.0005,
     capital: float = 10_000.0,
@@ -138,14 +139,24 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
     blocked: str | None = None
     due: int | None = None
     halted = False
-    eq_prev = capital
+    eq_prev = peak = capital
 
     def close(ms: int, price: float, reason: str) -> None:
-        nonlocal side
+        """Zamknięcie; kapitał przy cenie zamknięcia ≤ 0 (tylko krótka) = likwidacja:
+        kapitał 0, koniec handlu."""
+        nonlocal side, halted
+        if acc.q < 0 and acc.cash + acc.q * price * (1 + slip) * (1 + fee) <= 0:
+            reason = "liquidation"
         acc.trade(-acc.q, price)
         trades.append(DslTrade(entry, ms, reason, side or "", acc.sold - acc.bought))
         acc.bought = acc.sold = 0.0
         side = None
+        if acc.cash <= 0:
+            acc.cash = 0.0
+            halted = True
+
+    def cur() -> str | None:  # strona pozycji (zmieniana przez close/open_)
+        return side
 
     def open_(s: str, w: float, ms: int, o: float) -> None:
         nonlocal side, entry, extreme
@@ -158,12 +169,21 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
     for k in range(first, len(rows)):
         b = rows[k]
         t, o = b.ts_ms, b.open
+        peak = max(peak, eq_prev)
+        if (
+            not halted
+            and max_drawdown_stop is not None
+            and eq_prev <= peak * (1 - max_drawdown_stop)
+        ):
+            halted = True
+            if side is not None:
+                close(t, o, "drawdown_stop")
         if side is not None and max_hold_hours is not None and t - entry >= max_hold_hours * H:
             blocked = side
             close(t, o, "time_limit")
         if rebalance is not None:
             w_target, every, band = rebalance
-            if due is None or t >= due:
+            if not halted and (due is None or t >= due):
                 due = t + every * H
                 w_now = acc.q * rows[k - 1].close / eq_prev if k > 0 else 0.0
                 if abs(w_now - w_target) > band:
@@ -182,10 +202,11 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
                 want = None if target == "flat" else target
                 if side is not None and side != want:
                     close(t, o, "signal")
-                if want is not None and side is None:
+                if want is not None and side is None and not halted:
                     open_(want, fraction, t, o)
         stop, take = lv["stop"], lv["take"]
-        if side == "long":
+        now = cur()
+        if now == "long":
             tr = None if trailing is None else extreme * (1 - trailing)
             lvl = [x for x in (stop, tr) if x is not None]
             st = max(lvl) if lvl else None
@@ -198,21 +219,23 @@ def reference_dsl(  # noqa: PLR0912, PLR0913, PLR0915 (przeliczenie w jednym mie
                 blocked = "long"
             else:
                 extreme = max(extreme, b.high)
-        elif side == "short":
-            tr = None if trailing is None else extreme * (1 + trailing)
-            lvl = [x for x in (stop, tr) if x is not None]
-            st = min(lvl) if lvl else None
-            if st is not None and b.high >= st:
-                why = "stop_loss" if st == stop else "trailing_stop"
-                close(t, max(o, st), why)
-                blocked = "short"
+        elif now == "short":
+            # poziomy straty rosnąco (pierwszy dotknięty przy wzroście ceny); likwidacja tam,
+            # gdzie gotówka po odkupieniu (z kosztami) spada do zera; najpierw strata, potem TP
+            liq = acc.cash / (-acc.q * (1 + slip) * (1 + fee))  # gotówka po odkupieniu = 0
+            losses = [(liq, 1, "liquidation")]
+            if stop is not None:
+                losses.append((stop, 0, "stop_loss"))
+            if trailing is not None:
+                losses.append((extreme * (1 + trailing), 0, "trailing_stop"))
+            level, _, why = min(losses, key=lambda x: (x[0], x[1], x[2] != "stop_loss"))
+            if b.high >= level:
+                close(t, max(o, level), why)
+                if why != "liquidation":
+                    blocked = "short"
             elif take is not None and b.low <= take:
                 close(t, take, "take_profit")
                 blocked = "short"
-            elif acc.cash + acc.q * b.high <= 0:  # kapitał spadłby do zera: likwidacja
-                close(t, max(o, acc.cash / -acc.q), "liquidation")
-                acc.cash = max(acc.cash, 0.0)
-                halted = True
             else:
                 extreme = min(extreme, b.low)
         eq_prev = acc.cash + acc.q * b.close

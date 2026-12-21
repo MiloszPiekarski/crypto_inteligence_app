@@ -549,7 +549,10 @@ class BacktestTrade(Model):
     quantity: float = Field(description="ilość przy otwarciu (dodatnia także dla krótkiej)")
     side: Literal["long", "short"] = Field(description="pozycja długa albo krótka")
     pnl: float = Field(description="zysk netto transakcji po kosztach")
-    trade_return: float = Field(description="zwrot netto transakcji (ułamek)")
+    trade_return: float = Field(
+        description="zwrot netto transakcji (ułamek): zysk / gotówka zaangażowana (suma kupn "
+        "pozycji długiej, suma sprzedaży krótkiej; bez rebalansu = wartość otwarcia)"
+    )
 
 
 class EquityPoint(Model):

@@ -182,3 +182,28 @@ def test_weight_targets_change_side_and_close() -> None:
     assert run.trades[0].quantity == pytest.approx(5.0)
     assert run.final_capital == pytest.approx(1000.0)
     assert all(e == pytest.approx(1000.0) for e in run.equity)
+
+
+def test_regime_after_liquidation_counts_zero_hours_as_zero() -> None:
+    """Po likwidacji kapitał zostaje 0: godziny 0 → 0 mają zwrot 0 (nie −100%)."""
+    from goatcash.backtest._impl.report import compound_return  # noqa: PLC0415
+
+    run = type("R", (), {"equity": (100.0, 50.0, 0.0, 0.0, 0.0)})()
+    assert compound_return(run, [0]) == pytest.approx(-0.5)  # type: ignore[arg-type]
+    assert compound_return(run, [1]) == -1.0  # type: ignore[arg-type]
+    assert compound_return(run, [2, 3]) == 0.0  # type: ignore[arg-type]
+
+
+def test_cache_evicts_by_total_bars() -> None:
+    bars = random_bars(17, 2000, vol=0.01)
+    res = run_backtest(source(bars), PAIR, start_ms=START, end_ms=END, strategy=BuyAndHold())
+    size = len(res.candles) + len(res.regime_history)
+    cache = ResultCache(size=10, max_bars=2 * size)
+    for k in ("a", "b", "c"):
+        cache.put(k, res)
+    assert cache.get("a") is None
+    assert cache.get("b") is res
+    assert cache.get("c") is res
+    one = ResultCache(size=10, max_bars=1)  # pojedynczy wynik zostaje mimo limitu
+    one.put("x", res)
+    assert one.get("x") is res

@@ -390,3 +390,145 @@ def test_check_plan_rejects_inconsistent(
 
 def test_check_plan_accepts_ema_fixed_risk_from_strategy_stop() -> None:
     check_plan(EmaCross(stop_loss=0.05), None, FixedRisk(), Limits())
+
+
+# --- recenzja silnika (docs/recenzje/produkt-06-silnik-recenzja.md): pozycje krótkie ---------
+
+
+def _rising_history(n: int = 6) -> list[RefBar]:
+    """Rosnące zamknięcia przed testem: RSI(2) = 100 ≥ 2, więc sygnał „short” od razu."""
+    return [
+        RefBar(START - (n - i) * H, 100 + i, 100 + i, 100 + i, 100 + i, 1, START - (n - i - 1) * H)
+        for i in range(n)
+    ]
+
+
+SHORT_NOW = Rsi(period=2, oversold=1, overbought=2, direction="short")
+
+
+def _short_run(test: list[RefBar], costs: Costs | None = None, **kw: object):
+    end = test[-1].ts_ms + H
+    return run_backtest(
+        source(_rising_history() + test), PAIR, start_ms=START, end_ms=end, strategy=SHORT_NOW,
+        costs=costs or Costs(taker_fee=0, slippage=0), **kw,  # type: ignore[arg-type]
+    )  # fmt: skip
+
+
+def test_short_stop_above_liquidation_is_liquidation() -> None:
+    """Przypadek A (recenzja): SL 99,9% przy kosztach domyślnych leży powyżej ceny
+    likwidacji (ok. 199,7), więc wzrost do 250 to likwidacja po cenie zerującej kapitał, nie
+    SL po 199,9 z kapitałem ujemnym; potem bez handlu. Bez kosztów (ręcznie): krótka sprzedaż
+    100 szt. po 100, gotówka 20 000, kapitał 0 przy 200; SL 199,9 < 200, więc SL i kapitał 10."""
+    test = [
+        RefBar(START, 100, 100, 100, 100, 1, START + H),
+        RefBar(START + H, 100, 250, 100, 240, 1, START + 2 * H),
+        RefBar(START + 2 * H, 240, 240, 100, 100, 1, START + 3 * H),
+    ]
+    res = _short_run(test, costs=Costs(), exits=Exits(stop_loss=0.999))
+    (tr,) = res.run.trades
+    assert tr.exit_reason == "liquidation"
+    assert 199 < tr.exit_price < 199.9
+    assert res.run.final_capital == 0.0
+    assert min(res.run.equity) >= 0.0
+    assert res.run.halted_ms == START + H
+    free = _short_run(test, exits=Exits(stop_loss=0.999))
+    (tr,) = free.run.trades
+    assert (tr.exit_reason, tr.exit_price) == ("stop_loss", pytest.approx(199.9))
+    assert free.run.final_capital == pytest.approx(10.0)
+    assert free.run.halted_ms is None
+
+
+def test_short_loss_before_take_profit() -> None:
+    """Przypadek B: świeca dotyka i TP (low 80), i ceny likwidacji (high 250): najpierw
+    strata, więc likwidacja, nie TP."""
+    test = [
+        RefBar(START, 100, 100, 100, 100, 1, START + H),
+        RefBar(START + H, 100, 250, 80, 90, 1, START + 2 * H),
+    ]
+    res = _short_run(test, exits=Exits(take_profit=0.1))
+    (tr,) = res.run.trades
+    assert tr.exit_reason == "liquidation"
+    assert res.run.final_capital == 0.0
+
+
+def test_short_gap_close_is_liquidation_and_halts() -> None:
+    """Przypadek D/E: luka 2 h, otwarcie po 300 (kapitał po tej cenie < 0); zamknięcie przez
+    limit czasu na otwarciu to likwidacja: kapitał 0, bez dalszych transakcji (wcześniej:
+    kapitał −10 030 i „długa” pozycja otwarta z ujemnej gotówki)."""
+    test = [
+        RefBar(START, 100, 100, 100, 100, 1, START + H),
+        RefBar(START + 3 * H, 300, 300, 50, 50, 1, START + 4 * H),
+        RefBar(START + 4 * H, 50, 50, 50, 50, 1, START + 5 * H),
+    ]
+    res = _short_run(test, exits=Exits(max_hold_hours=2))
+    (tr,) = res.run.trades
+    assert tr.exit_reason == "liquidation"
+    assert res.run.final_capital == 0.0
+    assert res.run.metrics.max_drawdown >= -1.0
+    assert res.run.metrics.total_return == -1.0
+
+
+def test_check_plan_accepts_ema_stop_with_trailing_and_time() -> None:
+    check_plan(EmaCross(stop_loss=0.05), Exits(trailing_stop=0.03, max_hold_hours=10), None, None)
+
+
+@pytest.mark.parametrize("direction", ["long", "long_short"])
+def test_gaps_and_drawdown_stop_match_reference(direction: str) -> None:
+    """Dane z lukami (zmieniają termin rebalansu, limit czasu i udział) i wyłącznik obsunięcia."""
+    gaps = (450, 451, 452, 900, 1500, 1501)
+    bars = random_bars(51, N, vol=0.015, gaps=gaps)
+    cfg = EmaCross(fast=5, slow=20, direction=direction)  # type: ignore[arg-type]
+    kw = {"exits": Exits(max_hold_hours=20, trailing_stop=0.04)}
+    res = _run(bars, cfg, limits=Limits(max_drawdown_stop=0.15), **kw)
+    hist, wanted = _wanted(bars, cfg)
+    trades, final = reference_dsl(
+        bars, start_ms=START, end_ms=END, history_bars=hist, wanted=wanted, max_hold_hours=20,
+        trailing=0.04, max_drawdown_stop=0.15,
+    )  # fmt: skip
+    _same(res.run.trades, trades)
+    _same_capital(res.run.final_capital, final)
+    res = _run(bars, Rebalance(weight=0.7, every_hours=7, band=0.01))
+    trades, final = reference_dsl(
+        bars, start_ms=START, end_ms=END, history_bars=0, rebalance=(0.7, 7, 0.01)
+    )
+    _same(res.run.trades, trades)
+    _same_capital(res.run.final_capital, final)
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    seed=st.integers(0, 10_000),
+    direction=st.sampled_from(["long", "short", "long_short"]),
+    fraction=st.floats(0.1, 1.0),
+    stop=st.none() | st.floats(0.005, 0.999),
+    take=st.none() | st.floats(0.005, 0.9),
+    trailing=st.none() | st.floats(0.005, 0.5),
+    hold=st.none() | st.integers(1, 200),
+    dd=st.none() | st.floats(0.02, 0.9),
+    vol=st.floats(0.005, 0.06),
+)
+def test_all_exits_random_match_reference(  # noqa: PLR0913, PLR0917
+    seed: int, direction: str, fraction: float, stop: float | None, take: float | None,
+    trailing: float | None, hold: int | None, dd: float | None, vol: float,
+) -> None:  # fmt: skip
+    bars = random_bars(seed, 1200, vol=vol, gaps=(500, 501, 800))
+    cfg = EmaCross(fast=4, slow=12, direction=direction)  # type: ignore[arg-type]
+    start, end = T0 + 300 * H, T0 + 1200 * H
+    res = run_backtest(
+        source(bars), PAIR, start_ms=start, end_ms=end, strategy=cfg,
+        exits=Exits(stop_loss=stop, take_profit=take, trailing_stop=trailing,
+                    max_hold_hours=hold),
+        sizing=FixedFraction(fraction=fraction), limits=Limits(max_drawdown_stop=dd),
+    )  # fmt: skip
+    assert res.run.final_capital >= 0
+    assert min(res.run.equity) >= 0
+    hist = strategy_history_bars(cfg)
+    rows = [b for b in bars if start - hist * H <= b.ts_ms < end]
+    sig = ema_signals([b.close for b in rows], 4, 12)
+    trades, final = reference_dsl(
+        bars, start_ms=start, end_ms=end, history_bars=hist,
+        wanted=[to_target(s, direction) for s in sig], fraction=fraction, stop_loss=stop,
+        take_profit=take, trailing=trailing, max_hold_hours=hold, max_drawdown_stop=dd,
+    )  # fmt: skip
+    _same(res.run.trades, trades)
+    _same_capital(res.run.final_capital, final)

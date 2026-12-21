@@ -1443,7 +1443,7 @@ export interface components {
             side: "long" | "short";
             /**
              * Trade Return
-             * @description zwrot netto transakcji (ułamek)
+             * @description zwrot netto transakcji (ułamek): zysk / gotówka zaangażowana (suma kupn pozycji długiej, suma sprzedaży krótkiej; bez rebalansu = wartość otwarcia)
              */
             trade_return: number;
         };
