@@ -3,9 +3,9 @@
 # G11a), tabela „Testy” karty E11a w roadmapie; wymaganie F-24 (docs/wymagania.yaml).
 # Uruchomienie: make gate G=11a.
 #
-# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). Sprawdzenie `db` (konto
-# bazy learning bez zapisu do tabel limitów, tabela trade_outcomes) celowo pada do kolejnego
-# PR rozmowy 06. Meta-model (L4) i mistrz/pretendent z 14 dniami cienia należą do kroków M3 i M6
+# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). Konto logowania procesu
+# uczenia (z rolą goatcash_learning z migracji 0026) powstaje razem z procesem po tygodniu
+# pomiaru G20a; sprawdzenie `db` dotyczy roli. Meta-model (L4) i mistrz/pretendent z 14 dniami cienia należą do kroków M3 i M6
 # Mózgu AI: tu jest procedura włączania filtra decyzji (z przewagą albo wyłączony) i monitor
 # z automatycznym powrotem, na których te kroki się opierają.
 gate: G11a
@@ -30,7 +30,7 @@ checks:
     name: "import-linter: learning tylko przez api; learning bez bot_core, wykonawcy, kont, API, alertów i sygnałów, także pośrednio (F-24)"
     run: make -s learning-imports-test
   - id: db
-    name: "konto bazy learning bez prawa zapisu do tabel limitów: próba zapisu = odmowa i wpis w audycie; tabela trade_outcomes (F-24)"
+    name: "trade_outcomes: kontrola pól, tylko do dopisywania; rola goatcash_learning pisze wyłącznie do trade_outcomes, zapis tabeli limitów ryzyka (także utworzonej później) = odmowa bazy; odmowa w kodzie z wpisem w audycie w sprawdzeniu loop (F-24)"
     run: make -s learning-db-test
     skip_on_ci_os: [macOS]
     reason: "runnery macOS w GitHub Actions nie mają Dockera; sprawdzenie działa na ubuntu-latest"
