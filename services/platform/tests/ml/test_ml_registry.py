@@ -67,7 +67,7 @@ def test_disabled_without_pin() -> None:
     assert "ml_forecaster" not in {a.name for a in built.agents}
     # pozostali agenci bez zmian; Trend 1.1.0 (E7 pełne) czeka na ponowną kalibrację, gdy
     # config/params.json ma jeszcze parametry wersji 1.0.0
-    trend = set() if "trend" in built.disabled else {"trend"}
+    trend: set[str] = set() if "trend" in built.disabled else {"trend"}
     assert {a.name for a in built.agents} == trend | {
         "risk",
         "regime",
