@@ -265,6 +265,24 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   powłoki, `Makefile`, `gates/`, jobach bramek ani e2e na WebKit), nie powtarzasz macOS,
   tylko zapisujesz to w swoim pliku stanu.
   Pełne bramki macOS biegną i tak na każdym przebiegu `main`.
+- **Kolejka scaleń przez etykietę `scalanie` (od 21.12.2026, prośba rozmowy 05):** `main` wymaga
+  gałęzi aktualnej (strict), CI PR trwa ponad 70 min, a `main` przesuwał się co godzinę, więc
+  21.12 PR-y przenoszone kilka razy nie doczekały zielonego CI na aktualnym head (#450, #448).
+  Zasady (wszystkie rozmowy, Mózg AI, ścieżka sygnałów, Codex, przegląd Dependabota):
+  (1) gałęzi nie aktualizujesz względem `main`, dopóki nie masz etykiety `scalanie`; wcześniej
+  CI ma być skończone i zielone na dotychczasowej bazie (`ci-ok`, `gate-guard`, CodeQL);
+  (2) bierzesz kolejkę: `gh api 'repos/MiloszPiekarski/crypto_inteligence_app/issues?labels=scalanie&state=open' --jq '.[].number'`;
+  pusto: dodajesz `scalanie` swojemu PR, po 60 s sprawdzasz ponownie; gdy etykietę ma kilka
+  otwartych PR-ów, zostaje przy najniższym numerze, reszta ją zdejmuje i czeka;
+  (3) z etykietą: jedna aktualizacja gałęzi (ewentualnie z `macos` na ostatni przebieg),
+  zielone wymagane, scalenie squash w dozwolonym oknie; czerwone CI albo konflikt: zdejmujesz
+  `scalanie` od razu i poprawiasz bez kolejki;
+  (4) etykietę trzymasz najwyżej 2 h; dłużej: 01 pisze do rozmowy, która ją trzyma;
+  (5) czekając, sprawdzasz kolejkę co ok. 5 min, nie częściej; aktualizacji „na zapas” nie ma.
+  Etykieta zostaje na scalonym PR i nie przeszkadza (zapytanie liczy tylko otwarte). Szybsze
+  rozwiązania (kolejka scaleń GitHuba z `merge_group` albo wyłączenie strict) to zmiana
+  ochrony `main` i kontroli bramek: decyzja właściciela, w „Sprawach właściciela” w
+  `stan-pracy.md`.
 
 ## Dependabot
 

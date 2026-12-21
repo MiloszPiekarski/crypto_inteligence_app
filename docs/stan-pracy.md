@@ -818,14 +818,15 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   - **Mózg AI:** scalony #434 (M51); otwarty #459 (M43, laboratorium M2 z G20b, początek M3);
   - **E19:** #453 (S26b, dziennik carry kwartalnego);
   - **Codex:** szkic #414.
-- **21.12.2026, 19:00 UTC:** 5-godzinny limit użycia konta zatrzymał między 14:59 a 16:35 UTC
+- **21.12.2026, 19:00–20:30 UTC:** 5-godzinny limit użycia konta zatrzymał między 14:59 a 16:35 UTC
   rozmowy 02, 03, 04, 07, 09, 10 i Mózg AI; same się nie wznowiły, więc o 18:50 dostały
   wiadomość od 01. 02, 03, 04, 06, 07 i Mózg AI potwierdziły wznowienie. Kolejka macOS:
   26 jobów macOS z PR-ów w kolejce, CI `main` czekało ponad 2 h, wdrożenie 4b43f2a odpadło na
   limicie 120 min; nowa zasada „`macos` tylko na ostatni przebieg” (`koordynacja.md`, „CI
   i wdrożenie”). 03 czeka na zgodę właściciela na scalanie kolejki 8 PR-ów (blokada trybu
   automatycznego sesji, nie obchodzimy jej). #452 (E7) wchodzi po 24.12 16:00 UTC, bo dokłada
-  pracy do cogodzinnego przebiegu workera; narrator bierze `BASELINES` z fuzji (#448).
+  pracy do cogodzinnego przebiegu workera; narrator bierze `BASELINES` z fuzji (#448). Kolejka scaleń przez
+  etykietę `scalanie` od 20:30 UTC (prośba 05: PR-y przenoszone kilka razy nie doczekały CI).
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
@@ -868,7 +869,13 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      każdym scaleniu (np. #406: 5 razy), ale najpierw rozmowa 01 musi dodać wyzwalacz
      `merge_group` w `ci.yml` i rozwiązać `gate-guard` (przy kolejce nie ma etykiet PR), z
      niezależnym recenzentem; dopiero wtedy włączenie w Settings → Rules → `main-protection`;
-     bezpłatne, odwracalne;
+     bezpłatne, odwracalne. Od 21.12.2026 tymczasowo działa ręczna kolejka przez etykietę
+     `scalanie` (`koordynacja.md`): jedno scalenie na ok. 75 min, bez wyścigów. Szybsza
+     możliwość, też do decyzji właściciela: wyłączyć w `main-protection` wymóg gałęzi aktualnej
+     (strict). Wtedy zielony PR scala się od razu, a pełne CI na `main` i wdrożenie tylko po
+     zielonym `ci-ok` łapią skutki kolizji dwóch PR-ów. Ryzyko: czerwony `main` do czasu
+     poprawki. Odwracalne jednym kliknięciem, bezpłatne. Rekomendacja 01: zostać przy etykiecie
+     `scalanie`, dopóki nie ma kolejki GitHuba;
   6. plik `.claude/settings.json` (lista dozwolonych poleceń dla sesji w chmurze): tryb Auto
      zablokował asystentowi jego zapis; rekomendacja: opcjonalny (w trybie Auto zmienia
      niewiele), komendy w rozmowie 01 z 20.12; 0 zł; odwracalne (usunięcie pliku);
