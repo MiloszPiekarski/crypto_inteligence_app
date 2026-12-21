@@ -26,6 +26,7 @@ from typing import Any, cast
 import lightgbm as lgb
 import numpy as np
 
+from goatcash.ml._impl.labels import horizon_name
 from goatcash.ml._impl.models import (
     BASE_PARAMS,
     P_MAX,

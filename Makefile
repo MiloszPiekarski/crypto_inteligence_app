@@ -129,6 +129,14 @@ agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend
 
 .PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
 
+.PHONY: ml-horizons-test ml-inference-test
+
+ml-horizons-test: ## ML: horyzonty 4 h i 7 d (etykiety, purging, artefakt, agenci) (G8)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_horizons.py -k "not inference"
+
+ml-inference-test: ## ML: inferencja z SHAP, 150 par × 3 horyzonty ≤ 10 s (G8)
+	uv run pytest --no-cov -s services/platform/tests/ml/test_ml_horizons.py -k inference
+
 agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
 

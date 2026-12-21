@@ -509,6 +509,8 @@ jobs:
           - "4"
           # 7: rozmowa 04 ścieżki produktu (E7 pełne, docs/produkt/stan/04.md); raport 14 dni
           - "7"
+          # 8: rozmowa 04 (E8 pełne); tryb cienia i dryf z M6 Mózgu AI (po G21c)
+          - "8"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

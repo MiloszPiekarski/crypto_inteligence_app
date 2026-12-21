@@ -43,11 +43,9 @@ from goatcash.features.api import (
 from goatcash.marketdata.api import HOUR_MS
 from goatcash.ml._impl.labels import (
     HORIZON_HOURS,
-    HORIZON_MS,
-    LABEL_DEFINITION,
-    label_definition,
     direction,
     forward_log_returns,
+    label_definition,
 )
 from goatcash.ml._impl.metrics import auc
 
@@ -131,7 +129,9 @@ class Dataset:
     def digest(self) -> str:
         """SHA-256 zbioru: definicje (cechy, etykieta, wersja fs-1p), bity cech i obu etykiet."""
         h = hashlib.sha256()
-        h.update(f"{label_definition(self.horizon_hours)}|{self.fs_version}|{self.until_ms}|".encode())
+        h.update(
+            f"{label_definition(self.horizon_hours)}|{self.fs_version}|{self.until_ms}|".encode()
+        )
         h.update(("|".join(self.feature_names) + "|").encode())
         h.update(("|".join(str(p) for p in self.pairs) + "|").encode())
         h.update(np.ascontiguousarray(self.pair_idx, dtype="<i4").tobytes())
