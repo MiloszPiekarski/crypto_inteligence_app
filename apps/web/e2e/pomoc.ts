@@ -138,8 +138,10 @@ export const WIDOKI: Record<string, Widok> = {
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
   "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
-  // E18 (rozmowa 11): skaner Solana (stan bez sesji; stany zalogowane w e2e/kino-skaner.spec.ts)
-  "skaner/page.tsx": { adres: "/skaner", scenariusze: ["dane"] },
+  // E18 (rozmowa 11): skaner Solana; bez sesji strona nie woła API, więc dane, pusto i błąd
+  // dają stan „zaloguj się” (stany po zalogowaniu: wynik, niepełny, bez klucza, limit,
+  // awaria API, z axe i telefonem 390 px w e2e/kino-skaner.spec.ts)
+  "skaner/page.tsx": { adres: "/skaner", scenariusze: ["dane", "pusto", "blad"] },
   // audyt końcowy rozszerzenia (K1): polityka prywatności, zakładka na tle Konta
   "prywatnosc/page.tsx": { adres: "/prywatnosc", scenariusze: ["dane"] },
   // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
@@ -183,6 +185,14 @@ export const WIDOKI: Record<string, Widok> = {
     ladowanieZ: {
       start: "/rynek",
       odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Sygnały$/ }),
+    },
+  },
+  "skaner/loading.tsx": {
+    adres: "/skaner",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/rynek",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Skaner Solana$/ }),
     },
   },
   "mozg/loading.tsx": {
