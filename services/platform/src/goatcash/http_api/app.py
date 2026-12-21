@@ -31,6 +31,8 @@ from typing import Any, cast
 import redis
 from fastapi import APIRouter, FastAPI
 from fastapi.openapi.utils import get_openapi
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 from goatcash.agents.api import AnalysisReader, PostgresAnalysisReader
 from goatcash.backtest.api import BacktestData, PostgresBacktestData
@@ -93,6 +95,11 @@ def reader_from_env() -> MarketReader | None:
     return PostgresReader.from_url(url, load_universe().quote.symbol)
 
 
+# Jedna próba na wywołanie (bez ponowień redis-py): przy awarii Valkey limit czasu
+# gniazda jest górną granicą czasu wywołania (#461).
+NO_RETRY = Retry(NoBackoff(), 0)
+
+
 def valkey_from_env(*, listener: bool = False) -> cache.Valkey | None:
     """Klient Valkey z `GOATCASH_VALKEY_URL`. Cache: krótkie limity (wolny albo niedostępny
     Valkey nie spowalnia odpowiedzi z bazy); słuchacz: limit dłuższy niż XREAD BLOCK."""
@@ -100,8 +107,12 @@ def valkey_from_env(*, listener: bool = False) -> cache.Valkey | None:
     if not url:
         return None
     timeout = cache.BLOCK_MS / 1000 + 5 if listener else 0.25
+    # Na ścieżce zapytania bez ponowień: redis-py 8 domyślnie ponawia do 10 razy, więc przy
+    # awarii Valkey jedno wywołanie trwało 4–10 s mimo limitu 0,25 s (#461, test degradacji
+    # E15-6). Słuchacz (osobny wątek) zostaje z domyślnymi ponowieniami.
+    extra: dict[str, Any] = {} if listener else {"retry": NO_RETRY}
     client = redis.Redis.from_url(  # pyright: ignore[reportUnknownMemberType]
-        url, socket_timeout=timeout, socket_connect_timeout=2 if listener else 0.25
+        url, socket_timeout=timeout, socket_connect_timeout=2 if listener else 0.25, **extra
     )
     return cast(cache.Valkey, client)
 
@@ -209,7 +220,7 @@ def ratelimit_from_env() -> RateLimitStore | None:
     if not url:
         return None
     client = redis.Redis.from_url(  # pyright: ignore[reportUnknownMemberType]
-        url, socket_timeout=0.5, socket_connect_timeout=0.5
+        url, socket_timeout=0.5, socket_connect_timeout=0.5, retry=NO_RETRY
     )
     return cast(RateLimitStore, client)
 
