@@ -8,6 +8,7 @@ import {
   pewnePrognozy,
   prognozaFundingu,
   sprawdzenieSlowami,
+  stanNiepotwierdzony,
   szansaDotkniecia,
   szansaSlowami,
   zastrzezenieStopu,
@@ -138,8 +139,9 @@ function Kalkulator({ f }: { f: FutureChart }) {
   const [stop, setStop] = useState("3");
   const ruch = Number(stop.replace(",", ".")) / 100;
   const ok = Number.isFinite(ruch) && ruch > 0 && ruch < 1;
-  const dol = ok ? szansaDotkniecia(f.touch, ruch, "down") : null;
-  const gora = ok ? szansaDotkniecia(f.touch, ruch, "up") : null;
+  const stan = stanNiepotwierdzony(f);
+  const dol = ok && !stan ? szansaDotkniecia(f.touch, ruch, "down") : null;
+  const gora = ok && !stan ? szansaDotkniecia(f.touch, ruch, "up") : null;
   return (
     <div className="stos" data-testid="kalkulator-stopu">
       <h3 className="etykieta-karty">Kalkulator stopu</h3>
@@ -158,7 +160,9 @@ function Kalkulator({ f }: { f: FutureChart }) {
         Kalkulator mierzy zwykły szum ceny, a nie kierunek: to nie jest sygnał ani prognoza.
       </p>
       <p id={`${id}-wynik`} aria-live="polite" data-testid="kalkulator-wynik">
-        {dol && gora ? (
+        {stan ? (
+          stan.szanse
+        ) : dol && gora ? (
           <>
             Przez {f.horizon_hours} h sam zwykły ruch ceny dotknie stopu {procent(ruch)} poniżej
             ceny z szansą <strong>{szansaSlowami(dol)}</strong>, a stopu {procent(ruch)} powyżej
@@ -244,10 +248,12 @@ export function WykresPrzyszlosci({
       </ul>
       <Wykres f={f} sygnal={sygnal} />
       <p data-testid="przyszlosc-opis">
-        {/* S27c: pasmo z mapy kalibracji (w teście ok. 90%), nie surowe „9 na 10 symulacji” */}
+        {/* S27c: pasmo z mapy kalibracji (w teście ok. 90%); S27e: w stanie rynku bez
+            potwierdzenia pokrycie zmierzone w tym stanie zamiast „90%” */}
         Za {f.horizon_hours === 24 ? "24 godziny" : "7 dni"} cena {f.asset}{" "}
-        {f.recalibrated ? "w paśmie 90% (skalibrowanym)" : "w 9 na 10 symulacji"} mieściła się
-        między <span className="liczby">{cenaZLiczby(koniec(0))}</span> a{" "}
+        {stanNiepotwierdzony(f)?.pasmo ??
+          (f.recalibrated ? "w paśmie 90% (skalibrowanym)" : "w 9 na 10 symulacji")}{" "}
+        mieściła się między <span className="liczby">{cenaZLiczby(koniec(0))}</span> a{" "}
         <span className="liczby">{cenaZLiczby(koniec(4))}</span> USDT, a w połowie między{" "}
         <span className="liczby">{cenaZLiczby(koniec(1))}</span> a{" "}
         <span className="liczby">{cenaZLiczby(koniec(3))}</span> USDT (start: cena{" "}

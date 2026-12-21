@@ -3772,6 +3772,17 @@
             "title": "Recalibrated",
             "type": "boolean"
           },
+          "regime_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FutureRegimeCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim)"
+          },
           "sigma_1h": {
             "description": "bieżąca zmienność godzinowa (EWMA)",
             "exclusiveMinimum": 0.0,
@@ -3934,6 +3945,58 @@
           "prices"
         ],
         "title": "FutureLevel",
+        "type": "object"
+      },
+      "FutureRegimeCheck": {
+        "additionalProperties": false,
+        "description": "Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).",
+        "properties": {
+          "coverage_90": {
+            "description": "pokrycie pasma 90% w tym stanie",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage 90",
+            "type": "number"
+          },
+          "days": {
+            "description": "dni testu w tym stanie",
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "regime": {
+            "description": "stan rynku agenta Reżim",
+            "enum": [
+              "trend_up",
+              "trend_down",
+              "range",
+              "high_volatility",
+              "crisis"
+            ],
+            "title": "Regime",
+            "type": "string"
+          },
+          "reliable": {
+            "description": "pokrycie w ±3 pkt i błąd szans ≤ 3 pkt; false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” i nie podaje szans dotknięcia",
+            "title": "Reliable",
+            "type": "boolean"
+          },
+          "touch_max_abs_error": {
+            "description": "największy błąd szansy dotknięcia",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Touch Max Abs Error",
+            "type": "number"
+          }
+        },
+        "required": [
+          "regime",
+          "days",
+          "coverage_90",
+          "touch_max_abs_error",
+          "reliable"
+        ],
+        "title": "FutureRegimeCheck",
         "type": "object"
       },
       "Health": {

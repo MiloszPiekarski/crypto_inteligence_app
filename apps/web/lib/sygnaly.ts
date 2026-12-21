@@ -4,6 +4,7 @@
  * statusów. Liczby pochodzą z API (`/v1/assets/{id}/signal`, `/v1/assets/{id}/future`);
  * tu tylko przeliczenia jednostek i interpolacja, z testami w `sygnaly.test.ts`.
  */
+import { rezim } from "@/lib/etykiety";
 import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
 import type {
   CarrySignal,
@@ -297,6 +298,24 @@ export function sprawdzenieSlowami(c: FutureChart["checked"], godziny: number): 
 /** Zastrzeżenie przy kalkulatorze stopu. Po kalibracji w koszyku wahań (S27c, decyzja S47)
  * szanse zgadzały się z rzeczywistością w ±3 pkt, więc podajemy błąd z testu; bez kalibracji
  * (koszyk nieznany) szansa bywała zaniżona (recenzja S24, W2), więc to dolna granica. */
+/**
+ * S27e (decyzja S47): stan rynku, w którym test nie potwierdził pasma 90% albo szans dotknięcia
+ * (etykiety stanu z walk-forward). `null`: stan nieznany albo liczby potwierdzone.
+ */
+export function stanNiepotwierdzony(f: FutureChart): { pasmo: string; szanse: string } | null {
+  const r = f.regime_check;
+  if (!r || r.reliable) return null;
+  const nazwa = rezim(r.regime);
+  return {
+    pasmo:
+      `w paśmie, które w obecnym stanie rynku (${nazwa}) obejmowało w teście ` +
+      `${procent(r.coverage_90, 0)} przypadków (nie 90%)`,
+    szanse:
+      `W obecnym stanie rynku (${nazwa}) szanse dotknięcia myliły się w teście nawet o ` +
+      `${liczba(100 * r.touch_max_abs_error, 1)} pkt proc. (${r.days} dni), więc ich nie podajemy.`,
+  };
+}
+
 export function zastrzezenieStopu(c: FutureChart["checked"], skalibrowane = true): string {
   if (!skalibrowane) {
     return (

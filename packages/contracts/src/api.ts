@@ -2542,6 +2542,8 @@ export interface components {
              * @description pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej
              */
             recalibrated: boolean;
+            /** @description wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim) */
+            regime_check?: components["schemas"]["FutureRegimeCheck"] | null;
             /**
              * Sigma 1H
              * @description bieżąca zmienność godzinowa (EWMA)
@@ -2623,6 +2625,38 @@ export interface components {
              * @description cena kwantyla w każdym kroku
              */
             prices: number[];
+        };
+        /**
+         * FutureRegimeCheck
+         * @description Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).
+         */
+        FutureRegimeCheck: {
+            /**
+             * Coverage 90
+             * @description pokrycie pasma 90% w tym stanie
+             */
+            coverage_90: number;
+            /**
+             * Days
+             * @description dni testu w tym stanie
+             */
+            days: number;
+            /**
+             * Regime
+             * @description stan rynku agenta Reżim
+             * @enum {string}
+             */
+            regime: "trend_up" | "trend_down" | "range" | "high_volatility" | "crisis";
+            /**
+             * Reliable
+             * @description pokrycie w ±3 pkt i błąd szans ≤ 3 pkt; false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” i nie podaje szans dotknięcia
+             */
+            reliable: boolean;
+            /**
+             * Touch Max Abs Error
+             * @description największy błąd szansy dotknięcia
+             */
+            touch_max_abs_error: number;
         };
         /** Health */
         Health: {

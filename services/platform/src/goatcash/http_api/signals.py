@@ -22,7 +22,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from goatcash.http_api.assessment import DISCLAIMER
+from goatcash.http_api.assessment import DISCLAIMER, MAX_AGE
 from goatcash.http_api.errors import responses
 from goatcash.http_api.market import AssetId, Reader
 from goatcash.http_api.schemas import (
@@ -40,6 +40,7 @@ from goatcash.http_api.schemas import (
     FutureChart,
     FutureCheck,
     FutureLevel,
+    FutureRegimeCheck,
     MacroEventOut,
     QuarterlyPlan,
     ShadowHypothesis,
@@ -85,6 +86,7 @@ from goatcash.signals.api import (
     load_funding,
     load_future_check,
     load_quarterlies,
+    load_regime_check,
     load_shadow,
     load_types,
     quarterly_views,
@@ -873,6 +875,28 @@ def _r(x: float) -> float:
     return float(f"{x:.6g}")
 
 
+def _regime_check(request: Request, symbol: str, hours: int) -> FutureRegimeCheck | None:
+    """Wynik testu w obecnym stanie rynku (S27e): stan z aktywnego, świeżego (≤ 2 h) dowodu
+    agenta Reżim; bez czytnika analiz albo dowodu: None (strona pokazuje wynik ogólny)."""
+    reader = getattr(request.app.state, "analysis", None)
+    if reader is None:
+        return None
+    now = request.app.state.clock()
+    regime = next(
+        (
+            e.regime_view
+            for e in reader.latest_evidence(symbol, "1d")
+            if e.agent.name == "regime"
+            and e.status == "active"
+            and e.as_of >= now - MAX_AGE
+            and e.regime_view
+        ),
+        None,
+    )
+    found = load_regime_check(hours, regime)
+    return None if found is None else FutureRegimeCheck.model_validate(asdict(found))
+
+
 @router.get(
     "/assets/{asset_id}/future",
     summary="Możliwe ścieżki ceny",
@@ -927,6 +951,7 @@ def asset_future(
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
         recalibrated=f.recal_bucket is not None,
+        regime_check=_regime_check(request, asset.symbol, hours),
         confident=_confident(f, bars[-1].ts_ms + 3_600_000, forecast_live(request)),
         funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,
