@@ -1041,7 +1041,10 @@ body:has(> main .kino) > .baner-porady {
 /* tabele pod wykresami (reżimy, „Pokaż dane”) na wąskim ekranie przewijają się w panelu,
    zamiast poszerzać stronę; przewija sama tabela, żeby nie przycinać obrysu fokusu przycisków */
 @media (max-width: 860px) {
-  .kino-panel--wykres table {
+  /* tabela w kontenerze `.przewijanie` przewija się razem z nim (jeden obszar przewijania
+     z fokusem, axe scrollable-region-focusable; E12-8, telefon) */
+  .kino-panel--wykres > table,
+  .kino-panel--wykres :not(.przewijanie) > table {
     display: block;
     max-width: 100%;
     overflow-x: auto;

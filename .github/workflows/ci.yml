@@ -442,7 +442,8 @@ jobs:
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
     continue-on-error: true
-    timeout-minutes: 45
+    # 75 min: G12 buduje panel na każdy cel Playwright i biegnie w 5 przeglądarkach (E12-8)
+    timeout-minutes: 75
     env:
       GATE: ${{ matrix.gate }}
     strategy:
@@ -451,8 +452,12 @@ jobs:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
         # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
         # (gates/G20a.yaml, blok evidence)
+        # Lista wielowierszowa (rozmowa 09, 21.12.2026): każda rozmowa dopisuje i usuwa własny
+        # wiersz, więc równoległe rozmowy z bramką w toku nie zmieniają tej samej linii.
         gate:
           - "20a"
+          # 12: rozmowa 07 ścieżki produktu (E12, docs/produkt/stan/07.md), od PR 1 (20.12.2026)
+          - "12"
           # 18: rozmowa 11 ścieżki produktu (E18, docs/produkt/stan/11.md), od PR 1 (20.12.2026)
           - "18"
     steps:
@@ -495,6 +500,9 @@ jobs:
           docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
+      - name: Chromium, Firefox i WebKit dla Playwright (G12, E12-8; wersje przypięte przez @playwright/test)
+        if: matrix.gate == '12'
+        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium firefox webkit
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
