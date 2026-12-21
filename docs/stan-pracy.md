@@ -275,7 +275,10 @@ bez błędów (stream, derywaty, likwidacje REST, historia do 2020-01, 4 dni Par
 **M3 rozpoczęty (21.12.2026, decyzja M52):** moduł `goatcash.brain`: etykiety w R zgodne
 z silnikiem M2, skanery czterech rodzin, epizody, dowód historyczny (shrinkage, bootstrap
 stacjonarny, Holm), ACI, detektor nowości (Isolation Forest + z-score), zespół 20 modeli
-kwantylowych. Dalej: kalibracja, meta-labeling, klasy, okna z embargiem, `G20c.yaml`.
+kwantylowych; kalibracja (izotoniczna, Venn-Abers), meta-labeling, klasy A/B/Obserwacja,
+okna z embargiem, zasada 8 z rodzinnym α = 0,005 (M53), badanie rodzin na historii
+i jedna próba na zamrożonym okresie (M54), `gates/G20c.yaml`. Dalej po scaleniu #459
+i kolejnego PR: wdrożenie, `lab-report` (G20b), `brain-study`, potem `brain-frozen` (G20c).
 G20a domykamy 24.12.2026 raportem tygodnia.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
