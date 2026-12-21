@@ -53,6 +53,7 @@ from goatcash.llm.api import (
     load_config,
     provider_from_env,
     universe_validator,
+    valkey_client,
 )
 from goatcash.llm.api import ChatAnswer as LlmChatAnswer
 from goatcash.marketdata.api import MarketReader, asset_public_id, load_universe
@@ -77,12 +78,8 @@ def gateway_from_env() -> Gateway:
     provider = provider_from_env()
     url = os.environ.get("GOATCASH_VALKEY_URL")
     if provider is not None and url:
-        import redis  # noqa: PLC0415
-
-        client = redis.Redis.from_url(  # pyright: ignore[reportUnknownMemberType]
-            url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5
-        )
-        return Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env())  # pyright: ignore[reportArgumentType]
+        client = valkey_client(url, timeout_s=0.5)  # bez ponowień redis-py (#461)
+        return Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env())
     return Gateway(None, load_config(), MemoryGuard())
 
 
