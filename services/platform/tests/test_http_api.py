@@ -82,6 +82,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/signals/shadow",  # S16: tests/api/test_api_shadow.py
         "/v1/assets/{asset_id}/volatility",  # S27b: tests/api/test_api_volatility.py
         "/v1/brain/data-status",  # Mózg AI, M39: tests/api/test_api_brain.py
+        "/v1/onchain/tokens/{mint}",  # E18: tests/api/test_api_onchain.py, Schemathesis
         "/v1/assets/{asset_id}/signal",
         "/v1/assets/{asset_id}/future",
     }

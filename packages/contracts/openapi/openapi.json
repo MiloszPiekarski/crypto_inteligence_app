@@ -10690,6 +10690,10 @@
       "name": "brain"
     },
     {
+      "description": "Skaner tokenów Solana: ocena ryzyka 0–100 (E18)",
+      "name": "onchain"
+    },
+    {
       "description": "Panel administratora: konta i audyt (E6)",
       "name": "admin"
     }

@@ -327,6 +327,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             {"name": "chat", "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)"},
             {"name": "signals", "description": "Sygnały transakcyjne i ich dziennik (E19a)"},
             {"name": "brain", "description": "Mózg AI: dane zbierane na żywo (E20a, krok M1)"},
+            {"name": "onchain", "description": "Skaner tokenów Solana: ocena ryzyka 0–100 (E18)"},
             {"name": "admin", "description": "Panel administratora: konta i audyt (E6)"},
         ],
         docs_url=None,
