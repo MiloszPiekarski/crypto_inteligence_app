@@ -174,7 +174,7 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   planem, zastrzeżenie przy poziomie ryzyka, staging bez indeksowania, carry: zwrot na całym
   kapitale i akapit ryzyk (giełda, kraj, podatek), zasady preregistracji ze zgłoszeniem GitHub
   (`docs/praca/preregistracja-zasady.md`). **PR 2 (S26b, 21.12.2026):** dziennik sygnałów
-  „kontrakt z datą wygaśnięcia” (`quarterly_ledger`, migracja 0027): pierwszy sygnał każdego
+  „kontrakt z datą wygaśnięcia” (`quarterly_ledger`, migracja 0026): pierwszy sygnał każdego
   kontraktu zapisany przed faktem (≤ 2 h po cenach, chwila z bazy), rozliczenie po wygaśnięciu na
   świecy kończącej się w chwili wygaśnięcia albo `void` po 48 h bez cen; worker co godzinę,
   powiadomienia (plan w 2 h od cen, wynik po rozliczeniu), `GET /v1/signals/quarterly-ledger`,

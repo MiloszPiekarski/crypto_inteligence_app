@@ -3,7 +3,7 @@ obiecuje: każdy zapisany i rozliczony publicznie”).
 
 - **Zapis przed faktem:** pierwszy sygnał każdego kontraktu (`quarterly_views`, giełdy
   z `load_quarterlies`) z cen świecy zamkniętej w `as_of`; baza sprawdza, że zapis jest najpóźniej
-  2 h po niej i przed wygaśnięciem (migracja 0027). Kolejne godziny tego samego kontraktu nie
+  2 h po niej i przed wygaśnięciem (migracja 0026). Kolejne godziny tego samego kontraktu nie
   dają nowych wpisów (jeden plan na kontrakt).
 - **Rozliczenie po wygaśnięciu:** zamknięcie spotu i kontraktu na świecy kończącej się w chwili
   wygaśnięcia (przybliżenie rozliczenia: giełda rozlicza po średniej indeksu z 07:30–08:00 UTC,

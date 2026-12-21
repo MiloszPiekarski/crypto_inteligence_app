@@ -1,4 +1,4 @@
-"""Migracja 0027 (S26b): dziennik kontraktów z datą wygaśnięcia `quarterly_ledger` (Docker).
+"""Migracja 0026 (S26b): dziennik kontraktów z datą wygaśnięcia `quarterly_ledger` (Docker).
 
 - wpis zapisany najpóźniej 2 h po cenach i przed wygaśnięciem, tylko jako otwarty;
 - jeden wpis na kontrakt;
@@ -60,7 +60,7 @@ def execute(db_url: str, sql: str, params: Any = None) -> list[tuple[Any, ...]]:
 
 @pytest.fixture(scope="module")
 def migrated(db_url: str) -> str:
-    alembic(db_url, "0027")
+    alembic(db_url, "0026")
     return db_url
 
 
@@ -114,5 +114,5 @@ def test_settlement_once_and_content_frozen(migrated: str) -> None:
 def test_down_and_up(migrated: str) -> None:
     alembic(migrated, "0025", down=True)
     assert execute(migrated, "SELECT to_regclass('quarterly_ledger')") == [(None,)]
-    alembic(migrated, "0027")
+    alembic(migrated, "0026")
     assert execute(migrated, "SELECT count(*) FROM quarterly_ledger") == [(0,)]
