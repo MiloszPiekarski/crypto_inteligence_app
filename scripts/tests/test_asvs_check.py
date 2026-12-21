@@ -92,3 +92,58 @@ def test_path_with_line_number_is_checked_without_it() -> None:
         d["rozdzialy"]["V2"][0]["dowod"] = "scripts/asvs_check.py:10 (x)"
 
     assert _mutate(fn) == []
+
+
+def test_repo_list_has_every_l1_l2_requirement() -> None:
+    required = asvs_check.required_ids()
+    assert len(required) == 259  # ASVS 4.0.3: L1 lub L2
+    data = asvs_check.load(asvs_check.LIST)
+    errors, _, _ = asvs_check.check(data, required=required)
+    assert errors == []
+
+
+def _req() -> set[str]:
+    return {f"{ch}.1.1" for ch in asvs_check.CHAPTERS}
+
+
+def test_missing_required_id_is_detected() -> None:
+    data = _base()
+    data["rozdzialy"]["V5"].append({"id": "V5.1.2", "tytul": "t", "status": "nd", "dowod": "brak"})
+    errors = asvs_check.check(data, required=_req() | {"V5.1.2", "V5.1.3"})[0]
+    assert any("V5.1.3" in e for e in errors)
+
+
+def test_row_outside_l1_l2_needs_level3_flag() -> None:
+    data = _base()
+    extra = {"id": "V8.1.5", "tytul": "t", "status": "spełnione", "dowod": "make asvs-check"}
+    data["rozdzialy"]["V8"].append(dict(extra))
+    assert asvs_check.check(data, required=_req())[0]
+    data["rozdzialy"]["V8"][-1]["poziom3"] = True
+    assert asvs_check.check(data, required=_req())[0] == []
+    _r(data)["poziom3"] = True  # wymaganie L1/L2 nie może udawać L3
+    assert asvs_check.check(data, required=_req())[0]
+
+
+def test_unknown_field_is_detected() -> None:
+    def fn(d: dict[str, Any]) -> None:
+        _r(d)["ponad 128 odrzucane"] = None  # przecinek w tytule bez cudzysłowu (R5)
+
+    assert _mutate(fn)
+
+
+def test_met_requires_path_or_make_target() -> None:
+    def fn(d: dict[str, Any]) -> None:
+        _r(d)["dowod"] = "domyślne biblioteki, niesprawdzone"
+
+    assert _mutate(fn)
+
+
+def test_duplicate_yaml_key_is_rejected(tmp_path: Path) -> None:
+    p = tmp_path / "x.yaml"
+    p.write_text(
+        "rozdzialy:\n  V1:\n  - id: V1.1.1\n    status: niespełnione\n    status: spełnione\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(yaml.YAMLError):
+        asvs_check.load(p)
+    assert asvs_check.main([str(p)]) == 1

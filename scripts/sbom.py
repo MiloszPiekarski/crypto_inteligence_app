@@ -3,10 +3,10 @@
 Tryby:
 - `repo`: Syft skanuje źródła repozytorium (pliki blokad `uv.lock`, `pnpm-lock.yaml`)
   i zapisuje `reports/sbom/repo.cdx.json`; potem sprawdzenie jak w `verify-repo`.
-- `verify-repo PLIK`: SBOM zawiera 100% pakietów z `uv.lock` (nazwa i wersja) oraz każdą
-  bezpośrednią zależność `apps/web/package.json` w wersji z pliku (wersje są przypięte
-  dokładnie, bez `^`), ma poprawny nagłówek CycloneDX i nie zawiera pakietów z katalogów
-  narzędzi (`.tools`, `.venv`, `node_modules`), które nie należą do produktu.
+- `verify-repo PLIK`: SBOM zawiera 100% pakietów z `uv.lock` i `pnpm-lock.yaml` (nazwa
+  i wersja) oraz każdą bezpośrednią zależność `apps/web/package.json` w wersji z pliku
+  (wersje są przypięte dokładnie, bez `^`), ma poprawny nagłówek CycloneDX i nie zawiera
+  pakietów z katalogów narzędzi (`.tools`, `.venv`, `node_modules`), które nie należą do produktu.
 - `verify-image PLIK`: SBOM obrazu (krok w `ci.yml`, job obrazów) ma nagłówek CycloneDX,
   co najmniej MIN_IMAGE_COMPONENTS składników i pakiety systemu oraz języka.
 
@@ -23,6 +23,8 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Any, cast
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "reports" / "sbom" / "repo.cdx.json"
@@ -103,6 +105,21 @@ def web_direct_deps(root: Path) -> set[tuple[str, str]]:
     return out
 
 
+def pnpm_lock_packages(root: Path) -> set[tuple[str, str]]:
+    """(nazwa, wersja) każdego pakietu z sekcji `packages` wszystkich dokumentów pliku blokad
+    (pnpm 11+ zapisuje kilka dokumentów YAML); sufiks `(peer@x)` nie należy do wersji."""
+    out: set[tuple[str, str]] = set()
+    text = (root / "pnpm-lock.yaml").read_text(encoding="utf-8")
+    for doc in yaml.safe_load_all(text):
+        body = cast(dict[str, Any], doc or {})
+        packages = cast(dict[str, Any], body.get("packages") or {})
+        for key in packages:
+            spec = re.sub(r"\(.*$", "", key)
+            name, _, version = spec.rpartition("@")
+            out.add((name, version))
+    return out
+
+
 def verify_repo(path: Path, root: Path = ROOT) -> list[str]:
     data = load(path)
     comps = components(data)
@@ -126,6 +143,9 @@ def verify_repo(path: Path, root: Path = ROOT) -> list[str]:
     missing_npm = sorted(web_direct_deps(root) - npm)
     if missing_npm:
         errors.append(f"brak {len(missing_npm)} zależności apps/web: {missing_npm[:20]}")
+    missing_lock = sorted(pnpm_lock_packages(root) - npm)
+    if missing_lock:
+        errors.append(f"brak {len(missing_lock)} pakietów z pnpm-lock.yaml: {missing_lock[:20]}")
     foreign = sorted(
         {
             loc

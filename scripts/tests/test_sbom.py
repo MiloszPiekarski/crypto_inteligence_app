@@ -37,6 +37,15 @@ def _repo(tmp: Path) -> Path:
         ),
         encoding="utf-8",
     )
+    (tmp / "pnpm-lock.yaml").write_text(
+        "---\nlockfileVersion: '9.0'\npackages:\n"
+        "  next@16.4.6:\n    resolution: {}\n"
+        "  '@better-auth/passkey@1.7.27(better-auth@1.7.27)':\n    resolution: {}\n"
+        "  vitest@4.1.0:\n    resolution: {}\n"
+        "  glob@7.2.3:\n    resolution: {}\n"
+        "---\nlockfileVersion: '9.0'\nimporters: {}\n",
+        encoding="utf-8",
+    )
     return tmp
 
 
@@ -65,6 +74,7 @@ def _full() -> list[dict[str, Any]]:
         _comp("npm", "next", "16.4.6", "/pnpm-lock.yaml"),
         _comp("npm", "@better-auth/passkey", "1.7.27", "/pnpm-lock.yaml"),
         _comp("npm", "vitest", "4.1.0", "/pnpm-lock.yaml"),
+        _comp("npm", "glob", "7.2.3", "/pnpm-lock.yaml"),  # tylko w pliku blokad (pośrednia)
     ]
 
 
@@ -73,7 +83,7 @@ def test_complete_sbom_passes(tmp_path: Path) -> None:
     assert sbom.verify_repo(_bom(tmp_path, _full()), root) == []
 
 
-@pytest.mark.parametrize("drop", range(5))
+@pytest.mark.parametrize("drop", range(6))
 def test_every_missing_package_is_detected(tmp_path: Path, drop: int) -> None:
     root = _repo(tmp_path)
     comps = _full()

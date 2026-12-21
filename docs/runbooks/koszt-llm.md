@@ -31,9 +31,10 @@ klucza (wyciek), zmieniono `models.yaml` (ceny albo budżety) albo błąd w licz
 1. **Zatrzymaj wydatki (właściciel, konsola Anthropic):** ustaw limit wydatków konta albo
    wyłącz klucz API. To natychmiast przełącza staging na szablony (brama modeli traktuje
    błąd uwierzytelnienia jak błąd dostawcy i otwiera wyłącznik).
-2. **Wyłącz AI na serwerze bez klucza w konsoli:** usuń `llm.ANTHROPIC_API_KEY`
-   z `infra/secrets/staging.enc.yaml` (SOPS, właściciel) i wdroż ponownie; `compose.ai.yaml`
-   nie wystartuje, panel działa na szablonach (`docs/runbooks/logowanie-i-ai-staging.md`).
+2. **Wyłącz AI na serwerze:** procedura „Tylko AI” z `docs/runbooks/logowanie-i-ai-staging.md`
+   (właściciel: usunięcie całej sekcji `llm` w `infra/secrets/staging.enc.yaml` przez SOPS,
+   PR, scalenie; w logu wdrożenia `funkcje AI na modelu: wyłączone`). Panel działa na
+   szablonach. Klucz i tak unieważnić w konsoli Anthropic.
 3. **Podejrzenie wycieku klucza:** procedura z `docs/runbooks/rotacja-sekretow.md`
    (sekcja o wycieku); nowy klucz dopiero po ustaleniu źródła.
 4. **Diagnoza kosztu:** `staging-logs.yml` (linie warstwy LLM: grupa budżetu, koszt

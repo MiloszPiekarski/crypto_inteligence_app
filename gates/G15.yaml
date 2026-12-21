@@ -7,8 +7,10 @@
 # (poza ci-ok). PR 2 dokłada: pełny ZAP i testy ręczne (IDOR, CSRF, XSS w narracjach
 # i newsach, SSRF), k6 profil beta × 10 i 24 h, tabelę degradacji z Toxiproxy i docker stop,
 # a w bloku `evidence` (dowód mixed) przebiegi na stagingu: ćwiczenie DR z pomiarem RTO
-# i RPO oraz test obciążeniowy. Do tego czasu bramki nie da się zaliczyć: kryteria niżej są
-# pełne, a sprawdzenia w toku są wymienione w docs/produkt/stan/09.md.
+# i RPO oraz test obciążeniowy. Do tego czasu bramki nie da się zaliczyć: sprawdzenie
+# `pr2-niezrobione` zawsze pada (recenzja PR 1, R1: same 3 sprawdzenia dawałyby zielony
+# gate-next i `gate_pass.py` bez ZAP, k6, degradacji i DR). PR 2 zastępuje je prawdziwymi
+# sprawdzeniami i blokiem `evidence`.
 gate: G15
 stage: E15
 criteria: >-
@@ -28,5 +30,8 @@ checks:
   - id: runbooks
     name: "runbooki incydentów: wyciek klucza, awaria giełdy przy pozycjach bota, przeciążenie, błędne dane, koszt LLM; sekcje i istniejące ścieżki (E15-9)"
     run: make -s runbooks-test
+  - id: pr2-niezrobione
+    name: "PR 2 rozmowy 09 niezrobiony: pełny ZAP i testy ręczne, k6 beta × 10 i 24 h, tabela degradacji z pomiarem, ćwiczenie DR (RTO, RPO), usunięcie konta po 30 dniach; bramka niezaliczalna do tego czasu"
+    run: "echo 'G15: brak sprawdzeń z PR 2 (ZAP, k6, degradacja, DR): docs/produkt/stan/09.md' >&2; exit 1"
 reports:
   - docs/gates/G15.md
