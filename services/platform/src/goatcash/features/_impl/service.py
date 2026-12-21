@@ -3,6 +3,11 @@
 Obie drogi liczą tą samą funkcją `compute_pair` na danych z `MarketView`, więc wynik
 w chwili t nie zależy od tego, czy liczymy na żywo, czy odtwarzamy historię (G5p: test
 point-in-time i dwa pełne przeliczenia identyczne bit w bit).
+
+Zbiór `fs-1` liczy cechy świecowe z okna zakotwiczonego (`fs1_window_since`): na żywo czyta
+tylko świece okna bieżącej godziny, a pełne przeliczenie liczy każdy blok z tego samego okna.
+Okno ruchome nie wystarcza: sumy kroczące Polars są liczone przyrostowo, więc ich bity zależą
+od punktu startu serii (zmierzone 21.12.2026: różnice w ostatnim bicie dla 7 cech).
 """
 
 from __future__ import annotations
@@ -16,8 +21,16 @@ import polars as pl
 
 from goatcash.features._impl.compute import compute_pair, status_column
 from goatcash.features._impl.definitions import FEATURE_NAMES, FS_1P, FeatureDef
-from goatcash.features._impl.exogenous import EXO, FS1_NAMES, FS_1, ExoSource, exo_values
-from goatcash.features._impl.types import FeatureStatus, FeatureVector, Pair
+from goatcash.features._impl.exogenous import (
+    EXO,
+    FS1_BLOCK_MS,
+    FS1_NAMES,
+    FS_1,
+    ExoSource,
+    exo_values,
+    fs1_window_since,
+)
+from goatcash.features._impl.types import HOUR_MS, FeatureStatus, FeatureVector, Pair
 from goatcash.features._impl.view import MarketView, RefCandleSource
 
 BTC = "BTC"
@@ -35,13 +48,21 @@ def pair_frame(
     `exo` (zbiór `fs-1`): dołącza cechy spoza świec, punktowo w czasie (`exogenous`);
     `last_only`: tylko ostatnia godzina (na żywo), te same wartości co w pełnym przeliczeniu.
     """
-    bars = view.bars(pair)
     is_btc = pair.base == BTC
-    btc_bars = None if is_btc else view.bars(btc_pair(pair))
-    frame = compute_pair(bars, end_ts_ms=view.last_bar_ts_ms, btc_bars=btc_bars, is_btc=is_btc)
-    if last_only and not frame.is_empty():
-        frame = frame.tail(1)
-    if exo is None or frame.is_empty():
+    if exo is None:
+        bars = view.bars(pair)
+        btc_bars = None if is_btc else view.bars(btc_pair(pair))
+        frame = compute_pair(bars, end_ts_ms=view.last_bar_ts_ms, btc_bars=btc_bars, is_btc=is_btc)
+        return frame.tail(1) if last_only and not frame.is_empty() else frame
+    if last_only:
+        since = fs1_window_since(view.last_bar_ts_ms)
+        bars = view.bars(pair, since)
+        btc_bars = None if is_btc else view.bars(btc_pair(pair), since)
+        frame = compute_pair(bars, end_ts_ms=view.last_bar_ts_ms, btc_bars=btc_bars, is_btc=is_btc)
+        frame = frame.tail(1) if not frame.is_empty() else frame
+    else:
+        frame = _anchored_history(view, pair, is_btc=is_btc)
+    if frame.is_empty():
         return frame
     values = exo_values(exo, pair, [int(t) for t in frame["as_of"]], view.known_at_ms)
     columns: list[pl.Series] = []
@@ -49,6 +70,38 @@ def pair_frame(
         columns.append(pl.Series(f.name, [v for v, _ in values[f.name]], dtype=pl.Float64))
         columns.append(pl.Series(status_column(f.name), [s for _, s in values[f.name]]))
     return frame.with_columns(columns)
+
+
+def _anchored_history(view: MarketView, pair: Pair, *, is_btc: bool) -> pl.DataFrame:
+    """Pełna historia `fs-1`: każdy blok z jego okna (te same świece co na żywo)."""
+    bars = view.bars(pair)
+    if bars.is_empty():
+        return compute_pair(bars, end_ts_ms=view.last_bar_ts_ms, btc_bars=None, is_btc=is_btc)
+    btc_all = None if is_btc else view.bars(btc_pair(pair))
+    last = view.last_bar_ts_ms
+    first = int(bars["ts"][0])
+    block = first - first % FS1_BLOCK_MS
+    frames: list[pl.DataFrame] = []
+    while block <= last:
+        end = min(block + FS1_BLOCK_MS, last + HOUR_MS) - HOUR_MS
+        since = fs1_window_since(block)
+
+        def window(frame: pl.DataFrame, lo: int = since, hi: int = end) -> pl.DataFrame:
+            return frame.filter((pl.col("ts") >= lo) & (pl.col("ts") <= hi))
+
+        sub = window(bars)
+        if not sub.is_empty():
+            part = compute_pair(
+                sub,
+                end_ts_ms=end,
+                btc_bars=None if btc_all is None else window(btc_all),
+                is_btc=is_btc,
+            )
+            frames.append(part.filter(pl.col("as_of") > block))
+        block += FS1_BLOCK_MS
+    if not frames:
+        return compute_pair(bars.head(0), end_ts_ms=last, btc_bars=None, is_btc=is_btc)
+    return pl.concat(frames)
 
 
 def _set(exo: ExoSource | None) -> tuple[tuple[FeatureDef, ...], tuple[str, ...]]:

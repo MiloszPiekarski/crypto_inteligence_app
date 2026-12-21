@@ -24,13 +24,15 @@ from goatcash.marketdata.api import OutboxEvent
 
 _CHUNK = 50_000
 
+_EPOCH_START_MS = 0  # bez dolnej granicy (świece od 1970)
+
 _REF_BARS = """
 SELECT r.ts, r.open, r.high, r.low, r.close, r.volume, r.ingested_at
 FROM candles_ref r
 JOIN assets b ON b.asset_id = r.asset_id
 JOIN assets q ON q.asset_id = r.quote_asset_id
 WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND r.timeframe = '1h'
-  AND r.ts <= %(last_ts)s
+  AND r.ts <= %(last_ts)s AND r.ts >= %(first_ts)s
 ORDER BY r.ts
 """
 
@@ -43,7 +45,7 @@ FROM candles_ref_versions v
 JOIN assets b ON b.asset_id = v.asset_id
 JOIN assets q ON q.asset_id = v.quote_asset_id
 WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND v.timeframe = '1h'
-  AND v.ts <= %(last_ts)s AND v.version_at <= %(known_at)s
+  AND v.ts <= %(last_ts)s AND v.ts >= %(first_ts)s AND v.version_at <= %(known_at)s
 ORDER BY v.ts, v.version_at DESC
 """
 
@@ -99,10 +101,19 @@ class PostgresRefSource:
     def ref_bars(
         self, pair: Pair, *, close_until_ms: int, known_at_ms: int | None
     ) -> Sequence[RefBar]:
+        return self.ref_bars_since(
+            pair, since_ms=_EPOCH_START_MS, close_until_ms=close_until_ms, known_at_ms=known_at_ms
+        )
+
+    def ref_bars_since(
+        self, pair: Pair, *, since_ms: int, close_until_ms: int, known_at_ms: int | None
+    ) -> Sequence[RefBar]:
+        """Świece z `since_ms ≤ ts` i `ts + 1 h ≤ close_until_ms` (indeks po `ts`)."""
         params: dict[str, object] = {
             "base": pair.base,
             "quote": pair.quote,
             "last_ts": _dt(close_until_ms - HOUR_MS),
+            "first_ts": _dt(since_ms),
         }
         if known_at_ms is None:
             rows = self._conn.execute(_REF_BARS, params).fetchall()

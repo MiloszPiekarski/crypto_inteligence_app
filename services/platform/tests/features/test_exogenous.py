@@ -12,13 +12,16 @@
 - poprawki wartości dziennych: przed zobaczeniem poprawki pierwsza wersja, nie późniejsza;
 - funding z mieszanymi interwałami (8 h i 1 h) przeliczany na 8 h;
 - zmiana reguły punktowości zmienia wersję `fs-1`;
-- cechy na żywo (`features_at`) = pełne przeliczenie (`recompute_history`) w tej samej chwili.
+- cechy na żywo (`features_at`) = pełne przeliczenie (`recompute_history`) w tej samej chwili,
+  także w oknie zakotwiczonym na historii dłuższej niż okno (granice bloków, luki), bit w bit;
+  na żywo czytane są tylko świece okna.
 """
 
 from __future__ import annotations
 
 import math
 import statistics
+import struct
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 
@@ -272,3 +275,69 @@ def test_point_in_time_rules_are_part_of_the_version(monkeypatch: pytest.MonkeyP
     monkeypatch.undo()
     monkeypatch.setattr(exogenous, "OI_MAX_AGE_MS", 4 * H)
     assert fs1_version() != before
+
+
+# --- okno zakotwiczone fs-1 (E5-5) ---
+
+LONG_N = 6000  # ok. 8 bloków po 30 dni, więcej niż okno 90 dni
+_LONG_GAPS = {1500, 1501, 1502, 2879, 4320}  # luka, granica bloku, środek historii
+
+
+def _long_refs() -> InMemoryRefSource:
+    btc = [b for i, b in enumerate(gbm_bars(LONG_N, seed=11)) if i not in _LONG_GAPS]
+    eth = gbm_bars(LONG_N, seed=12, price=0.004, sigma=0.03)[300:]
+    return InMemoryRefSource({BTC: btc, ETH: eth})
+
+
+_LONG = _long_refs()
+_LONG_FULL = recompute_history(_LONG, until_ms=T0 + LONG_N * H, exo=InMemoryExoSource())
+
+
+def _block_edges() -> list[int]:
+    edges: list[int] = []
+    for k in range(1, 12):
+        b = exogenous.FS1_BLOCK_MS * (T0 // exogenous.FS1_BLOCK_MS + k)
+        edges += [b, b + H, b - H]
+    return [e for e in edges if T0 + H < e <= T0 + LONG_N * H]
+
+
+@settings(max_examples=80, deadline=None)
+@given(
+    as_of=st.one_of(
+        st.sampled_from(_block_edges()), st.integers(1, LONG_N).map(lambda h: T0 + h * H)
+    )
+)
+def test_anchored_live_equals_full_recomputation_bit_for_bit(as_of: int) -> None:
+    for pair in (BTC, ETH):
+        live = features_at(MarketView(_LONG, as_of), pair, InMemoryExoSource())
+        rows = _LONG_FULL.filter((_LONG_FULL["base"] == pair.base) & (_LONG_FULL["as_of"] == as_of))
+        if live.data_cutoff_ms is None:
+            assert rows.is_empty()
+            continue
+        assert rows.height == len(FS1_NAMES)
+        for feature, value, status in rows.select("feature", "value", "status").iter_rows():
+            assert live.statuses[feature] == status, (pair, as_of, feature)
+            assert struct.pack("<d", value) == struct.pack("<d", live.values[feature]), (
+                pair,
+                as_of,
+                feature,
+            )
+
+
+def test_live_reads_only_the_anchored_window() -> None:
+    seen: list[int] = []
+
+    class Spy(InMemoryRefSource):
+        def ref_bars_since(self, pair, *, since_ms, close_until_ms, known_at_ms):  # type: ignore[override]
+            seen.append(since_ms)
+            return super().ref_bars_since(
+                pair, since_ms=since_ms, close_until_ms=close_until_ms, known_at_ms=known_at_ms
+            )
+
+    spy = Spy({BTC: gbm_bars(LONG_N, seed=11), ETH: gbm_bars(LONG_N, seed=12)})
+    as_of = T0 + LONG_N * H
+    features_at(MarketView(spy, as_of), ETH, InMemoryExoSource())
+    last = as_of - H
+    want = last - last % exogenous.FS1_BLOCK_MS - exogenous.FS1_WARMUP_MS
+    assert seen == [want, want]  # para i BTC, oba od początku okna
+    assert last - want <= exogenous.FS1_BLOCK_MS + exogenous.FS1_WARMUP_MS
