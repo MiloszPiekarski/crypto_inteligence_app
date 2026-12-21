@@ -157,3 +157,5 @@ w `docs/produkt/koordynacja.md`).
   w plikach i wyścigów o aktualność gałęzi (strict) w CI, więc obowiązuje własność plików
   z `koordynacja.md`. Niezależna recenzja: `docs/recenzje/produkt-przyspieszenie-recenzja.md`.
   Cofnięcie: jeden PR przywracający pełne wpisy (lista w komentarzach `requirements.yaml`).
+  Uchylony jest też limit 3–4 rozmów naraz (Konsekwencje wyżej): od 20.12.2026 biegną
+  wszystkie rozmowy 02–11 obok E19, Mózgu AI i Codexa, przy ścisłej własności plików.
