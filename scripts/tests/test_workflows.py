@@ -1418,3 +1418,48 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
         ("valkey", "redis_commands_duration_seconds_total"),
     ):
         assert not keep[job].fullmatch(metric)
+
+
+def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
+    """Laboratorium M2 (decyzja M48): jak stream-report, ale z jednym wolumenem do zapisu
+    (rejestr prób labdata); historia tylko do odczytu, bez sieci, niska waga CPU, wejścia
+    workflow tylko z listy i sprawdzone przed użyciem w poleceniu SSH."""
+    text = (WF / "lab-report.yml").read_text(encoding="utf-8")
+    wf = load_wf("lab-report.yml")
+    dispatch = cast(dict[str, dict[str, dict[str, object]]], wf["on"])["workflow_dispatch"]
+    for name in ("exchange", "market"):
+        assert dispatch["inputs"][name]["type"] == "choice"
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--cpus 1",
+        "--cpu-shares 128",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+        "--network none",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "-v goatcash_labdata:/data/lab ",
+        "--name goatcash-lab",
+        "--pids-limit 64",
+        "--pull never",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == 2
+    assert 'case "$EXCHANGE" in okx|bybit)' in runs
+    assert 'case "$MARKET" in perp|spot)' in runs
+    assert "${{" not in runs  # wejścia tylko przez env
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+    dockerfile = (ROOT / "services" / "platform" / "Dockerfile").read_text(encoding="utf-8")
+    assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu

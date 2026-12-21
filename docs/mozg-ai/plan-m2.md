@@ -1,6 +1,6 @@
 # Plan kroku M2 (E20b): laboratorium. Przygotowanie przed G20a
 
-Stan: **tryb przygotowania** (18.12.2026). Krok M2 zaczyna się dopiero po zaliczeniu G20a
+Stan (21.12.2026): **kod M2 powstaje** (decyzja M51), opis zrobionego w decyzjach M46–M48 w roadmapie; zostaje przebieg `lab-report` na serwerze, raport, `G20b.yaml` z recenzentem i dowód. Poniżej plan z 18.12.2026 (tryb przygotowania). Krok M2 zaczyna się dopiero po zaliczeniu G20a
 (ADR-0012, „każdy krok po bramce poprzedniego”); raport tygodnia G20a 24.12.2026 po 16:00 UTC
 (decyzja M41). Do tego czasu powstaje tylko ten dokument: bez kodu kroku, bez PR z etykietą
 `E20b` i bez pracy na stagingu (zasada tygodnia pomiaru, `docs/produkt/koordynacja.md`).

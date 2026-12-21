@@ -265,7 +265,14 @@ Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawi
 arkusza ±1% (ubytek i przyrost głębokości z par migawek ≤ 5 s) w `book_1m`; `VERSION` 2
 przelicza dni z archiwum surowym od razu po wdrożeniu (ok. 3 min na dzień więcej, `cpus` 1).
 Po wdrożeniu sprawdzić w logach `stream-compact` przeliczenie dni 17.12 i nowszych z wersją 2.
-Dalej kod M2 według `docs/mozg-ai/plan-m2.md`; G20a domykamy 24.12.2026 raportem tygodnia.
+**Kod M2 (20–21.12.2026, decyzje M46–M48):** księga pozycji `Decimal` i prowizje VIP 0 w
+`bot_core`; model wypełnień, silnik zdarzeniowy, PSR/DSR/PBO, Monte Carlo, rejestr prób,
+dwie strategie odniesienia i laboratorium na historii w `backtest`; cechy minutowe `fm-1`
+i detektor znikających zleceń w `features`; workflow `lab-report.yml`. Testy lokalne zielone.
+PR po scaleniu #434: najpierw M43 (E20a), potem M2 (E20b). Dalej: przebieg `lab-report` na
+serwerze po wdrożeniu, raport, `G20b.yaml` z niezależnym recenzentem. Kontrola nocna 21.12:
+bez błędów (stream, derywaty, likwidacje REST, historia do 2020-01, 4 dni Parquet).
+G20a domykamy 24.12.2026 raportem tygodnia.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 
