@@ -84,3 +84,18 @@ def test_noise_series_has_no_edge_on_average() -> None:
     rng = np.random.default_rng(1)
     r = garch_t_race(rng, 50_000)
     assert float(r.mean()) == pytest.approx(-COST_R, abs=0.03)
+
+
+def test_skewed_small_sample_noise_stays_near_nominal_rate() -> None:
+    """Recenzja G20c (P4): cel 0,3 R i strata 1 R (silna ujemna skośność), EV = 0, n = 200:
+    odsetek fałszywych dodatnich granic ≤ 2% na 300 przebiegach (zmierzone łącznie ok. 0,85%
+    na 1300 przebiegach przy nominalnych 0,5%; przybliżenie normalne bez poprawek dawało
+    1,3–4,2%, recenzja G20c). Zasadę 8 (0/300 kart) daje razem z Holmem po podzbiorach."""
+    rng = np.random.default_rng(31)
+    p = 1 / 1.3
+    false = 0
+    for run in range(300):
+        x = np.where(rng.uniform(0, 1, 200) < p, 0.3, -1.0)
+        ev = families_evidence([x.tolist()], reps=1_000, seed=run, block=5.0)
+        false += ev[0].lower_r > 0
+    assert false <= 6

@@ -150,11 +150,100 @@ class AdaptiveConformal:
         return covered
 
 
-# Decyzja M53: rodzinny próg błędu dowodu α = 0,005 (Holm po podzbiorach rodzina × reżim ×
-# koszyk). Przy α = 0,05 (samo W1) symulacja zasady 8 dawała ok. 1% przebiegów szumu z fałszywą
-# kartą A/B; przy 0,005: 0/300, a przewaga +0,3 R przy n = 500 wykrywana w ok. 94%. Warunek W1
-# (5. percentyl > 0) jest przez to spełniony z naddatkiem.
+# Decyzja M53: rodzinny próg błędu dowodu α = 0,005 (Holm krokowy po wszystkich podzbiorach
+# przebiegu: rodzina × para × {bez ML, z ML, różnica}). Przy α = 0,05 (samo W1) symulacja
+# zasady 8 dawała ok. 1% przebiegów szumu z fałszywą kartą A/B. Warunek W1 (5. percentyl > 0)
+# jest przez to spełniony z naddatkiem. Recenzja G20c (P4): przybliżenie normalne przy ujemnej
+# skośności i małym n zawyżało wykrywanie, więc kwantyl z poprawką Cornisha-Fishera na
+# skośność rozkładu średnich bootstrapowych i minimum MIN_N epizodów i MIN_BLOCKS bloków.
 FAMILY_ALPHA = 0.005
+MIN_N = 200  # przy 100 i celu 0,3 R: 1,3% fałszywych (nominalnie 0,5%); od 200: 0,5%
+MIN_BLOCKS = 20
+
+
+@dataclass(frozen=True, slots=True)
+class SubsetStat:
+    """Średnia podzbioru wyników w R z odchyleniem i skośnością rozkładu bootstrapowego."""
+
+    key: str
+    n: int
+    mean: float
+    sd: float  # odchylenie średniej (bootstrap stacjonarny)
+    skew: float  # skośność rozkładu średnich bootstrapowych (poprawka Cornisha-Fishera)
+    enough: bool  # n ≥ MIN_N i n / blok ≥ MIN_BLOCKS oraz sd > 0
+
+    def quantile(self, level: float) -> float:
+        """Kwantyl średniej na poziomie `level` z poprawką Cornisha-Fishera (skośność)."""
+        z = _NORMAL.inv_cdf(level)
+        return self.mean + self.sd * (z + (z * z - 1) * self.skew / 6)
+
+    def p_value(self) -> float:
+        """Najmniejszy poziom, przy którym dolna granica > 0 (jednostronnie, „średnia ≤ 0”)."""
+        if not self.enough:
+            return 1.0
+        t = -self.mean / self.sd
+        g = self.skew / 6
+        if abs(g) < 1e-12:  # noqa: PLR2004 (brak skośności: wzór normalny)
+            z = t
+        else:
+            disc = 1 + 4 * g * (g + t)
+            if disc < 0:
+                return 1.0 if self.mean <= 0 else 0.0
+            # pierwiastek, który przy g → 0 dąży do t (gałąź monotoniczna rozwinięcia)
+            z = (-1 + math.sqrt(disc)) / (2 * g)
+        return _NORMAL.cdf(z)
+
+
+def _skew(values: FloatArray) -> float:
+    c = values - values.mean()
+    m2 = float((c**2).mean())
+    return float((c**3).mean()) / m2**1.5 if m2 > 0 else 0.0
+
+
+def subset_stat(
+    key: str, values: Sequence[float], *, block: float = 10.0, reps: int = 2_000, seed: int = 0
+) -> SubsetStat:
+    n = len(values)
+    if n < 2:  # noqa: PLR2004
+        return SubsetStat(key, n, math.fsum(values) / n if n else 0.0, 0.0, 0.0, False)
+    boot = stationary_bootstrap_means(values, block=block, reps=reps, seed=seed)
+    x = np.asarray(values, dtype=float)
+    # bootstrap stacjonarny zaniża odchylenie średniej przy skończonym n (recenzja G20c, P4):
+    # nie mniej niż klasyczne s/√n (dla danych niezależnych to jest właściwa wartość)
+    sd = max(float(boot.std(ddof=1)), float(x.std(ddof=1)) / math.sqrt(n))
+    enough = n >= MIN_N and n / block >= MIN_BLOCKS and sd > 0
+    return SubsetStat(key, n, math.fsum(values) / n, sd, _skew(boot), enough)
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    stat: SubsetStat
+    p_value: float
+    level: float  # poziom Holma (krokowo: po pierwszej porażce zostaje poziom porażki)
+    rejected: bool  # hipoteza „średnia ≤ 0” odrzucona (Holm krokowy)
+    lower_r: float  # dolna granica na poziomie `level`; NaN, gdy za mało danych
+
+
+def holm_decisions(stats: Sequence[SubsetStat], alpha: float = FAMILY_ALPHA) -> list[Decision]:
+    """Holm krokowy na wszystkich podzbiorach przebiegu naraz: po kolei od najmniejszej
+    wartości p, odrzucamy, dopóki p ≤ α / (m − ranga + 1); po pierwszej porażce wszystkie
+    dalsze hipotezy zostają nieodrzucone, a ich dolna granica liczona na poziomie porażki
+    (nigdy łagodniejszym), więc dodatnia granica zawsze oznacza odrzucenie."""
+    m = len(stats)
+    pvals = [s.p_value() for s in stats]
+    order = sorted(range(m), key=lambda i: (pvals[i], i))
+    out: list[Decision | None] = [None] * m
+    stopped: float | None = None
+    for rank, i in enumerate(order, start=1):
+        level = alpha / (m - rank + 1) if stopped is None else stopped
+        rejected = stopped is None and pvals[i] <= level and stats[i].enough
+        if not rejected and stopped is None:
+            stopped = level
+        lower = stats[i].quantile(level) if stats[i].enough else math.nan
+        if not rejected and lower > 0:  # przy p = poziom zaokrąglenia: bez dodatniej granicy
+            lower = min(lower, 0.0)
+        out[i] = Decision(stats[i], pvals[i], level, rejected, lower)
+    return [d for d in out if d is not None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,9 +252,9 @@ class FamilyEvidence:
     mean_r: float
     shrunk_r: float
     sd_boot: float  # odchylenie średniej z bootstrapu stacjonarnego (autokorelacja, grube ogony)
-    p_value: float  # jednostronna, hipoteza „średnia ≤ 0” (przybliżenie normalne)
-    level: float  # poziom po korekcie Holma
-    lower_r: float  # dolna granica na poziomie `level` (A/B tylko, gdy > 0)
+    p_value: float  # jednostronna, hipoteza „średnia ≤ 0” (Cornish-Fisher)
+    level: float  # poziom Holma (krokowo)
+    lower_r: float  # dolna granica na poziomie `level` (A/B tylko, gdy > 0); NaN przy małym n
 
 
 def families_evidence(  # noqa: PLR0913
@@ -177,43 +266,35 @@ def families_evidence(  # noqa: PLR0913
     seed: int = 0,
     prior_n: float = 30.0,
 ) -> list[FamilyEvidence]:
-    """Dowód dla m podzbiorów naraz (M17): odchylenie średniej z bootstrapu stacjonarnego,
-    wartość p i dolna granica z przybliżenia normalnego (kwantyl empiryczny przy poziomach
-    rzędu 0,001 wymagałby setek tysięcy prób), poziomy Holma."""
-    stats: list[tuple[float, float, float]] = []
-    for i, s in enumerate(series):
-        boot = stationary_bootstrap_means(s, block=block, reps=reps, seed=seed + i)
-        mean = math.fsum(s) / len(s)
-        sd = float(boot.std(ddof=1))
-        p = (0.0 if mean > 0 else 1.0) if sd == 0 else 1 - _NORMAL.cdf(mean / sd)
-        stats.append((mean, sd, p))
-    levels = holm_levels([p for *_, p in stats], alpha)
+    """Dowód dla m podzbiorów naraz: `subset_stat` każdego, Holm krokowy (`holm_decisions`)."""
+    stats = [
+        subset_stat(str(i), s, block=block, reps=reps, seed=seed + i) for i, s in enumerate(series)
+    ]
     return [
         FamilyEvidence(
-            n=len(s),
-            mean_r=mean,
+            n=d.stat.n,
+            mean_r=d.stat.mean,
             shrunk_r=shrunk_mean(s, prior_n),
-            sd_boot=sd,
-            p_value=p,
-            level=lv,
-            lower_r=mean - _NORMAL.inv_cdf(1 - lv) * sd,
+            sd_boot=d.stat.sd,
+            p_value=d.p_value,
+            level=d.level,
+            lower_r=d.lower_r,
         )
-        for s, (mean, sd, p), lv in zip(series, stats, levels, strict=True)
+        for s, d in zip(series, holm_decisions(stats, alpha), strict=True)
     ]
 
 
-def difference_lower_bound(  # noqa: PLR0913
+def difference_stat(  # noqa: PLR0913
+    key: str,
     values: Sequence[float],
     chosen: Sequence[bool],
     *,
-    alpha: float = FAMILY_ALPHA,
     block: float = 10.0,
     reps: int = 2_000,
     seed: int = 0,
-) -> tuple[float, float, float]:
-    """(różnica średnich „wybrane − wszystkie”, odchylenie z bootstrapu, dolna granica) dla
-    G20c („z ML − bez ML”). Te same próby bootstrapu stacjonarnego dla obu średnich (pary),
-    dolna granica z przybliżenia normalnego na poziomie `alpha`."""
+) -> SubsetStat:
+    """Różnica średnich „wybrane − wszystkie” (G20c: „z ML − bez ML”) z bootstrapu par:
+    te same próby bootstrapu stacjonarnego dla obu średnich."""
     x = np.asarray(values, dtype=float)
     m = np.asarray(chosen, dtype=bool)
     n = x.size
@@ -233,6 +314,22 @@ def difference_lower_bound(  # noqa: PLR0913
     sel = np.where(counts > 0, (xs * ms).sum(axis=1) / np.maximum(counts, 1), np.nan)
     diffs = sel - xs.mean(axis=1)
     diffs = diffs[~np.isnan(diffs)]
-    diff = float(x[m].mean() - x.mean())
-    sd = float(diffs.std(ddof=1))
-    return diff, sd, diff - _NORMAL.inv_cdf(1 - alpha) * sd
+    sd = float(diffs.std(ddof=1)) if diffs.size > 1 else 0.0
+    chosen_n = int(m.sum())
+    enough = chosen_n >= MIN_N and n / block >= MIN_BLOCKS and sd > 0
+    return SubsetStat(key, chosen_n, float(x[m].mean() - x.mean()), sd, _skew(diffs), enough)
+
+
+def difference_lower_bound(  # noqa: PLR0913
+    values: Sequence[float],
+    chosen: Sequence[bool],
+    *,
+    alpha: float = FAMILY_ALPHA,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+) -> tuple[float, float, float]:
+    """(różnica, odchylenie, dolna granica na poziomie `alpha`, Cornish-Fisher) dla jednego
+    porównania; przy wielu podzbiorach dolną granicę daje `holm_decisions`."""
+    st = difference_stat("diff", values, chosen, block=block, reps=reps, seed=seed)
+    return st.mean, st.sd, st.quantile(alpha)

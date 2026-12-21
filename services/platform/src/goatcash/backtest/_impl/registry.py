@@ -12,6 +12,7 @@ jest widoczna (`verify`).
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -85,30 +86,40 @@ class TrialRegistry:
         lines = [x for x in self.path.read_text(encoding="utf-8").splitlines() if x]
         return hashlib.sha256(lines[-1].encode()).hexdigest() if lines else GENESIS
 
+    def head(self) -> str:
+        """SHA-256 ostatniej linii (wierzchołek łańcucha); do raportów bramek."""
+        return self._last_hash()
+
     def record(self, trial: Trial, status: str, metrics: Mapping[str, Any]) -> int:
-        """Dopisz wpis; zwraca numer próby (od 1)."""
+        """Dopisz wpis; zwraca numer próby (od 1). Blokada `flock` na pliku na czas odczytu
+        łańcucha i dopisania: równoległe przebiegi (lab-report, brain-study, brain-frozen)
+        nie rozwidlą łańcucha (recenzja G20c, Ś10)."""
         if not trial.family or not trial.name:
             raise RegistryError("próba bez rodziny albo nazwy")
-        number = self.verify() + 1
-        entry = {
-            "n": number,
-            "family": trial.family,
-            "name": trial.name,
-            "params": dict(trial.params),
-            "period": list(trial.period),
-            "code_hash": trial.code_hash,
-            "data_hash": trial.data_hash,
-            "status": status,
-            "metrics": dict(metrics),
-            "recorded_at": round(self.clock(), 3),
-            "prev": self._last_hash(),
-        }
-        line = json.dumps(entry, ensure_ascii=False, sort_keys=True, allow_nan=False)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                number = self.verify() + 1
+                entry = {
+                    "n": number,
+                    "family": trial.family,
+                    "name": trial.name,
+                    "params": dict(trial.params),
+                    "period": list(trial.period),
+                    "code_hash": trial.code_hash,
+                    "data_hash": trial.data_hash,
+                    "status": status,
+                    "metrics": dict(metrics),
+                    "recorded_at": round(self.clock(), 3),
+                    "prev": self._last_hash(),
+                }
+                line = json.dumps(entry, ensure_ascii=False, sort_keys=True, allow_nan=False)
+                handle.write(line + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         return number
 
     def family(self, family: str) -> list[dict[str, Any]]:

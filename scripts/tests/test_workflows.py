@@ -1494,3 +1494,15 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     assert ("--frozen" in runs) == (name == "brain-frozen.yml")
     for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
         assert forbidden not in text
+
+
+@pytest.mark.parametrize("name", ["lab-report.yml", "brain-study.yml", "brain-frozen.yml"])
+def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
+    """Recenzja G20c (Ś10, P1): jeden przebieg naraz pisze do rejestru prób (wspólna grupa,
+    plus `flock` w rejestrze), a raport trafia do artefaktu także przy błędzie."""
+    wf = load_wf(name)
+    assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
+    steps = cast(list[dict[str, object]], job_by_name(wf, "report")["steps"])
+    upload = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert len(upload) == 1
+    assert upload[0].get("if") == "always()"

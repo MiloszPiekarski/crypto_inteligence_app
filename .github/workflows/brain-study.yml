@@ -12,7 +12,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: brain-study
+  # wspólna grupa: jeden przebieg naraz pisze do rejestru prób na wolumenie labdata
+  group: labdata
   cancel-in-progress: false
 
 jobs:
@@ -52,7 +53,8 @@ jobs:
               "tag=\"\$(cat /srv/goatcash/compose/.image-tag)\" && echo \"obraz: \$tag\" >&2 && docker run --rm --name goatcash-brain-study --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro -v goatcash_labdata:/data/lab \"ghcr.io/miloszpiekarski/goatcash-platform:\$tag\" timeout 6600 python -m goatcash.brain study --history-root /data/stream/history --registry /data/lab/trials.jsonl --exchange $exchange --market perp" \
               | tee "out/brain-study-$exchange.md"
           done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: always() # raport także przy błędzie albo limicie czasu (recenzja G20c, P1)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: brain-study
           path: out/

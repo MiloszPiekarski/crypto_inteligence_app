@@ -86,3 +86,21 @@ def test_aci_coverage_close_to_mapie_enbpi_on_exchangeable_data() -> None:
     assert 0.77 <= aci_cov <= 0.83
     assert 0.77 <= ref_cov <= 0.83
     assert aci_width == pytest.approx(ref_width, rel=0.05)
+
+
+def test_aci_without_adaptation_equals_crepes_split_conformal() -> None:
+    """Tabela G20c (crepes): ACI z gamma = 0 to klasyczny przedział konformalny; przy prognozie
+    punktowej (dół = góra) daje te same przedziały co `crepes.ConformalRegressor`."""
+    from crepes import ConformalRegressor  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
+    rng = np.random.default_rng(8)
+    pred = rng.normal(0, 1, 300)
+    y = pred + rng.standard_t(4, 300)
+    aci = AdaptiveConformal(alpha=0.2, gamma=0.0)
+    aci.calibrate(pred.tolist(), pred.tolist(), y.tolist())
+    ref = ConformalRegressor()
+    ref.fit(np.abs(y - pred))  # pyright: ignore[reportUnknownMemberType]
+    test = np.array([-1.0, 0.0, 0.7, 2.5])
+    want: npt.NDArray[np.float64] = np.asarray(ref.predict_int(test, confidence=0.8), dtype=float)  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    for i, t in enumerate(test):
+        assert aci.interval(float(t), float(t)) == pytest.approx(tuple(want[i]), abs=1e-12)

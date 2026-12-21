@@ -14,6 +14,7 @@ from goatcash.brain.api import (
     EnsembleConfig,
     StudyConfig,
     difference_lower_bound,
+    regime_labels,
     study_family,
 )
 
@@ -68,11 +69,14 @@ def test_study_runs_end_to_end_on_random_walk_without_inventing_edge() -> None:
     assert out["status"] == "ok", out  # cała ścieżka: zespół, ACI, dowód
     assert out["train"] >= 200
     assert 0.6 <= out["coverage_80"] <= 0.95  # ACI na małej próbie wokół 80%
-    # błądzenie losowe: brak prawdziwej przewagi, więc dolne granice ≤ 0
-    assert out["without_ml"]["lower_r"] <= 0
-    diff = out["difference"]
-    assert diff is None or diff["lower_r"] <= 0
-    assert sum(v["n"] for v in out["years"].values()) == out["without_ml"]["n"]
+    subsets = {s["stat"]["key"]: s for s in out["subsets"]}
+    # błądzenie losowe: brak prawdziwej przewagi, więc nic nie jest odrzucone i brak
+    # dodatniej dolnej granicy
+    for s in subsets.values():
+        assert not s["decision"]["rejected"]
+        assert s["decision"]["lower_r"] is None or s["decision"]["lower_r"] <= 0
+    assert sum(v["n"] for v in out["years"].values()) == subsets["bez ML"]["stat"]["n"]
+    assert set(out["regimes"]) <= {"niska", "średnia", "wysoka", "brak"}
 
 
 def test_features_at_chunked_equals_full_computation() -> None:
@@ -88,3 +92,32 @@ def test_features_at_chunked_equals_full_computation() -> None:
         for name in ARCHIVAL:
             a, b = row[name], ref[name]
             assert (a is None and b is None) or a == pytest.approx(b, rel=1e-9, abs=1e-12), name
+
+
+def test_features_at_between_known_times_uses_last_known_row() -> None:
+    """Recenzja G20c (Ś7): decyzje między chwilami poznania; mutant `strategy="forward"`
+    wziąłby następny (jeszcze nieznany) wiersz."""
+    from goatcash.brain._impl.study import ARCHIVAL, features_at  # noqa: PLC0415
+    from goatcash.features.api import compute_minute_features  # noqa: PLC0415
+
+    df = candles(4, 3)
+    times = [int(t) + 65_000 + 30_000 for t in df["ts_ms"].to_list()[1500::211]]
+    chunked = features_at(df, times, chunk=1_000)
+    assert chunked.height == len(times)
+    full = compute_minute_features(df)
+    for row in chunked.iter_rows(named=True):
+        ref = full.filter(pl.col("known_at_ms") <= row["decided_ms"]).tail(1).row(0, named=True)
+        assert ref["known_at_ms"] < row["decided_ms"]
+        for name in ARCHIVAL[:10]:
+            a, b = row[name], ref[name]
+            assert (a is None and b is None) or a == pytest.approx(b, rel=1e-9, abs=1e-12)
+
+
+def test_regime_bounds_come_only_from_training() -> None:
+    rng = np.random.default_rng(5)
+    train = rng.uniform(0, 1, 3_000)
+    proof = np.array([0.1, 0.5, 0.9, np.nan])
+    labels = regime_labels(train, proof).tolist()
+    assert labels == ["niska", "średnia", "wysoka", "brak"]
+    # okno dowodu przesunięte w górę nie zmienia granic (wszystko „wysoka”)
+    assert set(regime_labels(train, proof[:3] + 10).tolist()) == {"wysoka"}

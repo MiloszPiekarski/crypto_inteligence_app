@@ -114,24 +114,63 @@ def test_novelty_detects_joint_shift_of_all_features() -> None:
     assert float(det.is_novel(shifted).mean()) >= 0.5
 
 
-def test_families_evidence_formula_and_holm_levels() -> None:
+def test_holm_is_stepwise_and_lower_bound_never_positive_without_rejection() -> None:
+    """Recenzja G20c (P2): p = 0,00264 i 0,00477 przy α = 0,005 dla m = 2: pierwszy krok
+    (poziom 0,0025) nie odrzuca, więc drugi też nie, a jego dolna granica liczona na poziomie
+    0,0025 (nie 0,005) nie jest dodatnia."""
     from statistics import NormalDist  # noqa: PLC0415
 
+    from goatcash.brain.api import SubsetStat, holm_decisions  # noqa: PLC0415
+
+    n = NormalDist()
+    stats = [
+        SubsetStat("a", 500, n.inv_cdf(1 - p), 1.0, 0.0, enough=True) for p in (0.00264, 0.00477)
+    ]
+    ds = holm_decisions(stats, alpha=0.005)
+    assert [d.p_value for d in ds] == pytest.approx([0.00264, 0.00477], abs=1e-9)
+    assert [d.rejected for d in ds] == [False, False]
+    assert [d.level for d in ds] == pytest.approx([0.0025, 0.0025])
+    assert all(d.lower_r <= 0 for d in ds)
+    # gdy pierwszy przechodzi: drugi na poziomie α
+    stats = [SubsetStat("a", 500, n.inv_cdf(1 - p), 1.0, 0.0, enough=True) for p in (0.001, 0.004)]
+    ds = holm_decisions(stats, alpha=0.005)
+    assert [d.rejected for d in ds] == [True, True]
+    assert [d.level for d in ds] == pytest.approx([0.0025, 0.005])
+    assert all(d.lower_r > 0 for d in ds)
+
+
+def test_cornish_fisher_quantile_and_p_value_are_consistent() -> None:
+    from goatcash.brain.api import SubsetStat  # noqa: PLC0415
+
+    for skew in (-0.8, 0.0, 0.5):
+        st = SubsetStat("x", 500, 0.12, 0.04, skew, enough=True)
+        p = st.p_value()
+        assert st.quantile(p) == pytest.approx(0.0, abs=1e-9)  # granica = 0 dokładnie przy p
+    # ujemna skośność przesuwa lewy ogon w dół: dolna granica niższa niż ze wzoru normalnego
+    neg = SubsetStat("x", 500, 0.12, 0.04, -0.8, enough=True)
+    flat = SubsetStat("x", 500, 0.12, 0.04, 0.0, enough=True)
+    assert neg.quantile(0.005) < flat.quantile(0.005)
+    assert SubsetStat("x", 50, 1.0, 0.1, 0.0, enough=False).p_value() == 1.0
+
+
+def test_small_or_degenerate_samples_give_no_bound() -> None:
+    from goatcash.brain.api import MIN_N, families_evidence  # noqa: PLC0415
+
+    ev = families_evidence([[2.0, 2.0], [0.5] * (MIN_N + 50)])
+    assert all(math.isnan(e.lower_r) for e in ev)  # za mało albo sd = 0: brak granicy
+
+
+def test_families_evidence_matches_arch_sd_and_holm() -> None:
     from goatcash.brain.api import families_evidence  # noqa: PLC0415
 
     rng = np.random.default_rng(12)
     series: list[list[float]] = [rng.normal(mu, 1.0, 400).tolist() for mu in (0.3, 0.0, -0.1)]
-    ev = families_evidence(series, alpha=0.05, reps=3_000, seed=4)
-    n = NormalDist()
-    # najmniejsza wartość p dostaje α/3, kolejne α/2 i α (Holm)
-    assert sorted(e.level for e in ev) == pytest.approx([0.05 / 3, 0.05 / 2, 0.05])
+    ev = families_evidence(series, alpha=0.05, reps=3_000, seed=4, block=10)
     for e, s in zip(ev, series, strict=True):
         assert e.mean_r == pytest.approx(float(np.mean(s)), abs=1e-12)
-        assert e.lower_r == pytest.approx(e.mean_r - n.inv_cdf(1 - e.level) * e.sd_boot, abs=1e-12)
-        assert e.p_value == pytest.approx(1 - n.cdf(e.mean_r / e.sd_boot), abs=1e-12)
-        # odchylenie średniej = bootstrap stacjonarny z `arch` (ten sam blok, inne ziarno)
         boot = StationaryBootstrap(10, np.asarray(s), seed=2)
         ref = [float(np.mean(d[0][0])) for d in boot.bootstrap(3_000)]  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportUnknownVariableType]
-        assert e.sd_boot == pytest.approx(float(np.std(ref, ddof=1)), rel=0.05)
+        iid = float(np.std(s, ddof=1)) / math.sqrt(len(s))
+        assert e.sd_boot == pytest.approx(max(float(np.std(ref, ddof=1)), iid), rel=0.05)
     assert ev[0].lower_r > 0
     assert ev[2].lower_r < 0

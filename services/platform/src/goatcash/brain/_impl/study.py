@@ -17,6 +17,7 @@ jedna próba z wpisem w rejestrze, G20c).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -29,8 +30,11 @@ import polars as pl
 from goatcash.brain._impl.ensemble import EnsembleConfig, QuantileEnsemble
 from goatcash.brain._impl.evidence import (
     AdaptiveConformal,
-    difference_lower_bound,
-    families_evidence,
+    Decision,
+    SubsetStat,
+    difference_stat,
+    holm_decisions,
+    subset_stat,
 )
 from goatcash.brain._impl.labels import Candidate, Costs, MinuteBars, label_episodes
 from goatcash.brain._impl.scanners import ScanParams, scan
@@ -40,6 +44,8 @@ from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
 FloatArray = npt.NDArray[np.float64]
 ARCHIVAL = tuple(f.name for f in MINUTE_FEATURES if f.origin == "archival")
 REGIME_FEATURE = "rv_240"
+DAY_MS = 86_400_000
+BLOCK_DAYS = 21  # zasada 12: bloki bootstrapu 2–4 tygodnie
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,24 +163,17 @@ def study_family(
     hits = hit_of.tolist()
     # reżim zmienności: tercyle `rv_240` z okna treningu (bez zaglądania w dowód)
     rv = ARCHIVAL.index(REGIME_FEATURE)
-    cuts = np.nanquantile(x[w.train][:, rv], [1 / 3, 2 / 3])
-    regime = np.where(
-        np.isnan(x[w.proof][:, rv]),
-        "brak",
-        np.where(
-            x[w.proof][:, rv] <= cuts[0],
-            "niska",
-            np.where(x[w.proof][:, rv] <= cuts[1], "średnia", "wysoka"),
-        ),
-    )
+    regime = regime_labels(x[w.train][:, rv], x[w.proof][:, rv])
     agree = proof.agreement()
     chosen = (agree >= cfg.min_agree) & (med_p > 0)
     base = y[w.proof]
-    with_ml = base[chosen]
-    series: list[Sequence[float]] = [base.tolist()]
-    if with_ml.size >= 2:  # noqa: PLR2004
-        series.append(with_ml.tolist())
-    ev = families_evidence(series)
+    # blok bootstrapu: epizody z 3 tygodni (zasada 12), co najmniej 1
+    span_days = max((int(dec[w.proof].max()) - int(dec[w.proof].min())) / DAY_MS, 1.0)
+    block = max(1.0, base.size * BLOCK_DAYS / span_days)
+    stats = [subset_stat("bez ML", base.tolist(), block=block)]
+    if chosen.any():
+        stats.append(subset_stat("z ML", base[chosen].tolist(), block=block))
+        stats.append(difference_stat("z ML − bez ML", base.tolist(), chosen.tolist(), block=block))
     by_year: dict[str, dict[str, float]] = {}
     by_regime: dict[str, dict[str, float]] = {}
     for t, r, c, h, g in zip(dec[w.proof], base, chosen, hit_of, regime, strict=True):
@@ -191,24 +190,51 @@ def study_family(
     return {
         **out,
         "status": "ok",
+        "block": round(block, 2),
         "coverage_80": round(float(np.mean(hits)), 4),
-        "without_ml": {
-            "n": int(base.size),
-            "mean_r": round(ev[0].mean_r, 4),
-            "lower_r": round(ev[0].lower_r, 4),
-        },
-        "with_ml": (
-            {
-                "n": int(with_ml.size),
-                "mean_r": round(ev[1].mean_r, 4),
-                "lower_r": round(ev[1].lower_r, 4),
-            }
-            if len(ev) > 1
-            else {"n": int(with_ml.size)}
-        ),
-        "difference": _difference(base, chosen),
+        # podzbiory z decyzją Holma w obrębie tej rodziny i pary; `cli` liczy jeden Holm
+        # krokowy na wszystkie podzbiory przebiegu i nadpisuje `decision`
+        "subsets": [
+            {"stat": stat_dict(d.stat), "decision": decision_dict(d)} for d in holm_decisions(stats)
+        ],
         "years": _rounded(by_year),
         "regimes": _rounded(by_regime),
+    }
+
+
+def regime_labels(train_rv: FloatArray, proof_rv: FloatArray) -> npt.NDArray[np.str_]:
+    """Reżim zmienności okna dowodu z tercyli okna **treningu** (granice nie zależą od
+    dowodu; recenzja G20c, Ś7)."""
+    cuts = np.nanquantile(train_rv, [1 / 3, 2 / 3])
+    out: npt.NDArray[np.str_] = np.where(
+        np.isnan(proof_rv),
+        "brak",
+        np.where(proof_rv <= cuts[0], "niska", np.where(proof_rv <= cuts[1], "średnia", "wysoka")),
+    )
+    return out
+
+
+def stat_dict(st: SubsetStat) -> dict[str, Any]:
+    return {
+        "key": st.key,
+        "n": st.n,
+        "mean": st.mean,
+        "sd": st.sd,
+        "skew": st.skew,
+        "enough": st.enough,
+    }
+
+
+def stat_from_dict(d: dict[str, Any]) -> SubsetStat:
+    return SubsetStat(d["key"], d["n"], d["mean"], d["sd"], d["skew"], d["enough"])
+
+
+def decision_dict(d: Decision) -> dict[str, Any]:
+    return {
+        "p": d.p_value,
+        "level": d.level,
+        "rejected": d.rejected,
+        "lower_r": None if math.isnan(d.lower_r) else d.lower_r,
     }
 
 
@@ -219,10 +245,3 @@ def _rounded(table: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
         out[key] = {k: round(v, 4) for k, v in row.items()}
         out[key]["coverage_80"] = round(row["covered"] / row["n"], 4) if row["n"] else 0.0
     return out
-
-
-def _difference(base: FloatArray, chosen: npt.NDArray[np.bool_]) -> dict[str, float] | None:
-    if not chosen.any():
-        return None
-    diff, sd, lower = difference_lower_bound(base.tolist(), chosen.tolist())
-    return {"diff_r": round(diff, 4), "sd": round(sd, 4), "lower_r": round(lower, 4)}

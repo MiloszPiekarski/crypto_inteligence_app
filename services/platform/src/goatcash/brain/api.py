@@ -9,7 +9,7 @@ from goatcash.brain._impl.classes import (
     auc,
     classify,
 )
-from goatcash.brain._impl.cli import FROZEN_DAYS, study_from_args
+from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
 from goatcash.brain._impl.ensemble import (
     LEVELS,
     EnsembleConfig,
@@ -18,16 +18,23 @@ from goatcash.brain._impl.ensemble import (
 )
 from goatcash.brain._impl.evidence import (
     FAMILY_ALPHA,
+    MIN_BLOCKS,
+    MIN_N,
     AdaptiveConformal,
+    Decision,
     FamilyEvidence,
+    SubsetStat,
     bootstrap_p_value,
     difference_lower_bound,
+    difference_stat,
     families_evidence,
+    holm_decisions,
     holm_levels,
     holm_reject,
     lower_bound,
     shrunk_mean,
     stationary_bootstrap_means,
+    subset_stat,
 )
 from goatcash.brain._impl.labels import (
     KNOWN_AFTER_MS,
@@ -40,20 +47,25 @@ from goatcash.brain._impl.labels import (
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.scanners import FAMILIES, ScanParams, episodes, scan
-from goatcash.brain._impl.study import StudyConfig, study_family
+from goatcash.brain._impl.study import StudyConfig, regime_labels, study_family
 from goatcash.brain._impl.windows import Windows, three_windows
 
 __all__ = [
     "FAMILIES",
     "FAMILY_ALPHA",
     "FROZEN_DAYS",
+    "FROZEN_FROM_MS",
+    "FROZEN_TO_MS",
     "KNOWN_AFTER_MS",
     "LEVELS",
+    "MIN_BLOCKS",
+    "MIN_N",
     "AdaptiveConformal",
     "Assessment",
     "Candidate",
     "ClassThresholds",
     "Costs",
+    "Decision",
     "EnsembleConfig",
     "EnsemblePrediction",
     "FamilyEvidence",
@@ -65,6 +77,7 @@ __all__ = [
     "RLabel",
     "ScanParams",
     "StudyConfig",
+    "SubsetStat",
     "VennAbersCalibrator",
     "Verdict",
     "Windows",
@@ -72,17 +85,21 @@ __all__ = [
     "bootstrap_p_value",
     "classify",
     "difference_lower_bound",
+    "difference_stat",
     "episodes",
     "families_evidence",
+    "holm_decisions",
     "holm_levels",
     "holm_reject",
     "label_episodes",
     "label_r",
     "lower_bound",
+    "regime_labels",
     "scan",
     "shrunk_mean",
     "stationary_bootstrap_means",
     "study_family",
     "study_from_args",
+    "subset_stat",
     "three_windows",
 ]
