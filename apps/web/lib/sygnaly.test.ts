@@ -221,6 +221,22 @@ describe("wachlarz w stanie rynku bez potwierdzenia (S27e)", () => {
     expect(t?.pasmo).not.toContain("w paśmie 90%");
     expect(t?.szanse).toContain("myliły się w teście nawet o 7,3 pkt proc. (910 dni)");
     expect(t?.szanse).toContain("więc ich nie podajemy");
+    expect(t?.polowa).toBe(false); // recenzja W5: bez pasma 50%
+    // recenzja D4: bez kalibracji nie podajemy pokrycia pasma skalibrowanego
+    expect(stanNiepotwierdzony({ ...f, recalibrated: false, regime_check: zly })?.pasmo).toBeNull();
+  });
+  it("bez świeżej oceny stanu (recenzja W4): bez szans dotknięcia, pasmo ogólne", () => {
+    const brak = {
+      regime: null,
+      days: null,
+      coverage_90: null,
+      touch_max_abs_error: null,
+      reliable: false,
+    } as const;
+    const t = stanNiepotwierdzony({ ...f, regime_check: brak });
+    expect(t?.pasmo).toBeNull();
+    expect(t?.polowa).toBe(true);
+    expect(t?.szanse).toContain("Nie znamy teraz stanu rynku");
   });
 });
 

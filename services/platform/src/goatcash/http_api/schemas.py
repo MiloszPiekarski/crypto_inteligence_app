@@ -1218,13 +1218,21 @@ class FundingForecast(Model):
 class FutureRegimeCheck(Model):
     """Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e)."""
 
-    regime: Regime = Field(description="stan rynku agenta Reżim")
-    days: int = Field(ge=1, description="dni testu w tym stanie")
-    coverage_90: Probability = Field(description="pokrycie pasma 90% w tym stanie")
-    touch_max_abs_error: Probability = Field(description="największy błąd szansy dotknięcia")
+    regime: Regime | None = Field(
+        description="stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: "
+        "wtedy strona nie podaje szans dotknięcia)"
+    )
+    days: int | None = Field(default=None, ge=1, description="dni testu w tym stanie")
+    coverage_90: Probability | None = Field(
+        default=None, description="pokrycie pasma 90% w tym stanie"
+    )
+    touch_max_abs_error: Probability | None = Field(
+        default=None, description="największy błąd szansy dotknięcia"
+    )
     reliable: bool = Field(
-        description="pokrycie w ±3 pkt i błąd szans ≤ 3 pkt; false: strona pokazuje pokrycie "
-        "zmierzone w tym stanie zamiast „90%” i nie podaje szans dotknięcia"
+        description="pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na "
+        "etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast "
+        "„90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%"
     )
 
 

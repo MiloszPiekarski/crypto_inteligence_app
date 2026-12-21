@@ -3952,48 +3952,73 @@
         "description": "Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).",
         "properties": {
           "coverage_90": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "pokrycie pasma 90% w tym stanie",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Coverage 90",
-            "type": "number"
+            "title": "Coverage 90"
           },
           "days": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "dni testu w tym stanie",
-            "minimum": 1.0,
-            "title": "Days",
-            "type": "integer"
+            "title": "Days"
           },
           "regime": {
-            "description": "stan rynku agenta Reżim",
-            "enum": [
-              "trend_up",
-              "trend_down",
-              "range",
-              "high_volatility",
-              "crisis"
+            "anyOf": [
+              {
+                "enum": [
+                  "trend_up",
+                  "trend_down",
+                  "range",
+                  "high_volatility",
+                  "crisis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Regime",
-            "type": "string"
+            "description": "stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: wtedy strona nie podaje szans dotknięcia)",
+            "title": "Regime"
           },
           "reliable": {
-            "description": "pokrycie w ±3 pkt i błąd szans ≤ 3 pkt; false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” i nie podaje szans dotknięcia",
+            "description": "pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%",
             "title": "Reliable",
             "type": "boolean"
           },
           "touch_max_abs_error": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "największy błąd szansy dotknięcia",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Touch Max Abs Error",
-            "type": "number"
+            "title": "Touch Max Abs Error"
           }
         },
         "required": [
           "regime",
-          "days",
-          "coverage_90",
-          "touch_max_abs_error",
           "reliable"
         ],
         "title": "FutureRegimeCheck",

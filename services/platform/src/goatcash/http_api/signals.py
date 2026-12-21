@@ -877,7 +877,9 @@ def _r(x: float) -> float:
 
 def _regime_check(request: Request, symbol: str, hours: int) -> FutureRegimeCheck | None:
     """Wynik testu w obecnym stanie rynku (S27e): stan z aktywnego, świeżego (≤ 2 h) dowodu
-    agenta Reżim; bez czytnika analiz albo dowodu: None (strona pokazuje wynik ogólny)."""
+    agenta Reżim. Bez czytnika analiz: None (wynik ogólny). Bez świeżego dowodu albo z nieznanym
+    stanem: stan nieznany i `reliable=false` (recenzja 21.12.2026, W4: brak danych → bez szans
+    dotknięcia, bo w części stanów myliły się o ponad 3 pkt)."""
     reader = getattr(request.app.state, "analysis", None)
     if reader is None:
         return None
@@ -893,8 +895,10 @@ def _regime_check(request: Request, symbol: str, hours: int) -> FutureRegimeChec
         ),
         None,
     )
-    found = load_regime_check(hours, regime)
-    return None if found is None else FutureRegimeCheck.model_validate(asdict(found))
+    found = None if regime is None else load_regime_check(hours, regime)
+    if found is None:
+        return FutureRegimeCheck(regime=None, reliable=False)
+    return FutureRegimeCheck.model_validate(asdict(found))
 
 
 @router.get(

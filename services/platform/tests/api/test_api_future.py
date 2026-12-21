@@ -476,7 +476,10 @@ def test_future_regime_check_from_fresh_regime_evidence() -> None:
     assert rc["coverage_90"] == load_regime_check(168, "trend_up").coverage_90  # type: ignore[union-attr]
     calm = _Evidence(_Agent("regime"), "active", now - timedelta(hours=1), "trend_down")
     assert body([calm])["reliable"] is True
+    # recenzja W4: bez świeżej oceny stanu nie „wynik ogólny”, tylko stan nieznany i bez szans
+    unknown = {"regime": None, "days": None, "coverage_90": None, "touch_max_abs_error": None,
+               "reliable": False}  # fmt: skip
     stale = _Evidence(_Agent("regime"), "active", now - timedelta(hours=3), "trend_up")
-    assert body([stale]) is None
+    assert body([stale]) == unknown
     other = _Evidence(_Agent("risk"), "active", now - timedelta(hours=1), None)
-    assert body([other]) is None
+    assert body([other]) == unknown

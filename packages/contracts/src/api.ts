@@ -2635,28 +2635,27 @@ export interface components {
              * Coverage 90
              * @description pokrycie pasma 90% w tym stanie
              */
-            coverage_90: number;
+            coverage_90?: number | null;
             /**
              * Days
              * @description dni testu w tym stanie
              */
-            days: number;
+            days?: number | null;
             /**
              * Regime
-             * @description stan rynku agenta Reżim
-             * @enum {string}
+             * @description stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: wtedy strona nie podaje szans dotknięcia)
              */
-            regime: "trend_up" | "trend_down" | "range" | "high_volatility" | "crisis";
+            regime: ("trend_up" | "trend_down" | "range" | "high_volatility" | "crisis") | null;
             /**
              * Reliable
-             * @description pokrycie w ±3 pkt i błąd szans ≤ 3 pkt; false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” i nie podaje szans dotknięcia
+             * @description pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%
              */
             reliable: boolean;
             /**
              * Touch Max Abs Error
              * @description największy błąd szansy dotknięcia
              */
-            touch_max_abs_error: number;
+            touch_max_abs_error?: number | null;
         };
         /** Health */
         Health: {

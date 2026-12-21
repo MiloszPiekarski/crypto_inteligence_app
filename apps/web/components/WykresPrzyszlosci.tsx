@@ -254,10 +254,17 @@ export function WykresPrzyszlosci({
         {stanNiepotwierdzony(f)?.pasmo ??
           (f.recalibrated ? "w paśmie 90% (skalibrowanym)" : "w 9 na 10 symulacji")}{" "}
         mieściła się między <span className="liczby">{cenaZLiczby(koniec(0))}</span> a{" "}
-        <span className="liczby">{cenaZLiczby(koniec(4))}</span> USDT, a w połowie między{" "}
-        <span className="liczby">{cenaZLiczby(koniec(1))}</span> a{" "}
-        <span className="liczby">{cenaZLiczby(koniec(3))}</span> USDT (start: cena{" "}
-        {cenaZLiczby(f.price)} z {czas(f.as_of, strefa)}). {f.note}
+        <span className="liczby">{cenaZLiczby(koniec(4))}</span> USDT
+        {/* recenzja W5: pasma 50% w stanie niepotwierdzonym nie podajemy (np. 39,8% w trendzie) */}
+        {stanNiepotwierdzony(f)?.polowa === false ? (
+          ""
+        ) : (
+          <>
+            , a w połowie między <span className="liczby">{cenaZLiczby(koniec(1))}</span> a{" "}
+            <span className="liczby">{cenaZLiczby(koniec(3))}</span> USDT
+          </>
+        )}{" "}
+        (start: cena {cenaZLiczby(f.price)} z {czas(f.as_of, strefa)}). {f.note}
       </p>
       <p className="drugorzedny" data-testid="przyszlosc-sprawdzenie">
         {sprawdzenieSlowami(f.checked, f.horizon_hours)}
