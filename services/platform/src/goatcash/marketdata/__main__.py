@@ -194,12 +194,15 @@ def main(argv: list[str] | None = None) -> int:
     rep.add_argument(
         "--verify", action="store_true", help="też 500 świec i agregaty 4 h wobec giełdy (E4-10/11)"
     )
-    sub.add_parser("contract", help="test kontraktowy API giełd (E4-14; kod 1 przy zmianie)")
+    con = sub.add_parser("contract", help="test kontraktowy API giełd (E4-14; kod 1 przy zmianie)")
+    con.add_argument(
+        "--require-all", action="store_true", help="każda giełda musi odpowiedzieć ok (dowód G4)"
+    )
     args = parser.parse_args(argv)
     if args.command == "contract":
         from goatcash.marketdata._impl.contract import contract_main  # noqa: PLC0415
 
-        return contract_main()
+        return contract_main(require_all=bool(args.require_all))
     if args.command == "probe":
         return run_probe(load_universe(), record_exchange=args.record)
     if args.command == "ingest":

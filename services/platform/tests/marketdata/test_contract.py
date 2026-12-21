@@ -121,3 +121,11 @@ def test_exit_code() -> None:
     assert exit_code([ok, ContractResult("x", "changed", "")]) == 1
     assert exit_code([ok, ContractResult("x", "unreachable", "")]) == 1
     assert exit_code([blocked]) == 1  # żadna giełda nie odpowiedziała
+
+
+def test_require_all_needs_every_exchange_ok() -> None:
+    """Dowód G4 z serwera: zablokowana giełda to niepowodzenie (recenzja G4, ustalenie 2)."""
+    ok = ContractResult("okx", "ok", "")
+    blocked = ContractResult("bybit", "blocked", "")
+    assert exit_code([ok, blocked], require_all=True) == 1
+    assert exit_code([ok, ContractResult("coinbase", "ok", "")], require_all=True) == 0

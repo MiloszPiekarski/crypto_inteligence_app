@@ -180,16 +180,22 @@ def run_contract(
     return results
 
 
-def exit_code(results: list[ContractResult]) -> int:
+def exit_code(results: list[ContractResult], *, require_all: bool = False) -> int:
+    """1 przy zmianie schematu, braku dostępu albo gdy żadna giełda nie odpowiedziała.
+
+    `require_all` (dowód G4 z serwera; niezależna recenzja G4, ustalenie 2): każda giełda musi
+    mieć `ok`, także `blocked` to niepowodzenie.
+    """
     failed = any(r.status in ("changed", "unreachable") for r in results)
     none_ok = not any(r.status == "ok" for r in results)
-    return 1 if failed or none_ok else 0
+    not_all = require_all and any(r.status != "ok" for r in results)
+    return 1 if failed or none_ok or not_all else 0
 
 
-def contract_main(out: Callable[[str], None] = print) -> int:
+def contract_main(out: Callable[[str], None] = print, *, require_all: bool = False) -> int:
     results = run_contract()
     for r in results:
         out("KONTRAKT " + json.dumps(asdict(r), ensure_ascii=False))
-    code = exit_code(results)
+    code = exit_code(results, require_all=require_all)
     out(f"KONTRAKT WYNIK: {'OK' if code == 0 else 'ZMIANA ALBO BRAK DOSTĘPU'}")
     return code
