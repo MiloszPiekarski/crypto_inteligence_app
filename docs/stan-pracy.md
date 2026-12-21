@@ -814,6 +814,28 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   zasada dla wszystkich rozmów w `koordynacja.md`, „CI i wdrożenie”. Rozmowa 02 skończyła 18.12
   (skany Lynis i ZAP zielone, uwagi ZAP ocenione w `docs/produkt/stan/02.md`); cotygodniowy
   ZAP wraca po G20a.
+- **Stan rozmów 21.12.2026 (17:40 UTC):**
+  - **02 (E6):** scalone #403 (2FA administratora), #415 (dziennik audytu); otwarte #439 (#139
+    logi bez roota, WebSocket `/v1/stream` częściowo, ZAP co tydzień od 28.12,
+    `GOATCASH_APP_ORIGIN`, podgląd DQ), #460 (test konta na macOS), #462 (Valkey bez ponowień
+    i limit połączenia z bazą, #464);
+  - **03 (E4, E5):** scalone #430, #433 (historia 1 h od 2019, za flagą), #437; otwarte #451
+    (cechy `fs-1` spoza świec), #454 (eksport Parquet), #465 (#464 w `marketdata`);
+  - **04 (E7):** #452 (Mean Reversion, Levels, Data Quality, Trend z Kalmanem; scalenie po 24.12);
+  - **05 (E10):** #448 (modele zapasowe w bramce LLM), #450 (#267, #268, #270; tylko atrapa do W3);
+  - **06 (E11, E11a):** #436 (odtwarzanie z `known_at` na wersjach świec), #457 (pełny DSL, G11,
+    #464 w czytniku backtestu), #463 (`learning`, migracja 0026);
+  - **07 (E12):** #455 (PWA, przeglądarki, regresja wizualna, Lighthouse; G12 niezaliczona:
+    wydajność na telefonie 44–72);
+  - **08 (E13):** #445 (reguły alertów, ewaluator, dostarczenia); widok Alerty po #455;
+  - **09 (E15):** #442 (ASVS L2, SBOM, runbooki, G15); zgłoszenia #461 (fałszywy alarm, zamknięte:
+    test budował klienta inaczej niż produkcja) i #464 (prawdziwe: wiszące połączenie z
+    Postgresem blokuje odczyty; poprawki w #462, #465, #457, worker 04 w toku);
+  - **10 (E16):** #441 (produkcja bez zasobów, ADR-0014 hostingu „proponowana”: decyzja właściciela);
+  - **11 (E18):** #440 (moduł `onchain`, ocena 0–100, kasety; klucz Helius: właściciel);
+  - **Mózg AI:** scalony #434 (M51); otwarty #459 (M43, laboratorium M2 z G20b, początek M3);
+  - **E19:** #453 (S26b, dziennik carry kwartalnego);
+  - **Codex:** szkic #414.
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
@@ -827,33 +849,45 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   `gates/requirements.yaml` (G19a; G6 i G19b), kryteria pełnych bramek bez zmian, E14 i E20–E21
   bez zmian, twarde stopy bez zmian; ADR-0013 „Zmiany”, `koordynacja.md`, prompty 03–11,
   niezależna recenzja `docs/recenzje/produkt-przyspieszenie-recenzja.md`. Po S27b (#408) jest
-  pierwsza prognoza ≥ 75% (wahania, 81% w teście, do potwierdzenia na żywo); kierunku nadal nie
+  prognoza wahań z trafnością ≥ 75% (81% w teście, do potwierdzenia na żywo), ale w teście prawie
+  tyle samo daje reguła bez modelu (80,1%), więc to zasługa głównie reguły; kierunku nadal nie
   (`docs/produkt/jakosc-wynikow.md`).
-- **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
-  1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
-  2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
+- **Sprawy właściciela** (stan 21.12.2026; każda z rekomendacją, kosztem i odwracalnością;
+  pilne na górze, bo od 20.12 rozmowy 05, 10 i 11 już pracują):
+  1. **hosting produkcji (E16, pilne: rozmowa 10 czeka, #441, ADR-0014 „proponowana”):**
+     rekomendacja rozmowy 10: Hetzner CAX31 w UE, ok. 22–30 USD/mies.; zapas: Oracle A1
+     2 OCPU / 12 GB, ok. 32–34 USD/mies. Moja uwaga: produkcja jest potrzebna dopiero do bety
+     (G16: 30 dni), a G15 jeszcze nie ma, więc decyzję można odłożyć bez straty dla kodu (#441
+     przygotowuje wszystko bez zasobów). Odwracalne (rezygnacja z serwera), ale płatne od
+     pierwszego miesiąca; nowe konto u dostawcy zakłada właściciel;
+  2. **W3: budżet LLM (pilne: rozmowa 05 pracuje od 20.12 na atrapie):** rekomendacja
+     10–20 USD/mies. z twardym limitem w konsoli dostawcy; do decyzji tylko atrapa, bez płatnych
+     wywołań; odwracalne (limit zmienia się w konsoli);
+  3. **klucz Helius (rozmowa 11 pracuje od 20.12 na kasetach):** darmowy plan (1 mln
+     kredytów), 49 USD/mies. dopiero przy większym ruchu; rekomendacja: założyć darmowy, gdy
+     rozmowa 11 będzie gotowa do testu na żywo; odwracalne (unieważnienie klucza). Pozostałe
+     klucze: Resend (domena, DNS: przed pełną rejestracją e-mailem), drugi dostawca LLM (E10),
+     Telegram w SOPS, jeśli jeszcze nie ma (`sygnaly-telegram.md`), nowy klucz Anthropic przed
+     19.02.2027; każdy darmowy plan, odwracalne;
+  4. liczba par w G4 (karta E4: 150 par i 4 giełdy) po raporcie G20a (ok. 25.12), razem z W4
+     (serwer staging); rekomendacja rozmowy 03: 150 par na świecach 1 h, dane minutowe dla
+     20–30 par M1; 0 zł w Always Free (do 4 OCPU / 24 GB); zmiana progu bramki odwracalna,
+     większy serwer przez `terraform plan` właściciela; retencja archiwum M1 zdecydowana 18.12
+     (30 dni, M42, #382);
+  5. kolejka scaleń GitHuba (merge queue): **jeszcze nie włączać.** Usunęłaby powtarzanie CI po
+     każdym scaleniu (np. #406: 5 razy), ale najpierw rozmowa 01 musi dodać wyzwalacz
+     `merge_group` w `ci.yml` i rozwiązać `gate-guard` (przy kolejce nie ma etykiet PR), z
+     niezależnym recenzentem; dopiero wtedy włączenie w Settings → Rules → `main-protection`;
+     bezpłatne, odwracalne;
+  6. plik `.claude/settings.json` (lista dozwolonych poleceń dla sesji w chmurze): tryb Auto
+     zablokował asystentowi jego zapis; rekomendacja: opcjonalny (w trybie Auto zmienia
+     niewiele), komendy w rozmowie 01 z 20.12; 0 zł; odwracalne (usunięcie pliku);
+  7. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
      blokowały autonomiczne scalanie; Graphify nie jest częścią bramki); 0 zł; odwracalne
      w ustawieniach GitHub;
-  3. liczba par w G4 (karta E4: 150 par i 4 giełdy) po pomiarze M1, razem z W4 (serwer);
-     rekomendacja: próg według pomiaru, Always Free do 4 OCPU / 24 GB; zmiana progu bramki
-     odwracalna, zmiana serwera przez `terraform plan` właściciela; retencja archiwum
-     surowego M1: ~~do decyzji~~ zdecydowana 18.12.2026 (30 dni, M42, #382);
-  4. W3 (budżet LLM dla analityka newsów i rozmowy 05) z kwotą miesięczną; do tego czasu
-     tylko atrapa; rekomendacja: 10–20 USD/mies. z twardym limitem u dostawcy, decyzja przed
-     startem rozmowy 05 (po G4 i G21b); odwracalne (limit zmienia się w konsoli dostawcy);
-  5. serwer produkcyjny (E16, 60–140 USD/mies.), dopiero po G15; rekomendacja: decyzja po
-     pomiarach obciążenia z G20a i G4, z najmniejszym wariantem; odwracalne (rezygnacja
-     z usługi), ale płatne od pierwszego miesiąca;
-  6. klucze i konta: Resend (domena, DNS), drugi dostawca LLM (E10), Helius (E18), Telegram
-     w SOPS, jeśli jeszcze nie ma (runbook `sygnaly-telegram.md`); nowy klucz Anthropic przed
-     19.02.2027; rekomendacja: każde dopiero przed rozmową, która go potrzebuje (Resend przed
-     pełną rejestracją e-mailem, Helius przed rozmową 11), darmowe plany; odwracalne
-     (unieważnienie klucza);
-  7. przełącznik można cofnąć jednym PR-em (`sciezka: praca`).
-  8. kolejka scaleń GitHuba (merge queue) w rulesecie `main-protection`: rekomendacja „włączyć”,
-     bo przy 10+ równoległych rozmowach wymóg aktualnej gałęzi powoduje powtarzanie CI po każdym
-     scaleniu (np. #406: 5 razy); bezpłatne, odwracalne w ustawieniach rulesetu (konsola
-     właściciela: Settings → Rules → `main-protection` → „Require merge queue”).
+  8. cofnięcia: przełącznik ścieżki (`sciezka: praca`) i reguła przyspieszenia (pełne wpisy
+     z komentarzy `gates/requirements.yaml`) cofa po jednym PR-ze; 0 zł;
+  9. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026.
 
 ## Aktualna ścieżka (do 16.12.2026): praca inżynierska (od 26.11.2026, ADR-0008; zakończona)
 
