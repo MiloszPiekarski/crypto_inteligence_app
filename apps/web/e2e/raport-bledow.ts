@@ -4,7 +4,8 @@ import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 // wiersze z „✘”, „Error” itp., więc przyczyna błędu (lokator, wartość oczekiwana i otrzymana,
 // różnica pikseli zrzutu) z kolejnych wierszy Playwright do niego nie trafiała, a artefakty
 // CI nie zawsze są dostępne. Tu każdy błąd daje jeden wiersz „✘ … — przyczyna”.
-const WAZNE = /Locator:|Expected|Received|pixels \(ratio|Timeout|violations|toEqual|Error:/;
+// wiersze różnic (`+   "…"`): np. lista naruszeń axe w porównaniu z pustą tablicą
+const WAZNE = /Locator:|Expected|Received|pixels \(ratio|Timeout|violations|toEqual|Error:|^\+\s+"/;
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g");
 
 class RaportBledow implements Reporter {
