@@ -657,7 +657,14 @@ def _worker_role_connections(db_url: str, expected: int, timeout_s: float = 10) 
 
 # CONNECTION LIMIT wszystkich kont (ensure-api-role.sh, ensure-writer-role.sh): suma musi się
 # zmieścić w max_connections obrazu Postgresa ze staging (ten sam digest co PG_IMAGE).
-ROLE_LIMITS = {"api": 20, "ingest": 10, "worker": 20, "users": 10, "panel": 10}
+ROLE_LIMITS = {
+    "api": 20,
+    "ingest": 10,
+    "worker": 20,
+    "users": 10,
+    "panel": 10,
+    "alerts": 10,  # E13 (rozmowa 08): zadanie alertów w workerze, konto goatcash_alerts
+}
 
 
 def test_worker_narrates_within_role_connection_limit(

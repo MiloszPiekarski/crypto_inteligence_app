@@ -55,11 +55,47 @@ def test_quiet_hours_in_user_timezone_including_midnight() -> None:
 HOUR = 3_600_000
 
 
-def test_quiet_hours_delay_external_delivery_only() -> None:
+def test_quiet_hours_in_app_and_one_notice_at_quiet_end() -> None:
+    """Recenzja PR 2, W1: w ciszy alerty tylko w aplikacji, na koniec ciszy jedno
+    powiadomienie na okno ciszy (kolejne przebiegi w ciszy dają ten sam klucz)."""
     s = {"u": Settings(quiet_from=12, quiet_to=14)}  # 13:00 PL: w ciszy do 14:00 PL
     p = plan([trig("u", 1)], s, {}, NOON)
-    assert p.in_app_only == frozenset()
-    assert p.not_before == {"r-u-1:" + str(NOON): NOON + HOUR}
+    assert p.in_app_only == {trig("u", 1).dedup_key}
+    assert p.not_before == {}
+    (n,) = p.notices
+    assert n.not_before_ms == NOON + HOUR
+    assert n.messages["pl"].title == "GoatCash: alerty z czasu ciszy"
+    later = plan([trig("u", i, NOON + 10 * MIN) for i in range(2, 9)], s, {}, NOON + 10 * MIN)
+    assert later.notices[0].dedup_key == n.dedup_key  # to samo okno ciszy: jeden zapis
+
+
+def test_quiet_night_does_not_flood_morning() -> None:
+    """Symulacja z recenzji: cisza 22–7, limit 10/h, 2 alerty co 10 min przez noc: na kanały
+    wychodzi jedno powiadomienie na noc, nie 90 naraz o 7:00."""
+    s = {"u": Settings(quiet_from=22, quiet_to=7, hourly_limit=10)}
+    start = int(datetime(2026, 12, 21, 21, 0, tzinfo=UTC).timestamp() * 1000)  # 22:00 PL
+    keys: set[str] = set()
+    for step in range(54):  # 9 h co 10 min
+        now = start + step * 10 * MIN
+        p = plan([trig("u", 2 * step, now), trig("u", 2 * step + 1, now)], s, {}, now)
+        assert p.not_before == {}
+        keys |= {n.dedup_key for n in p.notices}
+    assert len(keys) == 1
+
+
+def test_limit_message_when_single_alert_reaches_limit() -> None:
+    p = plan([trig("u", 1)], {"u": Settings(hourly_limit=5)}, {"u": 4}, NOON)
+    (n,) = p.notices  # recenzja PR 2, U4: ostatnie miejsce w limicie mówi o limicie
+    assert "limit 5" in n.messages["pl"].title
+    again = plan([trig("u", 1)], {"u": Settings(hourly_limit=5)}, {"u": 3}, NOON)
+    assert again.notices == ()
+
+
+def test_group_key_does_not_depend_on_used() -> None:
+    fired = [trig("u", i) for i in range(GROUP_MIN)]
+    a = plan(fired, {}, {"u": 0}, NOON).notices[0].dedup_key
+    b = plan(fired, {}, {"u": 9}, NOON).notices[0].dedup_key
+    assert a == b  # recenzja PR 2, U9
 
 
 def test_group_when_many_alerts_at_once() -> None:

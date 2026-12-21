@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol, cast
+from typing import Any, Literal, Protocol, cast
 
 from goatcash.alerts._impl.channels import TIMEOUT_S, default_opener
 from goatcash.alerts._impl.delivery import PermanentError, TransientError
@@ -34,6 +34,7 @@ from goatcash.alerts._impl.delivery import PermanentError, TransientError
 log = logging.getLogger("goatcash.alerts.telegram")
 MAX_TRIES = 5
 TRY_WINDOW_MS = 3_600_000
+MAX_TRACKED_CHATS = 10_000
 CODE_RE = re.compile(r"^[A-Z0-9]{8}$")
 HELP = (
     "GoatCash: alerty rynku. Połącz konto w panelu (Alerty → Telegram) i wyślij tu "
@@ -46,11 +47,15 @@ def code_hash(code: str) -> str:
     return hashlib.sha256(code.strip().upper().encode()).hexdigest()
 
 
+LinkResult = Literal["linked", "full", "invalid"]
+
+
 class LinkStore(Protocol):
     def telegram_offset(self) -> int: ...
     def save_telegram_offset(self, offset: int) -> None: ...
-    def link_telegram(self, code_hash: str, chat_id: str, now_ms: int) -> str | None:
-        """Zużywa ważny kod i wiąże czat z kontem; zwraca id użytkownika albo None."""
+    def link_telegram(self, code_hash: str, chat_id: str, now_ms: int) -> LinkResult:
+        """Zużywa ważny kod i wiąże czat z kontem: `linked`, `full` (limit kanałów konta)
+        albo `invalid` (kod nieważny, zużyty albo wygasły)."""
         ...
 
     def chat_user(self, chat_id: str) -> str | None: ...
@@ -94,6 +99,10 @@ class TelegramBot:
         self._call("sendMessage", {"chat_id": chat_id, "text": text})
 
     def _limited(self, chat_id: str, now_ms: int) -> bool:
+        if len(self.tries) > MAX_TRACKED_CHATS:  # stare wpisy znikają (recenzja PR 2, U2)
+            self.tries = {
+                c: ts for c, ts in self.tries.items() if ts and now_ms - ts[-1] < TRY_WINDOW_MS
+            }
         recent = [t for t in self.tries.get(chat_id, []) if now_ms - t < TRY_WINDOW_MS]
         self.tries[chat_id] = recent
         if len(recent) >= MAX_TRIES:
@@ -109,14 +118,20 @@ class TelegramBot:
             if self._limited(chat_id, now_ms):
                 return "Za dużo prób kodu. Spróbuj za godzinę."
             code = parts[1].upper()
-            user = (
+            result = (
                 self.store.link_telegram(code_hash(code), chat_id, now_ms)
                 if CODE_RE.match(code)
-                else None
+                else "invalid"
             )
-            if user is None:
+            if result == "full":
+                return "Konto ma już najwięcej kanałów powiadomień. Usuń któryś w panelu."
+            if result != "linked":
                 return "Kod nieważny albo wygasł. Wygeneruj nowy w panelu (Alerty → Telegram)."
-            return "Połączono. Alerty GoatCash będą przychodzić na ten czat. /stop wyłącza."
+            # recenzja PR 2, W5: kto kliknął cudzy link, wie, że to nie jego powiązanie
+            return (
+                "Połączono z kontem GoatCash, na którym wygenerowano ten kod. Alerty tego konta "
+                "będą przychodzić na ten czat. Jeśli to nie Twoje konto, wyślij /stop."
+            )
         user = self.store.chat_user(chat_id)
         if cmd in ("/alerts", "/watch", "/stop") and user is None:
             return "Ten czat nie jest połączony z kontem. " + HELP
@@ -154,6 +169,9 @@ class TelegramBot:
                     handled += 1
                 except (TransientError, PermanentError) as exc:
                     log.warning("telegram: odpowiedź nie wyszła (%s)", exc)
+                except Exception:
+                    # błąd bazy przy jednej aktualizacji nie blokuje kolejki (recenzja PR 2, U2)
+                    log.exception("telegram: aktualizacja %s pominięta", update_id)
             # przesunięcie po każdej aktualizacji: błąd jednej nie zatrzymuje kolejki
             self.store.save_telegram_offset(update_id + 1)
         return handled

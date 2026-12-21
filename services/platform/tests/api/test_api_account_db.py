@@ -169,6 +169,7 @@ def test_token_of_unknown_user_cannot_write(pg_client: ad.Api) -> None:
         "UPDATE notification_channels SET user_id = 'u-bob-0002'",
         "INSERT INTO alert_rule_state (alert_rule_id, state) VALUES (1, '{}')",
         "UPDATE telegram_link_codes SET user_id = 'u-bob-0002'",
+        "UPDATE telegram_link_codes SET used_at = NULL",  # kod zużywa tylko worker (W4)
         "DELETE FROM telegram_link_codes",
         "DELETE FROM alert_settings",
         "UPDATE deliveries SET status = 'sent'",

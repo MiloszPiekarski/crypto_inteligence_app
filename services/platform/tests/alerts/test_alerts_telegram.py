@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from goatcash.alerts._impl.telegram import LinkResult  # pyright: ignore[reportPrivateUsage]
 from goatcash.alerts.api import PermanentError, TelegramBot, TransientError, code_hash
 
 TOKEN = "123456:" + "C" * 35
@@ -36,12 +37,16 @@ class FakeLinks:
     def save_telegram_offset(self, offset: int) -> None:
         self.offset = offset
 
-    def link_telegram(self, code_hash: str, chat_id: str, now_ms: int) -> str | None:
+    full: bool = False
+
+    def link_telegram(self, code_hash: str, chat_id: str, now_ms: int) -> LinkResult:
         if code_hash in self.used or code_hash not in self.codes:
-            return None
+            return "invalid"
         self.used.add(code_hash)
+        if self.full:
+            return "full"
         self.chats[chat_id] = self.codes[code_hash]
-        return self.codes[code_hash]
+        return "linked"
 
     def chat_user(self, chat_id: str) -> str | None:
         return self.chats.get(chat_id)
@@ -68,6 +73,15 @@ def test_link_with_code_once_and_commands() -> None:
     assert "Wyłączono" in bot.handle("42", "/stop", NOW)
     assert links.chats == {}
     assert "Komendy" in bot.handle("42", "co tam", NOW)
+
+
+def test_link_reply_warns_and_full_account() -> None:
+    links = FakeLinks()
+    reply = TelegramBot(TOKEN, links).handle("42", f"/start {CODE}", NOW)
+    assert "/stop" in reply  # kto kliknął cudzy link, wie, jak odpiąć (recenzja PR 2, W5)
+    full = FakeLinks(full=True)
+    assert "najwięcej kanałów" in TelegramBot(TOKEN, full).handle("42", f"/start {CODE}", NOW)
+    assert full.chats == {}
 
 
 def test_code_guessing_is_limited_per_chat() -> None:
@@ -132,3 +146,23 @@ def test_errors_without_token() -> None:
 
     with pytest.raises(TransientError):
         TelegramBot(TOKEN, FakeLinks(), opener=busy).poll(NOW)
+
+
+def test_store_error_on_one_update_does_not_block_queue() -> None:
+    class Broken(FakeLinks):
+        def chat_user(self, chat_id: str) -> str | None:
+            raise RuntimeError("baza")
+
+    links = Broken()
+    updates = [
+        {"update_id": 5, "message": {"chat": {"id": 1, "type": "private"}, "text": "/alerts"}},
+        {"update_id": 6, "message": {"chat": {"id": 2, "type": "private"}, "text": "/watch"}},
+    ]
+
+    def opener(req: Any, timeout: float) -> Resp:
+        if req.full_url.endswith("/getUpdates"):
+            return Resp(json.dumps({"ok": True, "result": updates}).encode())
+        return Resp(b'{"ok": true, "result": {}}')
+
+    assert TelegramBot(TOKEN, links, opener=opener).poll(NOW) == 0
+    assert links.offset == 7  # recenzja PR 2, U2: kolejka idzie dalej

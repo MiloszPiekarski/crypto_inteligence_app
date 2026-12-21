@@ -7,11 +7,12 @@ Zasady (decyzja asystenta, zgoda ogólna właściciela 16.12.2026, `docs/produkt
   każdy zostaje w skrzynce w aplikacji, a na kanały idzie jedno powiadomienie zbiorcze
   (`kind = group`) z listą (najwyżej `GROUP_LIST` pozycji i „oraz N więcej”);
 - **limit na godzinę:** użytkownik dostaje na kanały najwyżej `hourly_limit` powiadomień
-  w ostatnich 60 minutach (ustawienia, domyślnie 10). Powiadomienie, które przekroczyłoby
-  limit, zostaje tylko w aplikacji; w chwili osiągnięcia limitu wychodzi jedno zbiorcze
-  „limit osiągnięty” (liczy się do limitu);
+  utworzonych w ostatnich 60 minutach (ustawienia, domyślnie 10). Gdy alerty przebiegu
+  dobiłyby do limitu, idą jednym zbiorczym „limit osiągnięty” (liczy się jako jedno); po
+  wyczerpaniu limitu alerty są tylko w aplikacji;
 - **ciche godziny:** w strefie czasowej użytkownika (`quiet_from`–`quiet_to`, także przez
-  północ) wysyłka czeka do końca ciszy (`not_before`); w aplikacji alert jest od razu.
+  północ) alerty są tylko w aplikacji, a na koniec ciszy wychodzi jedno powiadomienie
+  „alerty z czasu ciszy” na okno ciszy.
   Alert systemowy dla administratora i podsumowanie dzienne nie czekają;
 - **podsumowanie dzienne:** raz na lokalny dzień o `digest_hour` (gdy włączone): liczba
   alertów z ostatniej doby według typu i stan aktywów z watchlisty (reżim, kierunek oceny);
@@ -127,6 +128,20 @@ def _group_message(lang: str, items: Sequence[Triggered], *, limit_hit: int | No
     return Message(title, "\n".join([*lines, DISCLAIMER[lang]]), "/alerty")
 
 
+def _quiet_message(lang: str) -> Message:
+    if lang == "pl":
+        return Message(
+            "GoatCash: alerty z czasu ciszy",
+            f"W czasie cichych godzin pojawiły się alerty. Są w aplikacji.\n{DISCLAIMER[lang]}",
+            "/alerty",
+        )
+    return Message(
+        "GoatCash: alerts during quiet hours",
+        f"Alerts arrived during your quiet hours. They are in the app.\n{DISCLAIMER[lang]}",
+        "/alerty",
+    )
+
+
 def plan(
     fired: Sequence[Triggered],
     settings: Mapping[str, Settings],
@@ -146,20 +161,24 @@ def plan(
         used = sent_last_hour.get(user, 0)
         wait = quiet_until(s, now_ms)
         keys = [t.dedup_key for t in items]
-        if used >= limit:
-            in_app.update(keys)  # limit już wyczerpany: tylko w aplikacji
-            continue
-        first = items[0].dedup_key
-        if len(items) >= GROUP_MIN or used + len(items) > limit:
+        in_app_now = used >= limit or wait is not None or len(items) >= GROUP_MIN
+        if in_app_now or used + len(items) >= limit:
             in_app.update(keys)
-            hit = limit if used + 1 >= limit else None  # grupa liczy się jako jedno
-            kind_key = "limit" if hit is not None else "group"
-            msgs = {lang: _group_message(lang, items, limit_hit=hit) for lang in ("pl", "en")}
-            notices.append(Notice(user, "group", f"{first}:{kind_key}", now_ms, msgs, wait))
-            continue
+        if used >= limit:
+            continue  # limit już wyczerpany: tylko w aplikacji
         if wait is not None:
-            for k in keys:
-                not_before[k] = wait
+            # cisza: alerty tylko w aplikacji, na koniec ciszy jedno powiadomienie na okno
+            # ciszy (klucz z końcem okna: kolejne przebiegi w ciszy nic nie dodają; recenzja
+            # PR 2, W1: wcześniej wszystkie odłożone wysyłki wychodziły naraz po ciszy)
+            msgs = {lang: _quiet_message(lang) for lang in ("pl", "en")}
+            notices.append(Notice(user, "group", f"quiet:{user}:{wait}", now_ms, msgs, wait))
+            continue
+        if len(items) >= GROUP_MIN or used + len(items) >= limit:
+            # grupa liczy się jako jedno powiadomienie; gdy dobija do limitu, mówi o tym
+            # (recenzja PR 2, U4); klucz bez `used`, więc powtórka przebiegu go nie dubluje (U9)
+            hit = limit if used + 1 >= limit else None
+            msgs = {lang: _group_message(lang, items, limit_hit=hit) for lang in ("pl", "en")}
+            notices.append(Notice(user, "group", f"{items[0].dedup_key}:group", now_ms, msgs))
     return Plan(frozenset(in_app), not_before, tuple(notices))
 
 

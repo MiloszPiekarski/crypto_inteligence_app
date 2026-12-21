@@ -58,7 +58,9 @@ MAIL_FROM_ENV = "GOATCASH_MAIL_FROM"
 VAPID_KEY_ENV = "GOATCASH_VAPID_PRIVATE_KEY"
 VAPID_SUBJECT_ENV = "GOATCASH_VAPID_SUBJECT"
 UNSUBSCRIBE_URL_ENV = "GOATCASH_ALERTS_UNSUBSCRIBE_URL"
-DEFAULT_UNSUBSCRIBE_URL = "https://app.goatcash.app/v1/alerts/unsubscribe"
+# api.goatcash.app prowadzi do procesu api (Caddyfile), app.goatcash.app do panelu bez /v1
+# (recenzja PR 2, W3)
+DEFAULT_UNSUBSCRIBE_URL = "https://api.goatcash.app/v1/alerts/unsubscribe"
 RESEND_URL = "https://api.resend.com/emails"
 RETRY_HTTP = frozenset({429, 500, 502, 503, 504})
 PUSH_HOSTS = frozenset(

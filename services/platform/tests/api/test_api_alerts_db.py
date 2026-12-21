@@ -37,7 +37,6 @@ from goatcash.alerts.api import (
     MAX_RULES_PER_USER,
     AlertsTooManyError,
     PostgresAlertUserStore,
-    link_code_hash,
     parse_condition,
 )
 from goatcash.http_api.app import create_app
@@ -280,35 +279,6 @@ def test_token_of_unknown_user_cannot_write(pg: ad.Api) -> None:
     push = ta.web_push(ta.PUSH)
     assert pg.post("/v1/alerts/channels", json=push, headers=ghost).status_code == 401
     assert pg.put("/v1/alerts/settings", json={}, headers=ghost).status_code == 401
-
-
-def test_link_code_consumed_once_under_race(users_url: str, db_url: str, pg: ad.Api) -> None:
-    """Dwa połączenia zużywają ten sam kod naraz: dokładnie jedno powiązanie."""
-    code = ta.link_code(pg, ta.A)["code"]
-    stores = [PostgresAlertUserStore.from_url(users_url) for _ in range(2)]
-    results: list[str | None] = []
-    barrier = threading.Barrier(2)
-
-    def use(i: int) -> None:
-        barrier.wait()
-        results.append(stores[i].consume_link_code(code, str(1000 + i), clock()))
-
-    threads = [threading.Thread(target=use, args=(i,)) for i in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    for s in stores:
-        s.close()
-    assert sorted(results, key=str) == sorted([ad.ALICE, None], key=str)
-    chats = admin(db_url, "SELECT count(*) FROM notification_channels WHERE kind = 'telegram'")
-    assert chats[0][0] == 1
-    used = admin(
-        db_url,
-        "SELECT used_at IS NOT NULL FROM telegram_link_codes WHERE code_hash = %s",
-        (link_code_hash(code),),
-    )
-    assert used == [(True,)]
 
 
 def test_rule_limit_holds_under_concurrency(users_url: str, db_url: str, pg: ad.Api) -> None:

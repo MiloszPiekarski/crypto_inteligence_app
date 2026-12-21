@@ -35,6 +35,8 @@ from goatcash.alerts._impl.delivery import (
 from goatcash.alerts._impl.evaluator import RuleState, Triggered
 from goatcash.alerts._impl.guard import Plan, Settings
 from goatcash.alerts._impl.rules import Rule, RuleError, parse_condition
+from goatcash.alerts._impl.telegram import LinkResult
+from goatcash.alerts._impl.userstore import MAX_CHANNELS_PER_USER
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +71,7 @@ SELECT r.alert_rule_id, r.public_id, r.user_id, a.symbol, r.condition,
 FROM alert_rules r
 LEFT JOIN assets a ON a.asset_id = r.asset_id
 LEFT JOIN profiles p ON p.user_id = r.user_id
-WHERE r.active
+WHERE r.active AND p.blocked_at IS NULL  -- konto zablokowane: bez alertów (recenzja PR 2, W6)
 ORDER BY r.alert_rule_id
 """
 
@@ -79,9 +81,10 @@ def _fan_out(conn: psycopg.Connection[Any], event_id: int, user_id: str, not_bef
     conn.execute(
         "INSERT INTO deliveries (alert_event_id, channel_id, status, next_attempt_at) "
         "SELECT %s, channel_id, 'pending', %s FROM notification_channels "
-        "WHERE user_id = %s AND verified AND disabled_at IS NULL "
+        "WHERE user_id = %s AND verified AND disabled_at IS NULL AND NOT EXISTS ("
+        "SELECT 1 FROM profiles p WHERE p.user_id = %s AND p.blocked_at IS NOT NULL) "
         "ON CONFLICT (alert_event_id, channel_id) DO NOTHING",
-        (event_id, _ts(not_before), user_id),
+        (event_id, _ts(not_before), user_id, user_id),
     )
 
 
@@ -185,14 +188,19 @@ class PostgresAlertStore:
     # --- dane ochrony przed zalewem, podsumowania i monitoringu (guard.py) ---
 
     def sent_last_hour(self, user_ids: Sequence[str], now_ms: int) -> dict[str, int]:
-        """Zdarzenia z wysyłką (choć jeden wiersz dostarczenia) z ostatniej godziny."""
+        """Zdarzenia z wysyłką (choć jeden wiersz dostarczenia) zapisane w ostatniej godzinie
+        (czas bazy; `now_ms` tylko dla zgodności z magazynem w pamięci)."""
+        del now_ms
         rows = (
             self._c()
             .execute(
                 "SELECT e.user_id, count(DISTINCT e.alert_event_id) FROM alert_events e "
                 "JOIN deliveries d ON d.alert_event_id = e.alert_event_id "
-                "WHERE e.user_id = ANY(%s) AND e.triggered_at > %s GROUP BY e.user_id",
-                (list(user_ids), _ts(now_ms - 3_600_000)),
+                # od chwili zapisu, nie migawki: migawka bywa starsza niż godzina (świeca
+                # godzinowa, przerwa workera), a limit dotyczy wysłanych (recenzja PR 2, W2)
+                "WHERE e.user_id = ANY(%s) AND e.created_at > now() - interval '1 hour' "
+                "GROUP BY e.user_id",
+                (list(user_ids),),
             )
             .fetchall()
         )
@@ -228,11 +236,22 @@ class PostgresAlertStore:
         return out
 
     def digest_users(self) -> list[str]:
-        rows = self._c().execute("SELECT user_id FROM alert_settings WHERE digest").fetchall()
+        rows = (
+            self._c()
+            .execute(
+                "SELECT s.user_id FROM alert_settings s LEFT JOIN profiles p "
+                "ON p.user_id = s.user_id WHERE s.digest AND p.blocked_at IS NULL"
+            )
+            .fetchall()
+        )
         return [str(r[0]) for r in rows]
 
     def admins(self) -> list[str]:
-        rows = self._c().execute("SELECT user_id FROM profiles WHERE role = 'admin'").fetchall()
+        rows = (
+            self._c()
+            .execute("SELECT user_id FROM profiles WHERE role = 'admin' AND blocked_at IS NULL")
+            .fetchall()
+        )
         return [str(r[0]) for r in rows]
 
     def kinds_since(self, user_id: str, since_ms: int) -> dict[str, int]:
@@ -293,9 +312,11 @@ class PostgresAlertStore:
             (offset,),
         )
 
-    def link_telegram(self, code_hash: str, chat_id: str, now_ms: int) -> str | None:
-        """Kod ważny i nieużyty → zużyty, kanał czatu zweryfikowany albo ponownie włączony;
-        atomowo (UPDATE … WHERE used_at IS NULL: drugi /start z tym samym kodem nic nie robi)."""
+    def link_telegram(self, code_hash: str, chat_id: str, now_ms: int) -> LinkResult:
+        """Kod ważny i nieużyty → zużyty; czat zweryfikowany albo ponownie włączony. Atomowo
+        (UPDATE … WHERE used_at IS NULL: drugi /start z tym samym kodem nic nie robi). Limit
+        kanałów konta pod tą samą blokadą doradczą co API (`userstore._upsert`): przy pełnym
+        koncie kod jest zużyty, a kanał nie powstaje (recenzja PR 2, W5)."""
         conn = self._c()
         with conn.transaction():
             row = conn.execute(
@@ -304,30 +325,47 @@ class PostgresAlertStore:
                 (_ts(now_ms), code_hash, _ts(now_ms)),
             ).fetchone()
             if row is None:
-                return None
+                return "invalid"
             user = str(row[0])
             conn.execute(
-                "INSERT INTO notification_channels "
-                "(public_id, user_id, kind, address, verified, language) "
-                "SELECT gen_random_uuid(), %s, 'telegram', %s, true, "
-                "coalesce((SELECT language FROM profiles WHERE user_id = %s), 'pl') "
-                "ON CONFLICT (user_id, kind, address) DO NOTHING",
-                (user, chat_id, user),
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"notification_channels:{user}",),
             )
-            conn.execute(
-                "UPDATE notification_channels SET disabled_at = NULL, disabled_reason = NULL, "
-                "failures = 0 WHERE user_id = %s AND kind = 'telegram' AND address = %s "
-                "AND disabled_at IS NOT NULL",
+            exists = conn.execute(
+                "SELECT 1 FROM notification_channels WHERE user_id = %s AND kind = 'telegram' "
+                "AND address = %s",
                 (user, chat_id),
-            )
-            return user
+            ).fetchone()
+            if exists is None:
+                count = conn.execute(
+                    "SELECT count(*) FROM notification_channels WHERE user_id = %s", (user,)
+                ).fetchone()
+                if count is not None and int(count[0]) >= MAX_CHANNELS_PER_USER:
+                    return "full"
+                conn.execute(
+                    "INSERT INTO notification_channels "
+                    "(public_id, user_id, kind, address, verified, language) "
+                    "SELECT gen_random_uuid(), %s, 'telegram', %s, true, "
+                    "coalesce((SELECT language FROM profiles WHERE user_id = %s), 'pl')",
+                    (user, chat_id, user),
+                )
+            else:
+                conn.execute(
+                    "UPDATE notification_channels SET disabled_at = NULL, "
+                    "disabled_reason = NULL, failures = 0 WHERE user_id = %s "
+                    "AND kind = 'telegram' AND address = %s AND disabled_at IS NOT NULL",
+                    (user, chat_id),
+                )
+            return "linked"
 
     def chat_user(self, chat_id: str) -> str | None:
         row = (
             self._c()
             .execute(
                 "SELECT user_id FROM notification_channels WHERE kind = 'telegram' "
-                "AND address = %s AND verified AND disabled_at IS NULL LIMIT 1",
+                # najstarszy kanał czatu (jednoznacznie, recenzja PR 2, W5)
+                "AND address = %s AND verified AND disabled_at IS NULL "
+                "ORDER BY channel_id LIMIT 1",
                 (chat_id,),
             )
             .fetchone()

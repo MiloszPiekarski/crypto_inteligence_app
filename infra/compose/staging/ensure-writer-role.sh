@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ensure-writer-role.sh KONTO TAG: konta logowania procesów, które zapisują w bazie
-# (KONTO: ingest, worker albo users). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
+# (KONTO: ingest, worker, users, panel albo alerts). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
 # grupowych (zgłoszenie #155, decyzja właściciela 1.12.2026, E7): goatcash_app i goatcash_readonly
 # widzą dane użytkowników (public."user", profiles, notification_channels) i tabele bota
 # (INSERT do bot.order_intents, UPDATE bot.kill_switches), a ingest parsuje odpowiedzi giełd
@@ -28,6 +28,11 @@
 #     danych rynkowych): wstrzyknięcie SQL w zapytaniach rynkowych (połączenie goatcash_api)
 #     nie daje dostępu do danych kont. Nie chroni przed przejęciem całego procesu api, który
 #     ma hasła obu kont (recenzja wdrożenia logowania, R11).
+#   goatcash_alerts (zadanie alertów E13 w procesie worker za flagą GOATCASH_ALERTS_ENABLED,
+#     rozmowa 08): reguły i ustawienia do odczytu, zapis stanu reguł, zdarzeń i dostarczeń,
+#     adresy kanałów (konieczne do wysyłki: chat id, e-mail, adres push), język, rola
+#     i blokada z profili; bez e-maili kont i bez DELETE. Konto na stagingu zakłada deploy.sh
+#     dopiero przy włączeniu alertów (po G20a); limit 10 połączeń (proces trzyma 2).
 #   goatcash_panel (proces web, logowanie Google przez Better Auth, rozszerzenie 07.12.2026,
 #     G6p2): tylko tabele Better Auth (`user`, `session`, `account`, `verification`, `jwks`,
 #     od pełnego E6 `two_factor` i `passkey`) i dopisywanie do `audit_log` (E6-7, bez odczytu),
@@ -68,7 +73,8 @@
 # modelu sygnałów przy włączonym typie), a obok niego
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
-# (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel po 10, worker 20) jest
+# (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel i od E13 alerts po 10,
+# worker 20) jest
 # mniejsza niż max_connections obrazu Postgresa minus połączenia zastrzeżone dla superużytkownika
 # (test bazy test_worker_narrates_within_role_connection_limit, ten sam obraz co staging).
 #
@@ -193,7 +199,7 @@ case "$KIND" in
     GRANTS+=";alert_rule_state=SELECT(alert_rule_id),DELETE"
     GRANTS+=";notification_channels=SELECT,INSERT(public_id|user_id|kind|address|verified|language),UPDATE(verified|language|disabled_at|disabled_reason|failures),DELETE"
     GRANTS+=";alert_settings=SELECT,INSERT(user_id|timezone|quiet_from|quiet_to|hourly_limit|digest|digest_hour),UPDATE(timezone|quiet_from|quiet_to|hourly_limit|digest|digest_hour|updated_at)"
-    GRANTS+=";telegram_link_codes=SELECT,INSERT(code_hash|user_id|expires_at|created_at),UPDATE(used_at)"
+    GRANTS+=";telegram_link_codes=SELECT,INSERT(code_hash|user_id|expires_at|created_at)"
     GRANTS+=";alert_events=SELECT(alert_event_id|user_id|kind|triggered_at|read_at|messages),UPDATE(read_at)"
     ;;
   panel)
@@ -226,7 +232,7 @@ case "$KIND" in
     # licznik błędów i wyłączenie, a przy powiązaniu Telegrama kodem nowy kanał (INSERT) i zużycie
     # kodu (UPDATE used_at). Bez DELETE. Uprawnienia sprawdza tests/alerts/test_alerts_role_db.py.
     GRANTS="assets=SELECT(asset_id|symbol);candles_ref=SELECT;assessments=SELECT"
-    GRANTS+=";user=SELECT(id);profiles=SELECT(user_id|language|role);watchlists=SELECT(user_id|asset_ids)"
+    GRANTS+=";user=SELECT(id);profiles=SELECT(user_id|language|role|blocked_at);watchlists=SELECT(user_id|asset_ids)"
     GRANTS+=";alert_rules=SELECT;alert_settings=SELECT"
     GRANTS+=";alert_rule_state=SELECT,INSERT(alert_rule_id|state|updated_at),UPDATE(state|updated_at)"
     GRANTS+=";alert_events=SELECT,INSERT(alert_rule_id|user_id|kind|triggered_at|dedup_key|payload|messages)"

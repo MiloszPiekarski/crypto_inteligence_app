@@ -63,8 +63,10 @@ def mem(client: ad.Api) -> InMemoryAlertUserStore:
     return found
 
 
-def store_of(client: ad.Api) -> AlertUserStore:
-    return client.app.state.alert_users
+def store_of(client: ad.Api) -> InMemoryAlertUserStore:
+    store: AlertUserStore = client.app.state.alert_users
+    assert isinstance(store, InMemoryAlertUserStore)  # atrapa bota: consume_link_code
+    return store
 
 
 def rule(
@@ -683,3 +685,11 @@ def test_every_alert_write_has_the_write_limit() -> None:
             assert expected in calls, (r.path, m)
         else:
             assert alerts.WRITE_LIMIT[0] in r.dependencies, (r.path, m)
+
+
+def test_huge_ids_are_422_not_500(client: ad.Api) -> None:
+    """Recenzja PR 2, U1: liczby ponad bigint to 422 (wcześniej błąd bazy 500)."""
+    r = client.get(f"/v1/alerts/inbox?before={2**64}", headers=A)
+    assert r.status_code == 422
+    r = client.post("/v1/alerts/inbox/read", json={"ids": [2**64]}, headers=A)
+    assert r.status_code == 422

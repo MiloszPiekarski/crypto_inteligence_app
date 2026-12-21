@@ -124,9 +124,11 @@ class AlertsJob:
     def tick(self, now_ms: int, clock: Callable[[], int] | None = None) -> TickStats:
         fired = recorded = notices = 0
         if now_ms - self.last_eval_ms >= EVAL_EVERY_MS:
+            # czas przebiegu także po błędzie: padnięta baza nie daje przebiegu co sekundę
+            # i zalewu logu (recenzja PR 2, U3)
+            self.last_eval_ms = now_ms
             try:
                 fired, recorded, notices = self.evaluate(now_ms)
-                self.last_eval_ms = now_ms
             except Exception:
                 log.exception("alerty: przebieg reguł")
         if self.bot is not None and now_ms - self.last_poll_ms >= POLL_EVERY_MS:
@@ -166,7 +168,8 @@ def alerts_job_from_env(environ: Mapping[str, str] | None = None) -> AlertsJob |
     from goatcash.alerts._impl.store import PostgresAlertStore  # noqa: PLC0415
 
     def connect() -> Any:
-        return psycopg.connect(url, connect_timeout=5)
+        # limit czasu zapytania jak w API (5 s): zawieszone zapytanie nie blokuje workera
+        return psycopg.connect(url, connect_timeout=5, options="-c statement_timeout=5000")
 
     senders: dict[str, Sender] = {str(k): v for k, v in senders_from_env(env).items()}
     store = PostgresAlertStore(connect)

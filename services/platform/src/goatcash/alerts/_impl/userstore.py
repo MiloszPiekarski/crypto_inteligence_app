@@ -14,9 +14,9 @@ dodatkowo `user_id` w warunku zapytania (obrona w głąb, jak `users`).
   U4).
 - Kod powiązania Telegrama: 8 znaków z alfabetu bez mylących znaków (`secrets`), ważny 10 min,
   w bazie tylko skrót SHA-256 (wyciek tabeli nie daje kodów); najwyżej 5 aktywnych na konto.
-  `consume_link_code` (worker, komenda `/start <kod>`) zużywa kod jednym `UPDATE … WHERE
-  used_at IS NULL AND expires_at > now RETURNING`, więc dwa równoległe użycia nie powiążą
-  dwóch czatów.
+  Kod zużywa bot w procesie worker kontem `goatcash_alerts` (`store.link_telegram`); konto
+  `goatcash_users` nie ma prawa zmienić `used_at` (recenzja PR 2, W4). Magazyn w pamięci ma
+  `consume_link_code` tylko jako atrapę bota w testach API.
 - Wypisanie z e-maili (RFC 8058): token = identyfikator publiczny kanału i podpis
   HMAC-SHA256 sekretem `GOATCASH_ALERTS_UNSUBSCRIBE_SECRET`; weryfikacja `hmac.compare_digest`.
   Worker buduje nim nagłówek `List-Unsubscribe`.
@@ -195,7 +195,6 @@ class AlertUserStore(Protocol):
     def add_web_push_channel(self, user_id: str, endpoint: str, language: str) -> StoredChannel: ...
     def enable_channel(self, user_id: str, public_id: uuid.UUID) -> StoredChannel | None: ...
     def add_link_code(self, user_id: str, code_hash: str, now: datetime) -> datetime: ...
-    def consume_link_code(self, code: str, chat_id: str, now: datetime) -> str | None: ...
     def settings(self, user_id: str) -> AlertSettings: ...
     def put_settings(self, user_id: str, settings: AlertSettings) -> AlertSettings: ...
     def inbox(self, user_id: str, before: int | None, limit: int) -> list[InboxItem]: ...
@@ -426,6 +425,7 @@ class InMemoryAlertUserStore:
             return expires
 
     def consume_link_code(self, code: str, chat_id: str, now: datetime) -> str | None:
+        """Atrapa bota (testy API): w produkcji kod zużywa `store.link_telegram` workera."""
         if not _CHAT_ID.match(chat_id):
             return None
         h = link_code_hash(code)
@@ -552,18 +552,6 @@ WHERE user_id = %(u)s AND used_at IS NULL AND expires_at > %(n)s
 _ADD_CODE = """
 INSERT INTO telegram_link_codes (code_hash, user_id, expires_at, created_at)
 VALUES (%(h)s, %(u)s, %(e)s, %(n)s)
-"""
-_CONSUME_CODE = """
-UPDATE telegram_link_codes SET used_at = %(n)s
-WHERE code_hash = %(h)s AND used_at IS NULL AND expires_at > %(n)s
-RETURNING user_id
-"""
-_LINK_TELEGRAM = """
-INSERT INTO notification_channels (public_id, user_id, kind, address, verified, language)
-VALUES (%(p)s, %(u)s, 'telegram', %(a)s, true,
-        coalesce((SELECT language FROM profiles WHERE user_id = %(u)s), 'pl'))
-ON CONFLICT (user_id, kind, address) DO UPDATE
-SET verified = true, disabled_at = NULL, disabled_reason = NULL, failures = 0
 """
 _SETTINGS = """
 SELECT timezone, quiet_from, quiet_to, hourly_limit, digest, digest_hour
@@ -838,21 +826,6 @@ class PostgresAlertUserStore:
                 raise TooManyError
             conn.execute(_ADD_CODE, {"h": code_hash, "u": user_id, "e": expires, "n": now})
             return expires
-
-        return self._run(work)
-
-    def consume_link_code(self, code: str, chat_id: str, now: datetime) -> str | None:
-        if not _CHAT_ID.match(chat_id):
-            return None
-        h = link_code_hash(code)
-
-        def work(conn: psycopg.Connection[Any]) -> str | None:
-            row = conn.execute(_CONSUME_CODE, {"h": h, "n": now}).fetchone()
-            if row is None:
-                return None
-            user_id = str(row[0])
-            conn.execute(_LINK_TELEGRAM, {"p": uuid.uuid4(), "u": user_id, "a": chat_id})
-            return user_id
 
         return self._run(work)
 

@@ -9,7 +9,7 @@ kształt (obiekt z polem `type`).
 from __future__ import annotations
 
 import zoneinfo
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
@@ -41,6 +41,9 @@ Cooldown = Field(
     le=MAX_COOLDOWN_S,
     description="okres wyciszenia po odpaleniu w sekundach (60 s – 7 dni)",
 )
+
+
+BIGINT_MAX = 2**63 - 1  # identyfikatory zdarzeń (bigint w Postgresie)
 
 
 class RuleInput(Model):
@@ -175,7 +178,10 @@ class Inbox(Model):
 class InboxReadInput(Model):
     """Oznaczenie jako przeczytane: lista identyfikatorów albo `all: true`."""
 
-    ids: list[int] | None = Field(default=None, max_length=MAX_INBOX_PAGE)
+    # identyfikatory bigint: większa liczba to 422, nie błąd bazy 500 (recenzja PR 2, U1)
+    ids: list[Annotated[int, Field(ge=1, le=BIGINT_MAX)]] | None = Field(
+        default=None, max_length=MAX_INBOX_PAGE
+    )
     all: bool = False
 
     @model_validator(mode="after")
