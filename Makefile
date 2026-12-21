@@ -402,7 +402,7 @@ auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLim
 auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, SQL roli właściciela (staging-admin), 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py services/platform/tests/api/test_staging_admin_db.py
 
-.PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test sbom-test asvs-check runbooks-test
+.PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test sbom-test asvs-check runbooks-test degradation-test
 auth-roles-test: ## Role i panel administratora (0 zasobów admina dla user i pro_tester, mutacje require_role), profil, zgody, audyt, macierz autoryzacji, komunikaty 422 po polsku (G6, F-10)
 	uv run pytest --no-cov services/platform/tests/api/test_api_admin.py services/platform/tests/api/test_api_messages.py
 
@@ -417,6 +417,9 @@ asvs-check: ## [E15] lista ASVS L2: rozdziały V1–V14, istniejące dowody, 0 o
 
 runbooks-test: ## [E15] runbooki incydentów: komplet, sekcje, istniejące ścieżki (G15, E15-9)
 	uv run -q --frozen pytest -q scripts/tests/test_runbooks.py
+
+degradation-test: ## [E15] degradacja: Valkey i Postgres za Toxiproxy (odmowa, opóźnienie, wiszenie, zerwanie, powrót) zgodnie z tabelą degradacji (G15, E15-6)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_odpornosc_valkey.py services/platform/tests/api/test_odpornosc_postgres.py
 
 sbom-test: ## [E15] SBOM źródeł (Syft, CycloneDX): 100% pakietów uv.lock i zależności apps/web, bez katalogów narzędzi (G15)
 	uv run -q --frozen python scripts/sbom.py repo
