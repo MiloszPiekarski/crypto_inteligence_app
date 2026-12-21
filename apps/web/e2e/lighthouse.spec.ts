@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import lighthouse from "lighthouse";
-import { BTC, expect, scenariusz, test } from "./pomoc";
+import { BTC, scenariusz, test } from "./pomoc";
 
 // E12-10 (bramka G12, cel `web-lighthouse-test`): Lighthouse ≥ 90 w kategoriach wydajność,
 // dostępność, dobre praktyki i SEO na każdej zakładce, na telefonie (domyślny profil
@@ -82,7 +82,12 @@ for (const profil of ["telefon", "komputer"] as const) {
             .map((a) => `${a.id}=${lhr.audits[a.id]?.displayValue ?? lhr.audits[a.id]?.score}`);
           return `${k} ${punkty[k]} (${audyty.join(", ")})`;
         });
-        expect(slabe, `${nazwa} ${profil}`).toEqual([]);
+        // jeden wiersz z wynikami i najsłabszymi audytami (trafia do raportu bramki w CI)
+        if (slabe.length > 0) {
+          throw new Error(
+            `Lighthouse ${nazwa} ${profil}: ${JSON.stringify(punkty)}; ${slabe.join("; ")}`,
+          );
+        }
       } finally {
         await przegladarka.close();
       }

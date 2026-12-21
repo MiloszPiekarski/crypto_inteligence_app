@@ -46,7 +46,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   timeout: 60_000,
-  reporter: [["list"]],
+  // `raport-bledow`: jedna linia z przyczyną każdego błędu do raportu bramki (G12)
+  reporter: [["list"], ["./e2e/raport-bledow.ts"]],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     locale: "pl-PL",
