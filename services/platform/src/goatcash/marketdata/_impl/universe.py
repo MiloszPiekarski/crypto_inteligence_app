@@ -28,6 +28,9 @@ class Universe:
     exchanges: tuple[str, ...]  # (główna, druga)
     quote: Asset
     bases: tuple[Asset, ...]
+    # Początek historii wstecz (E4-6: świece 1 h od 2019; uzupełnianie `Ingest.backfill_history`
+    # włącza zmienna `GOATCASH_HISTORY_BACKFILL=1`); None = bez historii przed `start_ms`.
+    history_from_ms: int | None = None
 
     @property
     def symbols(self) -> tuple[str, ...]:
@@ -61,6 +64,11 @@ def parse_universe(text: str) -> Universe:
         exchanges=(exchanges["primary"], exchanges["secondary"]),
         quote=_asset(cast(dict[str, Any], raw["quote"]), "symbol"),
         bases=bases,
+        history_from_ms=(
+            datetime_to_ms(datetime.fromisoformat(str(raw["history_from"])))
+            if "history_from" in raw
+            else None
+        ),
     )
 
 
