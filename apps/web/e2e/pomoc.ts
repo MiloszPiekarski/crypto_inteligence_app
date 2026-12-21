@@ -136,41 +136,10 @@ export const WIDOKI: Record<string, Widok> = {
   "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
   // audyt końcowy rozszerzenia (K1): polityka prywatności, zakładka na tle Konta
   "prywatnosc/page.tsx": { adres: "/prywatnosc", scenariusze: ["dane"] },
-  // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
+  // drugi audyt E12b, U9: strona błędu aplikacji w tych samych kontrolach. Zakładki tej
+  // rozmowy nie mają `loading.tsx` (E12-10, decyzja w spojnosc.md, zasada 7): przy wolnym API
+  // czekanie pokazuje scena (`e2e/stany.spec.ts`); szkielety Sygnałów i Mózgu AI zostają
   "error.tsx": { adres: "/rynek", scenariusze: ["awaria-widoku"] },
-  "loading.tsx": {
-    adres: "/",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/metody",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Strona główna$/ }),
-    },
-  },
-  "rynek/loading.tsx": {
-    adres: "/rynek",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/metody",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Przegląd rynku$/ }),
-    },
-  },
-  // E12d: szkielety ładowania zakładek w scenie (dojście z nawigacji sceny)
-  "laboratorium/loading.tsx": {
-    adres: "/laboratorium",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/rynek",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }),
-    },
-  },
-  "metody/loading.tsx": {
-    adres: "/metody",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/rynek",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Trafność modeli$/ }),
-    },
-  },
   "sygnaly/loading.tsx": {
     adres: "/sygnaly",
     scenariusze: ["wolno"],
@@ -185,14 +154,6 @@ export const WIDOKI: Record<string, Widok> = {
     ladowanieZ: {
       start: "/rynek",
       odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Mózg AI$/ }),
-    },
-  },
-  "aktywa/[id]/loading.tsx": {
-    adres: `/aktywa/${BTC}`,
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/rynek",
-      odnosnik: (page) => page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ }),
     },
   },
 };

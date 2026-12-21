@@ -846,6 +846,16 @@ export function Scena({
       }
 
       if (czekanie.current) czekanie.current.style.opacity = String(krycieCzekania);
+      // treść w drodze: `aria-busy` na obszarze zakładek (jak dawny szkielet `loading.tsx`,
+      // który zakładki tej sceny zastąpiły czekaniem sceny; E12-10, spojnosc.md, zasada 7)
+      const w = widok.current;
+      if (w) {
+        const zajety = etap.rodzaj === "czekanie" || etap.rodzaj === "odlot";
+        if (zajety !== (w.getAttribute("aria-busy") === "true")) {
+          if (zajety) w.setAttribute("aria-busy", "true");
+          else w.removeAttribute("aria-busy");
+        }
+      }
       // szkielet ładowania nowej zakładki (`loading.tsx`) nie zasłania rozwiania: w odlocie
       // niewidoczny; w czekaniu ze znakiem zakładki też (fala 4, prośba właściciela 12.12.2026:
       // „cokolwiek ma się pokazać dopiero po szali”; wcześniej przy wolnej Trafności modeli tytuł

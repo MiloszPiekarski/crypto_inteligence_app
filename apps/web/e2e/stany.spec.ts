@@ -1,9 +1,11 @@
+import type { Page } from "@playwright/test";
 import {
   BTC,
   expect,
   gotowyWidok,
   naglowekKina,
   otworzWidok,
+  PRZEJSCIE,
   scenariusz,
   test,
   WIDOKI,
@@ -126,59 +128,56 @@ test("błąd API: komunikat z RFC 9457 w miejscu sekcji i ponowienie", async ({ 
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible();
 });
 
-test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) => {
+/** Napis sceny „Wczytywanie zakładki…” widać (scena czeka na stronę przy wolnym API). */
+async function widacCzekanie(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const napis = document.querySelector<HTMLElement>(".kino-czekanie");
+          return (
+            !!napis &&
+            getComputedStyle(napis).display !== "none" &&
+            Number(getComputedStyle(napis).opacity) > 0.5
+          );
+        }),
+      { timeout: 5_000 },
+    )
+    .toBe(true);
+}
+
+// E12-10 (G12): zakładki tej sceny nie mają `loading.tsx` (szkielet za granicą Suspense
+// opóźniał LCP; decyzja w spojnosc.md, zasada 7). Przy wolnym API scena chowa starą treść,
+// pokazuje „Wczytywanie zakładki…” i oznacza obszar zakładek `aria-busy` do przyjścia strony.
+test("ładowanie: scena czeka z napisem i aria-busy, zanim przyjdą dane", async ({ page }) => {
   await scenariusz("dane");
   await page.goto("/metody");
   await scenariusz("wolno");
-  // E12d: zakładka w nawigacji sceny ma nazwę „Panorama grani Przegląd rynku”
   await naglowekKina(page)
     .getByRole("link", { name: /Przegląd rynku$/ })
     .click();
-  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
+  await expect(page.locator("#kino-tresc")).toHaveAttribute("aria-busy", "true");
+  await widacCzekanie(page);
   await expect(page.getByTestId("baner-porady")).toBeVisible();
-  // E12d (PR 3): atrapa w stanie „wolno” trzyma odpowiedzi do zmiany scenariusza (najdłużej
-  // 12 s każdą); zmiana na „dane” je zwalnia, więc dane przychodzą po szkielecie jak dotąd
+  // atrapa w stanie „wolno” trzyma odpowiedzi do zmiany scenariusza (najdłużej 12 s każdą)
   await scenariusz("dane");
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#kino-tresc")).not.toHaveAttribute("aria-busy", "true", PRZEJSCIE);
 });
 
-test("ładowanie aktywa przy wolnym API: szkielet po kliknięciu widocznego odnośnika", async ({
+test("ładowanie aktywa przy wolnym API: czekanie sceny po kliknięciu widocznego odnośnika", async ({
   page,
 }) => {
-  // E12d, PR #238: `generateMetadata` strony aktywa czekało na API, więc przy wolnym API
-  // wstępne pobranie trasy (razem ze szkieletem) wisiało do odpowiedzi API (atrapa: 12 s),
-  // a przejście do aktywa pokazywało scenę bez szkieletu. Tytuł czeka teraz najwyżej 300 ms.
-  // Test sprawdza to, co widzi użytkownik: odnośnik jest na ekranie 4 s przy wolnym API, potem
-  // kliknięcie. Bez poprawki szkieletu nie ma (sprawdzone lokalnie).
+  // E12d, PR #238: przy wolnym API przejście do aktywa nie mogło wisieć bez znaku, że coś się
+  // dzieje; od E12-10 mówi to scena (napis i `aria-busy`), bez szkieletu `loading.tsx`
   await scenariusz("dane");
   await page.goto("/rynek");
   await scenariusz("wolno");
   const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
   await btc.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(4_000);
   await btc.click();
-  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeAttached({ timeout: 2_000 });
-  // co widzi użytkownik (fala 4, 12.12.2026): przy znaku zakładki w przejściu szkielet czeka
-  // ukryty („cokolwiek ma się pokazać dopiero po szali”), a pod znakiem jest napis
-  // „Wczytywanie zakładki…”; bez znaku widać szkielet. Jedno z dwóch musi być widać od razu.
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const kino = document.querySelector<HTMLElement>(".kino");
-          const napis = document.querySelector<HTMLElement>(".kino-czekanie");
-          const szkielet = document.querySelector<HTMLElement>(".kino-ladowanie");
-          const widac = (e: HTMLElement | null) =>
-            !!e &&
-            getComputedStyle(e).display !== "none" &&
-            Number(getComputedStyle(e).opacity) > 0.5;
-          if (kino?.dataset.kinoZnak) return widac(napis) && !widac(szkielet) ? "znak" : "";
-          return widac(szkielet) ? "szkielet" : "";
-        }),
-      { timeout: 3_000 },
-    )
-    .not.toBe("");
+  await expect(page.locator("#kino-tresc")).toHaveAttribute("aria-busy", "true");
+  await widacCzekanie(page);
   await scenariusz("dane");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC", { timeout: 15_000 });
 });
@@ -306,9 +305,10 @@ test("błąd aplikacji i ładowanie: tekst widoku do kontroli języka (U9)", asy
   await expect(page.getByRole("button", { name: "Spróbuj ponownie" })).toBeVisible();
   await expect(page.getByTestId("baner-porady")).toBeVisible();
   await zapiszTekst(page, "stan-awaria-widoku");
+  // szkielety zostały w zakładkach Sygnały i Mózg AI (zakładki tej sceny czekają w scenie)
   for (const [plik, nazwa] of [
-    ["loading.tsx", "stan-ladowanie-przeglad"],
-    ["aktywa/[id]/loading.tsx", "stan-ladowanie-aktywo"],
+    ["sygnaly/loading.tsx", "stan-ladowanie-sygnaly"],
+    ["mozg/loading.tsx", "stan-ladowanie-mozg"],
   ] as const) {
     await otworzWidok(page, WIDOKI[plik] as Widok, "wolno");
     await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
