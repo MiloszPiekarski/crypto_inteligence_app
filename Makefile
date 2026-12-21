@@ -473,7 +473,7 @@ events-memory-test: ## [C] pamięć zdarzeń bez wycieku, rozkład reakcji, faza
 	uv run pytest --no-cov services/platform/tests/events/test_events_memory.py
 
 events-verifier-test: ## [C] weryfikator: 0 fałszywych potwierdzonych na 100 przypadkach, wiarygodność źródeł (G10a, F-21)
-	uv run pytest --no-cov services/platform/tests/events/test_events_verifier.py
+	uv run pytest --no-cov services/platform/tests/events/test_events_verifier.py services/platform/tests/events/test_events_exposure.py
 
 events-calibration-test: ## [C] kalibracja prognoz reakcji walk-forward (G10a, F-21; jeszcze nie zrobione)
 	@echo "G10a: kalibracja prognoz reakcji wymaga bazy historycznych zdarzeń (M5); docs/produkt/stan/05.md" >&2; exit 1

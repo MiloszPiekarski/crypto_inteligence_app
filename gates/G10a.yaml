@@ -25,7 +25,7 @@ checks:
     name: "pamięć zdarzeń: odpowiedniki tylko z reakcją znaną w chwili replay (właściwości, Hypothesis), replay = na żywo, rozkład reakcji i „ile już w cenie” liczone ręcznie (F-21)"
     run: make -s events-memory-test
   - id: events-verifier
-    name: "weryfikator na 100 przypadkach: 0 fałszywych potwierdzonych, ≥ 90% prawdziwych potwierdzonych; dementi, przejęte konta, niezależność po właścicielu, zasady wobec osób; wiarygodność źródeł 90/60/30% (F-21)"
+    name: "weryfikator na 100 przypadkach: 0 fałszywych potwierdzonych, ≥ 90% prawdziwych potwierdzonych; dementi, przejęte konta, niezależność po właścicielu, zasady wobec osób; wiarygodność źródeł 90/60/30%; mapa powiązań zgodna z uniwersum (F-21)"
     run: make -s events-verifier-test
   - id: events-calibration
     name: "prognozy reakcji walk-forward na bazie historycznej: Brier lepszy od „średniego ruchu typu”, ECE ≤ 0,05, albo publikacja tylko rozkładu (F-21)"

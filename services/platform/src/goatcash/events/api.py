@@ -6,6 +6,7 @@ wydają tu żadnych rekomendacji (ADR-0011 pkt 5)."""
 
 from __future__ import annotations
 
+from goatcash.events._impl.exposure import ExposureMap, load_exposure, parse_exposure
 from goatcash.events._impl.memory import (
     FLAT_MEDIAN,
     MIN_ANALOGS,
@@ -40,6 +41,14 @@ from goatcash.events._impl.verifier import (
     verify,
 )
 
+
+def universe_exposure() -> ExposureMap:
+    """Mapa powiązań z aktywami uniwersum (20 baz)."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+
+    return load_exposure([a.symbol for a in load_universe().bases])
+
+
 __all__ = [
     "CREDIBLE_LOWER",
     "FLAT_MEDIAN",
@@ -53,6 +62,7 @@ __all__ = [
     "Credibility",
     "Distribution",
     "EventMemory",
+    "ExposureMap",
     "MarketModel",
     "PastEvent",
     "Report",
@@ -64,8 +74,11 @@ __all__ = [
     "distribution",
     "event_study",
     "fit_market_model",
+    "load_exposure",
     "log_returns",
+    "parse_exposure",
     "priced_in",
     "suspicious",
+    "universe_exposure",
     "verify",
 ]
