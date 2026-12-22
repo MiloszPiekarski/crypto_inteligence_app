@@ -27,6 +27,7 @@ import redis
 from alembic import command
 from alembic.config import Config
 from fs_helpers import BTC, ETH, H, real_series_refs
+from psycopg import sql
 from staging_db_account import writer_account
 from test_job import ASSETS, candle_event, contract
 from testcontainers.community.postgres import PostgresContainer
@@ -326,9 +327,11 @@ def test_exo_source_in_database_matches_memory(loaded: str) -> None:
             ("open_interest", "open_interest", 5e6),
         ):
             admin.execute(
-                f"INSERT INTO {table} (instrument_id, ts, {column}, source) "  # noqa: S608 (stałe nazwy)
-                "SELECT i.instrument_id, TIMESTAMPTZ '2024-03-01 08:00+00', %s, 'okx' "
-                "FROM instruments i WHERE i.symbol = 'ETH-USDT-SWAP'",
+                sql.SQL(
+                    "INSERT INTO {} (instrument_id, ts, {}, source) "
+                    "SELECT i.instrument_id, TIMESTAMPTZ '2024-03-01 08:00+00', %s, 'okx' "
+                    "FROM instruments i WHERE i.symbol = 'ETH-USDT-SWAP'"
+                ).format(sql.Identifier(table), sql.Identifier(column)),
                 (value,),
             )
     src = PostgresExoSource(_app(loaded))
