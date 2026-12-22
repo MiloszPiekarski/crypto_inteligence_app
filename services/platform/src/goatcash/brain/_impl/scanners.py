@@ -15,6 +15,11 @@ Rodziny (M3 pkt 1; „zdarzenia” dopiero po M5):
 - `carry`: stawka fundingu (ostatnia znana) poza ±0,05% na 8 h: pozycja zbierająca funding
   (short przy dodatniej), stop 2 ATR(60), cel 1,5 R, limit 8 h.
 
+Próg kosztu (decyzja M57): kandydat, którego koszt wejścia i wyjścia (`round_trip_cost`
+× cena odniesienia) przekracza `max_cost_r` ryzyka (|odniesienie − stop|), jest odrzucany już
+w skanerze; obie wielkości są znane w chwili decyzji. Przy stopach z ATR świec minutowych sam
+koszt dochodził do 1,6–5 R (brain-study 22.12.2026).
+
 Epizody (decyzja M18): `episodes` zostawia jednego kandydata na parę i rodzinę, dopóki
 poprzedni nie jest rozliczony (wyjście albo limit czasu).
 """
@@ -46,6 +51,8 @@ class ScanParams:
     carry_stop_atr: float = 2.0
     carry_target_r: float = 1.5
     carry_minutes: int = 480
+    round_trip_cost: float = 0.0016  # 2 × (taker 0,05% + poślizg 0,03%), jak `Costs`
+    max_cost_r: float = 0.25
 
 
 FAMILIES = ("breakout", "mean_reversion", "squeeze", "carry")
@@ -176,7 +183,12 @@ def scan(
                     p.carry_minutes,
                 )
             )
-    return out
+    return [c for c in out if _affordable(c, p)]
+
+
+def _affordable(cand: Candidate, p: ScanParams) -> bool:
+    """Koszt wejścia i wyjścia ≤ `max_cost_r` ryzyka (M57)."""
+    return p.round_trip_cost * cand.reference <= p.max_cost_r * abs(cand.reference - cand.stop)
 
 
 def episodes(

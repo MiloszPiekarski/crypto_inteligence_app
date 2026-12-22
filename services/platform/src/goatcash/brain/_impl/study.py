@@ -36,7 +36,13 @@ from goatcash.brain._impl.evidence import (
     holm_decisions,
     subset_stat,
 )
-from goatcash.brain._impl.labels import Candidate, Costs, MinuteBars, label_episodes
+from goatcash.brain._impl.labels import (
+    Candidate,
+    Costs,
+    FundingRates,
+    MinuteBars,
+    label_episodes,
+)
 from goatcash.brain._impl.scanners import ScanParams, scan
 from goatcash.brain._impl.windows import three_windows
 from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
@@ -127,7 +133,15 @@ def study_family(
         else scan(frame, perp=cfg.perp, funding=funding, params=cfg.scan_params)
     )
     cands = [c for c in found if c.family == cfg.family]
-    eps = label_episodes(bars, cands, cfg.costs)
+    rates = (
+        FundingRates(
+            funding["ts_ms"].to_numpy().astype(np.int64),
+            funding["value"].to_numpy().astype(np.float64),
+        )
+        if cfg.perp and funding is not None and funding.height
+        else None
+    )
+    eps = label_episodes(bars, cands, cfg.costs, rates)
     out: dict[str, Any] = {"family": cfg.family, "candidates": len(cands), "episodes": len(eps)}
     if not eps:
         return {**out, "status": "brak epizodów"}
