@@ -32,9 +32,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from goatcash.alerts._impl.evaluator import RuleState, Triggered
+
+if TYPE_CHECKING:
+    from goatcash.alerts._impl.guard import Plan
 
 ChannelKind = Literal["telegram", "email", "web_push"]
 CHANNEL_KINDS: tuple[ChannelKind, ...] = ("telegram", "email", "web_push")
@@ -43,7 +46,8 @@ CHANNEL_MAX_FAILURES = 5
 LEASE_MS = 120_000
 SEND_BUDGET_MS = 25_000  # najdłuższa wysyłka: połączenie i odczyt po 10 s, z zapasem
 CLAIM_LIMIT = 4  # paczka mieści się w dzierżawie: 4 × 25 s < 120 s (recenzja PR 1, W2)
-MAX_AGE_MS = 24 * 3_600_000  # starszy alert nie wychodzi (np. po ponownym włączeniu kanału)
+HOUR_MS = 3_600_000
+MAX_AGE_MS = 24 * HOUR_MS  # starszy alert nie wychodzi (np. po ponownym włączeniu kanału)
 BACKOFF_BASE_MS = 30_000
 BACKOFF_MAX_MS = 3_600_000
 
@@ -60,6 +64,7 @@ class Channel:
     kind: ChannelKind
     address: str  # chat id Telegrama, adres e-mail, adres subskrypcji push
     language: str = "pl"
+    public_id: str = ""  # identyfikator publiczny (link wypisania z e-maili)
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,10 +116,12 @@ class AlertStore(Protocol):
         fired: Sequence[Triggered],
         states: Mapping[int, RuleState],
         messages: Mapping[str, Mapping[str, Message]],
+        plan: Plan | None = None,
     ) -> int:
         """Zapis zdarzeń, wierszy dostarczeń i stanów reguł w jednej transakcji; zwraca liczbę
         nowych zdarzeń (duplikat klucza nic nie dodaje). `messages`: klucz zdarzenia → język →
-        treść."""
+        treść. `plan` (ochrona przed zalewem, `guard.py`): zdarzenia tylko w aplikacji (bez
+        wierszy dostarczeń), termin wysyłki po ciszy, powiadomienia zbiorcze i systemowe."""
         ...
 
     def claim(
@@ -228,12 +235,15 @@ class InMemoryAlertStore:
     channels: dict[int, Channel] = field(default_factory=dict[int, Channel])
     events: dict[str, Triggered] = field(default_factory=dict[str, Triggered])
     messages: dict[str, dict[str, Message]] = field(default_factory=dict[str, dict[str, Message]])
-    states: dict[int, RuleState] = field(default_factory=dict[int, RuleState])
+    rule_states: dict[int, RuleState] = field(default_factory=dict[int, RuleState])
     rows: dict[int, _Row] = field(default_factory=dict[int, _Row])
     failures: dict[int, int] = field(default_factory=dict[int, int])
     disabled: set[int] = field(default_factory=set[int])
     reasons: dict[int, str] = field(default_factory=dict[int, str])  # powód wyłączenia kanału
     created_ms: dict[str, int] = field(default_factory=dict[str, int])
+    owners: dict[str, str] = field(default_factory=dict[str, str])
+    kinds: dict[str, str] = field(default_factory=dict[str, str])
+    row_created: dict[int, int] = field(default_factory=dict[int, int])
 
     def add_channel(self, ch: Channel) -> None:
         self.channels[ch.channel_id] = ch
@@ -243,21 +253,51 @@ class InMemoryAlertStore:
         fired: Sequence[Triggered],
         states: Mapping[int, RuleState],
         messages: Mapping[str, Mapping[str, Message]],
+        plan: Plan | None = None,
     ) -> int:
         new = 0
+        quiet: Mapping[str, int] = plan.not_before if plan is not None else {}
+        silent = plan.in_app_only if plan is not None else frozenset[str]()
         for t in fired:
             if t.dedup_key in self.events:
                 continue
             new += 1
             self.events[t.dedup_key] = t
+            self.owners[t.dedup_key] = t.user_id
             self.created_ms[t.dedup_key] = t.at_ms
             self.messages[t.dedup_key] = dict(messages.get(t.dedup_key, {}))
-            for ch in self.channels.values():
-                if ch.user_id == t.user_id and ch.channel_id not in self.disabled:
-                    rid = len(self.rows) + 1
-                    self.rows[rid] = _Row(rid, t.dedup_key, ch.channel_id, next_ms=t.at_ms)
-        self.states.update(states)
+            if t.dedup_key not in silent:
+                self._fan_out(t.dedup_key, t.user_id, quiet.get(t.dedup_key, t.at_ms))
+        for n in plan.notices if plan is not None else ():
+            if n.dedup_key in self.owners:
+                continue
+            new += 1
+            self.owners[n.dedup_key] = n.user_id
+            self.kinds[n.dedup_key] = n.kind
+            self.created_ms[n.dedup_key] = n.at_ms
+            self.messages[n.dedup_key] = dict(n.messages)
+            self._fan_out(n.dedup_key, n.user_id, n.not_before_ms or n.at_ms)
+        self.rule_states.update(states)
         return new
+
+    def _fan_out(self, key: str, user_id: str, not_before: int) -> None:
+        for ch in self.channels.values():
+            if ch.user_id == user_id and ch.channel_id not in self.disabled:
+                rid = len(self.rows) + 1
+                self.rows[rid] = _Row(rid, key, ch.channel_id, next_ms=not_before)
+                self.row_created[rid] = self.created_ms[key]
+
+    def sent_last_hour(self, user_ids: Sequence[str], now_ms: int) -> dict[str, int]:
+        """Liczba zdarzeń z wysyłką (choć jednym wierszem dostarczenia) w ostatniej godzinie."""
+        keys: set[tuple[str, str]] = set()
+        for r in self.rows.values():
+            owner = self.owners[r.event_key]
+            if owner in user_ids and now_ms - self.row_created[r.delivery_id] < HOUR_MS:
+                keys.add((owner, r.event_key))
+        out: dict[str, int] = {}
+        for owner, _ in keys:
+            out[owner] = out.get(owner, 0) + 1
+        return out
 
     def claim(
         self, limit: int, now_ms: int, kinds: Sequence[ChannelKind], lease_ms: int = LEASE_MS

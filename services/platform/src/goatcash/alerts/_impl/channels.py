@@ -27,6 +27,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+import uuid
 from collections.abc import Callable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -44,6 +45,11 @@ from goatcash.alerts._impl.delivery import (
     Sender,
     TransientError,
 )
+from goatcash.alerts._impl.userstore import (
+    UNSUBSCRIBE_MIN_SECRET,
+    UNSUBSCRIBE_SECRET_ENV,
+    unsubscribe_token,
+)
 
 TIMEOUT_S = 10
 TELEGRAM_TOKEN_ENV = "GOATCASH_TELEGRAM_BOT_TOKEN"  # noqa: S105 (nazwa zmiennej)
@@ -51,6 +57,10 @@ RESEND_KEY_ENV = "RESEND_API_KEY"
 MAIL_FROM_ENV = "GOATCASH_MAIL_FROM"
 VAPID_KEY_ENV = "GOATCASH_VAPID_PRIVATE_KEY"
 VAPID_SUBJECT_ENV = "GOATCASH_VAPID_SUBJECT"
+UNSUBSCRIBE_URL_ENV = "GOATCASH_ALERTS_UNSUBSCRIBE_URL"
+# api.goatcash.app prowadzi do procesu api (Caddyfile), app.goatcash.app do panelu bez /v1
+# (recenzja PR 2, W3)
+DEFAULT_UNSUBSCRIBE_URL = "https://api.goatcash.app/v1/alerts/unsubscribe"
 RESEND_URL = "https://api.resend.com/emails"
 RETRY_HTTP = frozenset({429, 500, 502, 503, 504})
 PUSH_HOSTS = frozenset(
@@ -263,6 +273,25 @@ def _secret(raw: str) -> str:
     return "" if any(not ch.isprintable() for ch in v) else v
 
 
+def unsubscribe_links(env: Mapping[str, str]) -> Callable[[Channel], str | None] | None:
+    """Link wypisania jednym kliknięciem (RFC 8058) w e-mailu: token HMAC z sekretu
+    `GOATCASH_ALERTS_UNSUBSCRIBE_SECRET` (ten sam co w API) nad identyfikatorem kanału; bez
+    sekretu (albo krótszego niż minimum) e-mail wychodzi bez nagłówka wypisania."""
+    secret = _secret(env.get(UNSUBSCRIBE_SECRET_ENV, ""))
+    if len(secret) < UNSUBSCRIBE_MIN_SECRET:
+        return None
+    base = env.get(UNSUBSCRIBE_URL_ENV, "").strip() or DEFAULT_UNSUBSCRIBE_URL
+
+    def link(ch: Channel) -> str | None:
+        try:
+            public_id = uuid.UUID(ch.public_id)
+        except ValueError:
+            return None
+        return f"{base}?token={unsubscribe_token(secret, public_id)}"
+
+    return link
+
+
 def senders_from_env(environ: Mapping[str, str] | None = None) -> dict[ChannelKind, Sender]:
     """Nadawcy kanałów, które mają klucze w środowisku; bez klucza kanał czeka w kolejce."""
     env = environ if environ is not None else os.environ
@@ -273,7 +302,7 @@ def senders_from_env(environ: Mapping[str, str] | None = None) -> dict[ChannelKi
     api_key = _secret(env.get(RESEND_KEY_ENV, ""))
     mail_from = _secret(env.get(MAIL_FROM_ENV, ""))
     if api_key.startswith("re_") and mail_from:
-        out["email"] = email_sender(api_key, mail_from)
+        out["email"] = email_sender(api_key, mail_from, unsubscribe_url=unsubscribe_links(env))
     pem = env.get(VAPID_KEY_ENV, "")
     if pem:
         out["web_push"] = web_push_sender(pem, env.get(VAPID_SUBJECT_ENV, "https://goatcash.app"))

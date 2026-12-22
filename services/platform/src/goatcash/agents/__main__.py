@@ -553,6 +553,11 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
     )
     last_settle = 0.0
     schedule = SignalSchedule()
+    # E13 (rozmowa 08): alerty użytkowników co przebieg pętli, tylko z GOATCASH_ALERTS_ENABLED=1
+    # i kontem goatcash_alerts (goatcash.alerts, job.py); domyślnie wyłączone
+    from goatcash.alerts.api import alerts_job_from_env  # noqa: PLC0415
+
+    alerts = alerts_job_from_env()
     while not stop["now"]:
         features.step(block_ms=1000)
         relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
@@ -568,6 +573,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
         now = int(time.time() * 1000)
+        alerts_step(alerts, now)
         if w.signals is not None and schedule.due(now):
             try:
                 res = w.signals.run(now)
@@ -720,6 +726,13 @@ class SignalSchedule:
     def failed(self, now_ms: int) -> None:
         self.tries += 1
         self.next_try_ms = now_ms + SIGNALS_RETRY_MS
+
+
+def alerts_step(job: Any, now_ms: int) -> None:
+    """Alerty użytkowników E13 (rozmowa 08): przebieg reguł najwyżej co 30 s i wysyłka; błędy
+    łapie samo zadanie. Bez flagi `GOATCASH_ALERTS_ENABLED=1` zadania nie ma (None)."""
+    if job is not None:
+        job.tick(now_ms, clock=lambda: int(time.time() * 1000))
 
 
 def notify_step(w: WorkerWiring, now_ms: int) -> None:

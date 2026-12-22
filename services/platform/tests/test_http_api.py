@@ -87,6 +87,12 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/onchain/tokens/{mint}",  # E18: tests/api/test_api_onchain.py, Schemathesis
         "/v1/assets/{asset_id}/signal",
         "/v1/assets/{asset_id}/future",
+        # E13 (rozmowa 08): tests/api/test_api_alerts.py, test_api_alerts_db.py
+        "/v1/alerts/rules",
+        "/v1/alerts/channels",
+        "/v1/alerts/settings",
+        "/v1/alerts/inbox",
+        "/v1/alerts/unsubscribe",
     }
 
 

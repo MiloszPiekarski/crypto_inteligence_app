@@ -296,6 +296,9 @@ lazy_schema: Any = (
     _lazy.exclude(operation_id=sorted(LATER_STAGES))
     .exclude(tag="account")
     .exclude(tag="admin")
+    # alerty E13 (`/v1/alerts`, token i magazyn kont): Schemathesis z tokenem
+    # w `test_api_schemathesis.py`, zapis na Postgresie w `test_api_alerts_db.py`
+    .exclude(tag="alerts")
     .exclude(operation_id=["askMarket", "draftStrategy", "getOnchainToken"])
 )
 
