@@ -47,10 +47,14 @@ from goatcash.llm.api import (
     HourBar,
     MarketRow,
     MemoryGuard,
+    MemorySeal,
     NarrationInput,
+    Turn,
     ValkeyGuard,
     backups_from_env,
     load_config,
+    memory_seal_from_env,
+    memory_supported,
     provider_from_env,
     universe_validator,
     valkey_client,
@@ -88,13 +92,21 @@ def chat_from_env() -> Chat:
     (zegar systemowy, #267)."""
     chat = new_chat(gateway_from_env())
     chat.now_ms = lambda: time.time_ns() // 1_000_000
+    if chat.memory:
+        chat.seal = memory_seal_from_env()
     return chat
 
 
 def new_chat(gateway: Gateway) -> Chat:
     u = load_universe()
     agents = sorted(s.name for s in load_registry())
-    return Chat(gateway, universe_validator(), [a.symbol for a in u.bases], agents)
+    return Chat(
+        gateway,
+        universe_validator(),
+        [a.symbol for a in u.bases],
+        agents,
+        memory=memory_supported(gateway),
+    )
 
 
 def _round(x: float | None) -> float | None:
@@ -232,8 +244,11 @@ def ask_market(
         {a.symbol: a.name for a in u.bases},
         u.quote.symbol,
     )
+    question = body.question.strip()
+    seal = chat.seal if chat.memory else None
+    history = () if seal is None else seal.open(user.user_id, body.context)
     try:
-        result = chat.ask(body.question.strip(), sources, owner=user.user_id)
+        result = chat.ask(question, sources, owner=user.user_id, history=history)
     except Exception as e:  # ostatnia ochrona: komunikat zamiast 500 (recenzja D, D1)
         log.warning("czat: nieoczekiwany błąd %s", type(e).__name__)
         result = LlmChatAnswer("unavailable", UNAVAILABLE_DEFAULT, (), (), "server", 0, 0)
@@ -265,4 +280,20 @@ def ask_market(
         ],
         note=NOTE,
         disclaimer=DISCLAIMER,
+        context=_context(seal, user.user_id, history, question, result),
     )
+
+
+def _context(
+    seal: MemorySeal | None,
+    owner: str,
+    history: Sequence[Turn],
+    question: str,
+    result: LlmChatAnswer,
+) -> str | None:
+    """Nowy token pamięci rozmów (E10-11): poprzednie tury i ta, gdy padła odpowiedź; przy
+    odmowie i niedostępności bez nowej tury (token odświeżony)."""
+    if seal is None:
+        return None
+    turns = [*history, Turn(question, result.text)] if result.status == "answered" else history
+    return seal.seal(owner, turns)

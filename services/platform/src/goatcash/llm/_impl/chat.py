@@ -57,6 +57,7 @@ from pydantic import Field
 
 from goatcash.fusion.api import Direction, edge_shown
 from goatcash.llm._impl.gateway import Gateway, Step
+from goatcash.llm._impl.memory import MemorySeal, Turn, for_model
 from goatcash.llm._impl.narrator import (
     VERDICT_LABELS,
     NarrationInput,
@@ -866,6 +867,14 @@ def prune(  # noqa: PLR0911 (każdy powód odrzucenia osobno, jak w docstringu)
     return value.model_copy(update={"answer": rest, "evidence": evidence})
 
 
+MEMORY_PROMPT = 8  # pierwsza wersja promptu czatu z polem `poprzednie` (E10-11)
+
+
+def memory_supported(gateway: Gateway) -> bool:
+    """Pamięć rozmów włączona, gdy rola czatu ma prompt z opisem pola `poprzednie`."""
+    return gateway.config.role(ROLE).prompt_version >= MEMORY_PROMPT
+
+
 @dataclass
 class Chat:
     gateway: Gateway
@@ -874,15 +883,31 @@ class Chat:
     agents: Sequence[str]
     # zegar w ms UTC do kontroli świeżości historii ceny (#267); None: bez kontroli
     now_ms: Callable[[], int] | None = None
+    # pamięć rozmów (E10-11): poprzednie tury w danych modelu tylko przy prompcie, który
+    # opisuje pole `poprzednie` (`memory_supported`)
+    memory: bool = False
+    # pieczęć tokenu kontekstu (warstwa HTTP: `MemorySeal.open` i `seal`); None: bez pamięci
+    seal: MemorySeal | None = None
 
-    def ask(self, question: str, sources: ChatSources, owner: str | None = None) -> ChatAnswer:
+    def ask(
+        self,
+        question: str,
+        sources: ChatSources,
+        owner: str | None = None,
+        history: Sequence[Turn] = (),
+    ) -> ChatAnswer:
         """`owner`: konto pytającego (osobny dzienny limit kosztu; do modelu nie trafia).
+        `history`: poprzednie tury z podpisanego tokenu (`MemorySeal.open`); trafiają do
+        modelu jako pole `poprzednie` z zamaskowanymi liczbami, tylko przy `memory`.
         Odpowiedź z nieaktualnej historii ceny dostaje uwagę dopisaną przez kod (#267)."""
         now = None if self.now_ms is None else self.now_ms()
         tools = ChatTools(sources, self.symbols, self.agents, now_ms=now)
+        data: dict[str, Any] = {"pytanie": question[:MAX_QUESTION]}
+        if self.memory and history:
+            data = {"poprzednie": for_model(history), **data}
         conv = self.gateway.converse(
             ROLE,
-            {"pytanie": question[:MAX_QUESTION]},
+            data,
             tools,
             ChatReply,
             checker(self.validator, tools),
