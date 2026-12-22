@@ -1,0 +1,286 @@
+"""Etykiety potrójnej bariery w R i skanery (krok M3, bramka G20c: etykieta = niezależne
+przeliczenie świeca po świecy, 100% zgodnych; brak zaglądania w przyszłość; epizody)."""
+
+from __future__ import annotations
+
+import math
+import random
+from decimal import Decimal
+from typing import Literal
+
+import numpy as np
+import polars as pl
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from goatcash.backtest.api import Bar, Context, Event, MinuteEngine, Order, SqrtParams
+from goatcash.bot_core.api import FeeRate, FeeTable, Instrument
+from goatcash.brain.api import (
+    KNOWN_AFTER_MS,
+    Candidate,
+    Costs,
+    MinuteBars,
+    RLabel,
+    episodes,
+    label_episodes,
+    label_r,
+    scan,
+)
+
+M = 60_000
+Side = Literal["long", "short"]
+T0 = 1_704_067_200_000
+NO_COST = Costs(0.0, 0.0, 0.0)
+
+
+def bars_of(rows: list[tuple[float, float, float, float]]) -> MinuteBars:
+    a = np.array(rows, dtype=float)
+    ts = np.array([T0 + i * M for i in range(len(rows))], dtype=np.int64)
+    return MinuteBars(ts, a[:, 0], a[:, 1], a[:, 2], a[:, 3])
+
+
+def cand(side: Side = "long", stop: float = 95.0, target_r: float = 2.0, n: int = 5) -> Candidate:
+    # decyzja po poznaniu minuty 0 (T0 + 65 s) → wejście na otwarciu minuty 2
+    return Candidate("t", side, T0 + KNOWN_AFTER_MS, 100.0, stop, target_r, n)
+
+
+FLAT = (100.0, 100.0, 100.0, 100.0)
+
+
+def test_l01_target_hit_needs_trade_through() -> None:
+    rows = [FLAT, FLAT, (100, 101, 99, 100), (100, 110, 100, 108), (108, 110.01, 107, 109)]
+    rows += [FLAT] * 3
+    lab = label_r(bars_of(rows), cand(), NO_COST)  # cel 100 + 2 × 5 = 110
+    assert (lab.reason, lab.exit, lab.r_gross) == ("target", 110.0, 2.0)
+    assert lab.entry_ms == T0 + 2 * M
+    assert lab.exit_ms == T0 + 4 * M  # w minucie 3 high = 110 (dotknięcie) to za mało
+    assert lab.known_ms == T0 + 4 * M + KNOWN_AFTER_MS
+
+
+def test_l02_stop_touch_and_gap() -> None:
+    touch = [FLAT, FLAT, FLAT, (99, 99, 95, 96)] + [FLAT] * 4
+    lab = label_r(bars_of(touch), cand(), NO_COST)
+    assert (lab.reason, lab.exit, lab.r_gross) == ("stop", 95.0, -1.0)
+    gap = [FLAT, FLAT, FLAT, (92, 93, 90, 91)] + [FLAT] * 4
+    lab = label_r(bars_of(gap), cand(), NO_COST)
+    assert (lab.reason, lab.exit) == ("stop", 92.0)
+    assert lab.r_gross == pytest.approx(-1.6)
+
+
+def test_l03_both_barriers_in_one_minute_is_stop() -> None:
+    rows = [FLAT, FLAT, FLAT, (100, 111, 94, 105)] + [FLAT] * 4
+    assert label_r(bars_of(rows), cand(), NO_COST).reason == "stop"
+
+
+def test_l04_time_limit_exits_at_last_close() -> None:
+    rows = [FLAT, FLAT, (100, 101, 99, 100), (100, 102, 99, 101), (101, 103, 100, 102.5)]
+    rows += [FLAT] * 3
+    lab = label_r(bars_of(rows), cand(n=3), NO_COST)
+    assert (lab.reason, lab.exit, lab.exit_ms) == ("time", 102.5, T0 + 4 * M)
+    assert lab.r_gross == pytest.approx(0.5)
+
+
+def test_l05_short_side() -> None:
+    rows = [FLAT, FLAT, (100, 100.5, 99, 99), (99, 99, 89.99, 90)] + [FLAT] * 4
+    lab = label_r(bars_of(rows), cand("short", stop=105.0), NO_COST)  # cel 100 − 2 × 5 = 90
+    assert (lab.reason, lab.exit, lab.r_gross) == ("target", 90.0, 2.0)
+    gap = [FLAT, FLAT, FLAT, (107, 108, 106, 107)] + [FLAT] * 4
+    lab = label_r(bars_of(gap), cand("short", stop=105.0), NO_COST)
+    assert (lab.reason, lab.exit) == ("stop", 107.0)
+
+
+def test_l06_invalid_and_unknown() -> None:
+    rows = [FLAT, FLAT, (94, 95, 93, 94)] + [FLAT] * 5  # wejście 94 już pod stopem 95
+    assert label_r(bars_of(rows), cand(), NO_COST).reason == "invalid"
+    short = [FLAT, FLAT, FLAT]
+    assert label_r(bars_of(short), cand(n=5), NO_COST).reason == "unknown"
+
+
+def test_l07_costs_in_r() -> None:
+    rows = [FLAT, FLAT, FLAT, (100, 111, 100, 110)] + [FLAT] * 4
+    costs = Costs(taker=0.0005, maker=0.0002, slippage=0.0003)
+    lab = label_r(bars_of(rows), cand(), costs)
+    # wejście 100 × (0,05% + 0,03%) = 0,08; wyjście celem 110 × 0,02% = 0,022; ryzyko 5
+    assert lab.cost_r == pytest.approx((0.08 + 0.022) / 5)
+    assert lab.r_net == pytest.approx(2 - 0.0204)
+
+
+Row = tuple[float, float, float, float]
+ZERO_FEES = FeeTable(
+    [FeeRate("okx", "perp", Decimal(0), Decimal(0), "https://www.okx.com/fees", "2026-12-20")]
+)
+INST = Instrument("okx", "X-USDT", "perp")
+
+
+def random_rows(seed: int, n: int = 60) -> list[Row]:
+    rng = random.Random(seed)
+    price = 100.0
+    rows: list[Row] = []
+    for _ in range(n):
+        o = price
+        c = round(o * math.exp(rng.gauss(0, 0.01)), 2)
+        h = round(max(o, c) * (1 + abs(rng.gauss(0, 0.004))), 2)
+        low = round(min(o, c) * (1 - abs(rng.gauss(0, 0.004))), 2)
+        if rng.random() < 0.05:  # luka
+            o = round(o * (1 + rng.choice([-1, 1]) * 0.03), 2)
+            h, low = max(h, o), min(low, o)
+        rows.append((o, h, low, c))
+        price = c
+    return rows
+
+
+def test_l08_touch_exactly_at_target_is_not_a_fill_despite_float_error() -> None:
+    """Regresja (Hypothesis, zarodek 5137): short od 101,06, stop 103,08, cel 2 R = 97,02;
+    we float 97,02000000000001, więc dołek 97,02 dawał fałszywe wypełnienie celu."""
+    flat = (101.06, 101.06, 101.06, 101.06)
+    rows = [flat, flat, flat, (100.0, 100.5, 97.02, 98.0)] + [flat] * 3
+    c = Candidate("t", "short", T0 + KNOWN_AFTER_MS, 101.06, 103.08, 2.0, 4)
+    assert label_r(bars_of(rows), c, NO_COST).reason == "time"
+    rows[3] = (100.0, 100.5, 97.01, 98.0)
+    assert label_r(bars_of(rows), c, NO_COST).reason == "target"
+
+
+class EngineBracket:
+    """Ta sama transakcja w silniku M2: market, stop i limit (OCO) w chwili decyzji."""
+
+    def __init__(self, long: bool, stop: Decimal, target: Decimal) -> None:
+        self.long, self.stop, self.target, self.sent = long, stop, target, False
+
+    def on_event(self, event: Event, ctx: Context) -> None:
+        if self.sent or not isinstance(event, Bar):
+            return
+        self.sent = True
+        one = Decimal(1)
+        ctx.submit(Order(INST, "buy" if self.long else "sell", "market", one))
+        side = "sell" if self.long else "buy"
+        ctx.submit(Order(INST, side, "stop", one, self.stop, oco="b", reduce_only=True))
+        ctx.submit(Order(INST, side, "limit", one, self.target, oco="b", reduce_only=True))
+
+
+def dec(x: float) -> Decimal:
+    return Decimal(repr(x))
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    seed=st.integers(0, 100_000),
+    long=st.booleans(),
+    target_r=st.sampled_from([1.0, 1.5, 2.0]),
+)
+def test_label_equals_independent_candle_by_candle_engine(
+    seed: int, long: bool, target_r: float
+) -> None:
+    """Niezależnie: silnik M2 (Decimal, zlecenia stop i limit) na tych samych świecach daje
+    ten sam wynik w R dla wyjść stopem i celem (koszty zerowe)."""
+    rows = random_rows(seed)
+    bars = bars_of(rows)
+    entry = rows[2][0]
+    dist = round(entry * 0.02, 2)
+    stop = entry - dist if long else entry + dist
+    side: Side = "long" if long else "short"
+    c = Candidate("t", side, T0 + KNOWN_AFTER_MS, rows[0][3], stop, target_r, 40)
+    lab = label_r(bars, c, NO_COST)
+    if lab.reason not in {"stop", "target"}:
+        return
+    # cel z tej samej definicji co etykieta: wejście ± R × |wejście − stop kandydata|
+    target = dec(entry) + dec(target_r) * (dec(entry) - dec(stop))
+    events = [
+        Bar.archived(INST, int(bars.ts[i]), dec(o), dec(h), dec(lo), dec(cl), Decimal(1))
+        for i, (o, h, lo, cl) in enumerate(rows)
+    ]
+    params = {INST: SqrtParams(Decimal(0), Decimal(0), Decimal(10**12))}
+    res = MinuteEngine(ZERO_FEES, sqrt_params=params).run(
+        events, EngineBracket(long, dec(stop), target)
+    )
+    (trip,) = res.book.trips
+    assert trip.closed_ms == lab.exit_ms
+    assert float(trip.gross_pnl) / dist == pytest.approx(lab.r_gross, abs=1e-9)
+
+
+def candles(n: int, seed: int, shock_at: int | None = None, shock: float = 0.0) -> pl.DataFrame:
+    rng = random.Random(seed)
+    price = 100.0
+    rows: list[tuple[float, ...]] = []
+    for i in range(n):
+        o = price
+        drift = shock if shock_at is not None and i == shock_at else 0.0
+        c = o * math.exp(rng.gauss(0, 0.0008) + drift)
+        ts = T0 + i * M
+        rows.append((ts, o, max(o, c) * 1.0003, min(o, c) * 0.9997, c, ts + KNOWN_AFTER_MS))
+        price = c
+    schema = ["ts_ms", "open", "high", "low", "close", "known_at_ms"]
+    return pl.DataFrame(rows, schema=schema, orient="row").with_columns(
+        pl.col("ts_ms").cast(pl.Int64), pl.col("known_at_ms").cast(pl.Int64)
+    )
+
+
+SHOCK_KNOWN = T0 + 1_800 * M + KNOWN_AFTER_MS
+
+
+def test_scanners_find_breakout_and_reversion_and_no_look_ahead() -> None:
+    up = candles(2_000, 1, shock_at=1_800, shock=0.03)
+    found = scan(up, perp=True)
+    fams = {(c.family, c.side) for c in found if c.decided_ms == SHOCK_KNOWN}
+    assert ("breakout", "long") in fams
+    down = candles(2_000, 2, shock_at=1_800, shock=-0.03)
+    fams = {
+        (c.family, c.side)
+        for c in scan(down, perp=True)
+        if c.decided_ms == T0 + 1_800 * M + KNOWN_AFTER_MS
+    }
+    assert ("mean_reversion", "long") in fams
+    assert ("breakout", "short") in fams
+    spot = {(c.family, c.side) for c in scan(down, perp=False)}
+    assert all(side == "long" for _, side in spot)
+    # prefiks: kandydaci do minuty k są ci sami bez względu na przyszłość
+    k = 1_500
+    head = scan(up.head(k), perp=True)
+    full = [c for c in scan(up, perp=True) if c.decided_ms <= T0 + (k - 1) * M + KNOWN_AFTER_MS]
+    assert head == full
+    for c in found:
+        risk = c.reference - c.stop if c.side == "long" else c.stop - c.reference
+        assert risk > 0
+        assert c.target_r > 0
+
+
+def test_carry_uses_last_known_funding() -> None:
+    df = candles(400, 3)
+    funding = pl.DataFrame({"ts_ms": [T0 + 100 * M, T0 + 300 * M], "value": [0.001, 0.0001]})
+    found = [c for c in scan(df, perp=True, funding=funding) if c.family == "carry"]
+    assert found
+    assert all(c.side == "short" for c in found)
+    assert min(c.decided_ms for c in found) >= T0 + 100 * M
+    assert max(c.decided_ms for c in found) < T0 + 300 * M + M  # po zmianie stawki koniec
+    assert not [c for c in scan(df, perp=False, funding=funding) if c.family == "carry"]
+
+
+def test_episodes_one_per_family_until_settled() -> None:
+    def lab(known: int, reason: str = "stop") -> RLabel:
+        return RLabel(reason, 0, 1.0, 0, 1.0, 1.0, -1.0, 0.0, known)  # type: ignore[arg-type]
+
+    cs = [
+        Candidate("a", "long", 10, 1, 0.5, 2, 5),
+        Candidate("a", "long", 20, 1, 0.5, 2, 5),  # przed rozliczeniem pierwszego
+        Candidate("b", "long", 20, 1, 0.5, 2, 5),  # inna rodzina: osobny epizod
+        Candidate("a", "long", 40, 1, 0.5, 2, 5),
+        Candidate("a", "long", 50, 1, 0.5, 2, 5),
+    ]
+    labs = [lab(30), lab(35), lab(60), lab(45, "invalid"), lab(70)]
+    kept = episodes(cs, labs)
+    assert [(c.family, c.decided_ms) for c, _ in kept] == [("a", 10), ("b", 20), ("a", 50)]
+
+
+def test_label_episodes_equals_episodes_of_all_labels() -> None:
+    df = candles(3_000, 5, shock_at=2_000, shock=0.02)
+    bars = MinuteBars(
+        df["ts_ms"].to_numpy().astype(np.int64),
+        df["open"].to_numpy(),
+        df["high"].to_numpy(),
+        df["low"].to_numpy(),
+        df["close"].to_numpy(),
+    )
+    cands = scan(df, perp=True)
+    assert len(cands) > 50
+    full = episodes(cands, [label_r(bars, c) for c in cands])
+    assert label_episodes(bars, cands) == full

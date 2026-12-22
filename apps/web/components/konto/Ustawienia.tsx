@@ -2,7 +2,13 @@ import Link from "next/link";
 import { ustawZgode, zapiszProfil, zmienBlokade, zmienRole } from "@/app/konto/profil-akcje";
 import { FormularzKonta } from "@/components/FormularzKonta";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
-import { pobierzAudyt, pobierzKontaAdmin, pobierzZgody, type Wynik } from "@/lib/api";
+import {
+  pobierzAudyt,
+  pobierzDqAdmin,
+  pobierzKontaAdmin,
+  pobierzZgody,
+  type Wynik,
+} from "@/lib/api";
 import { czas, data } from "@/lib/format";
 import {
   JEZYKI,
@@ -16,7 +22,7 @@ import {
   ZGODY,
 } from "@/lib/profil";
 import { daneDlaApi } from "@/lib/sesja";
-import type { AdminUser, Me } from "@/lib/typy";
+import type { AdminDqItem, AdminUser, Me } from "@/lib/typy";
 
 /** Profil z API, zgody i panel administratora w „Moje konto” (pełny E6, rozmowa 02).
  * Komponenty serwera z klasami panelu (spojnosc.md, zasady 3, 6, 7); formularze to
@@ -61,6 +67,75 @@ export function AdminWymagaSilnegoLogowania({ haslo, totp }: { haslo: boolean; t
         </p>
       </div>
     </div>
+  );
+}
+
+const STATUS_DQ: Record<AdminDqItem["status"], string> = {
+  down: "brak danych",
+  stale: "nieaktualne",
+  degraded: "niepełne",
+  ok: "w porządku",
+};
+
+/** Status jakości danych giełd (karta E6, zakres pkt 9): najgorsze najpierw. */
+function JakoscDanych({
+  dq,
+  strefa,
+}: {
+  dq: Wynik<{ items: AdminDqItem[]; counts: Record<string, number> }>;
+  strefa: string;
+}) {
+  return (
+    <>
+      <h3>Jakość danych</h3>
+      {!dq.ok ? (
+        <StanBledu blad={dq.blad} sekcja="Jakość danych" />
+      ) : dq.data.items.length === 0 ? (
+        <p className="drugorzedny" data-stan="brak-dq">
+          Brak ocen jakości danych (proces zbierania jeszcze ich nie zapisał).
+        </p>
+      ) : (
+        <>
+          <p className="drugorzedny" data-testid="dq-podsumowanie">
+            Brak danych: {dq.data.counts.down ?? 0} · nieaktualne: {dq.data.counts.stale ?? 0} ·
+            niepełne: {dq.data.counts.degraded ?? 0} · w porządku: {dq.data.counts.ok ?? 0}
+          </p>
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
+          <section className="przewijanie" tabIndex={0} aria-label="Jakość danych, przewijana">
+            <table data-testid="dq">
+              <thead>
+                <tr>
+                  <th scope="col">Giełda</th>
+                  <th scope="col">Para</th>
+                  <th scope="col">Dane</th>
+                  <th scope="col">Stan</th>
+                  <th scope="col">Kompletność</th>
+                  <th scope="col">Ostatnia świeca</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dq.data.items.map((d) => (
+                  <tr key={`${d.exchange}-${d.symbol}-${d.kind}-${d.dataset}`} data-dq={d.status}>
+                    <td>{d.exchange}</td>
+                    <td>
+                      {d.pair} <span className="drugorzedny">({d.kind})</span>
+                    </td>
+                    <td>
+                      <code>{d.dataset}</code>
+                    </td>
+                    <td>{STATUS_DQ[d.status]}</td>
+                    <td>
+                      {d.completeness === null ? "brak" : `${Math.round(d.completeness * 100)}%`}
+                    </td>
+                    <td>{d.last_ts ? czas(d.last_ts, strefa) : "brak"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+    </>
   );
 }
 
@@ -334,9 +409,10 @@ export async function SekcjaAdmin({
 }) {
   const konto = await daneDlaApi();
   if (!konto) return SESJA_WYGASLA;
-  const [konta, audyt] = await Promise.all([
+  const [konta, audyt, dq] = await Promise.all([
     pobierzKontaAdmin(po, STRONA_ADMINA, konto),
     pobierzAudyt(przed, STRONA_ADMINA, konto),
+    pobierzDqAdmin(konto),
   ]);
   const adres = (zmiana: Record<string, string | number | undefined>) => {
     const q = new URLSearchParams({ sekcja: "admin" });
@@ -380,6 +456,8 @@ export async function SekcjaAdmin({
           ) : null}
         </nav>
       ) : null}
+
+      <JakoscDanych dq={dq} strefa={strefa} />
 
       <h3>Dziennik audytu</h3>
       <p className="drugorzedny">

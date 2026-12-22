@@ -2,10 +2,12 @@
 
 from goatcash.stream._impl.archive import RawArchive, iter_archive
 from goatcash.stream._impl.book import (
+    BookFlow,
     BookGapError,
     BookMetrics,
     BookNotReadyError,
     LocalBook,
+    book_flow,
     book_metrics,
 )
 from goatcash.stream._impl.compact import (
@@ -24,7 +26,12 @@ from goatcash.stream._impl.history import (
     run_history_from_args,
     series_for,
 )
-from goatcash.stream._impl.minute import BookMinute, TradeMinute, TradeMinuteAggregator
+from goatcash.stream._impl.minute import (
+    BookMinute,
+    BookMinuteSampler,
+    TradeMinute,
+    TradeMinuteAggregator,
+)
 from goatcash.stream._impl.record import Cassette, Recorded, RecordResult, record
 from goatcash.stream._impl.replay import Output, Pipeline
 from goatcash.stream._impl.report import build_report, render_markdown, report_from_args
@@ -54,10 +61,12 @@ __all__ = [
     "STREAM_FILE",
     "TABLES",
     "Backoff",
+    "BookFlow",
     "BookGapError",
     "BookMessage",
     "BookMetrics",
     "BookMinute",
+    "BookMinuteSampler",
     "BookNotReadyError",
     "Cassette",
     "Collector",
@@ -85,6 +94,7 @@ __all__ = [
     "TradeMinute",
     "TradeMinuteAggregator",
     "aiohttp_connector",
+    "book_flow",
     "book_metrics",
     "build_report",
     "compact_day",
