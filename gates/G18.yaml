@@ -1,0 +1,44 @@
+# Pełna bramka G18 (E18: skaner tokenów on-chain, Solana). Ścieżka produktu, rozmowa 11
+# (docs/produkt/stan/11.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3 (wiersz
+# G18), tabela „Testy” karty E18 w roadmapie; wymaganie F-35 (docs/wymagania.yaml).
+# Uruchomienie: make gate G=18.
+#
+# Część w CI (ten plik, `checks`): dekodery kont, operatorzy na syntetycznych grafach
+# (Hypothesis), wzór wpływu = symulacja x·y = k (1e-9), ocena z jawnymi wagami i raport jakości
+# (AUC, ECE, reguła twórcy obok, niezależne przypadki = twórcy), skan na atrapie sieci,
+# strumień z kasety, odporność (429, zerwanie, brak sieci: skan „niepełny”, nigdy „czysty”)
+# i budżet kredytów (≤ 80% planu). Bez prawdziwego klucza RPC w CI (atrapy, jak LLM i OIDC).
+#
+# Część z kluczem (raport docs/gates/G18.md; do tego czasu bramka niezaliczona, job
+# `gate-next`): porównanie odczytu z eksploratorem na 50 tokenach (100% zgodności po
+# wyłączeniu infrastruktury), jakość oceny na 500 historycznych tokenach (lepiej niż reguła
+# twórcy, ECE ≤ 0,1), 24 h ruchu testowego z zużyciem kredytów < 80% limitu. Wymaga klucza
+# Helius (plan darmowy) w SOPS: sprawa właściciela.
+gate: G18
+stage: E18
+criteria: >-
+  Odczyt posiadaczy zgodny z eksploratorem na 50 tokenach (100% po wyłączeniu adresów
+  infrastruktury); dekodery kont zgodne z eksploratorem; operatorzy: wszystkie syntetyczne
+  grupy wykryte, 0 fałszywych połączeń; wzór wpływu sprzedaży = symulacja puli x·y = k
+  (różnica < 1e-9); ocena na 500 historycznych tokenach rozdziela lepiej niż sama reguła
+  twórcy i po kalibracji ECE ≤ 0,1 (inaczej wagi zostają jawne, bez kalibracji); przerwa
+  strumienia i limit 429: wznowienie, skan niepełny nigdy jako czysty; 24 h ruchu: zużycie
+  kredytów RPC < 80% limitu
+checks:
+  - id: decode
+    name: "dekodery kont: krzywa pump.fun i pula PumpSwap (dyskryminatory z IDL), konto i mint SPL, base58, PDA poza krzywą ed25519, prawdziwe klucze ed25519 na krzywej (Hypothesis)"
+    run: make -s onchain-decode-test
+  - id: operators
+    name: "operatorzy: syntetyczne grafy ze znanymi grupami (Hypothesis, 300 przypadków): wszystkie grupy wykryte, 0 fałszywych połączeń; gorący portfel giełdy nie skleja portfeli"
+    run: make -s onchain-operators-test
+  - id: impact
+    name: "wpływ sprzedaży 1 − (R / (R + q))² = symulacja puli x·y = k krok po kroku (różnica < 1e-9)"
+    run: make -s onchain-impact-test
+  - id: score
+    name: "ocena 0–100: jawne wagi, monotoniczność, twarde flagi, skan niepełny nigdy „niskie”; AUC = definicja parami, ECE, Platt, raport jakości z regułą twórcy obok i bootstrapem po twórcach"
+    run: make -s onchain-score-test
+  - id: scan
+    name: "skan na atrapie sieci (infrastruktura wyłączona, paczki, wspólne źródło SOL, transfery, pula po krzywej), strumień PumpPortal z kasety, 429 i zerwanie: wznowienie, brak sieci i limit: skan niepełny, budżet ≤ 80% planu"
+    run: make -s onchain-scan-test
+reports:
+  - docs/gates/G18.md

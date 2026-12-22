@@ -236,8 +236,22 @@ forbidden_modules = ["goatcash.signals._impl"]
 name = "brain: tylko przez goatcash.brain.api (Mózg AI, krok M3, ADR-0012)"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.onchain", "goatcash_executor"]
 forbidden_modules = ["goatcash.brain._impl"]
+
+[[tool.importlinter.contracts]]
+name = "onchain: tylko przez goatcash.onchain.api (E18, skaner Solana)"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
+forbidden_modules = ["goatcash.onchain._impl"]
+
+[[tool.importlinter.contracts]]
+name = "onchain nie sięga do implementacji innych modułów (E18)"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.onchain"]
+forbidden_modules = ["goatcash.stream._impl", "goatcash.marketdata._impl", "goatcash.features._impl", "goatcash.agents._impl", "goatcash.fusion._impl", "goatcash.ledger._impl", "goatcash.ml._impl", "goatcash.llm._impl", "goatcash.backtest._impl", "goatcash.alerts._impl", "goatcash.users._impl", "goatcash.bot_core._impl", "goatcash.common._impl", "goatcash.signals._impl", "goatcash.brain._impl", "goatcash_executor"]
 
 [[tool.importlinter.contracts]]
 name = "executor: tylko bot_core.api i common.api"

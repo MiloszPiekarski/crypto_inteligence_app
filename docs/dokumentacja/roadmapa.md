@@ -1734,7 +1734,7 @@ Backtest i paper → `trade_outcomes` → trening meta-modelu i aktualizacja ban
 
 ## E12. Frontend, UI/UX i design system
 
-**Status:** ✅ E12a: zakres pracy zakończony 01.12.2026 (PR #157, #158, poprawki audytu #160 i PR domknięcia; sprawdzenia E12a PASS na `main`, przebiegi 46546482913 i 46558149186, `docs/gates/G12p.md`) · E12b ✅ zakres pracy (G12p zaliczona 05.12.2026, dowód `docs/gates/G12p.passed.json`, raport `docs/gates/G12p.md`; PR-y #193 `c3c17f4`, #195 `6b6291f`, #201 `793fec0`, #203 `43e2727`, po zamknięciu #206 (STRIDE i C4) i #208 (poprawki drugiego audytu, `docs/recenzje/E12b-audyt-2.md`); 6 PR-ów bez dowodu wobec 1–3 z trybu pkt 4, odstępstwo jawne w akapicie „Podział na PR-y”; test z 3 osobami ⏸ produkt, decyzja właściciela 05.12.2026) · ścieżka pracy: E12a i E12b w zakresie okrojonym, bramka G12p (pełny zakres: ⏸ produkt)
+**Status:** ✅ E12a: zakres pracy zakończony 01.12.2026 (PR #157, #158, poprawki audytu #160 i PR domknięcia; sprawdzenia E12a PASS na `main`, przebiegi 46546482913 i 46558149186, `docs/gates/G12p.md`) · E12b ✅ zakres pracy (G12p zaliczona 05.12.2026, dowód `docs/gates/G12p.passed.json`, raport `docs/gates/G12p.md`; PR-y #193 `c3c17f4`, #195 `6b6291f`, #201 `793fec0`, #203 `43e2727`, po zamknięciu #206 (STRIDE i C4) i #208 (poprawki drugiego audytu, `docs/recenzje/E12b-audyt-2.md`); 6 PR-ów bez dowodu wobec 1–3 z trybu pkt 4, odstępstwo jawne w akapicie „Podział na PR-y”; test z 3 osobami ⏸ produkt, decyzja właściciela 05.12.2026) · ścieżka pracy: E12a i E12b w zakresie okrojonym, bramka G12p (pełny zakres: ⏳ ścieżka produktu, rozmowa 07 od 20.12.2026, bramka G12 w toku: `gates/G12.yaml`, raport `docs/gates/G12.md`, stan `docs/produkt/stan/07.md`)
 
 Etap ma dwie części: projekt (E12a) może zacząć się już po G2, a implementacja (E12b) po G6 i G10. Kończy się, gdy pięć osób bez doświadczenia w tradingu wykonuje kluczowe zadania bez pomocy, a testy E2E, dostępności i wydajności są zielone.
 
@@ -1980,7 +1980,7 @@ Wymóg licencyjny: plan CoinGecko Demo wymaga atrybucji, więc widoki z danymi C
 
 ## E13. Alerty, powiadomienia i monitoring rynku
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku od 20.12.2026 (ścieżka produktu, rozmowa 08; stan, granica z E19c i decyzje: `docs/produkt/stan/08.md`); bramka G13 w `gate-next`
 
 Etap kończy się, gdy reguły alertów użytkowników są sprawdzane po każdej nowej ocenie, a powiadomienie dociera każdym kanałem dokładnie raz, w ciągu 60 sekund.
 
@@ -2205,7 +2205,8 @@ Każda pozycja backlogu przed rozpoczęciem dostaje w tym dokumencie własną ka
 
 ## E18. Skaner tokenów on-chain (Solana)
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku (ścieżka produktu, rozmowa 11, od 20.12.2026; stan i decyzje:
+`docs/produkt/stan/11.md`); G18 niezaliczona: brak dowodów z kluczem RPC
 
 Etap kończy się, gdy dla każdego nowego tokena z pump.fun platforma w ciągu ok. 10 sekund pokazuje, kto naprawdę go trzyma, jakie portfele są powiązane i jak bardzo spadłaby cena, gdyby sprzedali. Ocena ryzyka jest rozliczana w Forecast Ledger jak każda inna prognoza. Moduł jest **wyłącznie informacyjny**: nie ma przycisku "kup" ani automatycznego snajpowania, bo na pump.fun ok. 96% traderów traci lub zarabia mniej niż 500 USD miesięcznie ([OurCryptoTalk](https://ourcryptotalk.com/news/pump-fun-96-percent-traders-losing-money)).
 

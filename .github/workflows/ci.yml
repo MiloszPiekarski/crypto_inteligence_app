@@ -442,7 +442,8 @@ jobs:
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
     continue-on-error: true
-    timeout-minutes: 45
+    # 75 min: G12 buduje panel na każdy cel Playwright i biegnie w 5 przeglądarkach (E12-8)
+    timeout-minutes: 75
     env:
       GATE: ${{ matrix.gate }}
     strategy:
@@ -453,10 +454,18 @@ jobs:
         # (gates/G20a.yaml, blok evidence); 20b: krok M2 (E20b, decyzja M51), raport
         # laboratorium na historii (gates/G20b.yaml, blok evidence); 20c: krok M3 (E20c),
         # raport zamrożonego okresu (gates/G20c.yaml, blok evidence)
+        # Lista wielowierszowa (rozmowa 09, 21.12.2026): każda rozmowa dopisuje i usuwa własny
+        # wiersz, więc równoległe rozmowy z bramką w toku nie zmieniają tej samej linii.
         gate:
           - "20a"
           - "20b"
           - "20c"
+          # 12: rozmowa 07 ścieżki produktu (E12, docs/produkt/stan/07.md), od PR 1 (20.12.2026)
+          - "12"
+          # 18: rozmowa 11 ścieżki produktu (E18, docs/produkt/stan/11.md), od PR 1 (20.12.2026)
+          - "18"
+          # 13: rozmowa 08 ścieżki produktu (E13, docs/produkt/stan/08.md), od PR 1 (#445)
+          - "13"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -497,6 +506,9 @@ jobs:
           docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
+      - name: Chromium, Firefox i WebKit dla Playwright (G12, E12-8; wersje przypięte przez @playwright/test)
+        if: matrix.gate == '12'
+        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium firefox webkit
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
