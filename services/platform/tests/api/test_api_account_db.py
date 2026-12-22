@@ -246,7 +246,8 @@ def _fill(db_url: str, client: ad.Api, user_id: str) -> None:
     )
     admin(
         db_url,
-        "INSERT INTO alert_rules (public_id, user_id, condition) VALUES (%s, %s, '{}')",
+        "INSERT INTO alert_rules (public_id, user_id, condition) "
+        'VALUES (%s, %s, \'{"type": "flip"}\')',  # kształt warunku: migracja 0026
         (uuid.uuid4(), user_id),
     )
 

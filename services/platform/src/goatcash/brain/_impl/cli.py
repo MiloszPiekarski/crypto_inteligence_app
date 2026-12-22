@@ -1,0 +1,322 @@
+"""Badanie M3 na historii z serwera: `python -m goatcash.brain study` (krok M3 c, M54, M55).
+
+Zamrożony okres jest **stały** (decyzja M55, recenzja G20c P3): [`FROZEN_FROM_MS`,
+`FROZEN_TO_MS`) = 22.06–21.12.2026. Bez `--frozen` świece czytamy z filtrem
+`ts < FROZEN_FROM_MS` już przy odczycie Parquet, więc badanie nie widzi zamrożonego okresu.
+Okna: trening 60%, kalibracja 20%, dowód 20%, embargo = limit czasu rodziny.
+
+`--frozen` (dowód G20c): jedna próba na parę i rodzinę, dowód = zamrożony okres, trening
+i kalibracja = 75/25% danych przed nim. Warunki (recenzja G20c P1):
+- rodzina musi mieć wcześniej próbę walk-forward z ≥ 300 epizodami (G20c, część
+  ekonomiczna), inaczej odmowa bez zużycia próby;
+- powtórka jest odrzucana, a raport pokazuje wynik zapisany w rejestrze za pierwszym razem;
+- wynik każdej pary trafia od razu do pliku w `--out-dir` (przerwany przebieg nie gubi
+  liczb zużytych prób);
+- kod 1, gdy któraś rodzina pary z historią nie ma świeżego statusu `ok`.
+
+Wszystkie podzbiory przebiegu (para × rodzina × {bez ML, z ML, różnica}) dostają jeden Holm
+krokowy (`holm_decisions`, α rodzinne 0,005, M53); raport podaje p, odchylenie i poziom.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+from goatcash.backtest.api import Trial, TrialRegistry, code_hash, module_sources, run_trial
+from goatcash.brain._impl.evidence import holm_decisions
+from goatcash.brain._impl.scanners import FAMILIES, ScanParams, scan
+from goatcash.brain._impl.study import (
+    StudyConfig,
+    decision_dict,
+    stat_from_dict,
+    study_family,
+)
+
+DAY_MS = 86_400_000
+FROZEN_FROM_MS = int(datetime(2026, 6, 22, tzinfo=UTC).timestamp() * 1000)
+FROZEN_TO_MS = int(datetime(2026, 12, 21, tzinfo=UTC).timestamp() * 1000)
+FROZEN_DAYS = (FROZEN_TO_MS - FROZEN_FROM_MS) // DAY_MS
+KNOWN_AFTER_MS = 65_000
+MIN_WALK_FORWARD_EPISODES = 300
+
+
+def family_minutes(family: str, p: ScanParams) -> int:
+    return {
+        "breakout": p.breakout_minutes,
+        "mean_reversion": p.reversion_minutes,
+        "squeeze": p.squeeze_minutes,
+        "carry": p.carry_minutes,
+    }[family]
+
+
+def load_candles(
+    root: Path, exchange: str, market: str, symbol: str, *, until_ms: int
+) -> pl.DataFrame:
+    """Świece pary z filtrem `ts < until_ms` przy odczycie (dane późniejsze nie są czytane)."""
+    files = sorted((root / exchange / market / symbol).glob("*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"brak historii {exchange}/{market}/{symbol}")
+    lazy = pl.concat([pl.scan_parquet(f) for f in files]).filter(pl.col("ts_ms") < until_ms)
+    frame = lazy.collect().unique("ts_ms", keep="last")
+    return frame.sort("ts_ms").select(
+        pl.col("ts_ms").cast(pl.Int64),
+        "open",
+        "high",
+        "low",
+        "close",
+        pl.col("volume_base").alias("volume"),
+        (pl.col("ts_ms").cast(pl.Int64) + KNOWN_AFTER_MS).alias("known_at_ms"),
+    )
+
+
+def frame_hash(frame: pl.DataFrame) -> str:
+    """SHA-256 świec (ts, OHLCV) w kolejności czasu: hash danych próby w rejestrze."""
+    digest = hashlib.sha256()
+    for col in ("ts_ms", "open", "high", "low", "close", "volume"):
+        digest.update(frame[col].to_numpy().tobytes())
+    return digest.hexdigest()
+
+
+def load_funding(root: Path, exchange: str, symbol: str, until_ms: int) -> pl.DataFrame | None:
+    path = root / "derivs" / exchange / "funding" / f"{symbol}.parquet"
+    if not path.is_file():
+        return None
+    return (
+        pl.scan_parquet(path)
+        .filter(pl.col("ts_ms") < until_ms)
+        .select("ts_ms", "value")
+        .drop_nulls()
+        .collect()
+    )
+
+
+def _walk_forward_ok(registry: TrialRegistry, family: str, pair: str) -> bool:
+    return any(
+        e["name"] == pair
+        and e["status"] == "ok"
+        and (e["metrics"].get("episodes") or 0) >= MIN_WALK_FORWARD_EPISODES
+        for e in registry.family(f"m3-{family}")
+    )
+
+
+def study_pair(  # noqa: PLR0913, PLR0917
+    root: Path,
+    exchange: str,
+    market: str,
+    symbol: str,
+    families: Sequence[str],
+    registry: TrialRegistry,
+    code: str,
+    *,
+    frozen: bool = False,
+) -> dict[str, Any]:
+    until = FROZEN_TO_MS if frozen else FROZEN_FROM_MS
+    frame = load_candles(root, exchange, market, symbol, until_ms=until)
+    before = frame.filter(pl.col("ts_ms") < FROZEN_FROM_MS)
+    if before.height < 10 * 1440:
+        return {"error": "za krótka historia przed zamrożonym okresem"}
+    first = int(before["ts_ms"][0])
+    span = FROZEN_FROM_MS - first
+    if frozen:
+        t_calib, t_proof = first + int(0.75 * span), FROZEN_FROM_MS
+    else:
+        t_calib, t_proof = first + int(0.6 * span), first + int(0.8 * span)
+    perp = market == "perp"
+    funding = load_funding(root, exchange, symbol, until) if perp else None
+    params = ScanParams()
+    digest = frame_hash(frame)
+    out: dict[str, Any] = {
+        "frozen": frozen,
+        "frozen_from_ms": FROZEN_FROM_MS,
+        "frozen_to_ms": FROZEN_TO_MS,
+        "data_hash": digest,
+        "families": {},
+    }
+    pair_name = f"{exchange}-{market}-{symbol}"
+    cands = None
+    for family in families:
+        trial_family = f"m3-frozen-{family}" if frozen else f"m3-{family}"
+        if frozen:
+            used = [e for e in registry.family(trial_family) if e["name"] == pair_name]
+            if used:
+                out["families"][family] = {
+                    "status": "odrzucone: zamrożony okres już użyty (jedna próba)",
+                    "first_result": used[0]["metrics"],
+                    "first_trial": used[0]["n"],
+                }
+                continue
+            if not _walk_forward_ok(registry, family, pair_name):
+                out["families"][family] = {
+                    "status": f"odmowa: brak próby walk-forward z ≥ {MIN_WALK_FORWARD_EPISODES} "
+                    "epizodami (próba na zamrożonym okresie niezużyta)"
+                }
+                continue
+        if cands is None:
+            cands = scan(frame, perp=perp, funding=funding, params=params)
+        cfg = StudyConfig(
+            family=family,
+            t_calib=t_calib,
+            t_proof=t_proof,
+            embargo_ms=family_minutes(family, params) * 60_000,
+            perp=perp,
+        )
+        trial = Trial(
+            trial_family,
+            pair_name,
+            {"min_agree": cfg.min_agree, "n_models": cfg.ensemble.n_models},
+            (first, until),
+            code,
+            digest,
+        )
+
+        def go(cfg: StudyConfig = cfg, cands: Any = cands) -> dict[str, Any]:
+            return study_family(frame, cfg, funding, cands)
+
+        def metrics(r: dict[str, Any]) -> dict[str, Any]:
+            return dict(r)  # pełny wynik (lata, reżimy, podzbiory): do odtworzenia raportu
+
+        number, result = run_trial(registry, trial, go, metrics)
+        out["families"][family] = {**result, "trial": number}
+    return out
+
+
+def apply_global_holm(report: dict[str, Any]) -> int:
+    """Jeden Holm krokowy na wszystkie podzbiory przebiegu; zwraca ich liczbę."""
+    refs: list[dict[str, Any]] = []
+    for pair in report["pairs"].values():
+        for fam in pair.get("families", {}).values():
+            refs += list(fam.get("subsets", []))
+    decisions = holm_decisions([stat_from_dict(s["stat"]) for s in refs])
+    for ref, d in zip(refs, decisions, strict=True):
+        ref["global"] = decision_dict(d)
+    return len(refs)
+
+
+def _fmt(x: Any) -> str:
+    return "—" if x is None else (f"{x:.4f}" if isinstance(x, float) else str(x))
+
+
+def render(report: dict[str, Any]) -> str:
+    mode = "zamrożony okres (jedna próba)" if report["frozen"] else "walk-forward przed zamrożeniem"
+    lines = [
+        f"# Mózg AI M3: badanie rodzin, {mode}",
+        "",
+        f"Kod {report['code_hash'][:12]}; zamrożony okres {report['frozen_from']} – "
+        f"{report['frozen_to']}. Wynik w R po kosztach w oknie dowodu; „z ML” = zgodność "
+        f"≥ 14/20 i mediana > 0. Holm krokowy na {report['subsets']} podzbiorach przebiegu "
+        "(α rodzinne 0,005, M53), dolne granice z poprawką Cornisha-Fishera.",
+        "",
+        "| Para | Rodzina | Epizody | Pokrycie 80% | Podzbiór | n | Średnia R | Odch. | p"
+        " | Poziom | Odrzucona | Dolna granica |",
+        "| ---- | ------- | ------- | ------------ | -------- | - | --------- | ----- | -"
+        " | ------ | --------- | ------------- |",
+    ]
+    for pair, data in report["pairs"].items():
+        if "error" in data:
+            lines.append(f"| {pair} | — | {data['error']} | | | | | | | | | |")
+            continue
+        for fam, r in data["families"].items():
+            if r.get("status") != "ok":
+                lines.append(
+                    f"| {pair} | {fam} | {r.get('episodes', '—')} | {r.get('status')}"
+                    " | | | | | | | | |"
+                )
+                continue
+            for s in r["subsets"]:
+                st, g = s["stat"], s["global"]
+                lines.append(
+                    f"| {pair} | {fam} | {r['episodes']} | {r['coverage_80']} | {st['key']} | "
+                    f"{st['n']} | {_fmt(st['mean'])} | {_fmt(st['sd'])} | {_fmt(g['p'])} | "
+                    f"{_fmt(g['level'])} | {'tak' if g['rejected'] else 'nie'} | "
+                    f"{_fmt(g['lower_r'])} |"
+                )
+    lines += [
+        "",
+        "Brak przewagi raportujemy tak samo jak przewagę; karty A/B tylko dla rodziny, która "
+        "przejdzie część ekonomiczną G20c na zamrożonym okresie (jedna próba). Lata i reżimy "
+        "zmienności z pokryciem warunkowym: wersja JSON (`--json`) i plik w `--out-dir`.",
+    ]
+    return "\n".join(lines)
+
+
+def _write_atomic(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=1)
+        handle.flush()
+        os.fsync(handle.fileno())
+    tmp.replace(path)
+
+
+def study_from_args(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m goatcash.brain study")
+    parser.add_argument("--history-root", type=Path, required=True)
+    parser.add_argument("--registry", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, help="domyślnie katalog rejestru")
+    parser.add_argument("--exchange", default="okx", choices=("okx", "bybit"))
+    parser.add_argument("--market", default="perp", choices=("spot", "perp"))
+    parser.add_argument("--symbols", nargs="+")
+    parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=FAMILIES)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--frozen", action="store_true", help="jedna próba na zamrożonym okresie (G20c)"
+    )
+    args = parser.parse_args(argv)
+    started = time.monotonic()
+    registry = TrialRegistry(args.registry)
+    registry.verify()
+    base = args.history_root / args.exchange / args.market
+    symbols = args.symbols or sorted(p.name for p in base.iterdir() if p.is_dir())
+    code = code_hash(module_sources(Path(__file__).parent))
+    stamp = datetime.now(tz=UTC).strftime("%Y%m%dT%H%M%SZ")
+    mode = "frozen" if args.frozen else "study"
+    out_file = (args.out_dir or args.registry.parent) / f"brain-{mode}-{args.exchange}-{stamp}.json"
+    report: dict[str, Any] = {
+        "code_hash": code,
+        "frozen": args.frozen,
+        "frozen_from": datetime.fromtimestamp(FROZEN_FROM_MS / 1000, tz=UTC).date().isoformat(),
+        "frozen_to": datetime.fromtimestamp(FROZEN_TO_MS / 1000, tz=UTC).date().isoformat(),
+        "pairs": {},
+    }
+    for symbol in symbols:
+        try:
+            report["pairs"][symbol] = study_pair(
+                args.history_root,
+                args.exchange,
+                args.market,
+                symbol,
+                args.families,
+                registry,
+                code,
+                frozen=args.frozen,
+            )
+        except FileNotFoundError as exc:
+            report["pairs"][symbol] = {"error": str(exc)}
+        _write_atomic(out_file, report)  # po każdej parze: przerwany przebieg nie gubi wyniku
+    report["subsets"] = apply_global_holm(report)
+    report["seconds"] = round(time.monotonic() - started, 1)
+    report["registry_head"] = registry.head()  # do docs/gates/G20c.md (dowód jednej próby)
+    _write_atomic(out_file, report)
+    text = json.dumps(report, ensure_ascii=False, indent=1) if args.json else render(report)
+    sys.stdout.write(text + "\n")
+    with_history = [p for p in report["pairs"].values() if "error" not in p]
+    if not with_history:
+        return 1
+    if args.frozen:
+        fresh_ok = all(
+            f.get("status") == "ok" for p in with_history for f in p["families"].values()
+        )
+        return 0 if fresh_ok else 1
+    return 0
