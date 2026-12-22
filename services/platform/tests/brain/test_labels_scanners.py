@@ -17,6 +17,7 @@ from hypothesis import strategies as st
 from goatcash.backtest.api import Bar, Context, Event, MinuteEngine, Order, SqrtParams
 from goatcash.bot_core.api import FeeRate, FeeTable, Instrument
 from goatcash.brain.api import (
+    HOURLY,
     KNOWN_AFTER_MS,
     Candidate,
     Costs,
@@ -27,6 +28,7 @@ from goatcash.brain.api import (
     episodes,
     label_episodes,
     label_r,
+    resample,
     scan,
     scan_all,
 )
@@ -373,3 +375,96 @@ def test_label_episodes_equals_episodes_of_all_labels() -> None:
     assert len(cands) > 50
     full = episodes(cands, [label_r(bars, c) for c in cands])
     assert label_episodes(bars, cands) == full
+
+
+H = 60 * M
+SMALL_HOURLY = ScanParams(bar_minutes=60, lookback=24, trend=48, carry_atr=12, max_cost_r=math.inf)
+
+
+@settings(max_examples=20, deadline=None)
+@given(seed=st.integers(0, 10_000), drop=st.floats(0.0, 0.3))
+def test_resample_matches_independent_hourly_aggregation(seed: int, drop: float) -> None:
+    """M60: świeca 1 h = pierwsze otwarcie, max, min, ostatnie zamknięcie minut godziny;
+    znana po swojej ostatniej minucie (koniec godziny + opóźnienie), także gdy brakuje minut
+    na końcu godziny (losowo usunięte minuty)."""
+    rng = random.Random(seed)
+    df = candles(600, seed)
+    keep = [rng.random() >= drop for _ in range(df.height)]
+    df = df.filter(pl.Series(keep))
+    got = resample(df, 60).rows(named=True)
+    groups: dict[int, list[dict[str, float]]] = {}
+    for r in df.sort("ts_ms").rows(named=True):
+        groups.setdefault(int(r["ts_ms"]) // H * H, []).append(r)
+    assert [int(g["ts_ms"]) for g in got] == sorted(groups)
+    for g in got:
+        rows = groups[int(g["ts_ms"])]
+        assert g["open"] == rows[0]["open"]
+        assert g["close"] == rows[-1]["close"]
+        assert g["high"] == max(r["high"] for r in rows)
+        assert g["low"] == min(r["low"] for r in rows)
+        assert g["known_at_ms"] == int(g["ts_ms"]) + 59 * M + KNOWN_AFTER_MS
+    assert resample(df, 1).equals(df.sort("ts_ms"))
+
+
+def test_hourly_scan_decides_after_bar_end_and_never_looks_ahead() -> None:
+    df = candles(240 * 60, 7, shock_at=200 * 60 + 30, shock=0.03)
+    funding = pl.DataFrame({"ts_ms": [T0], "value": [0.001]})
+    found = scan_all(df, perp=True, funding=funding, params=SMALL_HOURLY)
+    assert {c.family for c in found} >= {"breakout", "mean_reversion", "carry"}
+    for c in found:
+        assert (c.decided_ms - T0 - KNOWN_AFTER_MS) % H == 59 * M  # po ostatniej minucie
+        minutes = {
+            "breakout": SMALL_HOURLY.breakout_minutes,
+            "mean_reversion": SMALL_HOURLY.reversion_minutes,
+            "squeeze": SMALL_HOURLY.squeeze_minutes,
+            "carry": SMALL_HOURLY.carry_minutes,
+        }[c.family]
+        assert c.max_minutes == minutes  # limit w minutach (etykieta na świecach 1 min)
+    # wstrząs w 31. minucie godziny 200: decyzja dopiero po końcu tej godziny
+    shock_bar = [c for c in found if c.family == "breakout" and c.side == "long"]
+    assert min(c.decided_ms for c in shock_bar if c.decided_ms > T0 + 200 * H) == (
+        T0 + 200 * H + 59 * M + KNOWN_AFTER_MS
+    )
+    k = 150 * 60  # prefiks pełnych godzin: ci sami kandydaci bez względu na przyszłość
+    head = scan_all(df.head(k), perp=True, funding=funding, params=SMALL_HOURLY)
+    cut = T0 + (k - 1) * M + KNOWN_AFTER_MS
+    assert head == [c for c in found if c.decided_ms <= cut]
+
+
+def test_hourly_carry_stop_uses_hourly_atr_over_holding_hours() -> None:
+    """Stop carry na świecach 1 h = sigma × ATR(12 h) × √(limit w godzinach); ATR z godzin
+    złożonych tu niezależnie."""
+    df = candles(100 * 60, 8)
+    funding = pl.DataFrame({"ts_ms": [T0], "value": [-0.001]})
+    p = ScanParams(
+        bar_minutes=60, carry_atr=12, carry_stop_sigma=0.7, carry_minutes=600, max_cost_r=0.0
+    )
+    found = [c for c in scan_all(df, perp=True, funding=funding, params=p) if c.family == "carry"]
+    assert found
+    rows = df.sort("ts_ms").rows(named=True)
+    bars: list[tuple[float, float, float]] = []  # high, low, close godzin
+    for h in range(100):
+        chunk = rows[h * 60 : (h + 1) * 60]
+        bars.append(
+            (max(r["high"] for r in chunk), min(r["low"] for r in chunk), chunk[-1]["close"])
+        )
+    for c in found:
+        i = (c.decided_ms - KNOWN_AFTER_MS - 59 * M - T0) // H
+        trs: list[float] = []
+        for k in range(i - 11, i + 1):
+            hi, lo, _ = bars[k]
+            tr = hi - lo
+            if k > 0:
+                prev = bars[k - 1][2]
+                tr = max(tr, abs(hi - prev), abs(lo - prev))
+            trs.append(tr)
+        atr = sum(trs) / 12
+        assert c.reference - c.stop == pytest.approx(0.7 * atr * math.sqrt(10), rel=1e-9)
+        assert c.reference == bars[i][2]
+
+
+def test_hourly_params_hold_hours_to_days() -> None:
+    assert HOURLY.bar_minutes == 60
+    assert HOURLY.breakout_minutes == HOURLY.squeeze_minutes == 72 * 60
+    assert HOURLY.reversion_minutes == HOURLY.lookback * 60
+    assert HOURLY.carry_minutes == 24 * 60

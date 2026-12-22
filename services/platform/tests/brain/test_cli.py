@@ -63,7 +63,7 @@ def run(tmp: Path, *extra: str) -> tuple[int, dict[str, Any]]:
     out = tmp / "out"
     args = ["--history-root", str(tmp), "--registry", str(tmp / "r.jsonl"), "--out-dir", str(out)]
     code = study_from_args([*args, *extra])
-    files = sorted(out.glob("*.json"))
+    files = sorted(out.glob("*.json"), key=lambda f: f.stat().st_mtime_ns)  # najnowszy raport
     return code, json.loads(files[-1].read_text()) if files else {}
 
 
@@ -118,9 +118,10 @@ def _subsets(rep: dict[str, Any]) -> int:
 def test_pooled_study_uses_common_calendar_and_never_reads_frozen_period(tmp_path: Path) -> None:
     """Badanie łączne (M59): jeden zespół na rodzinę z epizodów wszystkich par, okna od
     najwcześniejszej świecy par (para B zaczyna się później), zamrożony okres nieczytany,
-    wpis w rejestrze pod nazwą `okx-perp-pooled`, podzbiory łączne w jednym Holmie."""
-    a, b = tmp_path / "a", tmp_path / "b"
-    for root, bump in ((a, None), (b, 80)):
+    jedyne próby w rejestrze to `okx-perp-pooled` (pary bez własnych prób), Holm na
+    podzbiorach łącznych."""
+    a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
+    for root, bump in ((a, None), (b, 80), (c, None)):
         write_history(root, "AAA-USDT", 120, 1, bump_after=bump)
         write_history(root, "BBB-USDT", 120, 2, bump_after=bump, start_day=20)
     code_a, rep_a = run(a, "--families", "mean_reversion", "--pooled")
@@ -133,17 +134,42 @@ def test_pooled_study_uses_common_calendar_and_never_reads_frozen_period(tmp_pat
     assert pa["first_ms"] == T0
     assert pa["t_calib"] == T0 + int(0.6 * (cli.FROZEN_FROM_MS - T0))
     assert pa["t_proof"] == T0 + int(0.8 * (cli.FROZEN_FROM_MS - T0))
+    assert all(p["families"] == {} for p in rep_a["pairs"].values())
     fam = pa["families"]["mean_reversion"]
-    per_pair = [rep_a["pairs"][s]["families"]["mean_reversion"] for s in pa["symbols"]]
+    _, rep_c = run(c, "--families", "mean_reversion")  # badanie par na tych samych danych
+    per_pair = [rep_c["pairs"][s]["families"]["mean_reversion"] for s in pa["symbols"]]
     assert fam["pairs"] == 2
     assert fam["episodes"] == sum(p["episodes"] for p in per_pair)
     assert fam["candidates_raw"] == sum(p["candidates_raw"] for p in per_pair)
-    pooled = [e for e in TrialRegistry(a / "r.jsonl").entries() if e["name"] == "okx-perp-pooled"]
-    assert len(pooled) == 1
-    assert pooled[0]["family"] == "m3-mean_reversion"
-    assert pooled[0]["period"] == [T0, cli.FROZEN_FROM_MS]
-    assert rep_a["subsets"] == _subsets(rep_a)
+    entries = TrialRegistry(a / "r.jsonl").entries()
+    assert [(e["family"], e["name"]) for e in entries] == [("m3-mean_reversion", "okx-perp-pooled")]
+    assert entries[0]["period"] == [T0, cli.FROZEN_FROM_MS]
+    assert rep_a["subsets"] == _subsets(rep_a) == len(fam.get("subsets", []))
     assert "badanie łączne" in cli.render(rep_a)
+    assert "| mean_reversion |" in "\n".join(cli.cost_floor_lines(rep_a))
+
+
+def test_hourly_horizon_is_a_separate_trial_family(tmp_path: Path) -> None:
+    """M60: `--bar-minutes 60` to osobne rodziny prób `…-1h` (walk-forward minutowy nie
+    otwiera zamrożonego okresu godzinowego) i oznaczony raport."""
+    write_history(tmp_path, "AAA-USDT", 120, 5)
+    write_history(tmp_path, "BBB-USDT", 120, 6)
+    code, rep = run(tmp_path, "--families", "breakout", "--pooled", "--bar-minutes", "60")
+    assert code == 0
+    assert rep["bar_minutes"] == 60
+    entries = TrialRegistry(tmp_path / "r.jsonl").entries()
+    assert [(e["family"], e["name"]) for e in entries] == [("m3-breakout-1h", "okx-perp-pooled")]
+    assert "świecach 1 h" in cli.render(rep)
+    reg = TrialRegistry(tmp_path / "r.jsonl")
+    reg.record(
+        Trial("m3-breakout", "okx-perp-pooled", {}, (0, 1), "c", "d"), "ok", {"episodes": 300}
+    )
+    code, rep = run(
+        tmp_path, "--frozen", "--pooled", "--bar-minutes", "60", "--families", "breakout"
+    )
+    assert code == 1
+    assert rep["pooled"]["families"]["breakout"]["status"].startswith("odmowa")
+    assert reg.family("m3-frozen-breakout-1h") == []
 
 
 def test_pooled_frozen_requires_pooled_walk_forward_and_is_single_trial(tmp_path: Path) -> None:

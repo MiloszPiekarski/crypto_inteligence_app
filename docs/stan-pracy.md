@@ -302,9 +302,9 @@ recenzent). `brain-study` 51150732844 po M57 i M58: próg kosztu zmniejszył str
 średniej i ściśnięcia o połowę (mediana ok. −0,22 R), wybicie bez zmian (−0,08 R), żadna para
 dodatnia, 0 z 322 podzbiorów odrzuconych; carry ma za mało epizodów na parę
 (`docs/mozg-ai/brain-study-2026-12-22-wieczor.md`). Decyzja M59: badanie łączne, jeden zespół
-na rodzinę ze wszystkich par, okna na wspólnym kalendarzu (`study --pooled`). Dalej: PR,
-scalenie, wdrożenie, `brain-study` z badaniem łącznym; bez kandydata: horyzont godzinowy,
-potem wejście zleceniem z limitem.
+na rodzinę ze wszystkich par, okna na wspólnym kalendarzu (`study --pooled`); M60: skaner
+także na świecach 1 h (etykiety na minutach). PR #484; dalej scalenie, wdrożenie,
+`brain-study` (oba horyzonty); bez kandydata: wejście zleceniem z limitem, cechy M43.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

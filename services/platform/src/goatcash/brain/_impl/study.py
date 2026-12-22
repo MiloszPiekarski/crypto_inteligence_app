@@ -2,7 +2,8 @@
 
 Kolejność (karta M3, decyzje M15, M17, M18, M23, M53):
 
-1. skaner rodziny na świecach 1 min (chwila decyzji = chwila poznania świecy, M44);
+1. skaner rodziny na świecach 1 min albo 1 h (M60; chwila decyzji = chwila poznania świecy,
+   M44), etykieta zawsze na świecach 1 min;
 2. etykieta potrójnej bariery w R po kosztach, epizody (jeden kandydat do rozliczenia);
 3. cechy **archiwalne** `fm-1` (M15) w chwili decyzji (`features_asof` przez złączenie
    po `known_at_ms`);

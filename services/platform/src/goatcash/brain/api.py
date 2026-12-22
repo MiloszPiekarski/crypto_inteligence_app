@@ -49,9 +49,11 @@ from goatcash.brain._impl.labels import (
 from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.scanners import (
     FAMILIES,
+    HOURLY,
     ScanParams,
     affordable,
     episodes,
+    resample,
     scan,
     scan_all,
 )
@@ -72,6 +74,7 @@ __all__ = [
     "FROZEN_DAYS",
     "FROZEN_FROM_MS",
     "FROZEN_TO_MS",
+    "HOURLY",
     "KNOWN_AFTER_MS",
     "LEVELS",
     "MIN_BLOCKS",
@@ -117,6 +120,7 @@ __all__ = [
     "lower_bound",
     "pool_episodes",
     "regime_labels",
+    "resample",
     "scan",
     "scan_all",
     "shrunk_mean",

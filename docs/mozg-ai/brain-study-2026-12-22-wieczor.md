@@ -47,7 +47,7 @@ Próg kosztu (M57), kandydaci wszystkich par:
 ## Decyzja M59 (decyzja asystenta, zgoda ogólna właściciela 16.12.2026)
 
 **Badanie łączne: jeden zespół na rodzinę ze wszystkich par giełdy** (`study --pooled`,
-`brain-study.yml` uruchamia je obok badania par). Specyfikacja (`mozg-ai.md`, moduł 5) mówi
+`brain-study.yml` uruchamia je zamiast badania par; wynik par z tym kodem jest w tym raporcie). Specyfikacja (`mozg-ai.md`, moduł 5) mówi
 o „zespole 20 modeli z jego rodziny setupów”, nie o modelu na parę; badanie na parze było
 uproszczeniem, które przy 20 parach dzieli dane na 20 części. Łączenie:
 
@@ -58,8 +58,9 @@ uproszczeniem, które przy 20 parach dzieli dane na 20 części. Łączenie:
   rynku są wspólne dla par, więc okna na parę przeciekałyby przez korelację;
 - sortuje epizody po chwili decyzji, więc bloki bootstrapu (3 tygodnie) idą po czasie, nie po
   parach;
-- dodaje na giełdę 4 rodziny × do 3 podzbiorów do jednego Holma z podzbiorami par (więcej
-  hipotez, ten sam próg rodzinny), a w rejestrze to nowa próba `m3-<rodzina>` pod nazwą
+- testuje na giełdę tylko 4 rodziny × do 3 podzbiorów (Holm na podzbiorach łącznych; pary nie
+  mają w tym trybie własnych prób, bo ich wynik przy tym kodzie już znamy, a każdy zbędny test
+  zaostrza próg dla wszystkich), a w rejestrze to nowa próba `m3-<rodzina>` pod nazwą
   `<giełda>-perp-pooled`;
 - na zamrożonym okresie podlega tym samym zasadom co para: jedna próba i tylko po próbie
   walk-forward łącznej z ≥ 300 epizodami (M55, M56); walk-forward pary nie otwiera próby
@@ -70,14 +71,26 @@ rodzin raport par jest ujemny i łączenie nie może zmienić znaku średniej �
 pokazać, czy filtr ML na większej próbie wybiera podzbiór z dodatnią dolną granicą, i ocenić
 carry. `brain-frozen.yml` nadal nie jest uruchamiany (M56): brak kandydata.
 
-Następne kroki, gdy badanie łączne też nie da kandydata (kolejność według oczekiwanego zysku
-na koszcie):
+## Decyzja M60 (decyzja asystenta, zgoda ogólna właściciela 16.12.2026)
 
-1. Horyzont godzinowy: te same rodziny na świecach 1 h (koszt 0,16% to wtedy ułamek R zamiast
-   jego dużej części); specyfikacja dopuszcza „od minut do dni”.
-2. Wejście zleceniem z limitem (prowizja maker 0,02% zamiast taker 0,05% i bez poślizgu)
+**Horyzont godzinowy w tym samym przebiegu** (`study --pooled --bar-minutes 60`): skaner liczy
+rodziny na świecach 1 h złożonych z minut, a etykieta, koszt, funding i cechy zostają na
+świecach 1 min (dokładna kolejność stopu i celu). Specyfikacja dopuszcza „horyzont od minut do
+dni”; na świecach 1 min koszt 0,16% był dużą częścią ryzyka, na 1 h stopy są kilka razy
+szersze, więc koszt to mały ułamek R. Parametry ustalone przed badaniem w tych samych
+proporcjach co wariant minutowy (`HOURLY`): okno 48 h, trend 240 h, trzymanie wybicia
+i ściśnięcia 72 h, powrotu 48 h, carry 24 h ze stopem z ATR(24 h) × √24. Świeca 1 h jest znana
+dopiero po swojej ostatniej minucie (także przy brakujących minutach), więc decyzja nie
+wyprzedza danych. W rejestrze to osobne rodziny prób `m3-<rodzina>-1h`: walk-forward minutowy
+nie otwiera zamrożonego okresu godzinowego i odwrotnie. Testy: złożenie świec niezależnie
+(Hypothesis, z dziurami), decyzja po końcu godziny, prefiks bez zaglądania w przyszłość, stop
+carry z ATR godzin liczonym niezależnie, osobna rodzina prób; 3 mutacje złapane.
+
+Dalej, gdy oba badania łączne nie dadzą kandydata:
+
+1. Wejście zleceniem z limitem (prowizja maker 0,02% zamiast taker 0,05% i bez poślizgu)
    z modelem wypełnień z M2, z karą za niewypełnione wejścia.
-3. Cechy z M43 (czas odbioru, przepływ arkusza, znikające zlecenia), gdy archiwum minutowe
+2. Cechy z M43 (czas odbioru, przepływ arkusza, znikające zlecenia), gdy archiwum minutowe
    będzie miało dość dni.
 
 ## Surowy raport z przebiegu

@@ -2,7 +2,8 @@
 # historii przed zamrożonym okresem (ostatnie 182 dni nietknięte), python -m goatcash.brain
 # study. Ten sam kontener co lab-report (bez sieci, historia tylko do odczytu, rejestr prób
 # labdata, cpus 1, niska waga CPU). Raport w logu i jako artefakt. Nie jest dowodem bramki.
-# --pooled: także badanie łączne, jeden zespół na rodzinę ze wszystkich par (M59).
+# --pooled: badanie łączne, jeden zespół na rodzinę ze wszystkich par (M59); skaner na
+# świecach 1 min i 1 h (M60, etykiety zawsze na minutach).
 name: brain-study
 
 # Bez wejść ręcznych (dowód bramki G20b, test_evidence_workflow_cannot_pass_by_accident):
@@ -21,7 +22,7 @@ jobs:
   report:
     name: report
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 330 # 2 giełdy × (świece 1 min + 1 h), każde ≤ 6600 s
     environment: staging
     permissions:
       id-token: write # Tailscale OIDC
@@ -49,10 +50,12 @@ jobs:
           set -o pipefail
           mkdir -p out
           for exchange in okx bybit; do
-            # shellcheck disable=SC2029 # $exchange celowo po stronie klienta: stała lista okx/bybit
-            ssh goatcash-staging \
-              "tag=\"\$(cat /srv/goatcash/compose/.image-tag)\" && echo \"obraz: \$tag\" >&2 && docker run --rm --name goatcash-brain-study --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro -v goatcash_labdata:/data/lab \"ghcr.io/miloszpiekarski/goatcash-platform:\$tag\" timeout 6600 python -m goatcash.brain study --history-root /data/stream/history --registry /data/lab/trials.jsonl --exchange $exchange --market perp --pooled" \
-              | tee "out/brain-study-$exchange.md"
+            for bars in 1 60; do
+              # shellcheck disable=SC2029 # $exchange i $bars celowo po stronie klienta: stałe listy
+              ssh goatcash-staging \
+                "tag=\"\$(cat /srv/goatcash/compose/.image-tag)\" && echo \"obraz: \$tag\" >&2 && docker run --rm --name goatcash-brain-study --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro -v goatcash_labdata:/data/lab \"ghcr.io/miloszpiekarski/goatcash-platform:\$tag\" timeout 6600 python -m goatcash.brain study --history-root /data/stream/history --registry /data/lab/trials.jsonl --exchange $exchange --market perp --pooled --bar-minutes $bars" \
+                | tee "out/brain-study-$exchange-$bars.md"
+            done
           done
       - if: always() # raport także przy błędzie albo limicie czasu (recenzja G20c, P1)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
