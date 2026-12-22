@@ -12,7 +12,8 @@
 # carry_models: wynik ostatniego treningu carry, S11, decyzja S30;
 # forecast_guard: wynik prognoz na żywo i stan strażnika, S14, decyzja S32;
 # shadow_ledger: dziennik trybu cienia hipotez kierunkowych, S16, decyzja S34;
-# volatility_ledger: dziennik prognoz wahań, S27b, decyzja S47);
+# volatility_ledger: dziennik prognoz wahań, S27b, decyzja S47;
+# quarterly_ledger: dziennik kontraktów z datą wygaśnięcia, S26b);
 # recenzja E6: goatcash_readonly widzi też tabele z user_id.
 # Bez atrybutów uprzywilejowanych, sesja tylko do odczytu, limit połączeń.
 # Po migracjach (tabele muszą istnieć; migracja tworząca tabelę od nowa zgubiłaby
@@ -62,7 +63,7 @@ GRANT SELECT ON public.assets, public.instruments, public.candles_ref, public.dq
     public.agents, public.evidence, public.forecast_outcomes, public.assessments,
     public.narratives, public.signals, public.carry_signals, public.futures_basis,
     public.funding_rates, public.carry_models, public.forecast_guard,
-    public.shadow_ledger, public.volatility_ledger TO goatcash_api;
+    public.shadow_ledger, public.volatility_ledger, public.quarterly_ledger TO goatcash_api;
 SELECT format('REVOKE %I FROM goatcash_api GRANTED BY %I', r.rolname, g.rolname)
 FROM pg_auth_members m
 JOIN pg_roles r ON r.oid = m.roleid
@@ -84,7 +85,7 @@ DECLARE
                                     'narratives', 'signals', 'carry_signals',
                                     'futures_basis', 'funding_rates', 'carry_models',
                                     'forecast_guard', 'shadow_ledger',
-                                    'volatility_ledger'];
+                                    'volatility_ledger', 'quarterly_ledger'];
 BEGIN
     IF EXISTS (
         SELECT FROM pg_roles r
@@ -200,7 +201,8 @@ BEGIN
                                     'public.carry_models'::regclass,
                                     'public.forecast_guard'::regclass,
                                     'public.shadow_ledger'::regclass,
-                                    'public.volatility_ledger'::regclass)
+                                    'public.volatility_ledger'::regclass,
+                                    'public.quarterly_ledger'::regclass)
                         -- chunki hypertable: Timescale przenosi GRANT z candles_ref na chunki
                         -- w _timescaledb_internal (sprawdza je kontrola wyżej); nie katalog ani
                         -- konfiguracja Timescale (_timescaledb_config: zadania w tle)

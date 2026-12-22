@@ -135,15 +135,28 @@ async function zarejestrujIPotwierdz(page: Page, kto: ReturnType<typeof nowy>) {
   await expect(page).toHaveURL(/komunikat=adres-potwierdzony/);
   await gotowyWidok(page);
   // potwierdzenie nie loguje (recenzja R5): logowanie hasłem
-  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible(PO_AKCJI);
   await zalogujEmailem(page, kto.email, HASLO);
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
   return w;
 }
 
 async function zalogujEmailem(page: Page, email: string, haslo: string) {
   await page.goto("/konto");
   await wyslij(page, "logowanie-email", { "Adres e-mail": email, Hasło: haslo }, "Zaloguj");
+}
+
+/** Stan strony konta po akcji serwera (logowanie, wylogowanie, potwierdzenie adresu): akcja
+ * kończy się przekierowaniem i nowym renderem, co na runnerze macOS trwa dłużej niż domyślne
+ * 5 s asercji (G6 na `main` 5cfa211, 21.12.2026). Ten sam wymóg stanu, dłuższe czekanie. */
+const PO_AKCJI = { timeout: 20_000 };
+
+/** Wylogowanie z „Moje konto” i sprawdzenie, że strona jest w stanie gościa. */
+async function wyloguj(page: Page) {
+  await gotowyWidok(page);
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible(PO_AKCJI);
+  await gotowyWidok(page);
 }
 
 // Teksty wysłanych wiadomości do tej samej kontroli języka co widoki (`web_text_check.py
@@ -205,11 +218,11 @@ test("rejestracja e-mailem: link z poczty potwierdza adres, potem logowanie has�
   await stanWidoku(page, "konto-profil");
   expect(w.tekst).toContain("ważny przez godzinę");
   // link z wiadomości użyty drugi raz (po wylogowaniu): bez sesji i bez błędu serwera
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await page.goto(link(w));
   await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
   await gotowyWidok(page);
-  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible(PO_AKCJI);
   await expect(page.locator('[data-stan="blad"]')).toHaveCount(0);
 });
 
@@ -239,7 +252,7 @@ test("bez potwierdzenia adresu (także po otwarciu linku przez skaner) logowanie
     "nie jest jeszcze potwierdzony",
   );
   await expect.poll(async () => (await poczta()).filter((x) => x.do === kto.email).length).toBe(2);
-  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible(PO_AKCJI);
   // kontrola testu: ten sam link potwierdza po kliknięciu przycisku
   await page.goto(link(w));
   await gotowyWidok(page);
@@ -253,8 +266,7 @@ test("rejestracja na istniejący adres: ta sama odpowiedź, właściciel adresu 
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
-  await page.getByRole("button", { name: "Wyloguj" }).click();
-  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await wyloguj(page);
   await page.goto("/konto?widok=rejestracja");
   await wyslij(
     page,
@@ -277,7 +289,7 @@ test("rejestracja na istniejący adres: ta sama odpowiedź, właściciel adresu 
   await zalogujEmailem(page, kto.email, "inne hasło 1234567");
   await expect(page.locator('[data-stan="blad"]')).toContainText("Nieprawidłowy adres e-mail");
   await zalogujEmailem(page, kto.email, HASLO);
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
 });
 
 test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działać", async ({
@@ -286,7 +298,7 @@ test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działa
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await page.goto("/konto?widok=reset");
   await stanWidoku(page, "konto-reset");
   await wyslij(page, "reset-hasla", { "Adres e-mail": kto.email }, "Wyślij link");
@@ -324,7 +336,7 @@ test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działa
   await zalogujEmailem(page, kto.email, HASLO);
   await expect(page.locator('[data-stan="blad"]')).toContainText("Nieprawidłowy");
   await zalogujEmailem(page, kto.email, nowe);
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
 });
 
 test("profil: zmiana nazwy i adresu e-mail z potwierdzeniem z obu adresów", async ({ page }) => {
@@ -368,9 +380,9 @@ test("profil: zmiana nazwy i adresu e-mail z potwierdzeniem z obu adresów", asy
   await gotowyWidok(page);
   await expect(page.locator(".dane-konta")).toContainText(nowyAdres);
   // logowanie nowym adresem
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await zalogujEmailem(page, nowyAdres, HASLO);
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
   // K2: na nowy adres poszła dokładnie jedna wiadomość z linkiem potwierdzającym
   const naNowy = (await poczta()).filter(
     (w) => w.do === nowyAdres && /potwierdzenie nowego adresu/.test(w.temat),
@@ -453,7 +465,7 @@ test("bezpieczeństwo: sesje innych urządzeń i zmiana hasła wylogowują pozos
   await gotowyWidok(trzecia.druga);
   await expect(trzecia.druga.locator('[data-stan="gosc"]')).toBeVisible();
   await page.reload();
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
   await kontekst.close();
   await trzecia.kontekst.close();
 });
@@ -512,7 +524,7 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   );
   await expect(page.getByTestId("konta-google").locator("li")).toHaveCount(1);
   // logowanie przez Google prowadzi do tego samego konta
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await page.goto("/konto");
   await kliknijGoogle(page);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible({ timeout: 20_000 });
@@ -528,7 +540,7 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
     name: "G",
     picture: "https://lh3.googleusercontent.com/a/koza-testowa",
   };
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await zaloguj(page, g);
   await page.goto("/konto?sekcja=bezpieczenstwo");
   await expect(page.getByText("Google to jedyny sposób logowania")).toBeVisible();
@@ -546,9 +558,9 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   await expect(page.getByTestId("ustawienie-hasla")).toHaveCount(0);
   await expect(page.getByTestId("zmiana-hasla")).toBeVisible();
   expect((await wiadomosc(g.email, /nowy sposób logowania/)).tekst).toContain("logowania: hasło");
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await zalogujEmailem(page, g.email, HASLO);
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
 });
 
 test("Google na adres niepotwierdzonego konta e-mailowego: bez przejęcia, komunikat", async ({
@@ -669,7 +681,7 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
   if (inny.ip !== kto.ip) expect(tekst).not.toContain(`"${inny.ip}"`);
   expect(dane.konto.sesje.every((x) => x.adres === kto.ip)).toBe(true);
   // bez sesji: 401
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   expect((await page.request.get("/konto/eksport")).status()).toBe(401);
 });
 
@@ -932,11 +944,11 @@ test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod 
 
   // logowanie hasłem: bez kodu nie ma sesji
   await page.goto("/konto");
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await zalogujEmailem(page, kto.email, HASLO);
   await expect(page).toHaveURL(/widok=kod/);
   await gotowyWidok(page);
-  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible(PO_AKCJI);
   await stanWidoku(page, "konto-kod-logowania");
   await wyslij(
     page,
@@ -951,12 +963,12 @@ test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod 
     { "Kod z aplikacji (6 cyfr) albo kod zapasowy": kodTotp(sekret) },
     "Potwierdź kod",
   );
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
 
   // kod zapasowy: działa raz
   for (const proba of [0, 1]) {
     await page.goto("/konto");
-    await page.getByRole("button", { name: "Wyloguj" }).click();
+    await wyloguj(page);
     await zalogujEmailem(page, kto.email, HASLO);
     await expect(page).toHaveURL(/widok=kod/);
     await wyslij(
@@ -966,7 +978,7 @@ test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod 
       "Potwierdź kod",
     );
     if (proba === 0) {
-      await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+      await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
     } else {
       await expect(page.getByTestId("logowanie-kod").locator('[data-stan="blad"]')).toBeVisible();
     }
@@ -979,7 +991,7 @@ test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod 
     { "Kod z aplikacji (6 cyfr) albo kod zapasowy": kodTotp(sekret) },
     "Potwierdź kod",
   );
-  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible(PO_AKCJI);
   await page.goto("/konto?sekcja=bezpieczenstwo");
   await gotowyWidok(page);
   const wylacz = page.getByRole("form", { name: "Wyłączenie weryfikacji dwuetapowej" });
@@ -1040,7 +1052,7 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   await expect(page.getByTestId("passkeys")).toContainText("Wirtualny");
   await wiadomosc(kto.email, /nowy sposób logowania/);
 
-  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await wyloguj(page);
   await gotowyWidok(page);
   const logowanie = page.getByTestId("passkey-logowanie");
   await poHydratacji(logowanie);
@@ -1413,6 +1425,13 @@ test("panel administratora: konta ze stronami, rola, blokada, dziennik audytu, 4
       ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: true }],
       ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: false }],
     ]);
+    // jakość danych (karta E6 pkt 9): najgorsze najpierw, podsumowanie według stanu
+    const dq = page.getByTestId("dq").locator("tbody tr");
+    await expect(dq).toHaveCount(4);
+    await expect(dq.nth(0)).toContainText("brak danych");
+    await expect(dq.nth(0)).toContainText("ETH/USDT");
+    await expect(dq.nth(2)).toContainText("97%");
+    await expect(page.getByTestId("dq-podsumowanie")).toContainText("Brak danych: 1");
     // dziennik audytu: najnowsze najpierw, własne wpisy oznaczone
     const audyt = page.getByTestId("audyt").locator("tbody tr");
     await expect(audyt).toHaveCount(6);
