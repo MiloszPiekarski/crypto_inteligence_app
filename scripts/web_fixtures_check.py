@@ -118,6 +118,7 @@ def calls() -> list[Call]:
         ("getAssetVolatility", "GET", f"/v1/assets/{UNKNOWN}/volatility", None),
         # S16: tryb cienia (hipotezy obserwowane na żywo, karta „Sygnały”)
         ("getShadowMode", "GET", "/v1/signals/shadow", None),
+        ("getQuarterlyLedger", "GET", "/v1/signals/quarterly-ledger", None),
         # Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo (karta „Mózg AI”)
         ("getBrainDataStatus", "GET", "/v1/brain/data-status", None),
     ]
@@ -179,6 +180,7 @@ def account_calls() -> list[Call]:
         ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_TARGET}/block", {"blocked": True}),
         ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_GONE}/block", {"blocked": True}),
         ("adminAudit", "GET", "/v1/admin/audit?limit=20", None),
+        ("adminDq", "GET", "/v1/admin/dq", None),
         ("adminAudit", "GET", "/v1/admin/audit?limit=2&before=1000", None),
         ("getWatchlist", "GET", "/v1/me/watchlist", None),
         ("listStrategies", "GET", "/v1/me/strategies", None),

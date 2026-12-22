@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-20
+**Ostatnia aktualizacja:** 2026-12-21
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -173,8 +173,12 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   potwierdzonej przewagi, „pewność” dopiero po 30 dniach na żywo, etykieta „typ testowy” nad
   planem, zastrzeżenie przy poziomie ryzyka, staging bez indeksowania, carry: zwrot na całym
   kapitale i akapit ryzyk (giełda, kraj, podatek), zasady preregistracji ze zgłoszeniem GitHub
-  (`docs/praca/preregistracja-zasady.md`). **PR 2:** dziennik i powiadomienia sygnałów
-  kwartalnych. **Czeka na właściciela:** sekret `telegram` w SOPS
+  (`docs/praca/preregistracja-zasady.md`). **PR 2 (S26b, 21.12.2026):** dziennik sygnałów
+  „kontrakt z datą wygaśnięcia” (`quarterly_ledger`, migracja 0027): pierwszy sygnał każdego
+  kontraktu zapisany przed faktem (≤ 2 h po cenach, chwila z bazy), rozliczenie po wygaśnięciu na
+  świecy kończącej się w chwili wygaśnięcia albo `void` po 48 h bez cen; worker co godzinę,
+  powiadomienia (plan w 2 h od cen, wynik po rozliczeniu), `GET /v1/signals/quarterly-ledger`,
+  panel „Dziennik: kontrakty z datą wygaśnięcia” na `/sygnaly`. **Czeka na właściciela:** sekret `telegram` w SOPS
   (bez niego powiadomienia nie wychodzą) i decyzja o zaleceniach F9–F12 audytu.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
@@ -259,9 +263,27 @@ dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal 
 bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
 wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
 roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
-Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione). Dalej:
-M43 (czas odbioru i przepływ arkusza w Parquet, `VERSION` 2), potem kod M2 według
-`docs/mozg-ai/plan-m2.md`; G20a domykamy 24.12.2026 raportem tygodnia.
+Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione), PR #434.
+
+**M43 (20.12.2026):** czas odbioru w `trades_1m`, `book_1m` i `tickers_1m` oraz przepływ
+arkusza ±1% (ubytek i przyrost głębokości z par migawek ≤ 5 s) w `book_1m`; `VERSION` 2
+przelicza dni z archiwum surowym od razu po wdrożeniu (ok. 3 min na dzień więcej, `cpus` 1).
+Po wdrożeniu sprawdzić w logach `stream-compact` przeliczenie dni 17.12 i nowszych z wersją 2.
+**Kod M2 (20–21.12.2026, decyzje M46–M48):** księga pozycji `Decimal` i prowizje VIP 0 w
+`bot_core`; model wypełnień, silnik zdarzeniowy, PSR/DSR/PBO, Monte Carlo, rejestr prób,
+dwie strategie odniesienia i laboratorium na historii w `backtest`; cechy minutowe `fm-1`
+i detektor znikających zleceń w `features`; workflow `lab-report.yml`. Testy lokalne zielone.
+PR po scaleniu #434: najpierw M43 (E20a), potem M2 (E20b). Dalej: przebieg `lab-report` na
+serwerze po wdrożeniu, raport, `G20b.yaml` z niezależnym recenzentem. Kontrola nocna 21.12:
+bez błędów (stream, derywaty, likwidacje REST, historia do 2020-01, 4 dni Parquet).
+**M3 rozpoczęty (21.12.2026, decyzja M52):** moduł `goatcash.brain`: etykiety w R zgodne
+z silnikiem M2, skanery czterech rodzin, epizody, dowód historyczny (shrinkage, bootstrap
+stacjonarny, Holm), ACI, detektor nowości (Isolation Forest + z-score), zespół 20 modeli
+kwantylowych; kalibracja (izotoniczna, Venn-Abers), meta-labeling, klasy A/B/Obserwacja,
+okna z embargiem, zasada 8 z rodzinnym α = 0,005 (M53), badanie rodzin na historii
+i jedna próba na zamrożonym okresie (M54), `gates/G20c.yaml`. Dalej po scaleniu #459
+i kolejnego PR: wdrożenie, `lab-report` (G20b), `brain-study`, potem `brain-frozen` (G20c).
+G20a domykamy 24.12.2026 raportem tygodnia.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 
@@ -818,6 +840,21 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   - **Mózg AI:** scalony #434 (M51); otwarty #459 (M43, laboratorium M2 z G20b, początek M3);
   - **E19:** #453 (S26b, dziennik carry kwartalnego);
   - **Codex:** szkic #414.
+- **21.12.2026, 19:00–20:30 UTC:** 5-godzinny limit użycia konta zatrzymał między 14:59 a 16:35 UTC
+  rozmowy 02, 03, 04, 07, 09, 10 i Mózg AI; same się nie wznowiły, więc o 18:50 dostały
+  wiadomość od 01. 02, 03, 04, 06, 07 i Mózg AI potwierdziły wznowienie. Kolejka macOS:
+  26 jobów macOS z PR-ów w kolejce, CI `main` czekało ponad 2 h, wdrożenie 4b43f2a odpadło na
+  limicie 120 min; nowa zasada „`macos` tylko na ostatni przebieg” (`koordynacja.md`, „CI
+  i wdrożenie”). 03 czeka na zgodę właściciela na scalanie kolejki 8 PR-ów (blokada trybu
+  automatycznego sesji, nie obchodzimy jej). #452 (E7) wchodzi po 24.12 16:00 UTC, bo dokłada
+  pracy do cogodzinnego przebiegu workera; narrator bierze `BASELINES` z fuzji (#448). Kolejka scaleń przez
+  etykietę `scalanie` od 20:30 UTC (prośba 05: PR-y przenoszone kilka razy nie doczekały CI).
+- **22.12.2026, 01:40 UTC:** do 01:30 kolejka scaliła #458, #440 i #445 (deploy zielony na
+  309d29c i b662e6b). #459 (Mózg AI) czekał od 21:20, bo kolejkę zawsze zajmował ktoś inny:
+  rezerwacja 01 (po #469 kolejka #459) i zasada pierwszeństwa `czeka-scalanie` (najniższy numer,
+  `koordynacja.md`, pkt (6)); rozesłane do wszystkich rozmów, E19 i przeglądu Dependabota.
+  Około 30 otwartych PR-ów przy jednym scaleniu na 75 min to ponad 1,5 doby kolejki (sprawa
+  właściciela 5).
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
@@ -860,7 +897,13 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      każdym scaleniu (np. #406: 5 razy), ale najpierw rozmowa 01 musi dodać wyzwalacz
      `merge_group` w `ci.yml` i rozwiązać `gate-guard` (przy kolejce nie ma etykiet PR), z
      niezależnym recenzentem; dopiero wtedy włączenie w Settings → Rules → `main-protection`;
-     bezpłatne, odwracalne;
+     bezpłatne, odwracalne. Od 21.12.2026 tymczasowo działa ręczna kolejka przez etykietę
+     `scalanie` (`koordynacja.md`): jedno scalenie na ok. 75 min, bez wyścigów. Szybsza
+     możliwość, też do decyzji właściciela: wyłączyć w `main-protection` wymóg gałęzi aktualnej
+     (strict). Wtedy zielony PR scala się od razu, a pełne CI na `main` i wdrożenie tylko po
+     zielonym `ci-ok` łapią skutki kolizji dwóch PR-ów. Ryzyko: czerwony `main` do czasu
+     poprawki. Odwracalne jednym kliknięciem, bezpłatne. Rekomendacja 01: zostać przy etykiecie
+     `scalanie`, dopóki nie ma kolejki GitHuba;
   6. plik `.claude/settings.json` (lista dozwolonych poleceń dla sesji w chmurze): tryb Auto
      zablokował asystentowi jego zapis; rekomendacja: opcjonalny (w trybie Auto zmienia
      niewiele), komendy w rozmowie 01 z 20.12; 0 zł; odwracalne (usunięcie pliku);

@@ -75,11 +75,13 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/me/consents",
         "/v1/admin/users",
         "/v1/admin/audit",
+        "/v1/admin/dq",  # E6-17 (PR #439): tests/api/test_api_admin.py
         "/v1/assets/{asset_id}/narrative",  # G10p: tests/api/test_api_narrative.py
         # E19 (ADR-0011): tests/api/test_api_signals.py, test_api_future.py, Schemathesis
         "/v1/signals",
         "/v1/signals/history",
         "/v1/signals/shadow",  # S16: tests/api/test_api_shadow.py
+        "/v1/signals/quarterly-ledger",  # S26b: tests/api/test_api_quarterly_ledger.py
         "/v1/assets/{asset_id}/volatility",  # S27b: tests/api/test_api_volatility.py
         "/v1/brain/data-status",  # Mózg AI, M39: tests/api/test_api_brain.py
         "/v1/onchain/tokens/{mint}",  # E18: tests/api/test_api_onchain.py, Schemathesis

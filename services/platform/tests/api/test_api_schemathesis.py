@@ -97,14 +97,16 @@ E6_FULL = {
     "adminSetRole",
     "adminSetBlocked",
     "adminAudit",
+    "adminDq",  # E6-17 (PR #439): tests/api/test_api_admin.py
 }
 ADMIN_USER = ad.make_admin(ACCOUNTS)
 # Rozszerzenie 07.12.2026 (G10p): narracja i kontrargument do oceny.
 E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
 # E19a (ADR-0011): sygnały transakcyjne i dziennik.
 E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAssetFuture"}
-# S16 (decyzja S34): tryb cienia hipotez kierunkowych; S27b (decyzja S47): prognoza wahań
-E19_SHADOW = {"getShadowMode", "getAssetVolatility"}
+# S16 (decyzja S34): tryb cienia hipotez kierunkowych; S27b (decyzja S47): prognoza wahań;
+# S26b: dziennik kontraktów z datą wygaśnięcia
+E19_SHADOW = {"getShadowMode", "getAssetVolatility", "getQuarterlyLedger"}
 # Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo
 E20_BRAIN = {"getBrainDataStatus"}
 # E18 (rozmowa 11): skaner tokenów Solana, tylko dla zalogowanych (atrapa skanera)

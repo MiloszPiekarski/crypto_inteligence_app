@@ -82,11 +82,11 @@ jobs:
   zap:
     name: zap-baseline
     needs: external-scan
-    # tylko ręcznie do zaliczenia G20a (tydzień pomiaru obciążenia serwera do ok. 24.12.2026,
-    # uzgodnienie z rozmową 01 18.12.2026); potem warunek do usunięcia (stan 02)
     # always(): po external-scan (bez równoległego ruchu), ale bez względu na jego wynik;
-    # 18.12.2026 (50331158458) czerwony Lynis na stagingu pominął ZAP
-    if: always() && github.event_name == 'workflow_dispatch'
+    # 18.12.2026 (50331158458) czerwony Lynis na stagingu pominął ZAP. Także w przebiegu
+    # cotygodniowym od 20.12.2026 (decyzja właściciela „nie czekamy aż jakieś bramki się
+    # zrobią”; wcześniej tylko ręcznie do G20a, uzgodnienie z rozmową 01 18.12.2026)
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: {}

@@ -1,0 +1,33 @@
+# Pełna bramka G13 (E13: alerty, powiadomienia i monitoring rynku). Ścieżka produktu, rozmowa 08
+# (docs/produkt/stan/08.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3 (wiersz
+# G13), tabela „Testy” karty E13 w roadmapie; wymaganie F-27 (docs/wymagania.yaml).
+# Uruchomienie: make gate G=13.
+#
+# W toku: job `gate-next` (ci.yml, poza ci-ok). Pierwszy PR etapu (claude/E13-reguly-kanaly)
+# daje logikę reguł, dokładnie raz i awarię kanału; drugi dopisuje sprawdzenia zalewu (krach:
+# 150 aktywów zmienia reżim naraz), opóźnienia (k6, 1000 reguł, p95 ≤ 60 s) i kanałów na
+# stagingu (dowód `mixed`). Do tego czasu bramka nie może być zaliczona (brak sprawdzeń
+# z kryteriów).
+gate: G13
+stage: E13
+criteria: >-
+  Logika reguł: 100% zgodnych przypadków z tabeli dla każdego typu reguły z histerezą;
+  dokładnie raz: podwójne zdarzenie i restart workera w trakcie wysyłki dają jedno
+  dostarczenie na kanał (0 duplikatów, 0 zgubionych); awaria kanału: ponowienia, potem
+  oznaczenie kanału, inne kanały działają; opóźnienie p95 ≤ 60 s przy 1000 reguł (k6);
+  zalew (krach, 150 aktywów zmienia reżim naraz): limit i grupowanie działają; kanały na
+  kontach testowych (staging): wiadomość odebrana, poprawna treść i język
+checks:
+  - id: rules
+    name: "logika reguł: tabela przypadków każdego typu (cena, poziom, reżim, odwrócenie oceny, Indeks, niezgoda, anomalia, news, depeg) z histerezą i wyciszeniem, 100% zgodnych; walidacja warunków; właściwości ewaluatora"
+    run: make -s alerts-rules-test
+  - id: delivery
+    name: "dokładnie raz bez bazy: podwójne zdarzenie, awaria przed i po wysyłce, test właściwości (losowe awarie: 0 zgubionych, e-mail 0 duplikatów); awaria kanału (ponowienia, wyłączenie po 5, izolacja); kanały na atrapie HTTP, adresy push tylko do znanych usług (F-27)"
+    run: make -s alerts-delivery-test
+  - id: db
+    name: "dokładnie raz na Postgresie: dwa workery naraz, restart w trakcie wysyłki (dzierżawa), wyłączenie kanału po 5 błędach, usunięta reguła; migracja 0026 (F-27)"
+    run: make -s alerts-db-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera (testcontainers); sprawdzenie działa na ubuntu-latest (źródło dowodu), testy bez bazy: sprawdzenia rules i delivery"
+reports:
+  - docs/gates/G13.md

@@ -33,8 +33,10 @@ test("animacje wejścia najwyżej 1,5 s, w pętli tylko koza reżimu i szkielet 
 }) => {
   await scenariusz("dane");
   const widziane = new Set<string>();
+  let kropkiLiny = 0;
   for (const adres of STRONY) {
     await page.goto(adres);
+    kropkiLiny += await page.locator(".lina__kropka").count();
     await page.waitForLoadState("networkidle");
     for (const a of await animacje(page)) {
       widziane.add(a.nazwa);
@@ -47,9 +49,10 @@ test("animacje wejścia najwyżej 1,5 s, w pętli tylko koza reżimu i szkielet 
   }
   // kontrola ma sens tylko, gdy animacje naprawdę były na stronach (E12d: grań 3D ze słupkami
   // „wzrost-slupka” i wyścig kóz „bieg” zastąpiła scena; ich ruch rysują cząstki WebGL, nie CSS)
-  for (const nazwa of ["rzut", "lina-wejscie"]) {
-    expect(widziane, nazwa).toContain(nazwa);
-  }
+  // Od S26 (recenzja S26, B1) lina rysuje kropki tylko modeli z potwierdzoną przewagą; w danych
+  // atrapy żaden jej nie ma, więc wejście kropek (`lina-wejscie`) sprawdzamy, gdy kropki są.
+  expect(widziane, "rzut").toContain("rzut");
+  if (kropkiLiny > 0) expect(widziane, "lina-wejscie").toContain("lina-wejscie");
   const wykresy = page.locator("[data-animacja]");
   await page.goto(`/aktywa/${BTC}`);
   await expect(wykresy.first()).toHaveAttribute("data-animacja", "true");

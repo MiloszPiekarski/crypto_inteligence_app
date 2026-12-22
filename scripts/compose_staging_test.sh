@@ -25,14 +25,14 @@ fail() { echo "  FAIL $*" >&2; exit 1; }
 ok() { echo "  PASS $*"; }
 
 cp -R infra/compose/staging "$WORK/compose"
-mkdir -p "$WORK/tls" "$WORK/metrics" "$WORK/compose/env" "$WORK/repo" "$WORK/containers" \
+mkdir -p "$WORK/tls" "$WORK/metrics" "$WORK/compose/env" "$WORK/repo" \
   "$WORK/models/ml_forecaster" "$WORK/models/signals"
 chmod 0777 "$WORK/metrics" "$WORK/repo"
 # Repozytorium kopii poza wolumenem bazy (na serwerze: R2), żeby przeżyło usunięcie wolumenu.
 printf 'services:\n  postgres:\n    volumes:\n      - %s:/test-repo\n' "$WORK/repo" > "$WORK/compose/compose.override.yaml"
 export COMPOSE_PROJECT_NAME="$PROJECT" GOATCASH_HTTPS_PORT="$PORT" GOATCASH_TLS_DIR="$WORK/tls" \
   GOATCASH_METRICS_DIR="$WORK/metrics" GOATCASH_SKIP_PULL=1 GOATCASH_INGEST_PAUSED=1 \
-  GOATCASH_DOCKER_CONTAINERS_DIR="$WORK/containers" GOATCASH_MODELS_DIR="$WORK/models"
+  GOATCASH_MODELS_DIR="$WORK/models"
 dc() { (cd "$WORK/compose" && GOATCASH_IMAGE_TAG="${TAG:-$GOOD}" docker compose "$@"); }
 # Sprzątanie nie zmienia wyniku testu. Pliki repozytorium kopii należą do użytkownika
 # kontenera (uid 1000): na Linuksie runner ich nie usunie, więc usuwa je kontener.
@@ -344,6 +344,63 @@ for _ in $(seq 1 15); do
 done
 [ "$spans" -gt 0 ] || fail "kolektor nie przyjął śladów z api (otelcol_receiver_accepted_spans = $spans)"
 ok "ślady: kolektor przyjął $spans spanów z api (OTLP)"
+
+# Logi kontenerów sterownikiem `fluentd` (#139): kolektor je przyjmuje, nie montuje katalogu
+# kontenerów Dockera (tam `config.v2.json` z sekretami) i nie działa jako root; `docker logs`
+# dalej działa (podwójne logowanie; sprawdzone wyżej logami ingest i worker).
+logs=0
+for _ in $(seq 1 15); do
+  OTELM="$(metrics otel-collector:8888)"
+  logs="$(python3 -c 'import sys; print(int(sum(float(l.split()[-1]) for l in sys.stdin if l.startswith("otelcol_receiver_accepted_log_records") and "receiver=\"fluentforward\"" in l)))' <<<"$OTELM")"
+  [ "$logs" -gt 0 ] && break
+  sleep 2
+done
+[ "$logs" -gt 0 ] || fail "kolektor nie przyjął logów kontenerów (fluentforward = $logs)"
+otel_id="$(dc ps -q otel-collector)"
+otel_user="$(docker inspect -f '{{.Config.User}}' "$otel_id")"
+case "$otel_user" in "" | 0 | 0:* | root | root:*) fail "kolektor działa jako root ('$otel_user')" ;; esac
+otel_mounts="$(docker inspect -f '{{range .Mounts}}{{.Destination}};{{end}}' "$otel_id")"
+[ "$otel_mounts" = "/etc/otelcol/collector.yaml;" ] \
+  || fail "kolektor montuje coś poza konfiguracją: $otel_mounts"
+[ "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$(dc ps -q api)")" = fluentd ] \
+  || fail "api nie loguje sterownikiem fluentd"
+ok "logi: kolektor przyjął $logs linii (fluentforward), bez roota ('$otel_user') i bez katalogu kontenerów"
+
+# WebSocket /v1/stream (E6-8) na prawdziwym uvicornie z obrazu: pierwsza wiadomość to stan
+# zbierania danych (w teście zbieranie wstrzymane, więc „brak danych”, ale ten sam format).
+ws_first="$(dc exec -T api python -c "
+import asyncio, json, websockets
+async def main():
+    # adres klienta wymagany (GOATCASH_REQUIRE_CLIENT_IP=1): nagłówek jak od Caddy
+    async with websockets.connect('ws://127.0.0.1:8000/v1/stream', additional_headers={'x-goatcash-client-ip': '198.51.100.76'}) as ws:
+        print(json.loads(await asyncio.wait_for(ws.recv(), 10))['type'])
+asyncio.run(main())
+")"
+[ "$ws_first" = "data-status" ] || fail "WebSocket /v1/stream: pierwsza wiadomość '$ws_first'"
+ok "WebSocket /v1/stream: stan zbierania danych przez uvicorn w obrazie"
+# Ta sama droga co produkcja: TLS w Caddy (reverse_proxy z upgrade), adres klienta
+# z CF-Connecting-IP jak od Cloudflare (recenzja N1). Certyfikat testowy bez weryfikacji.
+ws_caddy="$(uv run -q --frozen python - "$PORT" <<'PY'
+import asyncio, json, socket, ssl, sys
+import websockets
+ctx = ssl.create_default_context()
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_NONE
+async def main() -> None:
+    # jak curl --resolve: adres z nazwą (Host i SNI), gniazdo TCP do 127.0.0.1
+    sock = socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=10)
+    async with websockets.connect(
+        f"wss://api.goatcash.app:{sys.argv[1]}/v1/stream",
+        sock=sock,
+        ssl=ctx,
+        additional_headers={"CF-Connecting-IP": "198.51.100.77"},
+    ) as ws:
+        print(json.loads(await asyncio.wait_for(ws.recv(), 10))["type"])
+asyncio.run(main())
+PY
+)" || fail "WebSocket /v1/stream przez Caddy"
+[ "$ws_caddy" = "data-status" ] || fail "WebSocket /v1/stream przez Caddy: '$ws_caddy'"
+ok "WebSocket /v1/stream przez Caddy (TLS, adres klienta z CF-Connecting-IP)"
 
 # Recenzja wdrożenia web (E12b): zmiana Caddyfile na działającym stosie musi dotrzeć do Caddy
 # (plik jest montowany, Caddy ma `admin off`); bez etykiety ze skrótem pliku w compose.yaml
