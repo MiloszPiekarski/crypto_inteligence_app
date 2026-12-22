@@ -903,18 +903,21 @@ function terazAtrapy() {
   return new Date(Date.now() - przesuniecie()).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-const OPISY_REGUL = {
-  price: (a, c) => `${a}: cena ${c.op === "above" ? "powyżej" : "poniżej"} ${c.value}`,
-  regime: (a, c) => `${a}: zmiana reżimu${c.to ? ` na ${c.to}` : ""}`,
-  flip: (a) => `${a}: odwrócenie kierunku oceny`,
-  disagreement: (a, c) => `${a}: niezgoda agentów powyżej ${c.value}`,
-  anomaly: (a) => `${a}: anomalia danych albo rynku`,
-  news: (a, c) => `${a}: ważny news (waga ≥ ${c.min_importance ?? 3})`,
-  depeg: (a, c) => `${a}: odejście od 1 USD o więcej niż ${100 * c.value}%`,
-};
+const OPISY_REGUL = new Map(
+  Object.entries({
+    price: (a, c) => `${a}: cena ${c.op === "above" ? "powyżej" : "poniżej"} ${c.value}`,
+    regime: (a, c) => `${a}: zmiana reżimu${c.to ? ` na ${c.to}` : ""}`,
+    flip: (a) => `${a}: odwrócenie kierunku oceny`,
+    disagreement: (a, c) => `${a}: niezgoda agentów powyżej ${c.value}`,
+    anomaly: (a) => `${a}: anomalia danych albo rynku`,
+    news: (a, c) => `${a}: ważny news (waga ≥ ${c.min_importance ?? 3})`,
+    depeg: (a, c) => `${a}: odejście od 1 USD o więcej niż ${100 * c.value}%`,
+  }),
+);
 
 function regula(id, asset, condition, active, cooldown_s = 3600) {
-  const opis = OPISY_REGUL[condition.type] ?? (() => `${asset}: reguła`);
+  // Map, nie obiekt: `type` przychodzi z żądania (np. "constructor" nie sięga do prototypu)
+  const opis = OPISY_REGUL.get(condition.type) ?? (() => `${asset}: reguła`);
   return {
     id,
     asset,
@@ -995,7 +998,7 @@ function alertyKonta(sub) {
 
 function nowaRegula(stan, cialo) {
   const { asset = null, condition, cooldown_s = 3600, active = true } = cialo ?? {};
-  if (typeof condition?.type !== "string" || !OPISY_REGUL[condition.type])
+  if (typeof condition?.type !== "string" || !OPISY_REGUL.has(condition.type))
     return problem(422, "asset: wymagany symbol aktywa (bez aktywa tylko reguła news)");
   if (asset === null && condition.type !== "news")
     return problem(422, "asset: wymagany symbol aktywa (bez aktywa tylko reguła news)");
