@@ -242,7 +242,7 @@ brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewag
 brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
 	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
 
-.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test
+.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
 	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_decode.py services/platform/tests/onchain/test_onchain_api.py
@@ -258,6 +258,9 @@ onchain-score-test: ## Skaner Solana: ocena 0-100 z jawnymi wagami, flagi, skan 
 
 onchain-scan-test: ## Skaner Solana: skan na atrapie sieci, strumień PumpPortal z kasety, odporność (429, zerwanie, brak sieci), budżet kredytów <= 80% (G18)
 	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_scan.py services/platform/tests/onchain/test_onchain_stream.py services/platform/tests/onchain/test_onchain_rpc.py
+
+onchain-api-test: ## Skaner Solana: API skanu (logowanie, 503 bez klucza, limit dzienny 429, cache), serwis skanów, dowód OnChainRisk ze schematem, porównanie z eksploratorem, Telegram, CLI (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_service.py services/platform/tests/api/test_api_onchain.py
 
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts

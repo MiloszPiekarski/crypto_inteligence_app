@@ -672,6 +672,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/onchain/tokens/{mint}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Skan tokenu Solana: ocena ryzyka 0–100
+         * @description Ocena ryzyka tokenu pump.fun z odczytu łańcucha (wagi jawne; dopóki `calibrated` jest
+         *     fałszem, nieskalibrowane). Skan niepełny nigdy nie jest oznaczony jako niskie ryzyko.
+         *     Ocena nie jest prawdopodobieństwem ani pewnością. To nie jest porada inwestycyjna.
+         */
+        get: operations["getOnchainToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/signals": {
         parameters: {
             query?: never;
@@ -2992,6 +3014,85 @@ export interface components {
             evidence: string[];
             /** Text */
             text: string;
+        };
+        /** OnchainHolder */
+        OnchainHolder: {
+            /**
+             * Acquired
+             * @description buy, transfer albo null (nie sprawdzono)
+             */
+            acquired: string | null;
+            /**
+             * Fresh
+             * @description krótka historia portfela; null: nie sprawdzono
+             */
+            fresh: boolean | null;
+            /**
+             * Kind
+             * @description wallet: portfel; program: nieznane konto programu
+             */
+            kind: string;
+            /**
+             * Operator
+             * @description numer grupy powiązanych portfeli
+             */
+            operator: number | null;
+            /** Owner */
+            owner: string;
+            /**
+             * Share
+             * @description udział w całej podaży
+             */
+            share: number;
+        };
+        /** OnchainOperator */
+        OnchainOperator: {
+            /**
+             * Edge Kinds
+             * @description rodzaje powiązań: same_tx, common_funder, transfer
+             */
+            edge_kinds: string[];
+            /** Index */
+            index: number;
+            /**
+             * Sell Drop
+             * @description spadek ceny przy sprzedaży całej grupy naraz (pula x·y = k)
+             */
+            sell_drop: number | null;
+            /** Share */
+            share: number;
+            /** Wallets */
+            wallets: number;
+        };
+        /** OnchainScan */
+        OnchainScan: {
+            /**
+             * Cached
+             * @description wynik z pamięci podręcznej (nie zużył limitu)
+             */
+            cached: boolean;
+            /** Disclaimer */
+            disclaimer: string;
+            /**
+             * Evidence
+             * @description dowód OnChainRisk v1 (onchain_risk.v1)
+             */
+            evidence: {
+                [key: string]: unknown;
+            };
+            /** Holders */
+            holders: components["schemas"]["OnchainHolder"][];
+            /** Mint */
+            mint: string;
+            /** Notes */
+            notes: string[];
+            /** Operators */
+            operators: components["schemas"]["OnchainOperator"][];
+            /**
+             * Remaining Today
+             * @description nowe skany pozostałe dziś na koncie
+             */
+            remaining_today: number;
         };
         /**
          * Outlook
@@ -6689,6 +6790,74 @@ export interface operations {
             };
             /** @description Zbyt duże zapytanie */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOnchainToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description adres mintu tokena Solana (base58) */
+                mint: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnchainScan"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

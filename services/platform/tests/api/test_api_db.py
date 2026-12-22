@@ -296,7 +296,7 @@ lazy_schema: Any = (
     _lazy.exclude(operation_id=sorted(LATER_STAGES))
     .exclude(tag="account")
     .exclude(tag="admin")
-    .exclude(operation_id=["askMarket", "draftStrategy"])
+    .exclude(operation_id=["askMarket", "draftStrategy", "getOnchainToken"])
 )
 
 
