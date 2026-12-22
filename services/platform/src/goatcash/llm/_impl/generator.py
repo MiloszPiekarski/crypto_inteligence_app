@@ -258,7 +258,8 @@ _CURRENCY = re.compile(r"\s?(usdt\b|usd\b|dolar\w*|\$)", re.IGNORECASE)
 _PERIOD_UNIT = re.compile(
     r"\s?(mies\w*|rok\w*|lat\b|lata\b|kwarta\w*|tydz\w*|tygodni\w*)", re.IGNORECASE
 )
-_DAY_UNIT = re.compile(r"\s?(dni\b|dzień|dniow\w*|dniach)", re.IGNORECASE)
+# „days” (#291): „EMA 12/26 over 30 days” to okres testu jak „przez 30 dni” (#284)
+_DAY_UNIT = re.compile(r"\s?(dni\b|dzień|dniow\w*|dniach|days?\b)", re.IGNORECASE)
 # Długość średniej w dniach (ADR-0009 (39), recenzja V2 i V10): też „50-dniowa”, „200 days”,
 # „50D”. Inne zapisy dni („dzienne EMA”, „na świecach dziennych”) zostają ograniczeniem.
 _EMA_DAYS = re.compile(r"\s?-?\s?(dni\b|dzień|dniow\w*|dniach|days?\b|d\b)", re.IGNORECASE)
@@ -269,7 +270,9 @@ _EMA_DAYS = re.compile(r"\s?-?\s?(dni\b|dzień|dniow\w*|dniach|days?\b|d\b)", re
 # (recenzja `docs/recenzje/generator-okres-przez-dni.md`, ustalenie 1).
 _PERIOD_BEFORE = re.compile(
     r"(?:(?:\bprzez|\bokres\b|\bw\s+okresie|\bw\s+ci[aą]gu)(?:\s+ostatni\w*)?"
-    r"|\bza\s+ostatni\w*)\s*$",
+    r"|\bza\s+ostatni\w*"
+    # angielskie słowa okresu (#291): „over (the last) 30 days”, „for the last/past 30 days”
+    r"|\bover(?:\s+the\s+(?:last|past))?|\b(?:for|in|during)\s+the\s+(?:last|past))\s*$",
     re.IGNORECASE,
 )
 _YEAR_BEFORE = re.compile(r"(?:\bod|\bdo|\bz|\bw|\bsprzed)\s*$", re.IGNORECASE)
@@ -633,7 +636,7 @@ _WORD_COUNT: Mapping[str, int] = {
 _PERIOD_RE = re.compile(
     r"(?:(?P<n>\d+)|\b(?P<w>" + "|".join(_WORD_COUNT) + r"))?\s*"
     r"(?P<u>\bpół\s*roku\b|\bpółrocz\w*|\bkwarta\w*|\bmies\w*|\brok\w*|\blat\b|\blata\b"
-    r"|\bdni\b|\bdzień\b|\btydz\w*|\btygodni\w*)",
+    r"|\bdni\b|\bdzień\b|\bdays?\b|\btydz\w*|\btygodni\w*)",
     re.IGNORECASE,
 )
 _MONTHS: Mapping[int, Period] = {1: "1m", 3: "3m", 6: "6m", 12: "1y", 24: "2y", 36: "3y"}
@@ -671,7 +674,7 @@ def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> Sente
                 other = True  # data („od 2024 roku”), nie długość okresu
                 continue
             p = "1y" if n is None else _YEARS.get(n)
-        elif unit in ("dni", "dzień"):
+        elif unit in ("dni", "dzień", "day", "days"):
             if n is not None and Decimal(n) in ema_days:
                 continue  # „EMA 50 dni”: okres średniej, nie testu
             p = None if n is None else _DAYS.get(n)

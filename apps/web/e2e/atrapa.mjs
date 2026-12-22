@@ -892,6 +892,9 @@ async function trasa(metoda, url, cialo, naglowki) {
   if (s === "/v1/signals") return { status: 200, cialo: sygnaly("signals") };
   if (s === "/v1/signals/history") return { status: 200, cialo: sygnaly("signals-history") };
   if (s === "/v1/signals/shadow") return { status: 200, cialo: sygnaly("shadow") };
+  // S26b: dziennik kontraktów z datą wygaśnięcia (pliki = wynik API z test_api_quarterly_ledger.py)
+  if (s === "/v1/signals/quarterly-ledger")
+    return { status: 200, cialo: sygnaly("quarterly-ledger") };
   // Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo; „pusto” = proces jeszcze
   // nie zapisał stanu. Pliki z prawdziwej aplikacji API na danych z test_api_brain.py.
   if (s === "/v1/brain/data-status")
