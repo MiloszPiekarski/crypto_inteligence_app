@@ -281,6 +281,12 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   `scalanie` od razu i poprawiasz bez kolejki;
   (4) etykietę trzymasz najwyżej 2 h; dłużej: 01 pisze do rozmowy, która ją trzyma;
   (5) czekając, sprawdzasz kolejkę co ok. 5 min, nie częściej; aktualizacji „na zapas” nie ma.
+  (6) pierwszeństwo (od 22.12.2026, 01:40 UTC; wcześniej wygrywał ten, kto akurat sprawdził,
+  i #459 czekał ponad 4 h): czekając, dajesz swojemu PR etykietę `czeka-scalanie`; wolną
+  `scalanie` bierze tylko najniższy numer otwartego PR z `czeka-scalanie`
+  (`gh api 'repos/MiloszPiekarski/crypto_inteligence_app/issues?labels=czeka-scalanie&state=open' --jq '[.[].number]|min'`),
+  pozostali czekają; po rezygnacji zdejmujesz obie etykiety. 01 może jawnie zarezerwować
+  kolejkę dla jednego PR (wiadomością do wszystkich rozmów), np. 22.12: po #469 kolejka #459.
   Etykieta zostaje na scalonym PR i nie przeszkadza (zapytanie liczy tylko otwarte). Szybsze
   rozwiązania (kolejka scaleń GitHuba z `merge_group` albo wyłączenie strict) to zmiana
   ochrony `main` i kontroli bramek: decyzja właściciela, w „Sprawach właściciela” w

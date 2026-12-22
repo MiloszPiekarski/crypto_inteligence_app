@@ -827,6 +827,12 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   automatycznego sesji, nie obchodzimy jej). #452 (E7) wchodzi po 24.12 16:00 UTC, bo dokłada
   pracy do cogodzinnego przebiegu workera; narrator bierze `BASELINES` z fuzji (#448). Kolejka scaleń przez
   etykietę `scalanie` od 20:30 UTC (prośba 05: PR-y przenoszone kilka razy nie doczekały CI).
+- **22.12.2026, 01:40 UTC:** do 01:30 kolejka scaliła #458, #440 i #445 (deploy zielony na
+  309d29c i b662e6b). #459 (Mózg AI) czekał od 21:20, bo kolejkę zawsze zajmował ktoś inny:
+  rezerwacja 01 (po #469 kolejka #459) i zasada pierwszeństwa `czeka-scalanie` (najniższy numer,
+  `koordynacja.md`, pkt (6)); rozesłane do wszystkich rozmów, E19 i przeglądu Dependabota.
+  Około 30 otwartych PR-ów przy jednym scaleniu na 75 min to ponad 1,5 doby kolejki (sprawa
+  właściciela 5).
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
