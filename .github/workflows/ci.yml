@@ -142,7 +142,7 @@ jobs:
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
       - name: pytest + pokrycie
-        run: uv run pytest --cov --cov-report=xml --cov-report=term
+        run: uv run pytest -n auto --cov --cov-report=xml --cov-report=term
       - name: vitest
         run: pnpm test
       - name: next build

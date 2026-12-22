@@ -40,7 +40,7 @@ imports: ## Granice modułów (import-linter)
 	uv run lint-imports
 
 test: ## Testy jednostkowe z pokryciem
-	uv run pytest --cov --cov-report=term --cov-report=xml
+	uv run pytest -n auto --cov --cov-report=term --cov-report=xml
 	pnpm test
 
 db-migration-test: ## Migracje w obie strony na czystym Postgresie z Timescale (Docker; bramka G2)
