@@ -25,7 +25,9 @@ i `…-s27d-s27e-s27f.md`), wszystkie ustalenia krytyczne i ważne poprawione w 
 - **#456 (model wahań):** dopasowanie czeka na pełny dzień (powtarzalne po restarcie), próg
   30 000 wierszy, wersja pokazanej decyzji w API.
 
-Scala właściciel (squash, auto). G20a pada też na `main` i nie blokuje.
+S27d, S27e i S27f wchodzą razem w #438 (22.12.2026, decyzja asystenta, zgoda ogólna
+właściciela 13.12.2026: jeden przebieg CI zamiast trzech); #446 i #456 zamykamy po jego
+scaleniu. Scala właściciel (squash, auto).
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -166,9 +168,10 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   DOT, NEAR „burzliwiej”). **Na stronie** (gałąź `claude/E19-S27b-wahania-strona`, na #408):
   dziennik `volatility_ledger` (migracja 0025), worker do 00:15 UTC na świecach `ext_klines`,
   `GET /v1/assets/{id}/volatility`, panel „Jutro spokojniej czy burzliwiej?”, strażnik.
-  **Zadanie stałe:** co miesiąc odświeżyć `signals/config/wahania.json` (`uv run python
-  ml/sygnaly/s27b_wahania.py pobierz …` i `ocen … --config …`); po 45 dniach od 19.12.2026
-  (czyli od 02.02.2027) prognoza sama się wyłączy jako „model nieaktualny”.
+  **Odświeżanie modelu (S27f, 21.12.2026):** worker dopasowuje model co 30 dni na świecach z bazy
+  (pierwszy raz 18.01.2027, wersja `s27b-20836`), jak w preregistracji; ręczne odświeżanie pliku
+  nie jest już potrzebne. Po 21.01.2027 sprawdzić w dzienniku wersję `s27b-20836` (log workera
+  i `model_version` w `GET …/volatility`).
   **S27c (20.12.2026): pomiar kalibracji** (`docs/praca/raport-sygnaly-s27c-pomiar.md`, Binance
   1 h, 20 par, wybór 2021–2023, test 2024–2026, bootstrap po dniach): trzymają ±3 pkt VaR 95%
   (4,8%) i zakres 90% agenta Ryzyko (90,3%; „skrajne wahania” 90,0%); nie trzymają: wachlarz
