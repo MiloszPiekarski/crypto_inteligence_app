@@ -196,8 +196,14 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   3%”, wyżej „ponad 10%” albo „ponad 5%”), w dni FOMC/CPI bez zakresu i szans z powodem, bez
   świeżego Ryzyka bez liczb. Test 2024–2026 dokładnie tej funkcji o każdej godzinie doby
   (`ml/sygnaly/s27d_panel.py`, po recenzji 21.12.2026): zakres 79,7%, szanse błąd ≤ 1,6 pkt
-  w każdej komórce. Raport `docs/praca/raport-sygnaly-s27d.md`. Dalej S27e: agent Ryzyko K2
-  i dotknięcia 7 dni w stanach rynku na etykietach z walk-forward.
+  w każdej komórce. Raport `docs/praca/raport-sygnaly-s27d.md`.
+  **S27e (21.12.2026):** etykiety stanu z walk-forward (`ml/sygnaly/s27e_stany.py`) zgadzają się
+  z produkcyjnymi w 48,8%; na nich agent Ryzyko trzyma ±3 pkt (trend wzrostowy 88,5%;
+  wyjątek: wysoka zmienność 93,6% na 133 dniach, za ostrożnie; K2 zbędne),
+  a wachlarz i dotknięcia nie w trendzie wzrostowym, wysokiej zmienności i (7 dni) skrajnych
+  wahaniach; mapa koszyk × stan nie przenosi się poza próbę. Strona: pole `regime_check` w
+  `GET …/future`, w stanie bez potwierdzenia pokrycie zmierzone w stanie zamiast „90%” i bez szans
+  dotknięcia. Raport `docs/praca/raport-sygnaly-s27e.md`.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez
