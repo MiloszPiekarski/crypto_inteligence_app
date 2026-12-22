@@ -50,6 +50,8 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G4p:data-report",
         "G10p:llm-eval",
         "G20a:stream-report",
+        "G20b:lab-report",
+        "G20c:brain-frozen",
     } <= set(evidence_rules())
 
 
@@ -104,6 +106,22 @@ def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     timeout = int(cast(int, job["timeout-minutes"]))
     assert wait_min >= 110, wait_min
     assert wait_min + 10 <= timeout, (wait_min, timeout)
+
+
+def test_deploy_waits_out_g20a_window_before_restart() -> None:
+    """Tydzień pomiaru G20a (koordynacja.md, 22.12.2026): restart kontenerów poza minutami
+    :55–:09 do 24.12.2026 16:00 UTC; krok tuż przed wdrożeniem, bez wyciszania błędów."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("deploy-staging.yml"), "deploy")["steps"]
+    )
+    names = [str(s.get("name", "")) for s in steps]
+    i = next(i for i, n in enumerate(names) if n.startswith("okno tygodnia pomiaru G20a"))
+    assert names[i + 1] == "wdrożenie (migracje, test dymny, automatyczny rollback)"
+    run = str(steps[i]["run"])
+    assert "date -u -d '2026-12-24T16:00:00Z' +%s" in run
+    assert '[ "$m" -ge 10 ] && [ "$m" -lt 55 ]' in run
+    assert "continue-on-error" not in steps[i]
+    assert "||" not in run
 
 
 def test_ci_signs_images_by_digest_on_main_only() -> None:
@@ -1456,3 +1474,89 @@ def test_api_websocket_frames_are_small() -> None:
     assert command[command.index("--ws-max-size") + 1] == "4096"
     assert command[command.index("--ws-max-queue") + 1] == "1"
     assert "--workers" not in command  # limity połączeń strumienia w pamięci jednego procesu
+
+
+def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
+    """Laboratorium M2 (decyzja M48): jak stream-report, ale z jednym wolumenem do zapisu
+    (rejestr prób labdata); historia tylko do odczytu, bez sieci, niska waga CPU, stała
+    konfiguracja bez wejść ręcznych (dowód G20b)."""
+    text = (WF / "lab-report.yml").read_text(encoding="utf-8")
+    wf = load_wf("lab-report.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--cpus 1",
+        "--cpu-shares 128",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+        "--network none",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "-v goatcash_labdata:/data/lab ",
+        "--name goatcash-lab",
+        "--pids-limit 64",
+        "--pull never",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == 2
+    assert "for exchange in okx bybit; do" in runs
+    assert "set -o pipefail" in runs  # błąd ssh nie znika za `tee` (recenzja G20b, uwaga 1)
+    assert "--market perp" in runs
+    assert "${{" not in runs
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+    dockerfile = (ROOT / "services" / "platform" / "Dockerfile").read_text(encoding="utf-8")
+    assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
+
+
+@pytest.mark.parametrize("name", ["brain-study.yml", "brain-frozen.yml"])
+def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
+    """Badanie M3 (krok M3 c) i jedna próba na zamrożonym okresie (dowód G20c): ten sam
+    kontener co lab-report, polecenie brain study, pipefail (błąd ssh nie znika za `tee`)."""
+    text = (WF / name).read_text(encoding="utf-8")
+    wf = load_wf(name)
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--network none",
+        "--read-only",
+        "--cap-drop ALL",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "-v goatcash_labdata:/data/lab ",
+        "set -o pipefail",
+        "python -m goatcash.brain study",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == 2
+    assert "${{" not in runs
+    assert steps[-1].get("if") == "always()"
+    assert ("--frozen" in runs) == (name == "brain-frozen.yml")
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+
+
+@pytest.mark.parametrize("name", ["lab-report.yml", "brain-study.yml", "brain-frozen.yml"])
+def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
+    """Recenzja G20c (Ś10, P1): jeden przebieg naraz pisze do rejestru prób (wspólna grupa,
+    plus `flock` w rejestrze), a raport trafia do artefaktu także przy błędzie."""
+    wf = load_wf(name)
+    assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
+    steps = cast(list[dict[str, object]], job_by_name(wf, "report")["steps"])
+    upload = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert len(upload) == 1
+    assert upload[0].get("if") == "always()"

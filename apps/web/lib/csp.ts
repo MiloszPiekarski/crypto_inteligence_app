@@ -16,6 +16,10 @@ export function contentSecurityPolicy(
     "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src 'self'${dev ? " ws:" : ""}`,
+    // PWA (E12-7): service worker i manifest tylko z własnego adresu; jawnie, bo przy
+    // 'strict-dynamic' w `script-src` źródło 'self' nie obejmowałoby workera
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     // logowanie: formularz akcji serwera przekierowuje do Google (bez JS przeglądarka
