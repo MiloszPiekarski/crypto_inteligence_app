@@ -2086,7 +2086,7 @@ Tryby 2 i 3 korzystają wyłącznie z polityki w statusie champion z rejestru E1
 
 ## E15. Bezpieczeństwo, wydajność i odporność
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku od 20.12.2026 (ścieżka produktu, rozmowa 09; start bez czekania na G12, G13, G14b: decyzja właściciela 20.12.2026 przekazana przez rozmowę 01; zapis w ADR-0013 „Zmiany” robi rozmowa 01). Stan i dowody: `docs/produkt/stan/09.md`; lista ASVS `docs/bezpieczenstwo/asvs-l2.yaml`; bramka `gates/G15.yaml` (w `gate-next`). Kryteria G15 bez zmian.
 
 Etap kończy się, gdy platforma przechodzi audyt według OWASP ASVS poziom 2, wytrzymuje dziesięciokrotność zakładanego ruchu beta, a ćwiczenie awarii z pełnym odtworzeniem mieści się w RTO 4 h. Bez G15 nie ma publicznego startu ani bota na żywych środkach.
 
