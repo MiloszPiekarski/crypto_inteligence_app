@@ -42,20 +42,12 @@ receivers:
             - source_labels: [__name__]
               regex: "redis_up|redis_memory_used_bytes|redis_connected_clients|redis_commands_processed_total"
               action: keep
-  filelog/containers:
-    include: [/var/lib/docker/containers/*/*-json.log]
-    # Operator `container` czyta metadane ze ścieżki pliku (`log.file.path`); bez tej opcji
-    # każda linia kończyła się błędem „log.file.path is missing” (ok. 224 tys. linii błędów
-    # na dobę w logu kolektora, staging-logs 17.12.2026) i logi nie trafiały do Grafany.
-    include_file_path: true
-    start_at: end
-    operators:
-      - type: container
-        format: docker
-        # Metadane ze ścieżki pliku są dla układu Kubernetesa (/var/log/pods/…); przy ścieżkach
-        # Dockera każda linia kończyła się „failed to detect a valid log path” (staging-logs
-        # 17.12.2026 po #361). Dokumentacja operatora: wyłączyć, gdy ścieżka nie pasuje.
-        add_metadata_from_filepath: false
+  # Logi kontenerów ze sterownika `fluentd` Dockera (#139): rekord `log` to treść, a
+  # `container_name`, `container_id` i `source` (stdout/stderr) to atrybuty; znacznik
+  # `goatcash.<nazwa kontenera>` w `fluent.tag`. Wcześniej `filelog` czytał pliki z katalogu
+  # kontenerów Dockera jako root (tam też `config.v2.json` z sekretami).
+  fluentforward:
+    endpoint: 0.0.0.0:24224
   otlp:
     protocols:
       grpc:
@@ -107,7 +99,7 @@ service:
       processors: [memory_limiter, resource/goatcash, batch]
       exporters: [otlphttp/grafana]
     logs:
-      receivers: [filelog/containers, otlp]
+      receivers: [fluentforward, otlp]
       processors: [memory_limiter, resource/goatcash, batch]
       exporters: [otlphttp/grafana]
     traces:

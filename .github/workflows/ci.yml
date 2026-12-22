@@ -142,7 +142,7 @@ jobs:
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
       - name: pytest + pokrycie
-        run: uv run pytest --cov --cov-report=xml --cov-report=term
+        run: uv run pytest -n auto --cov --cov-report=xml --cov-report=term
       - name: vitest
         run: pnpm test
       - name: next build
@@ -242,6 +242,29 @@ jobs:
           exit-code: "1"
           format: table
           trivyignores: .github/trivyignore.yaml
+      # E15-3 (bramka G15): SBOM CycloneDX (Syft, przypięta wersja z sumą SHA-256 w
+      # install-tools.sh) obu architektur skanowanych wyżej; kontrola, że SBOM nie jest pusty
+      # (pakiety systemu i języka), i artefakt na 90 dni (na main: SBOM obrazu wdrażanego).
+      # Pliki: sbom-${{ matrix.service }}-amd64.cdx.json i sbom-${{ matrix.service }}-arm64.cdx.json
+      # (scripts/tests/test_sbom.py).
+      - name: SBOM obrazu (Syft, CycloneDX, amd64 i arm64)
+        env:
+          SERVICE: ${{ matrix.service }}
+          SYFT_CHECK_FOR_APP_UPDATE: "false"
+        run: |
+          ./scripts/ci/install-tools.sh "$RUNNER_TEMP/tools"
+          mkdir -p reports/sbom
+          for arch in amd64 arm64; do
+            tag="scan"; [ "$arch" = arm64 ] && tag="scan-arm64"
+            out="reports/sbom/sbom-${SERVICE}-${arch}.cdx.json"
+            "$RUNNER_TEMP/tools/bin/syft" scan "docker:goatcash-${SERVICE}:${tag}" -q -o "cyclonedx-json=${out}"
+            python3 scripts/sbom.py verify-image "$out"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.service }}
+          path: reports/sbom/
+          retention-days: 90
       - name: logowanie do GHCR (tylko main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -442,7 +465,8 @@ jobs:
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
     continue-on-error: true
-    timeout-minutes: 45
+    # 75 min: G12 buduje panel na każdy cel Playwright i biegnie w 5 przeglądarkach (E12-8)
+    timeout-minutes: 75
     env:
       GATE: ${{ matrix.gate }}
     strategy:
@@ -450,8 +474,25 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
         # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
-        # (gates/G20a.yaml, blok evidence)
-        gate: ["20a"]
+        # (gates/G20a.yaml, blok evidence); 20b: krok M2 (E20b, decyzja M51), raport
+        # laboratorium na historii (gates/G20b.yaml, blok evidence); 20c: krok M3 (E20c),
+        # raport zamrożonego okresu (gates/G20c.yaml, blok evidence)
+        # Lista wielowierszowa (rozmowa 09, 21.12.2026): każda rozmowa dopisuje i usuwa własny
+        # wiersz, więc równoległe rozmowy z bramką w toku nie zmieniają tej samej linii.
+        gate:
+          - "20a"
+          - "20b"
+          - "20c"
+          # 12: rozmowa 07 ścieżki produktu (E12, docs/produkt/stan/07.md), od PR 1 (20.12.2026)
+          - "12"
+          # 18: rozmowa 11 ścieżki produktu (E18, docs/produkt/stan/11.md), od PR 1 (20.12.2026)
+          - "18"
+          # 13: rozmowa 08 ścieżki produktu (E13, docs/produkt/stan/08.md), od PR 1 (#445)
+          - "13"
+          # 15: rozmowa 09 ścieżki produktu (E15, docs/produkt/stan/09.md), od PR 1 (20.12.2026)
+          - "15"
+          # 10: rozmowa 05 ścieżki produktu (E10 warstwa LLM, docs/produkt/stan/05.md)
+          - "10"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -492,6 +533,9 @@ jobs:
           docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
+      - name: Chromium, Firefox i WebKit dla Playwright (G12, E12-8; wersje przypięte przez @playwright/test)
+        if: matrix.gate == '12'
+        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium firefox webkit
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
@@ -570,11 +614,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm

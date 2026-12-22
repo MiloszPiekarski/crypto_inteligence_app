@@ -29,6 +29,7 @@ from goatcash.marketdata._impl.refprice import reference_candles
 from goatcash.marketdata._impl.sources import MarketDataSource, SourceUnavailableError
 from goatcash.marketdata._impl.store import (
     BACKFILL_JOB,
+    HISTORY_JOB,
     Checkpoint,
     CommitBatch,
     MarketStore,
@@ -46,6 +47,8 @@ LIVE_WINDOW_MS = 24 * HOUR_MS
 # udostępnić świecę z opóźnieniem, a jedno zapytanie tuż po pobraniu nie przesądza, że jej nie
 # będzie (audyt E4, ustalenie 2, 19.12.2026). Starsze luki są ostateczne.
 GAP_RECHECK_MS = 7 * 24 * HOUR_MS
+# Historia wstecz (E4-6): okna na jeden cykl godzinowy na parę (OKX: 10 zapytań na okno 1000 h)
+HISTORY_WINDOWS = 3
 # Świece odrzucone przez DQ (błąd pojedynczej świecy giełdy): nie są odpytywane ponownie co
 # cykl (audyt E4, ustalenie 3); raport liczy je osobno (`rejected`).
 REJECT_KINDS = ("nonpositive_price", "ohlc_inconsistent", "negative_volume")
@@ -140,6 +143,50 @@ class Ingest:
             )
             written += len(result.accepted)
             cursor = window.end_ms
+        return written
+
+    def backfill_history(self, symbol: str, max_windows: int = HISTORY_WINDOWS) -> int:
+        """Historia wstecz od najstarszej zapisanej świecy do `universe.history_from_ms` (E4-6).
+
+        Najwyżej `max_windows` okien na wywołanie (praca rozłożona na cykle), kursor w punkcie
+        kontrolnym `HISTORY_JOB` (wznawialne). Okno, w którym żadna giełda nie ma świec, kończy
+        historię pary (para notowana później); wtedy kursor = `history_from_ms`. Te same reguły
+        DQ i cena referencyjna co przy pobieraniu w przód; bez `candle.closed` (to przeszłość).
+        Zwraca liczbę zapisanych świec.
+        """
+        target = self.universe.history_from_ms
+        if target is None:
+            return 0
+        cp = self.store.checkpoint(HISTORY_JOB, symbol)
+        if cp is not None:
+            cursor = cp.cursor_ms
+        else:
+            firsts = [
+                f for ex in self.exchanges if (f := self.store.first_ts(ex, symbol)) is not None
+            ]
+            if not firsts:
+                return 0  # najpierw pobieranie w przód
+            cursor = min(firsts)
+        written = 0
+        for _ in range(max_windows):
+            if cursor <= target:
+                break
+            window = TimeRange(max(target, cursor - self.window_ms), cursor)
+            fetched = self._fetch_available(symbol, window)
+            dq = self._dq(symbol, window.start_ms)
+            result = dq.process(fetched)
+            next_cursor = window.start_ms if fetched else target
+            self.store.commit(
+                CommitBatch(
+                    candles=result.accepted,
+                    flagged=result.flagged,
+                    events=result.events,
+                    refs=reference_candles(result.good()),
+                    checkpoint=Checkpoint(HISTORY_JOB, symbol, next_cursor),
+                )
+            )
+            written += len(result.accepted)
+            cursor = next_cursor
         return written
 
     def _fetch_available(self, symbol: str, window: TimeRange) -> list[Candle]:
@@ -269,7 +316,9 @@ def instrument_report(
     end = cp.cursor_ms if cp else 0
     if first is None or cp is None:
         return InstrumentReport(exchange, symbol, None, end, 0, 0, 0, (), 0, 0.0, True)
-    start = first if since_ms is None else max(first, since_ms)
+    # początek okna wyrównany w górę do pełnej godziny (oczekiwane chwile = chwile świec)
+    aligned = None if since_ms is None else -(-since_ms // HOUR_MS) * HOUR_MS
+    start = first if aligned is None else max(first, aligned)
     span = TimeRange(start, max(start, end))
     expected = range(start, end, HOUR_MS)
     present = store.present_ts(exchange, symbol, span)

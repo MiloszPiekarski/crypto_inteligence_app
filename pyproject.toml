@@ -34,6 +34,7 @@ dev = [
   "pyright>=1.1.400",
   "pytest>=8.4",
   "pytest-cov>=7.0",
+  "pytest-xdist>=3.6",
   "hypothesis>=6.140",
   "import-linter>=2.4",
   "pre-commit>=4.3",
@@ -61,6 +62,12 @@ dev = [
   # E5-6: odczyt miesięcznego eksportu cech (Parquet) w DuckDB i porównanie z bazą, jak
   # w treningu (karta E5, tabela „Testy”); wersja z 20.11.2026, tylko testy, nie trafia do obrazu.
   "duckdb==2.0.1",
+  # Mózg AI M3 (E20c): niezależne wzorce w testach oceny okazji (tabela wartości referencyjnych
+  # G20c): Venn-Abers (pakiet venn-abers 1.5.4 z 12.08.2026), conformal EnbPI (MAPIE 1.6.0
+  # z 19.10.2026) i predykcja konformalna (crepes 0.9.1 z 12.06.2026). Tylko testy.
+  "venn-abers==1.5.4",
+  "mapie==1.6.0",
+  "crepes==0.9.1",
 ]
 
 # ---------------- ruff (lint + format) ----------------
@@ -135,99 +142,120 @@ include_external_packages = false
 name = "marketdata: tylko przez goatcash.marketdata.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.marketdata._impl"]
 
 [[tool.importlinter.contracts]]
 name = "features: tylko przez goatcash.features.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.features._impl"]
 
 [[tool.importlinter.contracts]]
 name = "agents: tylko przez goatcash.agents.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.agents._impl"]
 
 [[tool.importlinter.contracts]]
 name = "fusion: tylko przez goatcash.fusion.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.fusion._impl"]
 
 [[tool.importlinter.contracts]]
 name = "ledger: tylko przez goatcash.ledger.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.ledger._impl"]
 
 [[tool.importlinter.contracts]]
 name = "ml: tylko przez goatcash.ml.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.ml._impl"]
 
 [[tool.importlinter.contracts]]
 name = "llm: tylko przez goatcash.llm.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.llm._impl"]
 
 [[tool.importlinter.contracts]]
 name = "backtest: tylko przez goatcash.backtest.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.backtest._impl"]
 
 [[tool.importlinter.contracts]]
 name = "alerts: tylko przez goatcash.alerts.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.alerts._impl"]
 
 [[tool.importlinter.contracts]]
 name = "users: tylko przez goatcash.users.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.users._impl"]
 
 [[tool.importlinter.contracts]]
 name = "stream: tylko przez goatcash.stream.api (Mózg AI, krok M1, ADR-0012)"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.stream._impl"]
 
 [[tool.importlinter.contracts]]
 name = "bot_core: tylko przez goatcash.bot_core.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.bot_core._impl"]
 
 [[tool.importlinter.contracts]]
 name = "common: tylko przez goatcash.common.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.signals", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.common._impl"]
 
 [[tool.importlinter.contracts]]
 name = "signals: tylko przez goatcash.signals.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.brain", "goatcash_executor"]
 forbidden_modules = ["goatcash.signals._impl"]
+
+[[tool.importlinter.contracts]]
+name = "brain: tylko przez goatcash.brain.api (Mózg AI, krok M3, ADR-0012)"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.onchain", "goatcash_executor"]
+forbidden_modules = ["goatcash.brain._impl"]
+
+[[tool.importlinter.contracts]]
+name = "onchain: tylko przez goatcash.onchain.api (E18, skaner Solana)"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
+forbidden_modules = ["goatcash.onchain._impl"]
+
+[[tool.importlinter.contracts]]
+name = "onchain nie sięga do implementacji innych modułów (E18)"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.onchain"]
+forbidden_modules = ["goatcash.stream._impl", "goatcash.marketdata._impl", "goatcash.features._impl", "goatcash.agents._impl", "goatcash.fusion._impl", "goatcash.ledger._impl", "goatcash.ml._impl", "goatcash.llm._impl", "goatcash.backtest._impl", "goatcash.alerts._impl", "goatcash.users._impl", "goatcash.bot_core._impl", "goatcash.common._impl", "goatcash.signals._impl", "goatcash.brain._impl", "goatcash_executor"]
 
 [[tool.importlinter.contracts]]
 name = "executor: tylko bot_core.api i common.api"
@@ -236,7 +264,7 @@ type = "forbidden"
 # modułu domenowego „przy okazji”, np. przez bot_core.api, które by go importowało.
 allow_indirect_imports = false
 source_modules = ["goatcash_executor"]
-forbidden_modules = ["goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.signals"]
+forbidden_modules = ["goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.signals", "goatcash.brain"]
 
 [[tool.importlinter.contracts]]
 name = "platforma nie importuje executora"

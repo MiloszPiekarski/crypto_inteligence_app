@@ -190,6 +190,13 @@ class PostgresQuarterlyReader:
     def from_url(cls, url: str) -> PostgresQuarterlyReader:
         return cls(make_connector(url, read_only=True))
 
+    @classmethod
+    def on(cls, db: ReconnectingConnection) -> PostgresQuarterlyReader:
+        """Odczyt na istniejącym połączeniu (worker: dziennik kwartalny S26b, konto worker)."""
+        reader = cls.__new__(cls)
+        reader._db = db
+        return reader
+
     def close(self) -> None:
         self._db.close()
 
