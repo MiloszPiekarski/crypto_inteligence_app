@@ -1,0 +1,21 @@
+{
+  "version": "e18-wagi-jawne-1",
+  "calibrated": false,
+  "note": "Wagi startowe jawne (karta E18, pkt 4); kalibracja na historycznych etykietach (spadek > 80% w 24 h) dopiero po zebraniu danych i w pętli L2 (G11a). Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.",
+  "weights": {
+    "largest_operator": 0.3,
+    "fresh_wallets": 0.15,
+    "transferred_supply": 0.2,
+    "unsold_snipers": 0.15,
+    "top20_concentration": 0.2
+  },
+  "saturation": {
+    "largest_operator": 0.3,
+    "fresh_wallets": 0.6,
+    "transferred_supply": 0.3,
+    "unsold_snipers": 0.3,
+    "top20_concentration": 0.6
+  },
+  "hard_flags_min_score": 70,
+  "bands": { "low_below": 30, "high_from": 60 }
+}

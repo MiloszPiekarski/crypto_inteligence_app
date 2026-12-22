@@ -1,0 +1,9 @@
+{
+  "available": true,
+  "entries": [],
+  "settled": 0,
+  "positive": 0,
+  "void": 0,
+  "note": "Każdy sygnał „kontrakt z datą wygaśnięcia” zapisujemy przed faktem (z cen świecy zamkniętej najwyżej 2 h wcześniej) i rozliczamy po wygaśnięciu na zamknięciu spotu i kontraktu z ostatniej godziny przed wygaśnięciem (przybliżenie ceny rozliczenia giełdy). Wynik na nominał jednej nogi po kosztach; brak cen po wygaśnięciu: wpis nierozliczony.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

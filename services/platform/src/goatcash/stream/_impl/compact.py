@@ -6,15 +6,20 @@ złe do analizy (tydzień to dziesiątki milionów wierszy JSON). Po zakończeni
 żywo** (parsery, kontrola jakości świec, agregaty minutowe) i zapisuje tabele Parquet:
 
 - `candles_1m`: zamknięte świece 1 min z WebSocket (z flagą kontroli jakości);
-- `trades_1m`: agregaty transakcji (liczba, wolumen agresorów kupna i sprzedaży, VWAP);
-- `book_1m`: metryki arkusza z migawek 20 poziomów co 1 s (stan na końcu minuty i średnie);
+- `trades_1m`: agregaty transakcji (liczba, wolumen agresorów kupna i sprzedaży, VWAP)
+  i `last_received_at_ms` (odbiór ostatniej transakcji minuty: od tej chwili wiersz jest
+  znany, decyzja M43);
+- `book_1m`: metryki arkusza z migawek 20 poziomów co 1 s (stan na końcu minuty i średnie),
+  `last_received_at_ms` ostatniej migawki i przepływ ±1% (`bid_removed_1`, `ask_removed_1`,
+  `bid_added_1`, `ask_added_1`, suma z `flow_pairs` par kolejnych migawek; M43, opis
+  w `book.py`), bo po retencji surowych migawek (M42) nie da się go już policzyć;
   to jest kanoniczna definicja minut arkusza (także dla tabel w bazie, PR a2);
 - `liquidations`: każda likwidacja (OKX to próbka, decyzja M29);
 - `derivatives_1m`: funding, OI, mark i indeks z minutowych migawek procesu `stream`;
   `ts_ms` = minuta, w której zrobiono migawkę (`snapshot_ms`), więc wiersz jest znany
   dopiero na końcu tej minuty: cecha dla chwili t bierze wiersze z `snapshot_ms` ≤ t;
   `<pole>_received_ms` mówi, kiedy pole ostatnio przyszło (zamilknięty kanał OI widać);
-- `tickers_1m`: ostatnia cena w minucie (stablecoiny, wejście wyłącznika depeg w M4).
+- `tickers_1m`: ostatnia cena w minucie z czasem odbioru (stablecoiny, wyłącznik depeg w M4).
 
 Wiadomości dnia D: pliki dnia D, pierwsze `TAIL_MS` dnia D+1 (świeca 23:59 zamyka się po
 północy) i ostatnie `HEAD_MS` dnia D−1 (różnica zegarów); do tabel trafiają tylko wiersze
@@ -53,7 +58,7 @@ from typing import Any, cast
 import polars as pl
 
 from goatcash.stream._impl.archive import BOOK_URL_PREFIX, ReadStatus, iter_archive
-from goatcash.stream._impl.book import book_metrics
+from goatcash.stream._impl.book import book_flow, book_metrics
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.minute import BookMinute, BookMinuteSampler, minute_of
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
@@ -64,7 +69,9 @@ from goatcash.stream._impl.types import MINUTE_MS
 LOG = logging.getLogger("goatcash.stream")
 # Podbicie wersji przelicza dni, które mają jeszcze archiwum surowe; dni po retencji (M42,
 # `raw_pruned` w znaczniku) zostają w swojej wersji („zamrożone”), bo nie ma ich z czego liczyć.
-VERSION = 1
+# 2: czas odbioru w `trades_1m`, `book_1m` i `tickers_1m` oraz przepływ arkusza (M43)
+VERSION = 2
+FLOW_MAX_GAP_MS = 5_000
 DAY_MS = 86_400_000
 TAIL_MS = 2 * MINUTE_MS
 HEAD_MS = 2 * MINUTE_MS
@@ -262,6 +269,7 @@ def _take(out: Output, rows: _Rows, stats: DayStats, start: int, end: int) -> No
                 "sell_volume": float(t.sell_volume),
                 "vwap": _f(t.vwap),
                 "max_trade_size": float(t.max_trade_size),
+                "last_received_at_ms": t.last_received_at_ms,
             }
         )
     rows.books.extend(_book_row(b) for b in out.book_minutes)
@@ -289,6 +297,7 @@ def _take(out: Output, rows: _Rows, stats: DayStats, start: int, end: int) -> No
                 "ts_ms": key[3],
                 "last": float(tick.last),
                 "exchange_ts_ms": tick.exchange_ts_ms,
+                "received_at_ms": tick.received_at_ms,
             }
     # zdarzenia kontroli jakości i dziury arkusza tylko z minut dnia (bez rozgrzewki i ogona)
     stats.dq_events.update(e.kind for e in out.dq_events if start <= e.ts_ms < end)
@@ -296,7 +305,7 @@ def _take(out: Output, rows: _Rows, stats: DayStats, start: int, end: int) -> No
 
 
 def _book_row(b: BookMinute) -> dict[str, Any]:
-    m = b.last
+    m, flow = b.last, b.flow
     return {
         "exchange": b.exchange,
         "symbol": b.symbol,
@@ -313,19 +322,34 @@ def _book_row(b: BookMinute) -> dict[str, Any]:
         "samples": b.samples,
         "levels_bid": m.levels_bid,
         "levels_ask": m.levels_ask,
+        "last_received_at_ms": b.last_received_at_ms,
+        "flow_pairs": b.flow_pairs,
+        "bid_removed_1": None if flow is None else float(flow.bid_removed),
+        "ask_removed_1": None if flow is None else float(flow.ask_removed),
+        "bid_added_1": None if flow is None else float(flow.bid_added),
+        "ask_added_1": None if flow is None else float(flow.ask_added),
     }
 
 
+Levels = list[tuple[Decimal, Decimal]]
+
+
 class _Books:
-    """Migawki arkusza z archiwum (co 1 s) → minuty arkusza (`BookMinuteSampler`)."""
+    """Migawki arkusza z archiwum (co 1 s) → minuty arkusza (`BookMinuteSampler`).
+
+    Przepływ (M43) liczymy tylko między migawkami odebranymi najwyżej `FLOW_MAX_GAP_MS`
+    po sobie: po przerwie (restart procesu, utrata arkusza) różnica dwóch migawek nie jest
+    przepływem jednej sekundy, więc pierwsza migawka po przerwie nie ma pary.
+    """
 
     def __init__(self, exchange: str) -> None:
         self.exchange = exchange
         self.samplers: dict[str, BookMinuteSampler] = {}
         self.last: dict[str, int] = {}
+        self.levels: dict[str, tuple[int, Levels, Levels]] = {}
         self.older = 0
 
-    def add(self, raw: str, stats: DayStats) -> list[BookMinute]:
+    def add(self, raw: str, stats: DayStats, received: int | None = None) -> list[BookMinute]:
         try:
             snap = cast(dict[str, Any], json.loads(raw))
             symbol = str(snap["symbol"])
@@ -347,8 +371,14 @@ class _Books:
             self.older += 1
             return []
         self.last[symbol] = ts
+        flow = None
+        if received is not None:
+            previous = self.levels.get(symbol)
+            if previous is not None and 0 <= received - previous[0] <= FLOW_MAX_GAP_MS:
+                flow = book_flow(previous[1], previous[2], bids, asks)
+            self.levels[symbol] = (received, bids, asks)
         sampler = self.samplers.setdefault(symbol, BookMinuteSampler(self.exchange, symbol))
-        return sampler.sample(metrics)
+        return sampler.sample(metrics, received, flow)
 
     def flush(self, now_ms: int) -> list[BookMinute]:
         result: list[BookMinute] = []
@@ -416,6 +446,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "sell_volume": pl.Float64,
         "vwap": pl.Float64,
         "max_trade_size": pl.Float64,
+        "last_received_at_ms": pl.Int64,
     },
     "book_1m": {
         "exchange": pl.String,
@@ -433,6 +464,12 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "samples": pl.Int64,
         "levels_bid": pl.Int64,
         "levels_ask": pl.Int64,
+        "last_received_at_ms": pl.Int64,
+        "flow_pairs": pl.Int64,
+        "bid_removed_1": pl.Float64,
+        "ask_removed_1": pl.Float64,
+        "bid_added_1": pl.Float64,
+        "ask_added_1": pl.Float64,
     },
     "liquidations": {
         "exchange": pl.String,
@@ -467,6 +504,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "ts_ms": pl.Int64,
         "last": pl.Float64,
         "exchange_ts_ms": pl.Int64,
+        "received_at_ms": pl.Int64,
     },
 }
 KEYS = {
@@ -500,7 +538,7 @@ def _replay_exchange(  # noqa: PLR0913, PLR0917
         if url == RUN_URL:
             pass
         elif url.startswith(BOOK_URL_PREFIX):
-            pipeline.out.book_minutes.extend(books.add(msg.raw, stats))
+            pipeline.out.book_minutes.extend(books.add(msg.raw, stats, msg.received))
             pipeline.out.book_minutes.extend(books.flush(msg.received))
         elif url.startswith(DERIV_URL_PREFIX):
             _derivative(exchange, msg.received, msg.raw, rows, stats)
@@ -857,14 +895,23 @@ def done_days(out: Path) -> list[date]:
 
 def read_table(out: Path, table: str, days: list[date] | None = None) -> pl.DataFrame:
     """Tabela z dni ze znacznikiem bieżącej wersji (do analizy w M2); `days=None` = wszystkie
-    zakończone dni. Pusta ramka z właściwym schematem, gdy brak plików."""
+    zakończone dni. Pusta ramka z właściwym schematem, gdy brak plików. Dzień „zamrożony”
+    po retencji w starszej wersji (M42) nie ma kolumn dodanych później: dostają `null`."""
     if table not in SCHEMAS:
         raise ValueError(f"nieznana tabela {table!r}")
     chosen = done_days(out) if days is None else [d for d in days if is_done(out, d)]
     paths = [out / table / f"{d.isoformat()}.parquet" for d in chosen]
     if not paths:
         return pl.DataFrame(schema=SCHEMAS[table])
-    return pl.concat([pl.read_parquet(p) for p in paths], how="vertical")
+    schema = SCHEMAS[table]
+
+    def conform(frame: pl.DataFrame) -> pl.DataFrame:
+        return frame.select(
+            pl.col(name).cast(kind) if name in frame.columns else pl.lit(None, kind).alias(name)
+            for name, kind in schema.items()
+        )
+
+    return pl.concat([conform(pl.read_parquet(p)) for p in paths], how="vertical")
 
 
 CHECK_EVERY_S = 600

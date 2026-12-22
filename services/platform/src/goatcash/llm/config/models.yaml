@@ -7,6 +7,13 @@
 # generator 0,03 (razem 0,15 USD/dzień). Narrator obniżony z 0,20 od wdrożenia po scaleniu
 # 12.12.2026 (ADR-0009 (45)): na stagingu wyczerpał budżet (11.12), a do limitu 10 USD
 # rozszerzenia zostało ok. 1 USD.
+#
+# Modele zapasowe (E10-3): rola może mieć `fallbacks: [model, …]` (kolejność prób po błędzie
+# dostawcy, otwartym wyłączniku albo braku budżetu na droższy model; budżet roli wspólny).
+# Model innego dostawcy niż główny wymaga jego dostawcy w bramce (`openai_compat`: zmienne
+# LLM_BACKUP_BASE_URL i LLM_BACKUP_API_KEY); bez niego jest pomijany. Dziś żadna rola nie ma
+# modelu zapasowego: wybór dostawcy, konto i klucz należą do właściciela (twardy stop: koszt),
+# `docs/produkt/stan/05.md`.
 version: 1
 models:
   claude-haiku-5-5:

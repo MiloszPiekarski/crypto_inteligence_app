@@ -288,39 +288,45 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                 <StanBrakDanych powod="Dla wybranego źródła nie ma jeszcze koszyków kalibracji żadnego agenta." />
               )}
               {blok && blok.by_regime.length > 0 ? (
-                <table data-testid="tabela-rezimow">
-                  <caption>
-                    Jak wypada model {wybrany ? agent(wybrany.nazwa) : ""} w różnych stanach rynku.
-                    Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE: średni
-                    rozjazd między podaną szansą a tym, jak często cena rosła (niżej lepiej).
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Stan rynku</th>
-                      <th scope="col" className="do-prawej">
-                        Prognoz
-                      </th>
-                      <th scope="col" className="do-prawej">
-                        Brier
-                      </th>
-                      <th scope="col" className="do-prawej">
-                        ECE
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {blok.by_regime.map((r) => (
-                      <tr key={r.regime}>
-                        <th scope="row">{rezim(r.regime)}</th>
-                        <td className="do-prawej liczby">{liczba(r.n, 0, true)}</td>
-                        <td className="do-prawej liczby">
-                          {wartosc(r.brier, (x) => liczba(x, 4))}
-                        </td>
-                        <td className="do-prawej liczby">{wartosc(r.ece, (x) => liczba(x, 3))}</td>
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
+                <section className="przewijanie" tabIndex={0} aria-label="Stany rynku, przewijane">
+                  <table data-testid="tabela-rezimow">
+                    <caption>
+                      Jak wypada model {wybrany ? agent(wybrany.nazwa) : ""} w różnych stanach
+                      rynku. Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE:
+                      średni rozjazd między podaną szansą a tym, jak często cena rosła (niżej
+                      lepiej).
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Stan rynku</th>
+                        <th scope="col" className="do-prawej">
+                          Prognoz
+                        </th>
+                        <th scope="col" className="do-prawej">
+                          Brier
+                        </th>
+                        <th scope="col" className="do-prawej">
+                          ECE
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {blok.by_regime.map((r) => (
+                        <tr key={r.regime}>
+                          <th scope="row">{rezim(r.regime)}</th>
+                          <td className="do-prawej liczby">{liczba(r.n, 0, true)}</td>
+                          <td className="do-prawej liczby">
+                            {wartosc(r.brier, (x) => liczba(x, 4))}
+                          </td>
+                          <td className="do-prawej liczby">
+                            {wartosc(r.ece, (x) => liczba(x, 3))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
               ) : null}
             </section>
             <section

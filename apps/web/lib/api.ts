@@ -304,6 +304,13 @@ export function ustawBlokadeApi(id: string, blocked: boolean, konto: DaneKonta) 
   );
 }
 
+/** Status jakości danych giełd (administrator; karta E6 pkt 9). */
+export function pobierzDqAdmin(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/dq", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
 /** Strona dziennika audytu (najnowsze najpierw); `przed` = kursor `before`. */
 export function pobierzAudyt(przed: number | undefined, limit: number, konto: DaneKonta) {
   return wywolaj(() =>
@@ -369,6 +376,11 @@ export const pobierzSygnaly = cache(() => wywolaj(() => klient().GET("/v1/signal
 // Tryb cienia (S16, decyzja S34): hipotezy kierunkowe w obserwacji, bez sygnałów
 export const pobierzTrybCienia = cache(() =>
   wywolaj(() => klient().GET("/v1/signals/shadow", odczyt())),
+);
+
+// Dziennik kontraktów z datą wygaśnięcia (S26b): sygnały zapisane przed faktem i rozliczone
+export const pobierzDziennikKwartalny = cache(() =>
+  wywolaj(() => klient().GET("/v1/signals/quarterly-ledger", odczyt())),
 );
 
 // Mózg AI, krok M1 (decyzja M39): stan zbierania danych z giełd na żywo
