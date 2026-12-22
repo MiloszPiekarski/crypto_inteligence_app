@@ -12,6 +12,7 @@ import pytest
 
 from goatcash.brain.api import (
     EnsembleConfig,
+    ScanParams,
     StudyConfig,
     difference_lower_bound,
     regime_labels,
@@ -65,7 +66,7 @@ def test_study_runs_end_to_end_on_random_walk_without_inventing_edge() -> None:
         ensemble=EnsembleConfig(n_models=5, rounds=40, min_data_in_leaf=20),
     )
     out = study_family(df, cfg)
-    assert out["candidates"] >= out["episodes"] > 0
+    assert out["candidates_raw"] >= out["candidates"] >= out["episodes"] > 0
     assert out["status"] == "ok", out  # cała ścieżka: zespół, ACI, dowód
     assert out["train"] >= 200
     assert 0.6 <= out["coverage_80"] <= 0.95  # ACI na małej próbie wokół 80%
@@ -121,3 +122,19 @@ def test_regime_bounds_come_only_from_training() -> None:
     assert labels == ["niska", "średnia", "wysoka", "brak"]
     # okno dowodu przesunięte w górę nie zmienia granic (wszystko „wysoka”)
     assert set(regime_labels(train, proof[:3] + 10).tolist()) == {"wysoka"}
+
+
+def test_study_applies_cost_floor_and_reports_rejected() -> None:
+    """M57 w badaniu: kandydaci przed progiem są liczeni, a próg 0 R odrzuca wszystkich."""
+    df = candles(3, 2)
+    cfg = StudyConfig(
+        family="mean_reversion",
+        t_calib=T0 + 1 * 1440 * M,
+        t_proof=T0 + 2 * 1440 * M,
+        embargo_ms=3_600_000,
+        scan_params=ScanParams(max_cost_r=0.0),
+    )
+    out = study_family(df, cfg)
+    assert out["candidates_raw"] > 0
+    assert out["candidates"] == 0
+    assert out["status"] == "brak epizodów"

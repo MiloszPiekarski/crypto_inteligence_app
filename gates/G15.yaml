@@ -30,8 +30,16 @@ checks:
   - id: runbooks
     name: "runbooki incydentów: wyciek klucza, awaria giełdy przy pozycjach bota, przeciążenie, błędne dane, koszt LLM; sekcje i istniejące ścieżki (E15-9)"
     run: make -s runbooks-test
+  - id: degradation
+    name: "degradacja (Toxiproxy): awaria Valkey (odmowa, opóźnienie 3 s, wiszenie, zerwanie) i Postgresa: zachowanie z tabeli degradacji, odpowiedź < 2 s, powrót bez restartu (E15-6)"
+    run: make -s degradation-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+  - id: load-smoke
+    name: "k6 profil smoke skryptu beta × 10 na lokalnym API: p95 z cache ≤ 300 ms i bez ≤ 1 s, 0 odpowiedzi 5xx i 429, 100% sprawdzeń (skrypt E15-5; NF-02 na stagingu w bloku evidence)"
+    run: make -s load-smoke-test
   - id: pr2-niezrobione
-    name: "PR 2 rozmowy 09 niezrobiony: pełny ZAP i testy ręczne, k6 beta × 10 i 24 h, tabela degradacji z pomiarem, ćwiczenie DR (RTO, RPO), usunięcie konta po 30 dniach; bramka niezaliczalna do tego czasu"
+    name: "PR 2 rozmowy 09 niezrobiony: pełny ZAP i testy ręczne, k6 beta × 10 i 24 h na stagingu, ćwiczenie DR (RTO, RPO), usunięcie konta po 30 dniach; bramka niezaliczalna do tego czasu"
     run: "echo 'G15: brak sprawdzeń z PR 2 (ZAP, k6, degradacja, DR): docs/produkt/stan/09.md' >&2; exit 1"
 reports:
   - docs/gates/G15.md
