@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-21
+**Ostatnia aktualizacja:** 2026-12-22
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -284,6 +284,15 @@ okna z embargiem, zasada 8 z rodzinnym α = 0,005 (M53), badanie rodzin na histo
 i jedna próba na zamrożonym okresie (M54), `gates/G20c.yaml`. Dalej po scaleniu #459
 i kolejnego PR: wdrożenie, `lab-report` (G20b), `brain-study`, potem `brain-frozen` (G20c).
 G20a domykamy 24.12.2026 raportem tygodnia.
+**22.12.2026:** scalone #459 (M43, M2, M3 kod, `G20b.yaml`, `G20c.yaml`) i #473 (cel shorta
+≤ 0 w wybiciu z trendem). `lab-report` 50997858343 na `main` `80e083e5`: obie strategie
+odniesienia tracą po kosztach w każdym roku, na obu giełdach i każdej parze (raport
+`docs/gates/G20b.md`; dowód `G20b.passed.json` po scaleniu raportu: CI na `main`, potem nowy
+`lab-report`). `brain-study` 50970230729: 0 z 321 podzbiorów odrzuconych przez Holma, przyczyna
+w koszcie względem stopu 2×ATR(60) na 1 min i w etykiecie carry bez fundingu
+(`docs/mozg-ai/brain-study-2026-12-22.md`, decyzja M56: bez `brain-frozen`, dopóki walk-forward
+nie da kandydata). Decyzja M57: funding w etykiecie, skaner odrzuca okazje z kosztem > 0,25 R.
+Dalej: scalenie, wdrożenie, nowy `brain-study`.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

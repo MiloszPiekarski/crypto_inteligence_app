@@ -20,12 +20,15 @@ from goatcash.brain.api import (
     KNOWN_AFTER_MS,
     Candidate,
     Costs,
+    FundingRates,
     MinuteBars,
     RLabel,
+    ScanParams,
     episodes,
     label_episodes,
     label_r,
     scan,
+    scan_all,
 )
 
 M = 60_000
@@ -46,6 +49,43 @@ def cand(side: Side = "long", stop: float = 95.0, target_r: float = 2.0, n: int 
 
 
 FLAT = (100.0, 100.0, 100.0, 100.0)
+
+
+def funding_at(*items: tuple[int, float]) -> FundingRates:
+    return FundingRates(
+        np.array([T0 + m * M for m, _ in items], dtype=np.int64),
+        np.array([r for _, r in items], dtype=np.float64),
+    )
+
+
+def test_funding_in_label_long_pays_short_receives() -> None:
+    """M57, policzone ręcznie. Wejście na otwarciu minuty 2, wyjście czasem po minucie 6.
+    Rozliczenia: minuta 2 (chwila wejścia, poza pozycją), 3 (stawka 0,001, otwarcie 102),
+    6 (−0,0005, otwarcie 104), 7 (po wyjściu, poza). Ryzyko 5 na jednostkę."""
+    rows = [FLAT, FLAT, FLAT, (102, 102, 102, 102), FLAT, FLAT, (104, 104, 104, 104)]
+    rows += [FLAT] * 3
+    rates = funding_at((2, 0.01), (3, 0.001), (6, -0.0005), (7, 0.01))
+    long = label_r(bars_of(rows), cand(n=5), NO_COST, funding=rates)
+    assert long.reason == "time"
+    expected = (-0.001 * 102 + 0.0005 * 104) / 5
+    assert long.funding_r == pytest.approx(expected, abs=1e-12)
+    assert long.r_net == pytest.approx(long.r_gross + expected, abs=1e-12)
+    short = label_r(bars_of(rows), cand("short", stop=105.0, n=5), NO_COST, funding=rates)
+    assert short.funding_r == pytest.approx(-expected, abs=1e-12)
+    assert label_r(bars_of(rows), cand(n=5), NO_COST).funding_r == 0.0
+
+
+def test_funding_counts_settlement_at_exit_minute_start() -> None:
+    """Stop dotknięty w minucie 4: rozliczenie na jej początku jeszcze obciąża pozycję."""
+    rows = [FLAT, FLAT, FLAT, FLAT, (100, 100, 94, 95)] + [FLAT] * 3
+    lab = label_r(bars_of(rows), cand(n=5), NO_COST, funding=funding_at((4, 0.002), (5, 0.5)))
+    assert (lab.reason, lab.exit_ms) == ("stop", T0 + 4 * M)
+    assert lab.funding_r == pytest.approx(-0.002 * 100 / 5, abs=1e-12)
+
+
+def test_funding_rates_reject_unsorted() -> None:
+    with pytest.raises(ValueError, match="nieposortowane"):
+        FundingRates(np.array([2, 1], dtype=np.int64), np.array([0.0, 0.0]))
 
 
 def test_l01_target_hit_needs_trade_through() -> None:
@@ -247,12 +287,61 @@ def test_scanners_find_breakout_and_reversion_and_no_look_ahead() -> None:
 def test_carry_uses_last_known_funding() -> None:
     df = candles(400, 3)
     funding = pl.DataFrame({"ts_ms": [T0 + 100 * M, T0 + 300 * M], "value": [0.001, 0.0001]})
-    found = [c for c in scan(df, perp=True, funding=funding) if c.family == "carry"]
+    # logika rodziny bez progu kosztu (syntetyczne świece mają mały ATR); próg: test niżej
+    free = ScanParams(max_cost_r=math.inf)
+    found = [c for c in scan(df, perp=True, funding=funding, params=free) if c.family == "carry"]
     assert found
     assert all(c.side == "short" for c in found)
     assert min(c.decided_ms for c in found) >= T0 + 100 * M
     assert max(c.decided_ms for c in found) < T0 + 300 * M + M  # po zmianie stawki koniec
-    assert not [c for c in scan(df, perp=False, funding=funding) if c.family == "carry"]
+    assert not [
+        c for c in scan(df, perp=False, funding=funding, params=free) if c.family == "carry"
+    ]
+
+
+def test_carry_stop_scales_with_holding_horizon() -> None:
+    """M58: stop carry = sigma × ATR(60) × √(limit w minutach); ATR liczony tu niezależnie
+    (średnia prawdziwego zakresu z 60 minut ≤ minuta decyzji)."""
+    df = candles(400, 4)
+    funding = pl.DataFrame({"ts_ms": [T0], "value": [-0.001]})
+    p = ScanParams(carry_stop_sigma=0.7, carry_minutes=300)
+    found = [c for c in scan_all(df, perp=True, funding=funding, params=p) if c.family == "carry"]
+    assert found
+    rows = df.sort("ts_ms").rows(named=True)
+    for c in found:
+        i = next(k for k, r in enumerate(rows) if r["known_at_ms"] == c.decided_ms)
+        trs: list[float] = []
+        for k in range(i - 59, i + 1):
+            r = rows[k]
+            tr = float(r["high"] - r["low"])
+            if k > 0:  # pierwsza minuta bez poprzedniego zamknięcia: sam zakres świecy
+                prev = float(rows[k - 1]["close"])
+                tr = max(tr, abs(r["high"] - prev), abs(r["low"] - prev))
+            trs.append(tr)
+        atr = sum(trs) / 60
+        assert c.side == "long"  # ujemna stawka: long zbiera funding
+        assert c.reference - c.stop == pytest.approx(0.7 * atr * math.sqrt(300), rel=1e-9)
+
+
+@settings(max_examples=25, deadline=None)
+@given(seed=st.integers(0, 10_000), max_cost_r=st.sampled_from([0.1, 0.25, 0.5, 1.0]))
+def test_scan_drops_candidates_whose_cost_exceeds_limit(seed: int, max_cost_r: float) -> None:
+    """M57: każdy kandydat spełnia koszt ≤ max_cost_r × ryzyko (ceny z chwili decyzji),
+    a odrzuceni to dokładnie ci, którzy limitu nie spełniają (reszta bez zmian)."""
+    df = candles(1600, seed, shock_at=1500, shock=0.02)
+    funding = pl.DataFrame({"ts_ms": [T0 + 100 * M], "value": [0.001]})
+    free = ScanParams(max_cost_r=math.inf)
+    capped = ScanParams(max_cost_r=max_cost_r)
+    everything = scan(df, perp=True, funding=funding, params=free)
+    kept = scan(df, perp=True, funding=funding, params=capped)
+    expected = [
+        c
+        for c in everything
+        if capped.round_trip_cost * c.reference <= max_cost_r * abs(c.reference - c.stop)
+    ]
+    assert kept == expected
+    if max_cost_r <= 0.25:  # wąskie stopy z ATR minutowego naprawdę odpadają
+        assert len(kept) < len(everything)
 
 
 def test_episodes_one_per_family_until_settled() -> None:
