@@ -237,10 +237,22 @@ derivatives-test: ## Derywaty: stronicowanie Bybit i OKX, zapis od ostatniej war
 	uv run pytest --no-cov -m "db or not db" services/platform/tests/marketdata/test_derivatives.py services/platform/tests/signals/test_signals_model.py -k "derivative or bybit or okx or job or postgres"
 
 derivatives-alerts-unit-test: ## Derywaty i powiadomienia bez bazy (adaptery na atrapie API, cechy point-in-time, kolejka w pamięci; G19c także na macOS)
-	uv run pytest --no-cov services/platform/tests/marketdata/test_derivatives.py services/platform/tests/alerts
+	uv run pytest --no-cov services/platform/tests/marketdata/test_derivatives.py services/platform/tests/alerts/test_alerts_notify.py
 
 alerts-test: ## Powiadomienia: podwójne zdarzenie i restart = jedno powiadomienie, token poza błędami, kolejka na Postgresie, migracja 0011 (G19c)
-	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts services/platform/tests/migrations/test_migration_0011.py
+	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts/test_alerts_notify.py services/platform/tests/migrations/test_migration_0011.py
+
+# E13 (rozmowa 08 ścieżki produktu): alerty użytkowników, bramka G13 (gates/G13.yaml)
+.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test
+
+alerts-rules-test: ## Alerty E13: tabela przypadków każdego typu reguły z histerezą, właściwości ewaluatora (G13)
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_rules.py
+
+alerts-delivery-test: ## Alerty E13: dokładnie raz w pamięci (podwójne zdarzenie, awaria workera, test właściwości), awaria kanału, kanały na atrapie HTTP (G13, F-27)
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py
+
+alerts-db-test: ## Alerty E13 na Postgresie: dokładnie raz przy dwóch workerach i restarcie w trakcie wysyłki, wyłączenie kanału, migracja 0026 (G13, F-27)
+	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py
 
 backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"
