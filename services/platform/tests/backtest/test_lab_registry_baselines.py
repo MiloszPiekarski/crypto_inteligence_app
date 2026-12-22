@@ -173,6 +173,42 @@ def test_trend_breakout_time_exit_and_spot_has_no_short() -> None:
     assert res.fills == []  # wybicie w dół na spocie: brak shortu
 
 
+def test_trend_breakout_skips_short_when_target_below_zero() -> None:
+    """Regresja lab-report 50969477445: wybicie w dół z okna 10–100 do 9 daje cel
+    9 − 2 × 91 < 0. Bez wejścia i bez wyjątku; kolejne wybicie z ważnym celem gra normalnie."""
+    bars = [bar(i, 50, 100, 10, 50 - i * 0.0001) for i in range(30)]
+    bars += [bar(30, 12, 12, 9, 9)]
+    bars += [bar(31 + i, 9, 9, 9, 9) for i in range(3)]
+    strat = TrendBreakout(BTC, risk=D(100), lookback=10, trend=20, max_bars=50)
+    res = MinuteEngine(FEES, sqrt_params=PARAMS).run(bars, strat)
+    assert res.fills == []
+    assert strat.state.opened_bar is None
+    assert strat.state.oco == 0
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    moves=st.lists(st.floats(-0.95, 3.0, allow_nan=False), min_size=40, max_size=160),
+    wick=st.floats(0.0, 0.9, allow_nan=False),
+)
+def test_baselines_never_raise_on_any_positive_bars(moves: list[float], wick: float) -> None:
+    """Dowolne dodatnie świece (krachy do −95%, rajdy ×4, długie knoty): strategie odniesienia
+    nie przerywają przebiegu, a każde wypełnienie ma dodatnią cenę."""
+    price, bars = 100.0, list[Bar]()
+    for i, move in enumerate(moves):
+        close = max(price * (1 + move), 1e-6)
+        high = max(price, close) * (1 + wick)
+        low = max(min(price, close) * (1 - wick), 1e-7)
+        bars.append(bar(i, round(price, 8), round(high, 8), round(low, 8), round(close, 8)))
+        price = close
+    for strat in (
+        TrendBreakout(BTC, risk=D(100), lookback=5, trend=10, max_bars=20),
+        MeanReversion(BTC, risk=D(100), lookback=10, entry_z=1.0, stop_z=1.0, max_bars=20),
+    ):
+        res = MinuteEngine(FEES, sqrt_params=PARAMS).run(bars, strat)
+        assert all(f.fill.price > 0 for f in res.fills)
+
+
 def test_mean_reversion_buys_spike_down_and_exits_at_mean() -> None:
     calm = [bar(i, 100, 100.5, 99.5, 100 + (0.2 if i % 2 else -0.2)) for i in range(40)]
     spike = [bar(40, 100, 100, 96, 96.5)]

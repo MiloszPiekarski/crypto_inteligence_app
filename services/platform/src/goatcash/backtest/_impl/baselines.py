@@ -40,7 +40,14 @@ def _bracket(  # noqa: PLR0913, PLR0917
     stop: Decimal,
     target: Decimal,
     state: _State,
-) -> None:
+) -> bool:
+    """Wejście z OCO (stop i cel); bez wejścia, gdy któraś cena wyjścia nie jest dodatnia.
+
+    Przy wybiciu w dół o zakresie większym niż połowa ceny (pierwsze minuty notowań, krach)
+    cel 2 R wypada poniżej zera: takiego układu nie da się zagrać, więc go pomijamy zamiast
+    przerywać przebieg (lab-report 50969477445, 22.12.2026)."""
+    if stop <= 0 or target <= 0:
+        return False
     state.oco += 1
     group = f"{inst.symbol}-{state.oco}"
     entry_side = "buy" if long else "sell"
@@ -54,6 +61,7 @@ def _bracket(  # noqa: PLR0913, PLR0917
             Order(inst, exit_side, "limit", qty, target, oco=group, reduce_only=True, tag="cel")
         ),
     ]
+    return True
 
 
 def _manage(ctx: Context, inst: Instrument, state: _State, n: int, max_bars: int) -> bool:
@@ -183,8 +191,8 @@ class TrendBreakout:
         if dist <= 0:
             return
         target = close + dist * self.target_r if long else close - dist * self.target_r
-        _bracket(ctx, self.instrument, long, self.risk / dist, stop, target, self.state)
-        self.state.opened_bar = self.n
+        if _bracket(ctx, self.instrument, long, self.risk / dist, stop, target, self.state):
+            self.state.opened_bar = self.n
 
 
 @dataclass(slots=True)
@@ -225,7 +233,7 @@ class MeanReversion:
         offset = Decimal(str(round(self.stop_z * sd, 12)))
         stop = close - offset if long else close + offset
         target = Decimal(str(round(mean, 12)))
-        if stop <= 0 or offset <= 0:
+        if offset <= 0:
             return
-        _bracket(ctx, self.instrument, long, self.risk / offset, stop, target, self.state)
-        self.state.opened_bar = self.n
+        if _bracket(ctx, self.instrument, long, self.risk / offset, stop, target, self.state):
+            self.state.opened_bar = self.n
