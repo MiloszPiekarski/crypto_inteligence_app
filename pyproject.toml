@@ -34,6 +34,7 @@ dev = [
   "pyright>=1.1.400",
   "pytest>=8.4",
   "pytest-cov>=7.0",
+  "pytest-xdist>=3.6",
   "hypothesis>=6.140",
   "import-linter>=2.4",
   "pre-commit>=4.3",
