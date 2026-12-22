@@ -37,10 +37,13 @@ from goatcash.backtest.api import Trial, TrialRegistry, code_hash, module_source
 from goatcash.brain._impl.evidence import holm_decisions
 from goatcash.brain._impl.scanners import FAMILIES, ScanParams, scan_all
 from goatcash.brain._impl.study import (
+    FamilyEpisodes,
     StudyConfig,
     decision_dict,
+    evaluate_episodes,
+    family_episodes,
+    pool_episodes,
     stat_from_dict,
-    study_family,
 )
 
 DAY_MS = 86_400_000
@@ -120,7 +123,10 @@ def study_pair(  # noqa: PLR0913, PLR0917
     code: str,
     *,
     frozen: bool = False,
+    collect: dict[str, list[FamilyEpisodes]] | None = None,
 ) -> dict[str, Any]:
+    """Badanie jednej pary; `collect`: rodziny, których epizody idą też do badania łącznego
+    (`--pooled`), dostają tu listę epizodów kolejnych par."""
     until = FROZEN_TO_MS if frozen else FROZEN_FROM_MS
     frame = load_candles(root, exchange, market, symbol, until_ms=until)
     before = frame.filter(pl.col("ts_ms") < FROZEN_FROM_MS)
@@ -141,11 +147,25 @@ def study_pair(  # noqa: PLR0913, PLR0917
         "frozen_from_ms": FROZEN_FROM_MS,
         "frozen_to_ms": FROZEN_TO_MS,
         "data_hash": digest,
+        "first_ms": first,
         "families": {},
     }
     pair_name = f"{exchange}-{market}-{symbol}"
     cands = None
     for family in families:
+        cfg = StudyConfig(
+            family=family,
+            t_calib=t_calib,
+            t_proof=t_proof,
+            embargo_ms=family_minutes(family, params) * 60_000,
+            perp=perp,
+        )
+        episodes: FamilyEpisodes | None = None
+        if collect is not None and family in collect:
+            if cands is None:
+                cands = scan_all(frame, perp=perp, funding=funding, params=params)
+            episodes = family_episodes(frame, cfg, funding, cands)
+            collect[family].append(episodes)
         trial_family = f"m3-frozen-{family}" if frozen else f"m3-{family}"
         if frozen:
             used = [e for e in registry.family(trial_family) if e["name"] == pair_name]
@@ -164,13 +184,6 @@ def study_pair(  # noqa: PLR0913, PLR0917
                 continue
         if cands is None:
             cands = scan_all(frame, perp=perp, funding=funding, params=params)
-        cfg = StudyConfig(
-            family=family,
-            t_calib=t_calib,
-            t_proof=t_proof,
-            embargo_ms=family_minutes(family, params) * 60_000,
-            perp=perp,
-        )
         trial = Trial(
             trial_family,
             pair_name,
@@ -180,8 +193,11 @@ def study_pair(  # noqa: PLR0913, PLR0917
             digest,
         )
 
-        def go(cfg: StudyConfig = cfg, cands: Any = cands) -> dict[str, Any]:
-            return study_family(frame, cfg, funding, cands)
+        def go(
+            cfg: StudyConfig = cfg, cands: Any = cands, episodes: Any = episodes
+        ) -> dict[str, Any]:
+            ep = episodes if episodes is not None else family_episodes(frame, cfg, funding, cands)
+            return evaluate_episodes(ep, cfg)
 
         def metrics(r: dict[str, Any]) -> dict[str, Any]:
             return dict(r)  # pełny wynik (lata, reżimy, podzbiory): do odtworzenia raportu
@@ -191,10 +207,105 @@ def study_pair(  # noqa: PLR0913, PLR0917
     return out
 
 
+def pooled_name(exchange: str, market: str) -> str:
+    return f"{exchange}-{market}-pooled"
+
+
+def pooled_allowed(
+    registry: TrialRegistry, families: Sequence[str], name: str, *, frozen: bool
+) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Rodziny do badania łącznego i powody odmowy (te same zasady co dla pary: na zamrożonym
+    okresie jedna próba i tylko po próbie walk-forward z ≥ 300 epizodami, M55, M56)."""
+    if not frozen:
+        return list(families), {}
+    allowed: list[str] = []
+    refused: dict[str, dict[str, Any]] = {}
+    for family in families:
+        used = [e for e in registry.family(f"m3-frozen-{family}") if e["name"] == name]
+        if used:
+            refused[family] = {
+                "status": "odrzucone: zamrożony okres już użyty (jedna próba)",
+                "first_result": used[0]["metrics"],
+                "first_trial": used[0]["n"],
+            }
+        elif not _walk_forward_ok(registry, family, name):
+            refused[family] = {
+                "status": f"odmowa: brak próby walk-forward z ≥ {MIN_WALK_FORWARD_EPISODES} "
+                "epizodami (próba na zamrożonym okresie niezużyta)"
+            }
+        else:
+            allowed.append(family)
+    return allowed, refused
+
+
+def study_pooled(  # noqa: PLR0913, PLR0917
+    collected: dict[str, list[FamilyEpisodes]],
+    refused: dict[str, dict[str, Any]],
+    pairs: dict[str, Any],
+    exchange: str,
+    market: str,
+    registry: TrialRegistry,
+    code: str,
+    *,
+    frozen: bool = False,
+) -> dict[str, Any]:
+    """Badanie łączne (M59): jeden zespół na rodzinę ze wszystkich par (karta M3: „zespół
+    20 modeli z jego rodziny setupów”). Okna na wspólnym kalendarzu od najwcześniejszej świecy
+    par do granicy zamrożenia (te same proporcje co dla pary: 60/80% walk-forward, 75% przy
+    zamrożonym okresie), więc trening żadnej pary nie widzi okresu dowodu innej."""
+    with_history = {k: v for k, v in pairs.items() if "error" not in v}
+    until = FROZEN_TO_MS if frozen else FROZEN_FROM_MS
+    out: dict[str, Any] = {"frozen": frozen, "families": dict(refused)}
+    if not with_history:
+        return {**out, "error": "brak par z historią"}
+    first = min(int(v["first_ms"]) for v in with_history.values())
+    span = FROZEN_FROM_MS - first
+    if frozen:
+        t_calib, t_proof = first + int(0.75 * span), FROZEN_FROM_MS
+    else:
+        t_calib, t_proof = first + int(0.6 * span), first + int(0.8 * span)
+    digest = hashlib.sha256(
+        "".join(f"{k}:{v['data_hash']};" for k, v in sorted(with_history.items())).encode()
+    ).hexdigest()
+    out.update(
+        data_hash=digest,
+        first_ms=first,
+        t_calib=t_calib,
+        t_proof=t_proof,
+        symbols=sorted(with_history),
+    )
+    params = ScanParams()
+    name = pooled_name(exchange, market)
+    for family, parts in collected.items():
+        cfg = StudyConfig(
+            family=family,
+            t_calib=t_calib,
+            t_proof=t_proof,
+            embargo_ms=family_minutes(family, params) * 60_000,
+            perp=market == "perp",
+        )
+        trial = Trial(
+            f"m3-frozen-{family}" if frozen else f"m3-{family}",
+            name,
+            {"min_agree": cfg.min_agree, "n_models": cfg.ensemble.n_models, "pairs": len(parts)},
+            (first, until),
+            code,
+            digest,
+        )
+
+        def go(cfg: StudyConfig = cfg, parts: Any = parts) -> dict[str, Any]:
+            return evaluate_episodes(pool_episodes(parts), cfg)
+
+        number, result = run_trial(registry, trial, go, dict)
+        out["families"][family] = {**result, "trial": number}
+    return out
+
+
 def apply_global_holm(report: dict[str, Any]) -> int:
     """Jeden Holm krokowy na wszystkie podzbiory przebiegu; zwraca ich liczbę."""
     refs: list[dict[str, Any]] = []
-    for pair in report["pairs"].values():
+    groups = [*report["pairs"].values(), *([report["pooled"]] if "pooled" in report else [])]
+    for pair in groups:
         for fam in pair.get("families", {}).values():
             refs += list(fam.get("subsets", []))
     decisions = holm_decisions([stat_from_dict(s["stat"]) for s in refs])
@@ -222,7 +333,11 @@ def render(report: dict[str, Any]) -> str:
         "| ---- | ------- | ------- | ------------ | -------- | - | --------- | ----- | -"
         " | ------ | --------- | ------------- |",
     ]
-    for pair, data in report["pairs"].items():
+    rows = list(report["pairs"].items())
+    if "pooled" in report:
+        n = len(report["pooled"].get("symbols", []))
+        rows.append((f"**wszystkie ({n}), badanie łączne**", report["pooled"]))
+    for pair, data in rows:
         if "error" in data:
             lines.append(f"| {pair} | — | {data['error']} | | | | | | | | | |")
             continue
@@ -299,6 +414,11 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--frozen", action="store_true", help="jedna próba na zamrożonym okresie (G20c)"
     )
+    parser.add_argument(
+        "--pooled",
+        action="store_true",
+        help="także badanie łączne: jeden zespół na rodzinę ze wszystkich par (M59)",
+    )
     args = parser.parse_args(argv)
     started = time.monotonic()
     registry = TrialRegistry(args.registry)
@@ -316,6 +436,13 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
         "frozen_to": datetime.fromtimestamp(FROZEN_TO_MS / 1000, tz=UTC).date().isoformat(),
         "pairs": {},
     }
+    collected: dict[str, list[FamilyEpisodes]] | None = None
+    refused: dict[str, dict[str, Any]] = {}
+    if args.pooled:
+        allowed, refused = pooled_allowed(
+            registry, args.families, pooled_name(args.exchange, args.market), frozen=args.frozen
+        )
+        collected = {family: [] for family in allowed}
     for symbol in symbols:
         try:
             report["pairs"][symbol] = study_pair(
@@ -327,10 +454,22 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
                 registry,
                 code,
                 frozen=args.frozen,
+                collect=collected,
             )
         except FileNotFoundError as exc:
             report["pairs"][symbol] = {"error": str(exc)}
         _write_atomic(out_file, report)  # po każdej parze: przerwany przebieg nie gubi wyniku
+    if collected is not None:
+        report["pooled"] = study_pooled(
+            collected,
+            refused,
+            report["pairs"],
+            args.exchange,
+            args.market,
+            registry,
+            code,
+            frozen=args.frozen,
+        )
     report["subsets"] = apply_global_holm(report)
     report["seconds"] = round(time.monotonic() - started, 1)
     report["registry_head"] = registry.head()  # do docs/gates/G20c.md (dowód jednej próby)
@@ -341,8 +480,7 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
     if not with_history:
         return 1
     if args.frozen:
-        fresh_ok = all(
-            f.get("status") == "ok" for p in with_history for f in p["families"].values()
-        )
+        groups = [*with_history, *([report["pooled"]] if "pooled" in report else [])]
+        fresh_ok = all(f.get("status") == "ok" for p in groups for f in p["families"].values())
         return 0 if fresh_ok else 1
     return 0

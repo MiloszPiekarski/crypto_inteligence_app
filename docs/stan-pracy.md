@@ -293,6 +293,18 @@ w koszcie względem stopu 2×ATR(60) na 1 min i w etykiecie carry bez fundingu
 (`docs/mozg-ai/brain-study-2026-12-22.md`, decyzja M56: bez `brain-frozen`, dopóki walk-forward
 nie da kandydata). Decyzja M57: funding w etykiecie, skaner odrzuca okazje z kosztem > 0,25 R.
 Dalej: scalenie, wdrożenie, nowy `brain-study`.
+**22.12.2026 wieczór:** scalony #475 (M57, M58, raport G20b). Dowód G20b zebrany: CI
+51133479919 na `d0acdcd6` (job „8 bramka G20b”) i `lab-report` 51150403105 na `59a59c56`
+(wynik jak w 50997858343: obie strategie odniesienia tracą w każdym roku i na obu giełdach).
+`G20b.passed.json` powstanie dopiero po dowodzie G20a (24.12; test kolejności dowodów
+Mózgu AI), w tym samym PR co G20a, razem z powrotem E20b i E20c na pełne bramki (niezależny
+recenzent). `brain-study` 51150732844 po M57 i M58: próg kosztu zmniejszył stratę powrotu do
+średniej i ściśnięcia o połowę (mediana ok. −0,22 R), wybicie bez zmian (−0,08 R), żadna para
+dodatnia, 0 z 322 podzbiorów odrzuconych; carry ma za mało epizodów na parę
+(`docs/mozg-ai/brain-study-2026-12-22-wieczor.md`). Decyzja M59: badanie łączne, jeden zespół
+na rodzinę ze wszystkich par, okna na wspólnym kalendarzu (`study --pooled`). Dalej: PR,
+scalenie, wdrożenie, `brain-study` z badaniem łącznym; bez kandydata: horyzont godzinowy,
+potem wejście zleceniem z limitem.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

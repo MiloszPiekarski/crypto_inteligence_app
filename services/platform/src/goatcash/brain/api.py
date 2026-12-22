@@ -55,7 +55,15 @@ from goatcash.brain._impl.scanners import (
     scan,
     scan_all,
 )
-from goatcash.brain._impl.study import StudyConfig, regime_labels, study_family
+from goatcash.brain._impl.study import (
+    FamilyEpisodes,
+    StudyConfig,
+    evaluate_episodes,
+    family_episodes,
+    pool_episodes,
+    regime_labels,
+    study_family,
+)
 from goatcash.brain._impl.windows import Windows, three_windows
 
 __all__ = [
@@ -76,6 +84,7 @@ __all__ = [
     "Decision",
     "EnsembleConfig",
     "EnsemblePrediction",
+    "FamilyEpisodes",
     "FamilyEvidence",
     "FundingRates",
     "Isotonic",
@@ -97,13 +106,16 @@ __all__ = [
     "difference_lower_bound",
     "difference_stat",
     "episodes",
+    "evaluate_episodes",
     "families_evidence",
+    "family_episodes",
     "holm_decisions",
     "holm_levels",
     "holm_reject",
     "label_episodes",
     "label_r",
     "lower_bound",
+    "pool_episodes",
     "regime_labels",
     "scan",
     "scan_all",

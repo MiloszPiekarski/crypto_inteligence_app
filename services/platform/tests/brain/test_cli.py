@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -27,13 +28,18 @@ def short_frozen(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "FROZEN_TO_MS", T0 + 110 * DAY)
 
 
-def write_history(
-    root: Path, symbol: str, days: int, seed: int, bump_after: int | None = None
+def write_history(  # noqa: PLR0913, PLR0917
+    root: Path,
+    symbol: str,
+    days: int,
+    seed: int,
+    bump_after: int | None = None,
+    start_day: int = 0,
 ) -> None:
     rng = np.random.default_rng(seed)
-    n = days * 1440
+    n = (days - start_day) * 1440
     close = 100 * np.exp(np.cumsum(rng.normal(0, 0.0015, n)))
-    ts = T0 + np.arange(n, dtype=np.int64) * M
+    ts = T0 + start_day * DAY + np.arange(n, dtype=np.int64) * M
     if bump_after is not None:  # zmiana cen od dnia `bump_after` (zamrożony okres)
         close = np.where(ts >= T0 + bump_after * DAY, close * 1.5, close)
     open_ = np.concatenate([[100.0], close[:-1]])
@@ -53,7 +59,7 @@ def write_history(
     frame.write_parquet(d / "all.parquet")
 
 
-def run(tmp: Path, *extra: str) -> tuple[int, dict[str, object]]:
+def run(tmp: Path, *extra: str) -> tuple[int, dict[str, Any]]:
     out = tmp / "out"
     args = ["--history-root", str(tmp), "--registry", str(tmp / "r.jsonl"), "--out-dir", str(out)]
     code = study_from_args([*args, *extra])
@@ -102,6 +108,68 @@ def test_frozen_requires_walk_forward_and_is_single_trial(tmp_path: Path) -> Non
     assert again["first_result"]["status"] == first["status"]  # type: ignore[index]
     assert len(reg.family("m3-frozen-breakout")) == 1
     assert rep["registry_head"] == reg.head()
+
+
+def _subsets(rep: dict[str, Any]) -> int:
+    groups = [*rep["pairs"].values(), rep.get("pooled", {})]
+    return sum(len(f.get("subsets", [])) for g in groups for f in g.get("families", {}).values())
+
+
+def test_pooled_study_uses_common_calendar_and_never_reads_frozen_period(tmp_path: Path) -> None:
+    """Badanie łączne (M59): jeden zespół na rodzinę z epizodów wszystkich par, okna od
+    najwcześniejszej świecy par (para B zaczyna się później), zamrożony okres nieczytany,
+    wpis w rejestrze pod nazwą `okx-perp-pooled`, podzbiory łączne w jednym Holmie."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    for root, bump in ((a, None), (b, 80)):
+        write_history(root, "AAA-USDT", 120, 1, bump_after=bump)
+        write_history(root, "BBB-USDT", 120, 2, bump_after=bump, start_day=20)
+    code_a, rep_a = run(a, "--families", "mean_reversion", "--pooled")
+    code_b, rep_b = run(b, "--families", "mean_reversion", "--pooled")
+    assert code_a == code_b == 0
+    pa, pb = rep_a["pooled"], rep_b["pooled"]
+    assert pa["families"] == pb["families"]
+    assert pa["data_hash"] == pb["data_hash"]
+    assert pa["symbols"] == ["AAA-USDT", "BBB-USDT"]
+    assert pa["first_ms"] == T0
+    assert pa["t_calib"] == T0 + int(0.6 * (cli.FROZEN_FROM_MS - T0))
+    assert pa["t_proof"] == T0 + int(0.8 * (cli.FROZEN_FROM_MS - T0))
+    fam = pa["families"]["mean_reversion"]
+    per_pair = [rep_a["pairs"][s]["families"]["mean_reversion"] for s in pa["symbols"]]
+    assert fam["pairs"] == 2
+    assert fam["episodes"] == sum(p["episodes"] for p in per_pair)
+    assert fam["candidates_raw"] == sum(p["candidates_raw"] for p in per_pair)
+    pooled = [e for e in TrialRegistry(a / "r.jsonl").entries() if e["name"] == "okx-perp-pooled"]
+    assert len(pooled) == 1
+    assert pooled[0]["family"] == "m3-mean_reversion"
+    assert pooled[0]["period"] == [T0, cli.FROZEN_FROM_MS]
+    assert rep_a["subsets"] == _subsets(rep_a)
+    assert "badanie łączne" in cli.render(rep_a)
+
+
+def test_pooled_frozen_requires_pooled_walk_forward_and_is_single_trial(tmp_path: Path) -> None:
+    write_history(tmp_path, "AAA-USDT", 120, 3)
+    write_history(tmp_path, "BBB-USDT", 120, 4)
+    reg = TrialRegistry(tmp_path / "r.jsonl")
+    # walk-forward pary nie otwiera próby łącznej: potrzebny wpis łączny z ≥ 300 epizodami
+    reg.record(
+        Trial("m3-breakout", "okx-perp-AAA-USDT", {}, (0, 1), "c", "d"), "ok", {"episodes": 300}
+    )
+    code, rep = run(tmp_path, "--frozen", "--pooled", "--families", "breakout")
+    assert code == 1
+    assert rep["pooled"]["families"]["breakout"]["status"].startswith("odmowa")
+    assert [e for e in reg.family("m3-frozen-breakout") if e["name"] == "okx-perp-pooled"] == []
+    reg.record(
+        Trial("m3-breakout", "okx-perp-pooled", {}, (0, 1), "c", "d"), "ok", {"episodes": 300}
+    )
+    run(tmp_path, "--frozen", "--pooled", "--families", "breakout")
+    used = [e for e in reg.family("m3-frozen-breakout") if e["name"] == "okx-perp-pooled"]
+    assert len(used) == 1
+    assert used[0]["period"] == [T0, cli.FROZEN_TO_MS]
+    code, rep = run(tmp_path, "--frozen", "--pooled", "--families", "breakout")
+    assert code == 1
+    assert rep["pooled"]["families"]["breakout"]["status"].startswith("odrzucone")
+    used = [e for e in reg.family("m3-frozen-breakout") if e["name"] == "okx-perp-pooled"]
+    assert len(used) == 1
 
 
 def test_cli_fails_without_history(tmp_path: Path) -> None:
