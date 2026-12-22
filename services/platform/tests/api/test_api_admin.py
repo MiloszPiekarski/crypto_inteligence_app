@@ -583,3 +583,55 @@ def test_me_id_matches_admin_list_and_audit_actor(env: Env) -> None:
     newest = c.get("/v1/admin/audit", headers=ROOT).json()["items"][0]
     assert newest["actor"] == me["id"]
     assert newest["target"] == str(bob)
+
+
+# --- podgląd DQ (karta E6 pkt 9; audyt końcowy rozmowy 02, F12) ------------------------------
+
+
+def test_admin_dq_worst_first_with_counts(env: Env) -> None:
+    r = env.client.get("/v1/admin/dq", headers=ROOT)
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert [i["status"] for i in body["items"]] == ["down", "stale", "degraded", "ok"]
+    assert body["counts"] == {"down": 1, "stale": 1, "degraded": 1, "ok": 1}
+    first = body["items"][0]
+    assert first == {
+        "exchange": "bybit",
+        "symbol": "ETHUSDT",
+        "kind": "spot",
+        "pair": "ETH/USDT",
+        "dataset": "candles_1h",
+        "status": "down",
+        "completeness": None,
+        "last_ts": "2026-12-21T12:00:00Z",
+        "updated_at": "2026-12-21T12:00:00Z",
+    }
+
+
+def test_admin_dq_unavailable_is_503_not_500() -> None:
+    class Broken:
+        def dq_rows(self) -> list[Any]:
+            raise OSError("baza niedostępna")
+
+    accounts = ad.store()
+    ad.make_admin(accounts)
+    app = admin_app(accounts, Broken())
+    assert ad.Api(app).get("/v1/admin/dq", headers=ROOT).status_code == 503
+    no_reader = admin_app(accounts, None)
+    no_reader.state.dq_reader = None
+    assert ad.Api(no_reader).get("/v1/admin/dq", headers=ROOT).status_code == 503
+
+
+def admin_app(accounts: Any, dq: Any) -> Any:
+    from api_data import clock, reader  # noqa: PLC0415
+
+    from goatcash.http_api.app import create_app  # noqa: PLC0415
+
+    return create_app(
+        reader(),
+        clock=clock,
+        verifier=ad.verifier(ad.JwksSource([KEYS])),
+        accounts=accounts,
+        dq_reader=dq,
+    )

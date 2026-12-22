@@ -1,7 +1,7 @@
 """Alerty E13, część 2: zdarzenia bez reguły (grupa, podsumowanie, system).
 
-Revision ID: 0027
-Poprzednia: 0026
+Revision ID: 0028
+Poprzednia: 0027
 Utworzono: 2026-12-21
 
 Ochrona przed zalewem (roadmapa E13, zakres 5) łączy wiele alertów jednego przebiegu w jedno
@@ -13,8 +13,8 @@ powiadomienie, podsumowanie dzienne (zakres 6) i wewnętrzne alerty o anomaliach
 
 from alembic import op
 
-revision = "0027"
-down_revision = "0026"
+revision = "0028"
+down_revision = "0027"
 branch_labels = None
 depends_on = None
 

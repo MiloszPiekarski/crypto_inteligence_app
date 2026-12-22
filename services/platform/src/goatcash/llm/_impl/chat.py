@@ -48,7 +48,7 @@ import json
 import math
 import re
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, Protocol
 
@@ -102,6 +102,9 @@ TOOL_LABELS: Mapping[str, str] = {
 }
 HOUR_MS = 3_600_000
 HISTORY_DAYS = 30
+# Świeca 1 h starsza niż tyle godzin (od jej początku) = dane cenowe nieaktualne (#267):
+# zamknięta świeca ma najwyżej 2 h od początku, więc 3 h to co najmniej jedna brakująca świeca.
+STALE_AFTER_H = 3
 MARKET_DAYS = 7
 MAIN_ASSET = "BTC"  # główne aktywo rynku (tło ruchu w `historia_ceny`)
 # Zastrzeżenie w danych `historia_ceny`: model może je przytoczyć (tekst jawny dla kontroli
@@ -320,6 +323,29 @@ def btc_correlation(bars: Sequence[HourBar], main: Sequence[HourBar]) -> float |
     return round(r, 2)
 
 
+def _period_text(window: Sequence[HourBar], last: HourBar) -> str:
+    """Okres zakresu ceny: „30 dni” przy pełnej historii, inaczej faktyczna liczba pełnych
+    dni od pierwszej świecy (najmniej 1), żeby szczyt i dołek nie udawały 30 dni (#268)."""
+    days = (last.ts_ms - window[0].ts_ms + HOUR_MS) // (24 * HOUR_MS)
+    return f"{HISTORY_DAYS} dni" if days >= HISTORY_DAYS else f"{max(days, 1)} dni"
+
+
+def stale_hours(bars: Sequence[HourBar], now_ms: int) -> int | None:
+    """Godziny od początku ostatniej świecy, gdy dane są nieaktualne (#267), inaczej None."""
+    if not bars:
+        return None
+    hours = (now_ms - bars[-1].ts_ms) // HOUR_MS
+    return int(hours) if hours > STALE_AFTER_H else None
+
+
+def stale_text(symbol: str, hours: int) -> str:
+    """Uwaga dopisywana do odpowiedzi czatu przez kod (nie przez model, #267)."""
+    return (
+        f"Uwaga: dane cenowe {symbol} są nieaktualne (ostatnia świeca 1 h sprzed {hours} h), "
+        "więc liczby z historii ceny mogą nie oddawać obecnego rynku."
+    )
+
+
 def price_stats(bars: Sequence[HourBar]) -> dict[str, Any] | None:
     """Przebieg ceny ze świec 1 h (rosnąco po czasie) z ostatnich `HISTORY_DAYS` dni od
     ostatniej świecy: zmiany 24 h, 7 i 30 dni, szczyt i dołek, odległość od szczytu, dni od
@@ -350,7 +376,8 @@ def price_stats(bars: Sequence[HourBar]) -> dict[str, Any] | None:
             {"okres": "30 dni", "zmiana_proc": _change(by_ts, last, HISTORY_DAYS * 24)},
         ],
         "zakres_30_dni": {
-            "okres": "30 dni",
+            # faktyczny okres przy historii krótszej niż 30 dni (#268), np. nowe aktywo
+            "okres": _period_text(window, last),
             "szczyt": _sig(top.high),
             "dołek": _sig(min(b.low for b in window)),
             "od_szczytu_proc": pct(last.close / top.high - 1) if top.high > 0 else None,
@@ -492,6 +519,10 @@ class ChatTools:
     _cache: dict[str, dict[str, Any] | None] = field(default_factory=dict[str, Any])
     # tło rynku (zmiana 24 h i 7 dni każdego aktywa): raz na pytanie
     _changes: dict[str, tuple[float | None, float | None]] | None = None
+    # chwila pytania w ms UTC (świeżość danych `historia_ceny`, #267); None: bez kontroli
+    now_ms: int | None = None
+    # aktywa z nieaktualną historią ceny → godziny od ostatniej świecy
+    stale: dict[str, int] = field(default_factory=dict[str, int])
 
     def definitions(self) -> list[dict[str, Any]]:
         return _definitions(self.symbols, self.agents)
@@ -588,6 +619,8 @@ class ChatTools:
             self._changes = {s: self._changes_of(s) for s in self.symbols}
         changes = self._changes
         self.assets |= {symbol, self.sources.quote}
+        if self.now_ms is not None and (hours := stale_hours(bars, self.now_ms)) is not None:
+            self.stale[symbol] = hours
         out: dict[str, Any] = {
             "narzędzie": "historia_ceny",
             "aktywo": {"symbol": symbol, "kwotowanie": self.sources.quote},
@@ -839,10 +872,14 @@ class Chat:
     validator: Validator
     symbols: Sequence[str]
     agents: Sequence[str]
+    # zegar w ms UTC do kontroli świeżości historii ceny (#267); None: bez kontroli
+    now_ms: Callable[[], int] | None = None
 
     def ask(self, question: str, sources: ChatSources, owner: str | None = None) -> ChatAnswer:
-        """`owner`: konto pytającego (osobny dzienny limit kosztu; do modelu nie trafia)."""
-        tools = ChatTools(sources, self.symbols, self.agents)
+        """`owner`: konto pytającego (osobny dzienny limit kosztu; do modelu nie trafia).
+        Odpowiedź z nieaktualnej historii ceny dostaje uwagę dopisaną przez kod (#267)."""
+        now = None if self.now_ms is None else self.now_ms()
+        tools = ChatTools(sources, self.symbols, self.agents, now_ms=now)
         conv = self.gateway.converse(
             ROLE,
             {"pytanie": question[:MAX_QUESTION]},
@@ -870,9 +907,10 @@ class Chat:
                 o.attempts,
             )
         links = tuple(dict.fromkeys(tools.refs[r] for r in o.value.evidence))
+        notes = [stale_text(sym, h) for sym, h in sorted(tools.stale.items())]
         return ChatAnswer(
             "answered",
-            o.value.answer,
+            " ".join([o.value.answer, *notes]),
             links,
             conv.steps,
             None,
