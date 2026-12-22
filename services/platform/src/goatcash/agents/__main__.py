@@ -88,6 +88,7 @@ class WorkerWiring:
     shadow_h2: Any = None  # H2Job (S18): H2 w trybie cienia, model miesiąca i decyzja 06:00
     shadow_h3: Any = None  # H3Job (S20): H3 w trybie cienia, decyzja 00:00 ze stablecoinów
     volatility: Any = None  # VolatilityJob (S27b, decyzja S47): prognoza wahań do 00:15
+    quarterly: Any = None  # QuarterlyLedgerJob (S26b): dziennik kontraktów z datą wygaśnięcia
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -169,6 +170,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         shadow_h2_job(signals, universe),
         shadow_h3_job(signals, universe),
         volatility_job(signals, universe),
+        quarterly_ledger_job(signals),
     )
 
 
@@ -300,6 +302,47 @@ def volatility_job(signals: Any, universe: list[Any]) -> Any:
         PostgresH2Data(conn),
         [p.base for p in universe],
         quote=load_universe().quote.symbol,
+    )
+
+
+def quarterly_ledger_job(signals: Any) -> Any:
+    """Dziennik sygnałów „kontrakt z datą wygaśnięcia” (S26b) na połączeniu dziennika sygnałów:
+    zapis pierwszego sygnału każdego kontraktu (przed faktem) i rozliczenie po wygaśnięciu."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        PostgresQuarterlyLedger,
+        PostgresQuarterlyReader,
+        QuarterlyLedgerJob,
+        load_quarterlies,
+    )
+
+    try:
+        cfgs = load_quarterlies()
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: dziennik kwartalny wyłączony")
+        return None
+    conn = signals.store.connection
+    return QuarterlyLedgerJob(
+        cfgs,
+        PostgresQuarterlyReader.on(conn),
+        PostgresQuarterlyLedger(conn),
+        quote=load_universe().quote.symbol,
+    )
+
+
+def quarterly_step(w: WorkerWiring, now: int) -> None:
+    """Dziennik kwartalny (S26b): błąd nie blokuje sygnałów; zapis jest idempotentny, a
+    rozliczenie wraca w następnej godzinie."""
+    if w.quarterly is None:
+        return
+    try:
+        r = w.quarterly.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: dziennik kwartalny")
+        return
+    print(
+        f"worker: dziennik kwartalny: zapisane {r.recorded}, rozliczone {r.settled}, "
+        f"bez cen (void) {r.voided}, błędy: {'; '.join(r.failed) or 'nie'}"
     )
 
 
@@ -510,6 +553,11 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
     )
     last_settle = 0.0
     schedule = SignalSchedule()
+    # E13 (rozmowa 08): alerty użytkowników co przebieg pętli, tylko z GOATCASH_ALERTS_ENABLED=1
+    # i kontem goatcash_alerts (goatcash.alerts, job.py); domyślnie wyłączone
+    from goatcash.alerts.api import alerts_job_from_env  # noqa: PLC0415
+
+    alerts = alerts_job_from_env()
     while not stop["now"]:
         features.step(block_ms=1000)
         relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
@@ -525,6 +573,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
         now = int(time.time() * 1000)
+        alerts_step(alerts, now)
         if w.signals is not None and schedule.due(now):
             try:
                 res = w.signals.run(now)
@@ -539,6 +588,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 shadow_h2_step(w, int(time.time() * 1000))
                 shadow_h3_step(w, int(time.time() * 1000))
                 volatility_step(w, int(time.time() * 1000))
+                quarterly_step(w, int(time.time() * 1000))
                 notify_step(w, now)
                 if carry_ok:
                     schedule.done(now)
@@ -553,6 +603,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 shadow_h2_step(w, int(time.time() * 1000))
                 shadow_h3_step(w, int(time.time() * 1000))
                 volatility_step(w, int(time.time() * 1000))
+                quarterly_step(w, int(time.time() * 1000))
         else:
             if w.forecasts is not None and w.forecasts.retry_due(now):
                 forecast_step(w, now)  # pary bez świecy decyzji: ponowienie (S14, W3)
@@ -677,6 +728,13 @@ class SignalSchedule:
         self.next_try_ms = now_ms + SIGNALS_RETRY_MS
 
 
+def alerts_step(job: Any, now_ms: int) -> None:
+    """Alerty użytkowników E13 (rozmowa 08): przebieg reguł najwyżej co 30 s i wysyłka; błędy
+    łapie samo zadanie. Bez flagi `GOATCASH_ALERTS_ENABLED=1` zadania nie ma (None)."""
+    if job is not None:
+        job.tick(now_ms, clock=lambda: int(time.time() * 1000))
+
+
 def notify_step(w: WorkerWiring, now_ms: int) -> None:
     """Powiadomienia E19c: kolejka ze stanu bazy (sygnały nierozliczone i zamknięte w ostatnich
     48 h; klucz zdarzenia jest idempotentny, więc awaria między zapisem sygnału a kolejką nie
@@ -686,6 +744,7 @@ def notify_step(w: WorkerWiring, now_ms: int) -> None:
         deliver,
         enqueue_brief,
         enqueue_carry,
+        enqueue_quarterly,
         enqueue_signals,
         sender_from_env,
     )
@@ -701,6 +760,8 @@ def notify_step(w: WorkerWiring, now_ms: int) -> None:
             if max(c.as_of_ms, c.closed_ms or 0) >= now_ms - NOTIFY_LOOKBACK_MS
         ]
         queued += enqueue_carry(w.notifications, recent)
+    if w.quarterly is not None:
+        queued += enqueue_quarterly(w.notifications, w.quarterly.store.entries(50), now_ms)
     enabled = len(w.signals.types.enabled)
     queued += int(
         enqueue_brief(
@@ -719,7 +780,6 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
     `goatcash_worker` (`narratives`: SELECT i INSERT), odczyt ocen i dowodów tylko do odczytu:
     trzy połączenia (`WORKER_DB_CONNECTIONS`). Konstrukcja nie łączy się z bazą (połączenia
     przy pierwszym użyciu)."""
-    import redis  # noqa: PLC0415
 
     from goatcash.agents._impl.reader import PostgresAnalysisReader  # noqa: PLC0415
     from goatcash.fusion.api import PostgresAssessmentReader  # noqa: PLC0415
@@ -729,9 +789,11 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
         Narrator,
         PostgresNarrativeStore,
         ValkeyGuard,
+        backups_from_env,
         load_config,
         provider_from_env,
         universe_validator,
+        valkey_client,
     )
     from goatcash.marketdata.api import load_universe  # noqa: PLC0415
 
@@ -740,12 +802,13 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
         "worker: narracje "
         + ("z modelem językowym" if provider is not None else "z szablonów (brak klucza LLM)")
     )
-    client = redis.Redis.from_url(valkey_url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    # budżet LLM narracji: limit czasu i bez ponowień redis-py (#461; brak Valkey = szablon)
+    client = valkey_client(valkey_url, timeout_s=2.0)
     u = load_universe()
     analysis = PostgresAnalysisReader.from_url(url)
     job = NarrationJob(
         narrator=Narrator(
-            Gateway(provider, load_config(), ValkeyGuard(client)),  # pyright: ignore[reportArgumentType]
+            Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env()),
             universe_validator(),
         ),
         store=PostgresNarrativeStore.from_url(url, read_only=False),

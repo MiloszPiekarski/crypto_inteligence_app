@@ -25,6 +25,12 @@ checks:
   - id: web-a11y
     name: "axe: 0 naruszeń critical i serious na każdym widoku i stanie (NF-06)"
     run: make -s web-a11y-test
+  - id: web-animations
+    name: "animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza CSS i ECharts (NF-06)"
+    run: make -s web-animations-test
+  - id: web-kino-scena
+    name: "scena: renderer programowy (bez GPU) daje tryb bez WebGL, z GPU cząstki; bez kozy nad granią (E12-10, P20)"
+    run: make -s web-kino-scena-test
   - id: web-browsers
     name: "zadania kluczowe, axe i PWA w Firefox, WebKit, Pixel 7 i iPhone 15 (E12-8, F-26)"
     run: make -s web-browsers-e2e-test

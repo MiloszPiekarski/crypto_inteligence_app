@@ -460,7 +460,9 @@ def test_admin_without_account_store_is_503() -> None:
 
 # --- macierz autoryzacji (tabela „Testy” karty E6) -------------------------------------------
 
-AUTH_PREFIXES = ("/v1/me", "/v1/admin", "/v1/chat", "/v1/strategy-drafts")
+AUTH_PREFIXES = ("/v1/me", "/v1/admin", "/v1/chat", "/v1/strategy-drafts", "/v1/alerts")
+# wypisanie z e-maili (E13): bez logowania, token z linku (test_api_alerts.py)
+NO_LOGIN = ("/v1/alerts/unsubscribe",)
 OTHER_KEYS = ad.Keys("k1")  # ten sam `kid`, inny klucz: podrobiony podpis
 
 
@@ -483,10 +485,13 @@ def auth_matrix_violations(env: Env) -> list[str]:
     target = env.public_id(ad.BOB)
     found: list[str] = []
     ops = [
-        (m.upper(), p) for p, o in spec["paths"].items() if p.startswith(AUTH_PREFIXES) for m in o
+        (m.upper(), p)
+        for p, o in spec["paths"].items()
+        if p.startswith(AUTH_PREFIXES) and not p.startswith(NO_LOGIN)
+        for m in o
     ]
     for method, path in ops:
-        url = re.sub(r"\{(user_id|strategy_id)\}", str(target), path).replace(
+        url = re.sub(r"\{(user_id|strategy_id|rule_id|channel_id)\}", str(target), path).replace(
             "{kind}", "prywatnosc"
         )
         for name, headers in bad_tokens().items():

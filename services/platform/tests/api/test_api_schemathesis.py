@@ -38,6 +38,7 @@ from api_data import (
 from hypothesis import HealthCheck, settings
 from test_api_brain import write_sample
 from test_api_chat import MemoryLimits
+from test_api_onchain import fake_service
 
 from goatcash.http_api.app import create_app
 from goatcash.http_api.chat import new_chat
@@ -63,7 +64,9 @@ APP = create_app(
     generator_agent=new_generator(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
     # Mózg AI (M39): pliki stanu zbierania jak z procesów stream i stream-history
     brain_status_dir=write_sample(Path(tempfile.mkdtemp(prefix="goatcash-brain-"))),
+    alert_users=ad.alert_store(ACCOUNTS),
 )
+APP.state.alerts_unsubscribe_secret = "s" * 40  # wypisanie skonfigurowane (inaczej 503)
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
@@ -103,12 +106,34 @@ ADMIN_USER = ad.make_admin(ACCOUNTS)
 E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
 # E19a (ADR-0011): sygnały transakcyjne i dziennik.
 E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAssetFuture"}
-# S16 (decyzja S34): tryb cienia hipotez kierunkowych; S27b (decyzja S47): prognoza wahań
-E19_SHADOW = {"getShadowMode", "getAssetVolatility"}
+# S16 (decyzja S34): tryb cienia hipotez kierunkowych; S27b (decyzja S47): prognoza wahań;
+# S26b: dziennik kontraktów z datą wygaśnięcia
+E19_SHADOW = {"getShadowMode", "getAssetVolatility", "getQuarterlyLedger"}
 # Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo
 E20_BRAIN = {"getBrainDataStatus"}
+# E13 (rozmowa 08): alerty użytkowników (reguły, kanały, kod Telegrama, ustawienia, skrzynka)
+# i wypisanie z e-maili bez logowania (losowy token: 400 albo 403, wyjątki w `api_data.validate`)
+E13_ALERTS = {
+    "listAlertRules",
+    "createAlertRule",
+    "patchAlertRule",
+    "deleteAlertRule",
+    "listAlertChannels",
+    "createAlertChannel",
+    "enableAlertChannel",
+    "deleteAlertChannel",
+    "createTelegramLinkCode",
+    "getAlertSettings",
+    "putAlertSettings",
+    "getAlertInbox",
+    "markAlertsRead",
+    "checkUnsubscribe",
+    "unsubscribe",
+}
+# E18 (rozmowa 11): skaner tokenów Solana, tylko dla zalogowanych (atrapa skanera)
+E18_ONCHAIN = {"getOnchainToken"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
-AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
+AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/alerts", "/v1/onchain")
 ALL = (
     E6_OPERATIONS
     | E7_OPERATIONS
@@ -123,7 +148,10 @@ ALL = (
     | E19A_OPERATIONS
     | E19_SHADOW
     | E20_BRAIN
+    | E13_ALERTS
+    | E18_ONCHAIN
 )
+APP.state.onchain = fake_service()
 schema = conformance_schema(APP)
 
 
@@ -137,12 +165,15 @@ def test_api_conforms_to_openapi(case: Any) -> None:
     validate(with_token(case))
 
 
+UNSUBSCRIBE = "/v1/alerts/unsubscribe"
+
+
 def with_token(case: Any) -> Any:
     """Konto, czat i generator: ważny token świeżego użytkownika z magazynu w pamięci;
     panel administratora: token administratora."""
     if str(case.path).startswith("/v1/admin"):
         case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, ADMIN_USER))}
-    elif str(case.path).startswith(AUTH_PATHS):
+    elif str(case.path).startswith(AUTH_PATHS) and not str(case.path).startswith(UNSUBSCRIBE):
         user = f"u-st-{uuid4().hex[:12]}"
         ACCOUNTS.users.add(user)
         case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, user))}

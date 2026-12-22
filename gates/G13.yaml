@@ -3,11 +3,11 @@
 # G13), tabela „Testy” karty E13 w roadmapie; wymaganie F-27 (docs/wymagania.yaml).
 # Uruchomienie: make gate G=13.
 #
-# W toku: job `gate-next` (ci.yml, poza ci-ok). Pierwszy PR etapu (claude/E13-reguly-kanaly)
-# daje logikę reguł, dokładnie raz i awarię kanału; drugi dopisuje sprawdzenia zalewu (krach:
-# 150 aktywów zmienia reżim naraz), opóźnienia (k6, 1000 reguł, p95 ≤ 60 s) i kanałów na
-# stagingu (dowód `mixed`). Do tego czasu bramka nie może być zaliczona (brak sprawdzeń
-# z kryteriów).
+# W toku: job `gate-next` (ci.yml, poza ci-ok). PR 1 (#445) dał logikę reguł, dokładnie raz
+# i awarię kanału; PR 2 (claude/E13-zalew-api) zalew (krach: 150 aktywów zmienia reżim naraz)
+# i opóźnienie (1000 reguł, p95 ≤ 60 s; pomiar potoku workera testem na Postgresie zamiast k6,
+# decyzja D7 w docs/produkt/stan/08.md). Kanały na kontach testowych (staging, dowód `mixed`)
+# po włączeniu alertów na stagingu (po G20a) i krokach właściciela (sekrety Resend, VAPID).
 gate: G13
 stage: E13
 criteria: >-
@@ -29,5 +29,13 @@ checks:
     run: make -s alerts-db-test
     skip_on_ci_os: [macOS]
     reason: "runnery macOS w GitHub Actions nie mają Dockera (testcontainers); sprawdzenie działa na ubuntu-latest (źródło dowodu), testy bez bazy: sprawdzenia rules i delivery"
+  - id: flood
+    name: "zalew: symulacja krachu (150 aktywów zmienia reżim naraz) przez całe zadanie: jedno powiadomienie zbiorcze na użytkownika i kanał, alerty w aplikacji, limit na godzinę trzyma, alert systemowy raz; ciche godziny w strefie użytkownika, podsumowanie dzienne raz"
+    run: make -s alerts-flood-test
+  - id: latency
+    name: "opóźnienie: 1000 reguł na 150 aktywach, strumień ocen, przebieg workera kontem goatcash_alerts z ensure-writer-role.sh: p95 od oceny do wysłania ≤ 60 s, 0 duplikatów, 0 zgubionych (F-27)"
+    run: make -s alerts-latency-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera (testcontainers); sprawdzenie działa na ubuntu-latest (źródło dowodu)"
 reports:
   - docs/gates/G13.md

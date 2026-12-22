@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
+.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -242,7 +242,7 @@ brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewag
 brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
 	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
 
-.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test
+.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
 	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_decode.py services/platform/tests/onchain/test_onchain_api.py
@@ -259,6 +259,9 @@ onchain-score-test: ## Skaner Solana: ocena 0-100 z jawnymi wagami, flagi, skan 
 onchain-scan-test: ## Skaner Solana: skan na atrapie sieci, strumień PumpPortal z kasety, odporność (429, zerwanie, brak sieci), budżet kredytów <= 80% (G18)
 	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_scan.py services/platform/tests/onchain/test_onchain_stream.py services/platform/tests/onchain/test_onchain_rpc.py
 
+onchain-api-test: ## Skaner Solana: API skanu (logowanie, 503 bez klucza, limit dzienny 429, cache), serwis skanów, dowód OnChainRisk ze schematem, porównanie z eksploratorem, Telegram, CLI (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_service.py services/platform/tests/api/test_api_onchain.py
+
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py
@@ -273,16 +276,22 @@ alerts-test: ## Powiadomienia: podwójne zdarzenie i restart = jedno powiadomien
 	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts/test_alerts_notify.py services/platform/tests/migrations/test_migration_0011.py
 
 # E13 (rozmowa 08 ścieżki produktu): alerty użytkowników, bramka G13 (gates/G13.yaml)
-.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test
+.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test alerts-flood-test alerts-latency-test
 
 alerts-rules-test: ## Alerty E13: tabela przypadków każdego typu reguły z histerezą, właściwości ewaluatora (G13)
 	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_rules.py
 
 alerts-delivery-test: ## Alerty E13: dokładnie raz w pamięci (podwójne zdarzenie, awaria workera, test właściwości), awaria kanału, kanały na atrapie HTTP (G13, F-27)
-	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py services/platform/tests/alerts/test_alerts_telegram.py
 
 alerts-db-test: ## Alerty E13 na Postgresie: dokładnie raz przy dwóch workerach i restarcie w trakcie wysyłki, wyłączenie kanału, migracja 0026 (G13, F-27)
-	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py
+	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py services/platform/tests/migrations/test_migration_0028.py
+
+alerts-flood-test: ## Alerty E13: zalew (krach: 150 aktywów zmienia reżim naraz), grupowanie, limit na godzinę, ciche godziny, podsumowanie dzienne, alerty systemowe (G13)
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_guard.py
+
+alerts-latency-test: ## Alerty E13 na Postgresie kontem goatcash_alerts: 1000 reguł, strumień ocen, p95 od oceny do wysłania ≤ 60 s, 0 duplikatów i 0 zgubionych; uprawnienia konta (G13, F-27)
+	uv run pytest --no-cov -s -m db services/platform/tests/alerts/test_alerts_role_db.py
 
 backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"
@@ -393,7 +402,7 @@ auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLim
 auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, SQL roli właściciela (staging-admin), 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py services/platform/tests/api/test_staging_admin_db.py
 
-.PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test sbom-test asvs-check runbooks-test
+.PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test sbom-test asvs-check runbooks-test degradation-test load-smoke-test
 auth-roles-test: ## Role i panel administratora (0 zasobów admina dla user i pro_tester, mutacje require_role), profil, zgody, audyt, macierz autoryzacji, komunikaty 422 po polsku (G6, F-10)
 	uv run pytest --no-cov services/platform/tests/api/test_api_admin.py services/platform/tests/api/test_api_messages.py
 
@@ -408,6 +417,12 @@ asvs-check: ## [E15] lista ASVS L2: rozdziały V1–V14, istniejące dowody, 0 o
 
 runbooks-test: ## [E15] runbooki incydentów: komplet, sekcje, istniejące ścieżki (G15, E15-9)
 	uv run -q --frozen pytest -q scripts/tests/test_runbooks.py
+
+degradation-test: ## [E15] degradacja: Valkey i Postgres za Toxiproxy (odmowa, opóźnienie, wiszenie, zerwanie, powrót) zgodnie z tabelą degradacji (G15, E15-6)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_odpornosc_valkey.py services/platform/tests/api/test_odpornosc_postgres.py
+
+load-smoke-test: ## [E15] k6 profil smoke (tests/k6/beta10.js) na lokalnym API: progi NF-02, 0×5xx, 0×429; skrypt profilu beta × 10 (G15, E15-5)
+	./scripts/load_smoke_test.sh
 
 sbom-test: ## [E15] SBOM źródeł (Syft, CycloneDX): 100% pakietów uv.lock i zależności apps/web, bez katalogów narzędzi (G15)
 	uv run -q --frozen python scripts/sbom.py repo
@@ -438,6 +453,18 @@ llm-injection-test: ## [E] zbiór ataków wstrzykiwania poleceń: Narrator, Adwo
 
 llm-resilience-test: ## [C] awaria dostawcy, budżet, wyłącznik → szablon (G10p, F-20)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_resilience.py services/platform/tests/llm/test_llm_provider.py services/platform/tests/llm/test_llm_real_eval.py
+
+llm-failover-test: ## [C] awaria dostawcy głównego → model zapasowy → szablon; adapter zgodny z OpenAI (G10, F-20)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_failover.py services/platform/tests/llm/test_llm_openai_compat.py
+
+llm-narrations-500-test: ## [C] 500 narracji przez walidator (G10, F-18; jeszcze nie zrobione)
+	@echo "G10: zbiór 500 narracji jeszcze nie powstał (rozmowa 05, PR 2; docs/produkt/stan/05.md)" >&2; exit 1
+
+llm-news-classifier-test: ## [C] klasyfikator newsów ≥ FinBERT + 5 pp. (G10, F-19; jeszcze nie zrobione)
+	@echo "G10: klasyfikator newsów i zbiór 300 nagłówków jeszcze nie powstały (docs/produkt/stan/05.md)" >&2; exit 1
+
+llm-quality-test: ## [C] jakość narracji modelem innej rodziny i 50 ręcznie (G10, F-18; czeka na budżet W3)
+	@echo "G10: ocena jakości wymaga płatnych wywołań; czeka na budżet LLM właściciela (W3)" >&2; exit 1
 
 llm-db-test: ## [C] narracje kontem goatcash_worker na Postgresie, budżet i wyłącznik w Valkey (Docker; G10p, F-20)
 	uv run pytest --no-cov -m db services/platform/tests/llm/test_llm_guard_valkey.py services/platform/tests/agents/test_agent_assessment_db.py -k "guard or valkey or reservation or settle or breaker or narrat"
@@ -500,7 +527,7 @@ web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zak�
 # (projekty Playwright włączane przez E2E_PRZEGLADARKI=1; przeglądarki: `pnpm --filter
 # @goatcash/web exec playwright install chromium firefox webkit`), PWA, regresja wizualna
 # (wzorce dla Linuksa) i Lighthouse ≥ 90 (gates/G12.yaml).
-.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test
+.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test web-animations-test web-kino-scena-test
 
 web-browsers-e2e-test: ## [E12] zadania kluczowe, axe i PWA w Chromium, Firefox, WebKit, Pixel 7 i iPhone 15 (G12, E12-8)
 	E2E_PRZEGLADARKI=1 $(PLAYWRIGHT) e2e/zadania.spec.ts e2e/dostepnosc.spec.ts e2e/pwa.spec.ts
@@ -513,6 +540,12 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+
+web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
+	$(PLAYWRIGHT) e2e/animacje.spec.ts
+
+web-kino-scena-test: ## [E12] scena: renderer bez GPU = tryb bez WebGL (E12-10); bez kozy nad granią (P20) (G12)
+	$(PLAYWRIGHT) e2e/kino-bez-gpu.spec.ts e2e/kino-bez-kozy.spec.ts
 
 web-lighthouse-test: ## [E12] Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO) na 7 zakładkach, telefon i komputer (G12, E12-10)
 	$(PLAYWRIGHT) e2e/lighthouse.spec.ts

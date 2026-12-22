@@ -378,6 +378,11 @@ export const pobierzTrybCienia = cache(() =>
   wywolaj(() => klient().GET("/v1/signals/shadow", odczyt())),
 );
 
+// Dziennik kontraktów z datą wygaśnięcia (S26b): sygnały zapisane przed faktem i rozliczone
+export const pobierzDziennikKwartalny = cache(() =>
+  wywolaj(() => klient().GET("/v1/signals/quarterly-ledger", odczyt())),
+);
+
 // Mózg AI, krok M1 (decyzja M39): stan zbierania danych z giełd na żywo
 export const pobierzDaneMozgu = cache(() =>
   wywolaj(() => klient().GET("/v1/brain/data-status", odczyt())),
