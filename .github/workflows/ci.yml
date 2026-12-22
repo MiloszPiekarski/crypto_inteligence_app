@@ -451,11 +451,15 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
         # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
-        # (gates/G20a.yaml, blok evidence)
+        # (gates/G20a.yaml, blok evidence); 20b: krok M2 (E20b, decyzja M51), raport
+        # laboratorium na historii (gates/G20b.yaml, blok evidence); 20c: krok M3 (E20c),
+        # raport zamrożonego okresu (gates/G20c.yaml, blok evidence)
         # Lista wielowierszowa (rozmowa 09, 21.12.2026): każda rozmowa dopisuje i usuwa własny
         # wiersz, więc równoległe rozmowy z bramką w toku nie zmieniają tej samej linii.
         gate:
           - "20a"
+          - "20b"
+          - "20c"
           # 12: rozmowa 07 ścieżki produktu (E12, docs/produkt/stan/07.md), od PR 1 (20.12.2026)
           - "12"
           # 18: rozmowa 11 ścieżki produktu (E18, docs/produkt/stan/11.md), od PR 1 (20.12.2026)

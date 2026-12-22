@@ -212,6 +212,36 @@ brain-status-test: ## Mózg AI M1: GET /v1/brain/data-status z plików stanu (wr
 	uv run pytest --no-cov services/platform/tests/api/test_api_brain.py
 	pnpm --filter @goatcash/web exec vitest run lib/mozg.test.ts
 
+# Mózg AI, krok M2 (E20b, ADR-0012): bramka G20b (testy.md 3c); część na serwerze: dowód
+# z workflow lab-report.yml (raport strategii odniesienia na historii, gates/G20b.yaml).
+.PHONY: lab-ledger-test lab-replay-test lab-features-test lab-stats-test
+lab-ledger-test: ## Mózg AI M2: księga Decimal i prowizje, model wypełnień, silnik zdarzeniowy (≥ 20 scenariuszy ręcznych, Hypothesis) (G20b)
+	uv run pytest --no-cov services/platform/tests/bot_core services/platform/tests/backtest/test_minute_fills.py services/platform/tests/backtest/test_minute_engine.py
+
+lab-replay-test: ## Mózg AI M2: kaseta ze staging = backtest (te same zlecenia i wypełnienia) (G20b)
+	uv run pytest --no-cov services/platform/tests/backtest/test_minute_replay.py
+
+lab-features-test: ## Mózg AI M2: cechy minutowe fm-1 (referencja 1e-9, bez zaglądania w przyszłość), znikające zlecenia ≥ 90% przy ≤ 5% (G20b)
+	uv run pytest --no-cov services/platform/tests/features/test_minute_features.py services/platform/tests/features/test_vanishing.py
+
+lab-stats-test: ## Mózg AI M2: rejestr prób, DSR i PBO niezależnie, Monte Carlo, strategie odniesienia, raport laboratorium (G20b)
+	uv run pytest --no-cov services/platform/tests/backtest/test_lab_stats.py services/platform/tests/backtest/test_lab_registry_baselines.py services/platform/tests/backtest/test_lab_report.py
+
+# Mózg AI, krok M3 (E20c, ADR-0012): bramka G20c (testy.md 3c); część na serwerze: dowód
+# z workflow brain-frozen.yml (raport zamrożonego okresu, gates/G20c.yaml).
+.PHONY: brain-labels-test brain-components-test brain-signal-test brain-study-test
+brain-labels-test: ## Mózg AI M3: etykiety w R = silnik M2 świeca po świecy, skanery, epizody (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_labels_scanners.py
+
+brain-components-test: ## Mózg AI M3: zespół, ACI/EnbPI, kalibracja, Venn-Abers, nowość, dowód, meta-labeling, klasy (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_ensemble.py services/platform/tests/brain/test_evidence_novelty.py services/platform/tests/brain/test_calibration_classes.py services/platform/tests/brain/test_windows_enbpi.py
+
+brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewaga wykryta w ≥ 80% (zasada 8, G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_signal_and_noise.py
+
+brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
+
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)

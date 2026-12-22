@@ -1,0 +1,46 @@
+# Bramka G20c (E20c, Mózg AI krok M3 „Modele i ocena okazji”, ADR-0012; decyzja M16: część
+# techniczna zalicza bramkę, część ekonomiczna osobno dopuszcza rodzinę do kart A/B).
+# Kryteria: docs/dokumentacja/testy.md, sekcja 3c (wiersz G20c i tabela wartości
+# referencyjnych). Uruchomienie: make gate G=20c.
+#
+# Część w CI (techniczna): etykieta potrójnej bariery w R = niezależne przeliczenie świeca po
+# świecy (silnik M2), komponenty z wartościami referencyjnymi (zespół kwantylowy, ACI wobec
+# EnbPI z MAPIE, izotoniczna wobec scikit-learn, Venn-Abers wobec pakietu venn-abers, nowość,
+# shrinkage i bootstrap wobec arch, meta-labeling, klasy na przypadkach brzegowych), szum
+# i wbudowana przewaga (zasada 8), trzy okna z embargiem (zasada 4), epizody (M18), cechy
+# archiwalne w chwili decyzji, badanie rodziny bez wymyślania przewagi.
+# Część na serwerze (blok `evidence`, typ mixed jak G20a i G20b): przebieg `brain-frozen.yml`
+# na main, czyli raport zamrożonego okresu (jedna próba na rodzinę i parę, zapisany
+# niezależnie od wyniku, według lat i reżimów). Raport trafia do docs/gates/G20c.md.
+gate: G20c
+stage: E20c
+criteria: >-
+  Etykieta potrójnej bariery w R = niezależne przeliczenie świeca po świecy (100% zgodnych);
+  każdy komponent z wartością referencyjną (tabela G20c); szum (GARCH-t) bez kart A/B na
+  300 przebiegach, wbudowana przewaga +0,3 R przy n = 500 wykryta w ≥ 80%; brak zaglądania
+  w przyszłość; trzy rozłączne okna z embargiem; deduplikacja epizodów; raport zamrożonego
+  okresu zapisany niezależnie od wyniku, według lat i reżimów. Część ekonomiczna (karty A/B
+  rodziny) osobno, w raporcie. Pełne kryteria: docs/dokumentacja/testy.md, sekcja 3c
+checks:
+  - id: labels
+    name: "etykieta potrójnej bariery w R = silnik M2 świeca po świecy (Hypothesis), skanery bez zaglądania w przyszłość, epizody (M18), luka przez stop, obie bariery = stop, cel z przejściem ceny"
+    run: make -s brain-labels-test
+  - id: components
+    name: "zespół kwantylowy (pokrycie w przedziale dwumianowym 99,9%, 0 krzyżujących się), ACI wobec EnbPI (MAPIE), izotoniczna = scikit-learn 1e-9, Venn-Abers = pakiet, nowość ≥ 95% przy ≤ 5%, shrinkage i bootstrap = arch, meta-labeling AUC, klasy na przypadkach brzegowych"
+    run: make -s brain-components-test
+  - id: signal
+    name: "sygnał i szum (zasada 8): szum GARCH-t bez kart A/B na 300 przebiegach, przewaga +0,3 R przy n = 500 wykryta w ≥ 80% (Holm, α rodzinne 0,005, M53)"
+    run: make -s brain-signal-test
+  - id: study
+    name: "trzy okna z embargiem (zasada 4), cechy archiwalne w chwili decyzji (partiami = pełne przeliczenie), badanie rodziny bez wymyślania przewagi, polecenie study: zamrożony okres nietknięty i jedna próba"
+    run: make -s brain-study-test
+reports:
+  - docs/gates/G20c.md
+evidence:
+  # Przebieg workflow na main (ten plik, workflow_dispatch, sukces przebiegu i joba, commit nie
+  # starszy niż commit części `ci` dowodu): raport zamrożonego okresu z rejestrem prób.
+  workflows:
+    brain-frozen:
+      workflow: .github/workflows/brain-frozen.yml
+      job: report
+      events: [workflow_dispatch]
