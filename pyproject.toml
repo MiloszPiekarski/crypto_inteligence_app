@@ -269,3 +269,11 @@ type = "forbidden"
 allow_indirect_imports = true
 source_modules = ["goatcash"]
 forbidden_modules = ["goatcash_executor"]
+
+# E10a (rozmowa 05 ścieżki produktu): Agent Zdarzeń tylko przez publiczne api.
+[[tool.importlinter.contracts]]
+name = "events: tylko przez goatcash.events.api"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
+forbidden_modules = ["goatcash.events._impl"]

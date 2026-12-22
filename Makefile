@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
+.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test events-study-test events-memory-test events-verifier-test events-calibration-test events-extraction-test events-persons-test events-latency-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -465,6 +465,27 @@ llm-news-classifier-test: ## [C] klasyfikator newsów ≥ FinBERT + 5 pp. (G10, 
 
 llm-quality-test: ## [C] jakość narracji modelem innej rodziny i 50 ręcznie (G10, F-18; czeka na budżet W3)
 	@echo "G10: ocena jakości wymaga płatnych wywołań; czeka na budżet LLM właściciela (W3)" >&2; exit 1
+
+events-study-test: ## [C] event study zgodne z niezależnym przeliczeniem do 1e-9 (G10a, F-21)
+	uv run pytest --no-cov services/platform/tests/events/test_events_study.py
+
+events-memory-test: ## [C] pamięć zdarzeń bez wycieku, rozkład reakcji, faza reakcji (G10a, F-21)
+	uv run pytest --no-cov services/platform/tests/events/test_events_memory.py services/platform/tests/events/test_events_reaction.py
+
+events-verifier-test: ## [C] weryfikator: 0 fałszywych potwierdzonych na 100 przypadkach, wiarygodność źródeł (G10a, F-21)
+	uv run pytest --no-cov services/platform/tests/events/test_events_verifier.py services/platform/tests/events/test_events_exposure.py
+
+events-calibration-test: ## [C] kalibracja prognoz reakcji walk-forward (G10a, F-21; jeszcze nie zrobione)
+	@echo "G10a: kalibracja prognoz reakcji wymaga bazy historycznych zdarzeń (M5); docs/produkt/stan/05.md" >&2; exit 1
+
+events-extraction-test: ## [C] ekstraktor LLM na 300 zdarzeniach (G10a, F-21; czeka na budżet W3)
+	@echo "G10a: ekstraktor LLM i zbiór 300 zdarzeń czekają na budżet LLM właściciela (W3)" >&2; exit 1
+
+events-persons-test: ## [C] zasady wobec osób na 50 zdarzeniach i przegląd ręczny (G10a, F-21; jeszcze nie zrobione)
+	@echo "G10a: zbiór 50 zdarzeń o osobach i przegląd ręczny jeszcze nie powstały (dziś 5 przypadków w events-verifier)" >&2; exit 1
+
+events-latency-test: ## [C] opóźnienie p95 ≤ 5 min (G10a, F-21; staging, jeszcze nie zrobione)
+	@echo "G10a: pomiar opóźnienia wymaga potoku zdarzeń na stagingu (po M5 i tygodniu pomiaru G20a)" >&2; exit 1
 
 llm-db-test: ## [C] narracje kontem goatcash_worker na Postgresie, budżet i wyłącznik w Valkey (Docker; G10p, F-20)
 	uv run pytest --no-cov -m db services/platform/tests/llm/test_llm_guard_valkey.py services/platform/tests/agents/test_agent_assessment_db.py -k "guard or valkey or reservation or settle or breaker or narrat"
