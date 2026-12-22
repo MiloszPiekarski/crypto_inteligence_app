@@ -36,8 +36,14 @@ from goatcash.brain._impl.evidence import (
     holm_decisions,
     subset_stat,
 )
-from goatcash.brain._impl.labels import Candidate, Costs, MinuteBars, label_episodes
-from goatcash.brain._impl.scanners import ScanParams, scan
+from goatcash.brain._impl.labels import (
+    Candidate,
+    Costs,
+    FundingRates,
+    MinuteBars,
+    label_episodes,
+)
+from goatcash.brain._impl.scanners import ScanParams, affordable, scan_all
 from goatcash.brain._impl.windows import three_windows
 from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
 
@@ -112,7 +118,8 @@ def study_family(
     funding: pl.DataFrame | None = None,
     candidates: Sequence[Candidate] | None = None,
 ) -> dict[str, Any]:
-    """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para)."""
+    """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para);
+    `candidates`: wynik `scan_all` (przed progiem kosztu M57, próg stosowany tutaj)."""
     frame = candles.sort("ts_ms")
     bars = MinuteBars(
         frame["ts_ms"].to_numpy().astype(np.int64),
@@ -124,11 +131,25 @@ def study_family(
     found = (
         candidates
         if candidates is not None
-        else scan(frame, perp=cfg.perp, funding=funding, params=cfg.scan_params)
+        else scan_all(frame, perp=cfg.perp, funding=funding, params=cfg.scan_params)
     )
-    cands = [c for c in found if c.family == cfg.family]
-    eps = label_episodes(bars, cands, cfg.costs)
-    out: dict[str, Any] = {"family": cfg.family, "candidates": len(cands), "episodes": len(eps)}
+    raw = [c for c in found if c.family == cfg.family]
+    cands = [c for c in raw if affordable(c, cfg.scan_params)]
+    rates = (
+        FundingRates(
+            funding["ts_ms"].to_numpy().astype(np.int64),
+            funding["value"].to_numpy().astype(np.float64),
+        )
+        if cfg.perp and funding is not None and funding.height
+        else None
+    )
+    eps = label_episodes(bars, cands, cfg.costs, rates)
+    out: dict[str, Any] = {
+        "family": cfg.family,
+        "candidates_raw": len(raw),
+        "candidates": len(cands),
+        "episodes": len(eps),
+    }
     if not eps:
         return {**out, "status": "brak epizodów"}
     joined = features_at(frame, [c.decided_ms for c, _ in eps])

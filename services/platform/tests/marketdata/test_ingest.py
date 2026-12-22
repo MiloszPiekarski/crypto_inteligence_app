@@ -272,3 +272,15 @@ def test_report_window_counts_only_recent_candles() -> None:
     assert recent.exchange_missing == 1
     assert recent.completeness == pytest.approx(713 / 719)
     assert full.completeness > recent.completeness
+
+
+def test_report_window_start_not_on_full_hour_is_aligned() -> None:
+    """Okno od chwili w środku godziny (np. teraz - 30 dni): te same świece co od pełnej
+    godziny w górę; bez wyrównania wszystkie oczekiwane chwile byłyby przesunięte."""
+    ing, store, _ = scenario()
+    ing.backfill_pair("BTC-USDT")
+    end = START + HOURS * H
+    aligned = instrument_report(store, "bybit", "BTC-USDT", NOW, since_ms=end - 100 * H)
+    shifted = instrument_report(store, "bybit", "BTC-USDT", NOW, since_ms=end - 100 * H - 1234)
+    assert aligned.expected == shifted.expected == 100
+    assert shifted.completeness == aligned.completeness

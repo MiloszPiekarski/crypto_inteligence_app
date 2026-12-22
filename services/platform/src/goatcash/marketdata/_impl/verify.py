@@ -26,7 +26,8 @@ from typing import Any, Protocol
 from goatcash.marketdata._impl.types import HOUR_MS, Candle, TimeRange
 
 SAMPLE = 500
-AGG_PAIRS = 4
+AGG_PAIRS = 8
+AGG_COVERAGE = 0.99  # porównane okresy 4 h / oczekiwane (pary × giełdy × 14 dni / 4 h)
 AGG_HOURS = 14 * 24
 VOLUME_TOLERANCE = Decimal("0.005")
 FOUR_H = 4 * HOUR_MS
@@ -45,17 +46,28 @@ class VerifyResult:
     missing_at_source: list[str] = field(default_factory=list[str])
     mismatched: list[str] = field(default_factory=list[str])
     agg_periods: int = 0
+    agg_unmatched: int = 0  # nasze pełne okresy 4 h bez świecy 4 h na giełdzie
+    agg_expected: int = 0  # okresy 4 h w oknie dla sprawdzanych par i giełd
     agg_mismatched: list[str] = field(default_factory=list[str])
+    wanted: int = SAMPLE
     errors: list[str] = field(default_factory=list[str])
 
     @property
     def ok(self) -> bool:
+        """Kryterium bez furtek (niezależna recenzja G4, ustalenie 4): pełna próbka 500 świec,
+        żadnej różnej, świece już niedostępne na giełdzie najwyżej 1% próbki, żadnego błędu
+        zapytania; agregaty: porównane co najmniej 99% oczekiwanych okresów 4 h (luki w naszych
+        świecach albo brak świecy giełdy obniżają pokrycie), żadnego niezgodnego."""
+        missing_limit = max(1, self.sampled // 100)
         return (
-            self.sampled > 0
+            self.sampled >= self.wanted
+            and self.matched + len(self.missing_at_source) == self.sampled
             and not self.mismatched
-            and not self.agg_mismatched
+            and len(self.missing_at_source) <= missing_limit
             and not self.errors
-            and self.agg_periods > 0
+            and self.agg_expected > 0
+            and self.agg_periods >= AGG_COVERAGE * self.agg_expected
+            and not self.agg_mismatched
         )
 
 
@@ -113,6 +125,7 @@ def aggregate_vs_source(
     window = TimeRange(end - AGG_HOURS * HOUR_MS, end)
     for exchange, source in sources.items():
         for symbol in symbols:
+            result.agg_expected += AGG_HOURS // 4
             ours = aggregate_4h(store.hourly(exchange, symbol, window))
             try:
                 theirs = {c.ts_ms: c for c in source.candles(symbol, "4h", window)}
@@ -122,6 +135,7 @@ def aggregate_vs_source(
             for ts, mine in ours.items():
                 other = theirs.get(ts)
                 if other is None:
+                    result.agg_unmatched += 1
                     continue
                 result.agg_periods += 1
                 vol_dev = abs(mine.volume - other.volume) / max(other.volume, Decimal("1e-18"))
@@ -138,7 +152,7 @@ def run_verify(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     store: SampleStore, sources: Mapping[str, Any], symbols: Sequence[str], *, now_ms: int,
     n: int = SAMPLE, seed: int | None = None,
 ) -> VerifyResult:  # fmt: skip
-    result = VerifyResult()
+    result = VerifyResult(wanted=n)
     chosen = seed if seed is not None else random.SystemRandom().randrange(1, 2**31)
     # bez ostatnich 2 h (świeca mogła jeszcze nie przejść detektora luk)
     sample_vs_source(store, sources, result, n=n, seed=chosen, before_ms=now_ms - 2 * HOUR_MS)
@@ -154,7 +168,8 @@ def print_verify(result: VerifyResult, out: Callable[[str], None] = print) -> in
     )
     out(
         f"WERYFIKACJA E4-11: {result.agg_periods} okresów 4 h, "
-        f"{len(result.agg_mismatched)} niezgodnych z giełdą"
+        f"{len(result.agg_mismatched)} niezgodnych z giełdą, {result.agg_unmatched} bez świecy "
+        "na giełdzie"
     )
     for line in (result.mismatched + result.agg_mismatched + result.errors)[:30]:
         out(f"  - {line}")
