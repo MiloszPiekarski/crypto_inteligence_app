@@ -480,6 +480,16 @@ def conformance_schema(app: FastAPI) -> Any:
     return schema
 
 
+ALERT_RULES = (
+    "condition:",
+    "asset:",
+    "endpoint:",
+    "nieznana strefa czasowa",
+    "ciche godziny",
+    "podaj ids albo all",
+    "podaj co najmniej jedno pole",
+    "pole nie może być puste",
+)
 PROFILE_RULES = (
     "nieznana strefa czasowa",
     "pole nie może być puste",
@@ -524,6 +534,18 @@ def validate(case: Any) -> None:
     ):
         # Reguły profilu spoza schematu JSON (pełny E6): strefa z listy IANA, pole jawnie
         # `null` tam, gdzie nie wolno, co najmniej jedno pole, nazwa bez znaków sterujących.
+        excluded = [POSITIVE_DATA_ACCEPTANCE]
+    if path.startswith("/v1/alerts") and (
+        response.status_code in (400, 403, 404, 409)
+        or (
+            response.status_code == 422
+            and any(rule in str(response.json().get("detail")) for rule in ALERT_RULES)
+        )
+    ):
+        # Reguły alertów spoza schematu JSON (E13): warunek reguły (`parse_condition`), aktywo
+        # spoza bazy, adres push spoza znanych usług, strefa IANA i ciche godziny parą,
+        # `ids` albo `all`; losowy token wypisania (400 zły format, 403 zły podpis, 404 kanał
+        # nie istnieje) i identyfikator reguły lub kanału, którego nie ma (404).
         excluded = [POSITIVE_DATA_ACCEPTANCE]
     if response.status_code == 413:
         # Limit ciała (middleware przed aplikacją, udokumentowany 413): treść nie jest

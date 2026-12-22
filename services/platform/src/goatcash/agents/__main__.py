@@ -553,6 +553,11 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
     )
     last_settle = 0.0
     schedule = SignalSchedule()
+    # E13 (rozmowa 08): alerty użytkowników co przebieg pętli, tylko z GOATCASH_ALERTS_ENABLED=1
+    # i kontem goatcash_alerts (goatcash.alerts, job.py); domyślnie wyłączone
+    from goatcash.alerts.api import alerts_job_from_env  # noqa: PLC0415
+
+    alerts = alerts_job_from_env()
     while not stop["now"]:
         features.step(block_ms=1000)
         relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
@@ -568,6 +573,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
         now = int(time.time() * 1000)
+        alerts_step(alerts, now)
         if w.signals is not None and schedule.due(now):
             try:
                 res = w.signals.run(now)
@@ -722,6 +728,13 @@ class SignalSchedule:
         self.next_try_ms = now_ms + SIGNALS_RETRY_MS
 
 
+def alerts_step(job: Any, now_ms: int) -> None:
+    """Alerty użytkowników E13 (rozmowa 08): przebieg reguł najwyżej co 30 s i wysyłka; błędy
+    łapie samo zadanie. Bez flagi `GOATCASH_ALERTS_ENABLED=1` zadania nie ma (None)."""
+    if job is not None:
+        job.tick(now_ms, clock=lambda: int(time.time() * 1000))
+
+
 def notify_step(w: WorkerWiring, now_ms: int) -> None:
     """Powiadomienia E19c: kolejka ze stanu bazy (sygnały nierozliczone i zamknięte w ostatnich
     48 h; klucz zdarzenia jest idempotentny, więc awaria między zapisem sygnału a kolejką nie
@@ -767,7 +780,6 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
     `goatcash_worker` (`narratives`: SELECT i INSERT), odczyt ocen i dowodów tylko do odczytu:
     trzy połączenia (`WORKER_DB_CONNECTIONS`). Konstrukcja nie łączy się z bazą (połączenia
     przy pierwszym użyciu)."""
-    import redis  # noqa: PLC0415
 
     from goatcash.agents._impl.reader import PostgresAnalysisReader  # noqa: PLC0415
     from goatcash.fusion.api import PostgresAssessmentReader  # noqa: PLC0415
@@ -781,6 +793,7 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
         load_config,
         provider_from_env,
         universe_validator,
+        valkey_client,
     )
     from goatcash.marketdata.api import load_universe  # noqa: PLC0415
 
@@ -789,12 +802,13 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
         "worker: narracje "
         + ("z modelem językowym" if provider is not None else "z szablonów (brak klucza LLM)")
     )
-    client = redis.Redis.from_url(valkey_url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    # budżet LLM narracji: limit czasu i bez ponowień redis-py (#461; brak Valkey = szablon)
+    client = valkey_client(valkey_url, timeout_s=2.0)
     u = load_universe()
     analysis = PostgresAnalysisReader.from_url(url)
     job = NarrationJob(
         narrator=Narrator(
-            Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env()),  # pyright: ignore[reportArgumentType]
+            Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env()),
             universe_validator(),
         ),
         store=PostgresNarrativeStore.from_url(url, read_only=False),

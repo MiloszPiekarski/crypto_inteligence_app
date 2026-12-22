@@ -98,6 +98,7 @@ from goatcash.llm._impl.guard import (
     ValkeyGuard,
     breaker_keys,
     budget_key,
+    valkey_client,
 )
 from goatcash.llm._impl.job import (
     EVERY_H,
@@ -360,5 +361,6 @@ __all__ = [
     "to_decimal",
     "to_messages",
     "universe_validator",
+    "valkey_client",
     "visible_step",
 ]

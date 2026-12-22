@@ -242,7 +242,7 @@ brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewag
 brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
 	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
 
-.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test
+.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
 	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_decode.py services/platform/tests/onchain/test_onchain_api.py
@@ -259,6 +259,9 @@ onchain-score-test: ## Skaner Solana: ocena 0-100 z jawnymi wagami, flagi, skan 
 onchain-scan-test: ## Skaner Solana: skan na atrapie sieci, strumień PumpPortal z kasety, odporność (429, zerwanie, brak sieci), budżet kredytów <= 80% (G18)
 	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_scan.py services/platform/tests/onchain/test_onchain_stream.py services/platform/tests/onchain/test_onchain_rpc.py
 
+onchain-api-test: ## Skaner Solana: API skanu (logowanie, 503 bez klucza, limit dzienny 429, cache), serwis skanów, dowód OnChainRisk ze schematem, porównanie z eksploratorem, Telegram, CLI (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_service.py services/platform/tests/api/test_api_onchain.py
+
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py
@@ -273,16 +276,22 @@ alerts-test: ## Powiadomienia: podwójne zdarzenie i restart = jedno powiadomien
 	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts/test_alerts_notify.py services/platform/tests/migrations/test_migration_0011.py
 
 # E13 (rozmowa 08 ścieżki produktu): alerty użytkowników, bramka G13 (gates/G13.yaml)
-.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test
+.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test alerts-flood-test alerts-latency-test
 
 alerts-rules-test: ## Alerty E13: tabela przypadków każdego typu reguły z histerezą, właściwości ewaluatora (G13)
 	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_rules.py
 
 alerts-delivery-test: ## Alerty E13: dokładnie raz w pamięci (podwójne zdarzenie, awaria workera, test właściwości), awaria kanału, kanały na atrapie HTTP (G13, F-27)
-	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py services/platform/tests/alerts/test_alerts_telegram.py
 
 alerts-db-test: ## Alerty E13 na Postgresie: dokładnie raz przy dwóch workerach i restarcie w trakcie wysyłki, wyłączenie kanału, migracja 0026 (G13, F-27)
-	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py
+	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py services/platform/tests/migrations/test_migration_0028.py
+
+alerts-flood-test: ## Alerty E13: zalew (krach: 150 aktywów zmienia reżim naraz), grupowanie, limit na godzinę, ciche godziny, podsumowanie dzienne, alerty systemowe (G13)
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_guard.py
+
+alerts-latency-test: ## Alerty E13 na Postgresie kontem goatcash_alerts: 1000 reguł, strumień ocen, p95 od oceny do wysłania ≤ 60 s, 0 duplikatów i 0 zgubionych; uprawnienia konta (G13, F-27)
+	uv run pytest --no-cov -s -m db services/platform/tests/alerts/test_alerts_role_db.py
 
 backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"
@@ -512,7 +521,7 @@ web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zak�
 # (projekty Playwright włączane przez E2E_PRZEGLADARKI=1; przeglądarki: `pnpm --filter
 # @goatcash/web exec playwright install chromium firefox webkit`), PWA, regresja wizualna
 # (wzorce dla Linuksa) i Lighthouse ≥ 90 (gates/G12.yaml).
-.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test
+.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test web-animations-test web-kino-scena-test
 
 web-browsers-e2e-test: ## [E12] zadania kluczowe, axe i PWA w Chromium, Firefox, WebKit, Pixel 7 i iPhone 15 (G12, E12-8)
 	E2E_PRZEGLADARKI=1 $(PLAYWRIGHT) e2e/zadania.spec.ts e2e/dostepnosc.spec.ts e2e/pwa.spec.ts
@@ -525,6 +534,12 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+
+web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
+	$(PLAYWRIGHT) e2e/animacje.spec.ts
+
+web-kino-scena-test: ## [E12] scena: renderer bez GPU = tryb bez WebGL (E12-10); bez kozy nad granią (P20) (G12)
+	$(PLAYWRIGHT) e2e/kino-bez-gpu.spec.ts e2e/kino-bez-kozy.spec.ts
 
 web-lighthouse-test: ## [E12] Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO) na 7 zakładkach, telefon i komputer (G12, E12-10)
 	$(PLAYWRIGHT) e2e/lighthouse.spec.ts
