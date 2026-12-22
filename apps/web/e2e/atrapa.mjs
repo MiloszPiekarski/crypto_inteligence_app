@@ -882,7 +882,7 @@ async function kontoPuste(metoda, s, naglowki) {
 const MINT = /^\/v1\/onchain\/tokens\/([1-9A-HJ-NP-Za-km-z]{32,44})$/;
 const SKANER_BEZ_KLUCZA = problem(503, "Skaner Solana nie jest skonfigurowany.");
 const SKANER_LIMIT = {
-  ...problem(429, "Dzienny limit skanów (20) wyczerpany."),
+  ...problem(429, "Dzienny limit skanów (20, konto) wyczerpany."),
   naglowki: { "retry-after": "3600" },
 };
 
