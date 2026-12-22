@@ -512,7 +512,7 @@ web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zak�
 # (projekty Playwright włączane przez E2E_PRZEGLADARKI=1; przeglądarki: `pnpm --filter
 # @goatcash/web exec playwright install chromium firefox webkit`), PWA, regresja wizualna
 # (wzorce dla Linuksa) i Lighthouse ≥ 90 (gates/G12.yaml).
-.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test
+.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test web-animations-test web-kino-scena-test
 
 web-browsers-e2e-test: ## [E12] zadania kluczowe, axe i PWA w Chromium, Firefox, WebKit, Pixel 7 i iPhone 15 (G12, E12-8)
 	E2E_PRZEGLADARKI=1 $(PLAYWRIGHT) e2e/zadania.spec.ts e2e/dostepnosc.spec.ts e2e/pwa.spec.ts
@@ -525,6 +525,12 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+
+web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
+	$(PLAYWRIGHT) e2e/animacje.spec.ts
+
+web-kino-scena-test: ## [E12] scena: renderer bez GPU = tryb bez WebGL (E12-10); bez kozy nad granią (P20) (G12)
+	$(PLAYWRIGHT) e2e/kino-bez-gpu.spec.ts e2e/kino-bez-kozy.spec.ts
 
 web-lighthouse-test: ## [E12] Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO) na 7 zakładkach, telefon i komputer (G12, E12-10)
 	$(PLAYWRIGHT) e2e/lighthouse.spec.ts

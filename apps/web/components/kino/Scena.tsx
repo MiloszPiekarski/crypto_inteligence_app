@@ -254,6 +254,31 @@ export function Scena({
   const [poIntro, setPoIntro] = useState(false);
   const [wIntro, setWIntro] = useState(false);
   const [webgl, setWebgl] = useState<boolean | null>(null);
+  // tła pozostałych zakładek: po wczytaniu strony w bezczynności albo przy pierwszym kliknięciu
+  // (`data-kino-tla`, app/kino.css; Lighthouse, E12-10)
+  const [tlaWszystkie, setTlaWszystkie] = useState(false);
+  useEffect(() => {
+    let bezczynnosc: number | undefined;
+    let zegar: number | undefined;
+    const wlacz = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        bezczynnosc = window.requestIdleCallback(() => setTlaWszystkie(true), { timeout: 3000 });
+      } else {
+        zegar = window.setTimeout(() => setTlaWszystkie(true), 1500);
+      }
+    };
+    // 2,5 s po `load`: obrazy innych zakładek nie konkurują z treścią i skryptami bieżącej
+    const poLoad = () => {
+      zegar = window.setTimeout(wlacz, 2500);
+    };
+    if (document.readyState === "complete") poLoad();
+    else window.addEventListener("load", poLoad, { once: true });
+    return () => {
+      window.removeEventListener("load", poLoad);
+      if (bezczynnosc !== undefined) window.cancelIdleCallback(bezczynnosc);
+      window.clearTimeout(zegar);
+    };
+  }, []);
   // Zmiana parametrów w tej samej zakładce (interwał wykresu, źródło i agent w Trafności
   // modeli): serwer liczy nowy widok, a scena od razu pokazuje, że kliknięcie zadziałało
   // (uwaga właściciela 11.12.2026: „długo się ładuje, a w międzyczasie nie ma nic”).
@@ -1233,6 +1258,7 @@ export function Scena({
 
   /** Linki wspólnych komponentów (tabela przeglądu, okruszki) prowadzą do zakładek sceny. */
   const naKlik = (e: React.MouseEvent | MouseEvent) => {
+    setTlaWszystkie(true);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
       return;
     const a = (e.target as Element).closest?.("a[href]");
@@ -1310,6 +1336,7 @@ export function Scena({
         className="kino"
         ref={korzen}
         data-webgl={webgl === null ? undefined : webgl ? "1" : "0"}
+        data-kino-tla={tlaWszystkie ? "" : undefined}
         onClickCapture={naKlik}
       >
         <div className="kino-tla" aria-hidden="true">
