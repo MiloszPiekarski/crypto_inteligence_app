@@ -1,6 +1,45 @@
 """Publiczny interfejs modułu alerts: powiadomienia o sygnałach na Telegram i poranny brief
-(ADR-0011, etap E19c, pkt 3)."""
+(ADR-0011, etap E19c, pkt 3); od E13 (rozmowa 08 ścieżki produktu) reguły alertów
+użytkowników, ewaluator z histerezą, dostarczenia dokładnie raz i kanały (eksporty E13 na
+końcu, granica z E19c: `docs/produkt/stan/08.md`)."""
 
+# E13: reguły i kanały użytkowników (rozmowa 08; nazwy E13 bez kolizji z E19c)
+from goatcash.alerts._impl.channels import (
+    PUSH_HOSTS,
+    email_sender,
+    push_endpoint_ok,
+    senders_from_env,
+    telegram_channel_sender,
+    vapid_public_key,
+    web_push_sender,
+)
+from goatcash.alerts._impl.delivery import (
+    CHANNEL_KINDS,
+    CHANNEL_MAX_FAILURES,
+    AlertStore,
+    Channel,
+    ChannelKind,
+    Claimed,
+    GoneError,
+    InMemoryAlertStore,
+    Message,
+    Outcome,
+    PermanentError,
+    TransientError,
+    backoff_ms,
+)
+from goatcash.alerts._impl.delivery import MAX_ATTEMPTS as DELIVERY_MAX_ATTEMPTS
+from goatcash.alerts._impl.delivery import deliver as deliver_alerts
+from goatcash.alerts._impl.engine import RunStats, run_rules
+from goatcash.alerts._impl.evaluator import (
+    Evaluator,
+    NewsItem,
+    RuleState,
+    Snapshot,
+    Triggered,
+    evaluate_rule,
+)
+from goatcash.alerts._impl.messages import render, render_all
 from goatcash.alerts._impl.notify import (
     BRIEF_HOUR_UTC,
     CHAT_ENV,
@@ -18,12 +57,24 @@ from goatcash.alerts._impl.notify import (
     deliver,
     enqueue_brief,
     enqueue_carry,
+    enqueue_quarterly,
     enqueue_signals,
     expires_ms,
+    quarterly_message,
     sender_from_env,
     signal_message,
     telegram_sender,
 )
+from goatcash.alerts._impl.rules import (
+    RULE_TYPES,
+    Condition,
+    Rule,
+    RuleError,
+    describe,
+    needs_asset,
+    parse_condition,
+)
+from goatcash.alerts._impl.store import PostgresAlertStore
 
 __all__ = [
     "BRIEF_HOUR_UTC",
@@ -42,9 +93,55 @@ __all__ = [
     "deliver",
     "enqueue_brief",
     "enqueue_carry",
+    "enqueue_quarterly",
     "enqueue_signals",
     "expires_ms",
+    "quarterly_message",
     "sender_from_env",
     "signal_message",
     "telegram_sender",
+]
+
+# E13 (rozmowa 08): osobna lista, bez przestawiania eksportów E19c
+__all__ += [
+    "CHANNEL_KINDS",
+    "CHANNEL_MAX_FAILURES",
+    "DELIVERY_MAX_ATTEMPTS",
+    "PUSH_HOSTS",
+    "RULE_TYPES",
+    "AlertStore",
+    "Channel",
+    "ChannelKind",
+    "Claimed",
+    "Condition",
+    "Evaluator",
+    "GoneError",
+    "InMemoryAlertStore",
+    "Message",
+    "NewsItem",
+    "Outcome",
+    "PermanentError",
+    "PostgresAlertStore",
+    "Rule",
+    "RuleError",
+    "RuleState",
+    "RunStats",
+    "Snapshot",
+    "TransientError",
+    "Triggered",
+    "backoff_ms",
+    "deliver_alerts",
+    "describe",
+    "email_sender",
+    "evaluate_rule",
+    "needs_asset",
+    "parse_condition",
+    "push_endpoint_ok",
+    "render",
+    "render_all",
+    "run_rules",
+    "senders_from_env",
+    "telegram_channel_sender",
+    "vapid_public_key",
+    "web_push_sender",
 ]

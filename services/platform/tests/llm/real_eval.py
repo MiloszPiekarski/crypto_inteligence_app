@@ -168,8 +168,10 @@ class EvalGuard(MemoryGuard):
     waited: int = 0
 
     @override
-    def allow(self) -> bool:
+    def allow(self, provider: str = "") -> bool:
         self.now = self.clock()
+        if provider:  # dostawca zapasowy: bez czekania (ewaluacja mierzy model główny)
+            return super().allow(provider)
         if not super().allow() and self.waited < self.waits:
             self.waited += 1
             self.sleep(max(0.0, self.open_until - self.now))
@@ -177,9 +179,9 @@ class EvalGuard(MemoryGuard):
         return super().allow()
 
     @override
-    def failure(self) -> None:
+    def failure(self, provider: str = "") -> None:
         self.now = self.clock()
-        super().failure()
+        super().failure(provider)
 
 
 @dataclass

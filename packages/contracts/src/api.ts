@@ -24,6 +24,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/dq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status jakości danych (administrator)
+         * @description Status jakości danych każdego instrumentu giełdy i zbioru danych z `dq_status`
+         *     (najgorsze najpierw: down, stale, degraded, ok); karta E6, zakres pkt 9.
+         */
+        get: operations["adminDq"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users": {
         parameters: {
             query?: never;
@@ -695,6 +716,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/signals/quarterly-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dziennik kontraktów z datą wygaśnięcia
+         * @description Sygnały „kup spot, sprzedaj kontrakt z datą wygaśnięcia” zapisane przed faktem
+         *     i rozliczone po wygaśnięciu (S26b).
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getQuarterlyLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/signals/shadow": {
         parameters: {
             query?: never;
@@ -746,6 +790,70 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AdminDq
+         * @description Status jakości danych każdego instrumentu i zbioru (najgorsze najpierw).
+         */
+        AdminDq: {
+            /**
+             * Counts
+             * @description liczba wpisów według statusu
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["AdminDqItem"][];
+        };
+        /** AdminDqItem */
+        AdminDqItem: {
+            /**
+             * Completeness
+             * @description kompletność 0–1; null, gdy brak oceny
+             */
+            completeness: number | null;
+            /**
+             * Dataset
+             * @description zbiór danych (np. świece 1 h)
+             */
+            dataset: string;
+            /**
+             * Exchange
+             * @description giełda
+             */
+            exchange: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "spot" | "perp";
+            /**
+             * Last Ts
+             * @description ostatnia świeca w zbiorze
+             */
+            last_ts: string | null;
+            /**
+             * Pair
+             * @description para w postaci BAZA/KWOTOWANIE
+             */
+            pair: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded" | "stale" | "down";
+            /**
+             * Symbol
+             * @description symbol instrumentu na giełdzie
+             */
+            symbol: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description czas ostatniej oceny DQ
+             */
+            updated_at: string;
+        };
         /** AdminUser */
         AdminUser: {
             /** Blocked */
@@ -3157,6 +3265,107 @@ export interface components {
             q95: number;
         };
         /**
+         * QuarterlyLedger
+         * @description Dziennik sygnałów „kontrakt z datą wygaśnięcia” (S26b): każdy sygnał zapisany przed
+         *     faktem i rozliczony po wygaśnięciu, także straty i brak danych.
+         */
+        QuarterlyLedger: {
+            /**
+             * Available
+             * @description false: dziennik niedostępny (bez zer udających stan)
+             */
+            available: boolean;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Entries
+             * @description od najnowszego, najwyżej 200
+             */
+            entries: components["schemas"]["QuarterlyLedgerEntry"][];
+            /** Note */
+            note: string;
+            /**
+             * Positive
+             * @description rozliczone z wynikiem > 0
+             */
+            positive: number;
+            /** Settled */
+            settled: number;
+            /** Void */
+            void: number;
+        };
+        /**
+         * QuarterlyLedgerEntry
+         * @description Wpis dziennika „kontrakt z datą wygaśnięcia” (S26b): plan zapisany przed faktem i wynik
+         *     po wygaśnięciu.
+         */
+        QuarterlyLedgerEntry: {
+            /**
+             * Annual
+             * @description `locked` w skali roku
+             */
+            annual: number;
+            /**
+             * As Of
+             * Format: date-time
+             * @description zamknięcie świecy, z której są ceny wejścia
+             */
+            as_of: string;
+            /**
+             * Base
+             * @example BTC
+             */
+            base: string;
+            /** Contract */
+            contract: string;
+            /**
+             * Contract Type
+             * @enum {string}
+             */
+            contract_type: "linear" | "inverse";
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "binance" | "deribit";
+            /**
+             * Expiry
+             * Format: date-time
+             */
+            expiry: string;
+            /** Future */
+            future: number;
+            /**
+             * Locked
+             * @description zysk zamknięty przy wejściu (premia po kosztach)
+             */
+            locked: number;
+            /**
+             * Realized
+             * @description wynik po kosztach na nominał jednej nogi
+             */
+            realized: number | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             * @description chwila zapisu w bazie (≤ 2 h po cenach)
+             */
+            recorded_at: string;
+            /** Settled At */
+            settled_at: string | null;
+            /** Spot */
+            spot: number;
+            /**
+             * Status
+             * @description open: przed rozliczeniem; settled: wynik; void: brak cen po wygaśnięciu
+             * @enum {string}
+             */
+            status: "open" | "settled" | "void";
+        };
+        /**
          * QuarterlyPlan
          * @description Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk
          *     znany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach
@@ -4157,6 +4366,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditList"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminDq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDq"];
                 };
             };
             /** @description Wymagane zalogowanie */
@@ -6569,6 +6843,44 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getQuarterlyLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarterlyLedger"];
                 };
             };
             /** @description Za dużo zapytań */

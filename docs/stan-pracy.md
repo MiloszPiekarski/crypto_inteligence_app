@@ -13,8 +13,8 @@ i `…-s27d-s27e-s27f.md`), wszystkie ustalenia krytyczne i ważne poprawione w 
 - **#453 (dziennik kwartalny):** świeca wyjścia (kończąca się w chwili wygaśnięcia) nie
   trafiała do `futures_basis`, więc każdy wpis dostałby `void`. Teraz ingest pamięta kontrakty
   i ponawia ją do 48 h, rozliczenie liczy wyzwalacz bazy z `futures_basis` (`void` dopiero po
-  48 h bez cen), Deribit wzorem S24. Migracja **0026** (test numerów bez luk); #435 i #445,
-  scalone później, przenumerują swoje.
+  48 h bez cen), Deribit wzorem S24. Scalony 22.12.2026 z migracją **0027** (0026 mają
+  alerty E13, #445).
 - **#438 (panel 24 h):** zmierzony o każdej godzinie (24 pliki `ryzyko.py … <godzina>`),
   kwantyle z w (godzina, koszyk), mapy spadku i wzrostu w koszyku, liczba szansy tylko
   3–12,5% (każda komórka w ±3 pkt, największy błąd 1,6 pkt), granice w koszyku, dni FOMC/CPI
@@ -187,13 +187,14 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   z pliku pomiaru, teksty „pasmo 90% (skalibrowane)” i błąd szans zamiast „dolnej granicy”.
   Zostaje: warunkowo w stanach rynku przy 7 dniach do 9,7 pkt (pomiar na etykietach z walk-forward).
   **S27d (20.12.2026):** panel „Co może się stać w ciągu 24 h” przejęty od rozmowy 04 (wpis
-  w `docs/produkt/koordynacja.md`): kwantyle z w koszyku wahań + mapa izotoniczna szans
-  (`signals/_impl/outlook_recal.py`, `signals/config/outlook_recal.json`), liczba tylko w zakresie
-  3–20% („mniej niż 3%”, „ponad 10%”), w dni FOMC/CPI bez szans z powodem, bez świeżego Ryzyka bez
-  liczb. Test 2024–2026 dokładnie tej funkcji (`ml/sygnaly/s27d_panel.py`): zakres 80,4%
-  (koszyki 79,1–81,0, lata 80,0–80,6), szanse błąd ≤ 0,9 pkt w całości i ≤ 3,0 pkt w koszykach.
-  Raport `docs/praca/raport-sygnaly-s27d.md`. Dalej S27e: agent Ryzyko K2 i dotknięcia 7 dni
-  w stanach rynku na etykietach z walk-forward.
+  w `docs/produkt/koordynacja.md`): kwantyle z w (godzina, koszyk wahań)
+  oraz mapy izotoniczne spadku i wzrostu w koszyku (`signals/_impl/outlook_recal.py`,
+  `signals/config/outlook_recal.json`), liczba szansy tylko w zakresie 3–12,5% (niżej „mniej niż
+  3%”, wyżej „ponad 10%” albo „ponad 5%”), w dni FOMC/CPI bez zakresu i szans z powodem, bez
+  świeżego Ryzyka bez liczb. Test 2024–2026 dokładnie tej funkcji o każdej godzinie doby
+  (`ml/sygnaly/s27d_panel.py`, po recenzji 21.12.2026): zakres 79,7%, szanse błąd ≤ 1,6 pkt
+  w każdej komórce. Raport `docs/praca/raport-sygnaly-s27d.md`. Dalej S27e: agent Ryzyko K2
+  i dotknięcia 7 dni w stanach rynku na etykietach z walk-forward.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez
@@ -203,8 +204,12 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   potwierdzonej przewagi, „pewność” dopiero po 30 dniach na żywo, etykieta „typ testowy” nad
   planem, zastrzeżenie przy poziomie ryzyka, staging bez indeksowania, carry: zwrot na całym
   kapitale i akapit ryzyk (giełda, kraj, podatek), zasady preregistracji ze zgłoszeniem GitHub
-  (`docs/praca/preregistracja-zasady.md`). **PR 2:** dziennik i powiadomienia sygnałów
-  kwartalnych. **Czeka na właściciela:** sekret `telegram` w SOPS
+  (`docs/praca/preregistracja-zasady.md`). **PR 2 (S26b, 21.12.2026):** dziennik sygnałów
+  „kontrakt z datą wygaśnięcia” (`quarterly_ledger`, migracja 0027): pierwszy sygnał każdego
+  kontraktu zapisany przed faktem (≤ 2 h po cenach, chwila z bazy), rozliczenie po wygaśnięciu na
+  świecy kończącej się w chwili wygaśnięcia albo `void` po 48 h bez cen; worker co godzinę,
+  powiadomienia (plan w 2 h od cen, wynik po rozliczeniu), `GET /v1/signals/quarterly-ledger`,
+  panel „Dziennik: kontrakty z datą wygaśnięcia” na `/sygnaly`. **Czeka na właściciela:** sekret `telegram` w SOPS
   (bez niego powiadomienia nie wychodzą) i decyzja o zaleceniach F9–F12 audytu.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
@@ -289,9 +294,27 @@ dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal 
 bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
 wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
 roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
-Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione). Dalej:
-M43 (czas odbioru i przepływ arkusza w Parquet, `VERSION` 2), potem kod M2 według
-`docs/mozg-ai/plan-m2.md`; G20a domykamy 24.12.2026 raportem tygodnia.
+Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione), PR #434.
+
+**M43 (20.12.2026):** czas odbioru w `trades_1m`, `book_1m` i `tickers_1m` oraz przepływ
+arkusza ±1% (ubytek i przyrost głębokości z par migawek ≤ 5 s) w `book_1m`; `VERSION` 2
+przelicza dni z archiwum surowym od razu po wdrożeniu (ok. 3 min na dzień więcej, `cpus` 1).
+Po wdrożeniu sprawdzić w logach `stream-compact` przeliczenie dni 17.12 i nowszych z wersją 2.
+**Kod M2 (20–21.12.2026, decyzje M46–M48):** księga pozycji `Decimal` i prowizje VIP 0 w
+`bot_core`; model wypełnień, silnik zdarzeniowy, PSR/DSR/PBO, Monte Carlo, rejestr prób,
+dwie strategie odniesienia i laboratorium na historii w `backtest`; cechy minutowe `fm-1`
+i detektor znikających zleceń w `features`; workflow `lab-report.yml`. Testy lokalne zielone.
+PR po scaleniu #434: najpierw M43 (E20a), potem M2 (E20b). Dalej: przebieg `lab-report` na
+serwerze po wdrożeniu, raport, `G20b.yaml` z niezależnym recenzentem. Kontrola nocna 21.12:
+bez błędów (stream, derywaty, likwidacje REST, historia do 2020-01, 4 dni Parquet).
+**M3 rozpoczęty (21.12.2026, decyzja M52):** moduł `goatcash.brain`: etykiety w R zgodne
+z silnikiem M2, skanery czterech rodzin, epizody, dowód historyczny (shrinkage, bootstrap
+stacjonarny, Holm), ACI, detektor nowości (Isolation Forest + z-score), zespół 20 modeli
+kwantylowych; kalibracja (izotoniczna, Venn-Abers), meta-labeling, klasy A/B/Obserwacja,
+okna z embargiem, zasada 8 z rodzinnym α = 0,005 (M53), badanie rodzin na historii
+i jedna próba na zamrożonym okresie (M54), `gates/G20c.yaml`. Dalej po scaleniu #459
+i kolejnego PR: wdrożenie, `lab-report` (G20b), `brain-study`, potem `brain-frozen` (G20c).
+G20a domykamy 24.12.2026 raportem tygodnia.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 
@@ -826,6 +849,28 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   zasada dla wszystkich rozmów w `koordynacja.md`, „CI i wdrożenie”. Rozmowa 02 skończyła 18.12
   (skany Lynis i ZAP zielone, uwagi ZAP ocenione w `docs/produkt/stan/02.md`); cotygodniowy
   ZAP wraca po G20a.
+- **Stan rozmów 21.12.2026 (17:40 UTC):**
+  - **02 (E6):** scalone #403 (2FA administratora), #415 (dziennik audytu); otwarte #439 (#139
+    logi bez roota, WebSocket `/v1/stream` częściowo, ZAP co tydzień od 28.12,
+    `GOATCASH_APP_ORIGIN`, podgląd DQ), #460 (test konta na macOS), #462 (Valkey bez ponowień
+    i limit połączenia z bazą, #464);
+  - **03 (E4, E5):** scalone #430, #433 (historia 1 h od 2019, za flagą), #437; otwarte #451
+    (cechy `fs-1` spoza świec), #454 (eksport Parquet), #465 (#464 w `marketdata`);
+  - **04 (E7):** #452 (Mean Reversion, Levels, Data Quality, Trend z Kalmanem; scalenie po 24.12);
+  - **05 (E10):** #448 (modele zapasowe w bramce LLM), #450 (#267, #268, #270; tylko atrapa do W3);
+  - **06 (E11, E11a):** #436 (odtwarzanie z `known_at` na wersjach świec), #457 (pełny DSL, G11,
+    #464 w czytniku backtestu), #463 (`learning`, migracja 0026);
+  - **07 (E12):** #455 (PWA, przeglądarki, regresja wizualna, Lighthouse; G12 niezaliczona:
+    wydajność na telefonie 44–72);
+  - **08 (E13):** #445 (reguły alertów, ewaluator, dostarczenia); widok Alerty po #455;
+  - **09 (E15):** #442 (ASVS L2, SBOM, runbooki, G15); zgłoszenia #461 (fałszywy alarm, zamknięte:
+    test budował klienta inaczej niż produkcja) i #464 (prawdziwe: wiszące połączenie z
+    Postgresem blokuje odczyty; poprawki w #462, #465, #457, worker 04 w toku);
+  - **10 (E16):** #441 (produkcja bez zasobów, ADR-0014 hostingu „proponowana”: decyzja właściciela);
+  - **11 (E18):** #440 (moduł `onchain`, ocena 0–100, kasety; klucz Helius: właściciel);
+  - **Mózg AI:** scalony #434 (M51); otwarty #459 (M43, laboratorium M2 z G20b, początek M3);
+  - **E19:** #453 (S26b, dziennik carry kwartalnego);
+  - **Codex:** szkic #414.
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:

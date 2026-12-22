@@ -1,0 +1,64 @@
+# Laboratorium Mózgu AI (krok M2, decyzja M48): strategie odniesienia bez ML na historii 1 min
+# (wolumen streamdata tylko do odczytu) z rejestrem prób na osobnym wolumenie labdata.
+# Jednorazowy kontener jak stream-report: bez sieci, bez praw, cpus 1 i niska waga CPU
+# (zbieranie na żywo ma pierwszeństwo), raport w logu i jako artefakt przebiegu.
+name: lab-report
+
+# Bez wejść ręcznych (dowód bramki G20b, test_evidence_workflow_cannot_pass_by_accident):
+# stała konfiguracja, kontrakty wieczyste OKX i Bybit (short możliwy), wszystkie pary historii.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # wspólna grupa: jeden przebieg naraz pisze do rejestru prób na wolumenie labdata
+  group: labdata
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: report
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: przebieg laboratorium (historia tylko do odczytu, rejestr prób na labdata)
+        # pipefail: błąd ssh, dockera, timeout albo kod 1 raportu (brak par albo historii) oblewa
+        # krok, zamiast zniknąć za `tee` (recenzja G20b, uwaga 1). Uruchamiać po wdrożeniu obrazu
+        # z punktem /data/lab (inaczej nowy wolumen labdata dostałby właściciela root).
+        run: |
+          set -o pipefail
+          mkdir -p out
+          for exchange in okx bybit; do
+            # shellcheck disable=SC2029 # $exchange celowo po stronie klienta: stała lista okx/bybit
+            ssh goatcash-staging \
+              "tag=\"\$(cat /srv/goatcash/compose/.image-tag)\" && echo \"obraz: \$tag\" >&2 && docker run --rm --name goatcash-lab --pull never --memory 1536m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro -v goatcash_labdata:/data/lab \"ghcr.io/miloszpiekarski/goatcash-platform:\$tag\" timeout 6600 python -m goatcash.backtest lab --history-root /data/stream/history --registry /data/lab/trials.jsonl --exchange $exchange --market perp" \
+              | tee "out/lab-report-$exchange.md"
+          done
+      - if: always() # raport także przy błędzie albo limicie czasu (recenzja G20c, P1)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab-report
+          path: out/
+          retention-days: 90
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
