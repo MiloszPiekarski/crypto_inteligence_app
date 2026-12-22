@@ -237,6 +237,8 @@ NOT_YET_IN_PANEL = {
     "markAlertsRead",
     "checkUnsubscribe",
     "unsubscribe",
+    # E18 (rozmowa 11): strona tokenu Solana w osobnym PR (docs/produkt/stan/11.md)
+    "getOnchainToken",
 }
 
 

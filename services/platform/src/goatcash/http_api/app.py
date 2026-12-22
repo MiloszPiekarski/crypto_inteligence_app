@@ -53,6 +53,7 @@ from goatcash.http_api import (
     generator,
     limits,
     market,
+    onchain,
     readlimit,
     security,
     signals,
@@ -334,6 +335,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             {"name": "chat", "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)"},
             {"name": "signals", "description": "Sygnały transakcyjne i ich dziennik (E19a)"},
             {"name": "brain", "description": "Mózg AI: dane zbierane na żywo (E20a, krok M1)"},
+            {"name": "onchain", "description": "Skaner tokenów Solana: ocena ryzyka 0–100 (E18)"},
             {"name": "admin", "description": "Panel administratora: konta i audyt (E6)"},
             {"name": "alerts", "description": "Alerty użytkowników i kanały powiadomień (E13)"},
         ],
@@ -411,6 +413,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(generator.router)
     v1.include_router(signals.router)
     v1.include_router(volatility.router)
+    v1.include_router(onchain.router)
     v1.include_router(brain.router)
     v1.include_router(admin.router)
     v1.include_router(alerts.router)
