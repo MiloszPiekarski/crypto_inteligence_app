@@ -1,0 +1,48 @@
+# Bramka G20b (E20b, Mózg AI krok M2 „Laboratorium”, ADR-0012). Kryteria: docs/dokumentacja/
+# testy.md, sekcja 3c (wiersz G20b). Uruchomienie: make gate G=20b.
+#
+# Część w CI: ≥ 20 scenariuszy policzonych ręcznie co do 0,01 USDT (księga Decimal, prowizje,
+# wypełnienia z arkusza i bez arkusza, limit, stop z luką, obie bariery = stop, short, funding,
+# opóźnienie decyzji, częściowe wypełnienie), Hypothesis z niezależnym przeliczeniem, test
+# odtworzenia (kaseta ze staging = backtest), cechy minutowe bez zaglądania w przyszłość
+# i zgodne z referencją do 1e-9, wykrywanie znikających zleceń ≥ 90% przy ≤ 5% fałszywych,
+# rejestr prób (przebieg bez wpisu = błąd), DSR i PBO przeliczone niezależnie.
+# Część na serwerze (blok `evidence`, typ mixed jak G20a): przebieg `lab-report.yml` na main,
+# czyli raport dwóch strategii bez ML na historii (wynik po kosztach według lat, z DSR
+# z liczby prób w rejestrze). Raport z przebiegu trafia do docs/gates/G20b.md.
+gate: G20b
+stage: E20b
+criteria: >-
+  ≥ 20 scenariuszy policzonych ręcznie (limit i market, częściowe wypełnienie z arkusza,
+  prowizja maker i taker, funding, poślizg z głębokości, opóźnienie decyzji, luka przez stop
+  z wypełnieniem po gorszej z cen, świeca z obiema barierami = stop, short): wynik co do
+  0,01 USDT (Decimal); losowe transakcje (Hypothesis) = niezależne przeliczenie; test
+  odtworzenia: strategia na zapisanym strumieniu i w backteście daje identyczne zlecenia;
+  cechy minutowe bez zaglądania w przyszłość i zgodne z referencją (ATR, zmienność
+  realizowana, nierównowaga arkusza do 1e-9); znikające zlecenia na danych syntetycznych
+  ≥ 90% przy ≤ 5% fałszywych; przebieg bez wpisu w rejestrze prób = błąd; DSR i PBO =
+  przeliczenie niezależne; raport dwóch strategii bez ML na historii (wynik po kosztach
+  według lat, z korektą za liczbę prób). Pełne kryteria: docs/dokumentacja/testy.md, sekcja 3c
+checks:
+  - id: ledger
+    name: "księga pozycji Decimal i prowizje (20 scenariuszy ręcznych, przepływy gotówki = suma wyników), model wypełnień (12 scenariuszy, całka referencyjna), silnik zdarzeniowy (11 scenariuszy: opóźnienie, luka, obie bariery = stop, OCO, funding, krachy ×10, częściowe wypełnienie)"
+    run: make -s lab-ledger-test
+  - id: replay
+    name: "test odtworzenia: kaseta ze staging przez potok stream i po kompaktacji do Parquet daje identyczne zlecenia i wypełnienia; brak zaglądania w przyszłość silnika"
+    run: make -s lab-replay-test
+  - id: features
+    name: "cechy minutowe fm-1: ATR, zmienność realizowana i nierównowaga arkusza = referencja do 1e-9, prefiks = całość, archiwum = dane na żywo; znikające zlecenia ≥ 90% przy ≤ 5% fałszywych (syntetyczne, 5 zarodków)"
+    run: make -s lab-features-test
+  - id: stats
+    name: "rejestr prób (łańcuch SHA-256, wpis przed wynikiem, także przy błędzie), DSR = przykład z pracy, PBO = przeliczenie siłowe, Monte Carlo, strategie odniesienia i raport laboratorium według lat"
+    run: make -s lab-stats-test
+reports:
+  - docs/gates/G20b.md
+evidence:
+  # Przebieg workflow na main (ten plik, zdarzenie workflow_dispatch, sukces przebiegu i joba,
+  # commit nie starszy niż commit części `ci` dowodu): raport dwóch strategii na historii.
+  workflows:
+    lab-report:
+      workflow: .github/workflows/lab-report.yml
+      job: report
+      events: [workflow_dispatch]

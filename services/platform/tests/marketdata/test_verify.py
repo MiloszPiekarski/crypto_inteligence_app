@@ -96,3 +96,25 @@ def test_aggregate_volume_tolerance_and_gap() -> None:
     hourly = store.hourly("okx", "BTC-USDT", TimeRange(START, START + 8 * HOUR_MS))
     assert len(aggregate_4h(hourly)) == 2
     assert len(aggregate_4h(hourly[:3] + hourly[4:])) == 1  # okres z luką pominięty
+
+
+def test_no_loopholes_small_sample_or_many_missing_at_source() -> None:
+    """Niezależna recenzja G4, ustalenie 4: mniej niż 500 świec albo ponad 1% świec już
+    niedostępnych na giełdzie nie daje wyniku OK."""
+    store, sources = setup()
+    small = InMemoryStore()
+    for key in list(store.candles)[:10]:
+        small.candles[key] = store.candles[key]
+    assert not run_verify(small, sources, ["BTC-USDT"], now_ms=NOW, seed=1).ok
+
+    class Forgetful(Exchange4h):
+        def candles(self, symbol: str, timeframe: str, time_range: TimeRange) -> list[Candle]:
+            if timeframe == "1h" and (time_range.start_ms // HOUR_MS) % 20 == 0:
+                return []  # co dwudziesta świeca „już niedostępna” (5% > 1%)
+            return super().candles(symbol, timeframe, time_range)
+
+    forgetful = {ex: Forgetful(s.inner, list(s.by_ts.values())) for ex, s in sources.items()}
+    result = run_verify(store, forgetful, ["BTC-USDT"], now_ms=NOW, seed=1)
+    assert result.missing_at_source
+    assert not result.mismatched
+    assert not result.ok

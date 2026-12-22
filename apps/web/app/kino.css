@@ -61,20 +61,24 @@ body:has(> main .kino) > main.ramka.widok {
   background-size: cover;
   will-change: transform, opacity;
 }
-/* Sceny: fotografie z Higgsfield (public/kino/*.webp); gradient pod spodem, zanim się wczytają */
-.kino-tlo--intro {
+/* Sceny: fotografie z Higgsfield (public/kino/*.webp); gradient pod spodem, zanim się wczytają.
+   Obraz warstwy tylko dla bieżącej zakładki (znacznik MiejsceSceny), a pozostałe po
+   `data-kino-tla` (scena ustawia go po wczytaniu strony w bezczynności albo przy pierwszym
+   kliknięciu): przeglądarka pobiera tło także warstwy z krycie 0, a 8 teł (ok. 700 KB) na
+   wolnym łączu opóźniało treść (Lighthouse, G12, E12-10) */
+.kino:is([data-kino-tla], :has(.kino-intro)) .kino-tlo--intro {
   background-image:
     url("/kino/intro.webp"),
     radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
 }
-.kino-tlo--panorama {
+.kino:is([data-kino-tla], :has([data-kino-miejsce="panorama"])) .kino-tlo--panorama {
   /* Przegląd rynku (strona główna ma własny kadr, niżej); szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
      w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
   background-color: #000;
   background-image: url("/kino/panorama.webp");
   background-position: center top 21.6vh;
 }
-.kino-tlo--obserwatorium {
+.kino:is([data-kino-tla], :has([data-kino-miejsce="obserwatorium"])) .kino-tlo--obserwatorium {
   background-image:
     url("/kino/obserwatorium.webp"),
     radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
@@ -95,32 +99,32 @@ body:has(> main .kino) > main.ramka.widok {
   background-size: var(--tlo-szer, 108vw) auto;
   background-position: center top var(--tlo-y, 18vh);
 }
-.kino-tlo--start {
+.kino:is([data-kino-tla], :has([data-kino-miejsce="start"])) .kino-tlo--start {
   background-image: url("/kino/start.webp");
 }
-.kino-tlo--laboratorium {
+.kino:is([data-kino-tla], :has([data-kino-miejsce="laboratorium"])) .kino-tlo--laboratorium {
   background-image: url("/kino/laboratorium.webp");
 }
-.kino-tlo--stacja {
+.kino:is([data-kino-tla], :has([data-kino-miejsce="stacja"])) .kino-tlo--stacja {
   background-image: url("/kino/stacja.webp");
 }
-.kino-tlo--rozmowa {
+.kino:is([data-kino-tla], :has([data-kino-miejsce="rozmowa"])) .kino-tlo--rozmowa {
   background-image: url("/kino/rozmowa.webp");
 }
-.kino-tlo--konto {
+.kino:is([data-kino-tla], :has([data-kino-miejsce="konto"])) .kino-tlo--konto {
   background-image: url("/kino/konto.webp");
 }
 /* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
 @media (max-aspect-ratio: 4 / 5) {
-  .kino-tlo--intro {
+  .kino:is([data-kino-tla], :has(.kino-intro)) .kino-tlo--intro {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
   }
-  .kino-tlo--panorama {
+  .kino:is([data-kino-tla], :has([data-kino-miejsce="panorama"])) .kino-tlo--panorama {
     /* przesuniecie: 0.2 w PLYTY_PANORAMY (0,2 · 108vh): szczyt z kozą pod nagłówkiem */
     background-image: url("/kino/panorama-pion.webp");
     background-position: center top 21.6vh;
   }
-  .kino-tlo--obserwatorium {
+  .kino:is([data-kino-tla], :has([data-kino-miejsce="obserwatorium"])) .kino-tlo--obserwatorium {
     background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);
   }
 }
@@ -1041,7 +1045,10 @@ body:has(> main .kino) > .baner-porady {
 /* tabele pod wykresami (reżimy, „Pokaż dane”) na wąskim ekranie przewijają się w panelu,
    zamiast poszerzać stronę; przewija sama tabela, żeby nie przycinać obrysu fokusu przycisków */
 @media (max-width: 860px) {
-  .kino-panel--wykres table {
+  /* tabela w kontenerze `.przewijanie` przewija się razem z nim (jeden obszar przewijania
+     z fokusem, axe scrollable-region-focusable; E12-8, telefon) */
+  .kino-panel--wykres > table,
+  .kino-panel--wykres :not(.przewijanie) > table {
     display: block;
     max-width: 100%;
     overflow-x: auto;
