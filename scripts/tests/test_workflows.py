@@ -198,13 +198,47 @@ def test_alert_reader_counts_only_active() -> None:
     assert wfa.active_names(body) == {"A"}
 
 
-def test_otel_reads_container_logs_from_docker_data_root() -> None:
-    """Kolektor OTel musi czytać logi z katalogu, w którym Docker je zapisuje (data-root
-    z Ansible); inaczej logi nie trafiają do Grafany (rozliczenie E3)."""
-    daemon = (ROOT / "infra/ansible/roles/docker/templates/daemon.json.j2").read_text("utf-8")
-    data_root = json.loads(daemon)["data-root"]
-    compose = (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
-    assert f":-{data_root}/containers}}:/var/lib/docker/containers:ro" in compose
+def test_container_logs_reach_collector_without_root_or_docker_secrets() -> None:
+    """#139: kolektor OTel jako root montował katalog kontenerów Dockera, a w nim
+    `config.v2.json` z sekretami w `Env`. Teraz każda usługa loguje sterownikiem `fluentd`
+    (asynchronicznie, tylko na pętlę zwrotną serwera), kolektor przyjmuje logi odbiornikiem
+    `fluentforward`, działa jako użytkownik obrazu i nie montuje nic poza swoją konfiguracją;
+    sam loguje lokalnie (`json-file`), nie przez siebie."""
+    raw = (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
+    compose = yaml.safe_load(raw)
+    logging = compose["x-logging"]
+    assert logging["driver"] == "fluentd"
+    assert logging["options"]["fluentd-address"].startswith("tcp://127.0.0.1:")
+    assert logging["options"]["fluentd-async"] == "true"
+    # bez `env`, `labels`, `env-regex`, `labels-regex`: te opcje dopisują zmienne środowiska
+    # i etykiety kontenera (sekrety) do każdego rekordu logu (recenzja #139, F4)
+    assert set(logging["options"]) == {
+        "fluentd-address",
+        "fluentd-async",
+        "fluentd-buffer-limit",
+        "fluentd-sub-second-precision",
+        "tag",
+    }
+    # bufor ograniczony (domyślnie ponad milion zdarzeń na kontener w pamięci dockerd; F2)
+    assert 0 < int(logging["options"]["fluentd-buffer-limit"]) <= 65536
+    services = compose["services"]
+    for name, svc in services.items():
+        expected = compose["x-logging-local"] if name == "otel-collector" else logging
+        assert svc.get("logging") == expected, name
+    otel = services["otel-collector"]
+    assert "user" not in otel  # użytkownik obrazu, nie root
+    assert otel["cap_drop"] == ["ALL"]
+    assert otel["read_only"] is True
+    assert "no-new-privileges:true" in otel["security_opt"]
+    assert otel["volumes"] == ["./otel/collector.yaml:/etc/otelcol/collector.yaml:ro"]
+    (port,) = otel["ports"]
+    assert port.startswith("127.0.0.1:")
+    assert port.endswith(":24224")
+    assert "docker/containers" not in raw.split("otel-collector:")[1].split("node-exporter:")[0]
+    config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
+    assert config["receivers"]["fluentforward"]["endpoint"] == "0.0.0.0:24224"
+    assert not any(r.startswith("filelog") for r in config["receivers"])
+    assert config["service"]["pipelines"]["logs"]["receivers"] == ["fluentforward", "otlp"]
 
 
 def test_marketdata_probe_is_manual_fixed_and_leaves_nothing() -> None:
@@ -1382,19 +1416,13 @@ def test_gate_macos_step_runs_all_gates_and_fails_on_any(tmp_path: Path) -> None
     assert done == []
 
 
-def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> None:
+def test_otel_collector_respects_grafana_burst_limit() -> None:
     """Alert „Kontener bazy lub Valkey niedostępny” od 10.12.2026: Grafana Cloud (Free)
-    odrzucała paczki 42 808 próbek przy limicie 15 000, a filelog bez `include_file_path`
-    zgłaszał błąd przy każdej linii logu (staging-logs 17.12.2026)."""
+    odrzucała paczki 42 808 próbek przy limicie 15 000 (staging-logs 17.12.2026)."""
     config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
     batch = config["processors"]["batch"]
     assert 0 < batch["send_batch_max_size"] <= 5000
     assert batch["send_batch_size"] <= batch["send_batch_max_size"]
-    filelog = config["receivers"]["filelog/containers"]
-    assert filelog["include_file_path"] is True
-    (container,) = [op for op in filelog["operators"] if op.get("type") == "container"]
-    # ścieżki Dockera, nie Kubernetesa: bez metadanych ze ścieżki (staging-logs po #361)
-    assert container["add_metadata_from_filepath"] is False
 
 
 def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_more() -> None:
@@ -1436,6 +1464,16 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
         ("valkey", "redis_commands_duration_seconds_total"),
     ):
         assert not keep[job].fullmatch(metric)
+
+
+def test_api_websocket_frames_are_small() -> None:
+    """WebSocket /v1/stream jest jednokierunkowy: uvicorn api przyjmuje od klienta ramki
+    najwyżej 4 KiB i kolejkę 1 (domyślne 16 MiB × 200 połączeń to ok. 3 GB; recenzja W3)."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    command = compose["services"]["api"]["command"]
+    assert command[command.index("--ws-max-size") + 1] == "4096"
+    assert command[command.index("--ws-max-queue") + 1] == "1"
+    assert "--workers" not in command  # limity połączeń strumienia w pamięci jednego procesu
 
 
 def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
