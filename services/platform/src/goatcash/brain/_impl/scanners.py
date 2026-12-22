@@ -13,12 +13,16 @@ Rodziny (M3 pkt 1; „zdarzenia” dopiero po M5):
 - `squeeze`: szerokość wstęg Bollingera (4σ/średnia) w najniższych 10% poprzedniej doby,
   potem zamknięcie poza wstęgą; stop = średnia; cel 2,5 R.
 - `carry`: stawka fundingu (ostatnia znana) poza ±0,05% na 8 h: pozycja zbierająca funding
-  (short przy dodatniej), stop 2 ATR(60), cel 1,5 R, limit 8 h.
+  (short przy dodatniej), stop = `carry_stop_sigma` × ATR(60) × √(limit w minutach), czyli
+  zmienność na całym horyzoncie pozycji (decyzja M58; stop 2 ATR(60) z świec minutowych był
+  rzędu 0,2% ceny przy pozycji trzymanej 8 h, więc koszt przekraczał próg M57), cel 1,5 R,
+  limit 8 h.
 
 Próg kosztu (decyzja M57): kandydat, którego koszt wejścia i wyjścia (`round_trip_cost`
 × cena odniesienia) przekracza `max_cost_r` ryzyka (|odniesienie − stop|), jest odrzucany już
 w skanerze; obie wielkości są znane w chwili decyzji. Przy stopach z ATR świec minutowych sam
-koszt dochodził do 1,6–5 R (brain-study 22.12.2026).
+koszt dochodził do 1,6–5 R (brain-study 22.12.2026). `scan_all` zwraca kandydatów przed
+progiem (badanie raportuje, ilu odrzucił próg w każdej rodzinie), `scan` po progu.
 
 Epizody (decyzja M18): `episodes` zostawia jednego kandydata na parę i rodzinę, dopóki
 poprzedni nie jest rozliczony (wyjście albo limit czasu).
@@ -26,6 +30,7 @@ poprzedni nie jest rozliczony (wyjście albo limit czasu).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -48,7 +53,7 @@ class ScanParams:
     squeeze_minutes: int = 720
     carry_rate: float = 0.0005
     carry_atr: int = 60
-    carry_stop_atr: float = 2.0
+    carry_stop_sigma: float = 1.0
     carry_target_r: float = 1.5
     carry_minutes: int = 480
     round_trip_cost: float = 0.0016  # 2 × (taker 0,05% + poślizg 0,03%), jak `Costs`
@@ -87,8 +92,20 @@ def scan(
     funding: pl.DataFrame | None = None,
     params: ScanParams = ScanParams(),
 ) -> list[Candidate]:
-    """Kandydaci wszystkich rodzin; `candles`: ts_ms, high, low, close, known_at_ms;
-    `funding` (opcjonalnie): ts_ms, value (stawka znana od `ts_ms`)."""
+    """Kandydaci wszystkich rodzin po progu kosztu (M57); argumenty jak `scan_all`."""
+    found = scan_all(candles, perp=perp, funding=funding, params=params)
+    return [c for c in found if affordable(c, params)]
+
+
+def scan_all(
+    candles: pl.DataFrame,
+    *,
+    perp: bool,
+    funding: pl.DataFrame | None = None,
+    params: ScanParams = ScanParams(),
+) -> list[Candidate]:
+    """Kandydaci wszystkich rodzin przed progiem kosztu; `candles`: ts_ms, high, low, close,
+    known_at_ms; `funding` (opcjonalnie): ts_ms, value (stawka znana od `ts_ms`)."""
     p = params
     df = _indicators(candles, p)
     if funding is not None and funding.height:
@@ -170,7 +187,7 @@ def scan(
         rate, atr = r["rate"], r["atr"]
         if perp and rate is not None and atr and abs(rate) > p.carry_rate:
             long = rate < 0  # zbieramy funding: long przy ujemnej stawce
-            dist = p.carry_stop_atr * atr
+            dist = p.carry_stop_sigma * atr * math.sqrt(p.carry_minutes)
             stop = close - dist if long else close + dist
             out.append(
                 Candidate(
@@ -183,10 +200,10 @@ def scan(
                     p.carry_minutes,
                 )
             )
-    return [c for c in out if _affordable(c, p)]
+    return out
 
 
-def _affordable(cand: Candidate, p: ScanParams) -> bool:
+def affordable(cand: Candidate, p: ScanParams) -> bool:
     """Koszt wejścia i wyjścia ≤ `max_cost_r` ryzyka (M57)."""
     return p.round_trip_cost * cand.reference <= p.max_cost_r * abs(cand.reference - cand.stop)
 

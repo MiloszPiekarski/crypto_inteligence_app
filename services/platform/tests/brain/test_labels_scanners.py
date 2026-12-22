@@ -28,6 +28,7 @@ from goatcash.brain.api import (
     label_episodes,
     label_r,
     scan,
+    scan_all,
 )
 
 M = 60_000
@@ -296,6 +297,30 @@ def test_carry_uses_last_known_funding() -> None:
     assert not [
         c for c in scan(df, perp=False, funding=funding, params=free) if c.family == "carry"
     ]
+
+
+def test_carry_stop_scales_with_holding_horizon() -> None:
+    """M58: stop carry = sigma × ATR(60) × √(limit w minutach); ATR liczony tu niezależnie
+    (średnia prawdziwego zakresu z 60 minut ≤ minuta decyzji)."""
+    df = candles(400, 4)
+    funding = pl.DataFrame({"ts_ms": [T0], "value": [-0.001]})
+    p = ScanParams(carry_stop_sigma=0.7, carry_minutes=300)
+    found = [c for c in scan_all(df, perp=True, funding=funding, params=p) if c.family == "carry"]
+    assert found
+    rows = df.sort("ts_ms").rows(named=True)
+    for c in found:
+        i = next(k for k, r in enumerate(rows) if r["known_at_ms"] == c.decided_ms)
+        trs: list[float] = []
+        for k in range(i - 59, i + 1):
+            r = rows[k]
+            tr = float(r["high"] - r["low"])
+            if k > 0:  # pierwsza minuta bez poprzedniego zamknięcia: sam zakres świecy
+                prev = float(rows[k - 1]["close"])
+                tr = max(tr, abs(r["high"] - prev), abs(r["low"] - prev))
+            trs.append(tr)
+        atr = sum(trs) / 60
+        assert c.side == "long"  # ujemna stawka: long zbiera funding
+        assert c.reference - c.stop == pytest.approx(0.7 * atr * math.sqrt(300), rel=1e-9)
 
 
 @settings(max_examples=25, deadline=None)
