@@ -20,6 +20,7 @@ from goatcash.backtest._impl.context import (
 )
 from goatcash.backtest._impl.data import (
     ASSESSMENTS_SQL,
+    CANDLES_KNOWN_SQL,
     CANDLES_SQL,
     SET_TIMEOUT_SQL,
     STATEMENT_TIMEOUT_MS,
@@ -124,6 +125,7 @@ __all__ = [
     "ARCHIVE_KNOWN_AFTER_MS",
     "ASSESSMENTS_SQL",
     "ASSESSMENT_MAX_AGE_MS",
+    "CANDLES_KNOWN_SQL",
     "CANDLES_SQL",
     "CRASH_WINDOWS",
     "EMA_WARMUP_PERIODS",
