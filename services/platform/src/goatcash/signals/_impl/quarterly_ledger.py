@@ -3,7 +3,7 @@ obiecuje: każdy zapisany i rozliczony publicznie”).
 
 - **Zapis przed faktem:** pierwszy sygnał każdego kontraktu (`quarterly_views`, giełdy
   z `load_quarterlies`) z cen świecy zamkniętej w `as_of`; baza sprawdza, że zapis jest najpóźniej
-  2 h po niej i przed wygaśnięciem (migracja 0026). Kolejne godziny tego samego kontraktu nie
+  2 h po niej i przed wygaśnięciem (migracja 0027). Kolejne godziny tego samego kontraktu nie
   dają nowych wpisów (jeden plan na kontrakt).
 - **Rozliczenie po wygaśnięciu:** zamknięcie spotu i kontraktu na świecy kończącej się w chwili
   wygaśnięcia (przybliżenie rozliczenia: giełda rozlicza po średniej indeksu z 07:30–08:00 UTC,
@@ -65,7 +65,7 @@ class LedgerEntry:
 
 def realized(e: LedgerEntry, spot_exit: float, future_exit: float) -> float:
     """Wynik na nominał jednej nogi po kosztach: liniowy jak w S12a, odwrotny jak w S24 (ten sam
-    wzór liczy wyzwalacz bazy, migracja 0026)."""
+    wzór liczy wyzwalacz bazy, migracja 0027)."""
     if e.contract_type == "inverse":
         return e.future / e.spot * (spot_exit / future_exit) - 1 - e.cost
     return (spot_exit - e.spot + e.future - future_exit) / e.spot - e.cost

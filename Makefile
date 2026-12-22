@@ -212,6 +212,23 @@ brain-status-test: ## Mózg AI M1: GET /v1/brain/data-status z plików stanu (wr
 	uv run pytest --no-cov services/platform/tests/api/test_api_brain.py
 	pnpm --filter @goatcash/web exec vitest run lib/mozg.test.ts
 
+.PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test
+
+onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_decode.py services/platform/tests/onchain/test_onchain_api.py
+
+onchain-operators-test: ## Skaner Solana: operatorzy na syntetycznych grafach (Hypothesis: wszystkie grupy, 0 fałszywych połączeń), giełdy nie sklejają portfeli (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_operators.py
+
+onchain-impact-test: ## Skaner Solana: wzór wpływu sprzedaży = symulacja puli x*y=k (różnica < 1e-9) (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_impact.py
+
+onchain-score-test: ## Skaner Solana: ocena 0-100 z jawnymi wagami, flagi, skan niepełny nigdy czysty, AUC, ECE, Platt, raport z regułą twórcy (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_score.py services/platform/tests/onchain/test_onchain_calibration.py
+
+onchain-scan-test: ## Skaner Solana: skan na atrapie sieci, strumień PumpPortal z kasety, odporność (429, zerwanie, brak sieci), budżet kredytów <= 80% (G18)
+	uv run pytest --no-cov services/platform/tests/onchain/test_onchain_scan.py services/platform/tests/onchain/test_onchain_stream.py services/platform/tests/onchain/test_onchain_rpc.py
+
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py
@@ -220,10 +237,22 @@ derivatives-test: ## Derywaty: stronicowanie Bybit i OKX, zapis od ostatniej war
 	uv run pytest --no-cov -m "db or not db" services/platform/tests/marketdata/test_derivatives.py services/platform/tests/signals/test_signals_model.py -k "derivative or bybit or okx or job or postgres"
 
 derivatives-alerts-unit-test: ## Derywaty i powiadomienia bez bazy (adaptery na atrapie API, cechy point-in-time, kolejka w pamięci; G19c także na macOS)
-	uv run pytest --no-cov services/platform/tests/marketdata/test_derivatives.py services/platform/tests/alerts
+	uv run pytest --no-cov services/platform/tests/marketdata/test_derivatives.py services/platform/tests/alerts/test_alerts_notify.py
 
 alerts-test: ## Powiadomienia: podwójne zdarzenie i restart = jedno powiadomienie, token poza błędami, kolejka na Postgresie, migracja 0011 (G19c)
-	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts services/platform/tests/migrations/test_migration_0011.py
+	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts/test_alerts_notify.py services/platform/tests/migrations/test_migration_0011.py
+
+# E13 (rozmowa 08 ścieżki produktu): alerty użytkowników, bramka G13 (gates/G13.yaml)
+.PHONY: alerts-rules-test alerts-delivery-test alerts-db-test
+
+alerts-rules-test: ## Alerty E13: tabela przypadków każdego typu reguły z histerezą, właściwości ewaluatora (G13)
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_rules.py
+
+alerts-delivery-test: ## Alerty E13: dokładnie raz w pamięci (podwójne zdarzenie, awaria workera, test właściwości), awaria kanału, kanały na atrapie HTTP (G13, F-27)
+	uv run pytest --no-cov services/platform/tests/alerts/test_alerts_delivery.py
+
+alerts-db-test: ## Alerty E13 na Postgresie: dokładnie raz przy dwóch workerach i restarcie w trakcie wysyłki, wyłączenie kanału, migracja 0026 (G13, F-27)
+	uv run pytest --no-cov -m "db or migration" services/platform/tests/alerts/test_alerts_db.py services/platform/tests/migrations/test_migration_0026.py
 
 backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"
@@ -427,6 +456,27 @@ web-kino-tokens-check: ## [E12d] kolory sceny w źródle tokenów, kontrast WCAG
 
 web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md; G12p3)
 	pnpm --filter @goatcash/web test test/spojnosc-kina.test.ts lib/kino/trasy.test.ts
+
+# Pełna bramka G12 (rozmowa produktu 07, E12-7…E12-10): przeglądarki Firefox, WebKit i telefony
+# (projekty Playwright włączane przez E2E_PRZEGLADARKI=1; przeglądarki: `pnpm --filter
+# @goatcash/web exec playwright install chromium firefox webkit`), PWA, regresja wizualna
+# (wzorce dla Linuksa) i Lighthouse ≥ 90 (gates/G12.yaml).
+.PHONY: web-browsers-e2e-test web-pwa-test web-visual-test web-visual-update web-lighthouse-test
+
+web-browsers-e2e-test: ## [E12] zadania kluczowe, axe i PWA w Chromium, Firefox, WebKit, Pixel 7 i iPhone 15 (G12, E12-8)
+	E2E_PRZEGLADARKI=1 $(PLAYWRIGHT) e2e/zadania.spec.ts e2e/dostepnosc.spec.ts e2e/pwa.spec.ts
+
+web-pwa-test: ## [E12] PWA: manifest z ikonami, service worker, strona „Brak połączenia” bez sieci (G12, E12-7)
+	$(PLAYWRIGHT) e2e/pwa.spec.ts
+
+web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844 względem wzorców (G12, E12-9)
+	$(PLAYWRIGHT) e2e/wizualne.spec.ts
+
+web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
+	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+
+web-lighthouse-test: ## [E12] Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO) na 7 zakładkach, telefon i komputer (G12, E12-10)
+	$(PLAYWRIGHT) e2e/lighthouse.spec.ts
 
 
 user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)

@@ -66,6 +66,8 @@ PUBLIC_TABLES = {
     "consents",
     # Alerty, backtesty
     "alert_rules", "alert_events", "notification_channels", "deliveries",
+    # Alerty użytkowników (0026, E13): stan reguł, ustawienia, kody Telegrama, kursor
+    "alert_rule_state", "alert_settings", "telegram_link_codes", "alert_cursor",
     "strategies", "backtests", "backtest_results",
     # Zdarzenia (ADR-0003), audyt
     "event_outbox", "audit_log",

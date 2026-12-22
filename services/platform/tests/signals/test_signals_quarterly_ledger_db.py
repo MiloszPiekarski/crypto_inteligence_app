@@ -1,5 +1,5 @@
 """Dziennik kwartalny w Postgresie (S26b): zapis kontem magazynu, jeden wpis na kontrakt, odczyt,
-świeca wyjścia z `futures_basis` i rozliczenie raz (migracja 0026). Marker `migration` (Docker).
+świeca wyjścia z `futures_basis` i rozliczenie raz (migracja 0027). Marker `migration` (Docker).
 
 Pełny przebieg zadania na bazie: wpis z ceną sprzed 30 min (zapis teraz mieści się w 2 h)
 i wpis historyczny (podany kontem superużytkownika, wygaśnięcie w przeszłości) do rozliczenia."""
@@ -56,7 +56,7 @@ def url() -> Iterator[str]:
         u = pg.get_connection_url()
         cfg = Config(str(PLATFORM / "alembic.ini"))
         os.environ["GOATCASH_DATABASE_URL"] = u.replace("postgresql://", "postgresql+psycopg://")
-        command.upgrade(cfg, "0026")
+        command.upgrade(cfg, "0027")
         with psycopg.connect(u, autocommit=True) as c:
             c.execute(
                 "INSERT INTO assets (symbol, name) VALUES ('USDT', 'Tether'), ('BTC', 'Bitcoin'), "

@@ -174,7 +174,7 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   planem, zastrzeżenie przy poziomie ryzyka, staging bez indeksowania, carry: zwrot na całym
   kapitale i akapit ryzyk (giełda, kraj, podatek), zasady preregistracji ze zgłoszeniem GitHub
   (`docs/praca/preregistracja-zasady.md`). **PR 2 (S26b, 21.12.2026):** dziennik sygnałów
-  „kontrakt z datą wygaśnięcia” (`quarterly_ledger`, migracja 0026): pierwszy sygnał każdego
+  „kontrakt z datą wygaśnięcia” (`quarterly_ledger`, migracja 0027): pierwszy sygnał każdego
   kontraktu zapisany przed faktem (≤ 2 h po cenach, chwila z bazy), rozliczenie po wygaśnięciu na
   świecy kończącej się w chwili wygaśnięcia albo `void` po 48 h bez cen; worker co godzinę,
   powiadomienia (plan w 2 h od cen, wynik po rozliczeniu), `GET /v1/signals/quarterly-ledger`,
@@ -800,6 +800,28 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   zasada dla wszystkich rozmów w `koordynacja.md`, „CI i wdrożenie”. Rozmowa 02 skończyła 18.12
   (skany Lynis i ZAP zielone, uwagi ZAP ocenione w `docs/produkt/stan/02.md`); cotygodniowy
   ZAP wraca po G20a.
+- **Stan rozmów 21.12.2026 (17:40 UTC):**
+  - **02 (E6):** scalone #403 (2FA administratora), #415 (dziennik audytu); otwarte #439 (#139
+    logi bez roota, WebSocket `/v1/stream` częściowo, ZAP co tydzień od 28.12,
+    `GOATCASH_APP_ORIGIN`, podgląd DQ), #460 (test konta na macOS), #462 (Valkey bez ponowień
+    i limit połączenia z bazą, #464);
+  - **03 (E4, E5):** scalone #430, #433 (historia 1 h od 2019, za flagą), #437; otwarte #451
+    (cechy `fs-1` spoza świec), #454 (eksport Parquet), #465 (#464 w `marketdata`);
+  - **04 (E7):** #452 (Mean Reversion, Levels, Data Quality, Trend z Kalmanem; scalenie po 24.12);
+  - **05 (E10):** #448 (modele zapasowe w bramce LLM), #450 (#267, #268, #270; tylko atrapa do W3);
+  - **06 (E11, E11a):** #436 (odtwarzanie z `known_at` na wersjach świec), #457 (pełny DSL, G11,
+    #464 w czytniku backtestu), #463 (`learning`, migracja 0026);
+  - **07 (E12):** #455 (PWA, przeglądarki, regresja wizualna, Lighthouse; G12 niezaliczona:
+    wydajność na telefonie 44–72);
+  - **08 (E13):** #445 (reguły alertów, ewaluator, dostarczenia); widok Alerty po #455;
+  - **09 (E15):** #442 (ASVS L2, SBOM, runbooki, G15); zgłoszenia #461 (fałszywy alarm, zamknięte:
+    test budował klienta inaczej niż produkcja) i #464 (prawdziwe: wiszące połączenie z
+    Postgresem blokuje odczyty; poprawki w #462, #465, #457, worker 04 w toku);
+  - **10 (E16):** #441 (produkcja bez zasobów, ADR-0014 hostingu „proponowana”: decyzja właściciela);
+  - **11 (E18):** #440 (moduł `onchain`, ocena 0–100, kasety; klucz Helius: właściciel);
+  - **Mózg AI:** scalony #434 (M51); otwarty #459 (M43, laboratorium M2 z G20b, początek M3);
+  - **E19:** #453 (S26b, dziennik carry kwartalnego);
+  - **Codex:** szkic #414.
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:

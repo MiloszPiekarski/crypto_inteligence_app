@@ -1,8 +1,8 @@
 """Dziennik sygnałów „kontrakt z datą wygaśnięcia” (krok S26b; audyt 19.12.2026, F2).
 
-Revision ID: 0026
-Poprzednia: 0025 (numer bierze PR scalony pierwszy; #435 i #445 też planują 0026, więc ten
-scalony później przenumeruje swoją, `docs/produkt/koordynacja.md`, „Migracje Alembic”)
+Revision ID: 0027
+Poprzednia: 0026 (alerty E13, #445, scalone wcześniej; `docs/produkt/koordynacja.md`,
+„Migracje Alembic”)
 Utworzono: 2026-12-21
 
 Tabela `quarterly_ledger`: pierwszy sygnał każdego kontraktu (kup spot, sprzedaj kontrakt,
@@ -18,8 +18,8 @@ workera, odczyt kontem api.
 
 from alembic import op
 
-revision = "0026"
-down_revision = "0025"
+revision = "0027"
+down_revision = "0026"
 branch_labels = None
 depends_on = None
 
