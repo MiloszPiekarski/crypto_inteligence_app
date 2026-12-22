@@ -164,7 +164,11 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
   // stożek: wykres i te same liczby słowami (cena = zamknięcie · exp(kwantyl))
   // E12d: z WebGL stożek rysują cząstki z osią SVG `[data-kino-stozek]`; wykres ECharts
   // (`stozek`) jest zapasem bez WebGL (sprawdza go e2e/kino-bez-webgl.spec.ts)
-  await expect(page.locator("[data-kino-stozek] svg")).toBeVisible();
+  // bez WebGL (np. Firefox w CI) ten sam stożek pokazuje zapas ECharts (E12-8)
+  const zWebgl = (await page.locator(".kino").getAttribute("data-webgl")) === "1";
+  await expect(
+    page.locator(zWebgl ? "[data-kino-stozek] svg" : "[data-kino-zapas] [data-testid=stozek]"),
+  ).toBeVisible();
   // baza = zamknięcie świecy kończącej się w as_of (10:00–11:00, 44 119,60, ta sama cena co
   // w przeglądzie), cena = baza · exp(q); liczone niezależnie w Pythonie (audyt E12b, nr 2)
   await expect(page.getByTestId("stozek-opis")).toHaveText(

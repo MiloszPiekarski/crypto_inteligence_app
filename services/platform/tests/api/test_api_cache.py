@@ -452,14 +452,15 @@ def test_event_parsing() -> None:
 
 
 CACHED_APP = Env()
-# Konto (tag `account`), czat i generator (POST tylko dla zalogowanych, G10p) nie przechodzą
-# przez cache (middleware buforuje tylko GET danych rynkowych); Schemathesis z tokenem:
-# test_api_schemathesis.py.
+# Konto (tag `account`), alerty użytkowników (tag `alerts`, E13), czat i generator (POST tylko
+# dla zalogowanych, G10p) nie przechodzą przez cache (middleware buforuje tylko GET danych
+# rynkowych); Schemathesis z tokenem: test_api_schemathesis.py.
 cached_schema = (
     conformance_schema(CACHED_APP.client.app)  # pyright: ignore[reportArgumentType]
     .exclude(tag="account")
     .exclude(tag="admin")
-    .exclude(operation_id=["askMarket", "draftStrategy"])
+    .exclude(tag="alerts")
+    .exclude(operation_id=["askMarket", "draftStrategy", "getOnchainToken"])
 )
 
 

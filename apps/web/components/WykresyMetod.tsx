@@ -85,34 +85,37 @@ export function WykresKalibracji({
       </p>
       <details>
         <summary className="przycisk przycisk--maly">Pokaż dane (tabela koszyków)</summary>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Koszyk</th>
-              <th scope="col" className="do-prawej">
-                Średnia przewidywana szansa
-              </th>
-              <th scope="col" className="do-prawej">
-                Odsetek wzrostów
-              </th>
-              <th scope="col" className="do-prawej">
-                Liczba prognoz
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {koszyki.map((k) => (
-              <tr key={k.bin}>
-                <th scope="row">
-                  {k.bin * 10}–{k.bin * 10 + 10}%
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
+        <section className="przewijanie" tabIndex={0} aria-label="Koszyki, przewijane">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Koszyk</th>
+                <th scope="col" className="do-prawej">
+                  Średnia przewidywana szansa
                 </th>
-                <td className="do-prawej liczby">{procent(k.mean_p, 1)}</td>
-                <td className="do-prawej liczby">{procent(k.freq_up, 1)}</td>
-                <td className="do-prawej liczby">{liczba(k.n, 0, true)}</td>
+                <th scope="col" className="do-prawej">
+                  Odsetek wzrostów
+                </th>
+                <th scope="col" className="do-prawej">
+                  Liczba prognoz
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {koszyki.map((k) => (
+                <tr key={k.bin}>
+                  <th scope="row">
+                    {k.bin * 10}–{k.bin * 10 + 10}%
+                  </th>
+                  <td className="do-prawej liczby">{procent(k.mean_p, 1)}</td>
+                  <td className="do-prawej liczby">{procent(k.freq_up, 1)}</td>
+                  <td className="do-prawej liczby">{liczba(k.n, 0, true)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       </details>
     </div>
   );
@@ -194,40 +197,43 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
       </ul>
       <details>
         <summary className="przycisk przycisk--maly">Pokaż dane (Brier dziennie)</summary>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Dzień (UTC)</th>
-              <th scope="col" className="do-prawej">
-                Prognoz
-              </th>
-              <th scope="col" className="do-prawej">
-                Brier agenta
-              </th>
-              <th scope="col" className="do-prawej">
-                Stałe 50%
-              </th>
-              <th scope="col" className="do-prawej">
-                Częstość z historii
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {punkty.map((p) => (
-              <tr key={p.day}>
-                <th scope="row">{dzienDanych(p.day)}</th>
-                <td className="do-prawej liczby">{p.n}</td>
-                <td className="do-prawej liczby">{liczba(p.brier, 3)}</td>
-                <td className="do-prawej liczby">
-                  {p.brier_baseline_50 === null ? "brak" : liczba(p.brier_baseline_50, 3)}
-                </td>
-                <td className="do-prawej liczby">
-                  {p.brier_baseline_freq === null ? "brak" : liczba(p.brier_baseline_freq, 3)}
-                </td>
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
+        <section className="przewijanie" tabIndex={0} aria-label="Brier dziennie, przewijany">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Dzień (UTC)</th>
+                <th scope="col" className="do-prawej">
+                  Prognoz
+                </th>
+                <th scope="col" className="do-prawej">
+                  Brier agenta
+                </th>
+                <th scope="col" className="do-prawej">
+                  Stałe 50%
+                </th>
+                <th scope="col" className="do-prawej">
+                  Częstość z historii
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {punkty.map((p) => (
+                <tr key={p.day}>
+                  <th scope="row">{dzienDanych(p.day)}</th>
+                  <td className="do-prawej liczby">{p.n}</td>
+                  <td className="do-prawej liczby">{liczba(p.brier, 3)}</td>
+                  <td className="do-prawej liczby">
+                    {p.brier_baseline_50 === null ? "brak" : liczba(p.brier_baseline_50, 3)}
+                  </td>
+                  <td className="do-prawej liczby">
+                    {p.brier_baseline_freq === null ? "brak" : liczba(p.brier_baseline_freq, 3)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       </details>
     </div>
   );

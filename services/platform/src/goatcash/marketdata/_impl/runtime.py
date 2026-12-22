@@ -86,15 +86,20 @@ class CycleResult:
     failed_pairs: dict[str, str] = field(default_factory=dict[str, str])
 
 
-def run_cycle(
+def run_cycle(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     ing: Ingest,
     store: MarketStore,
     publish: Callable[[], int],
     *,
     log: Callable[[str], None] = print,
     on_progress: Callable[[], None] = lambda: None,
+    history: bool = False,
 ) -> CycleResult:
-    """Jeden cykl dla wszystkich par; błąd pary jest zapisywany w wyniku i w logu."""
+    """Jeden cykl dla wszystkich par; błąd pary jest zapisywany w wyniku i w logu.
+
+    `history` (`GOATCASH_HISTORY_BACKFILL=1`): po świecach bieżących kilka okien historii wstecz
+    do `universe.history_from_ms` (E4-6).
+    """
     result = CycleResult()
     try:
         ing.setup_instruments()
@@ -123,6 +128,14 @@ def run_cycle(
             except Exception as exc:
                 result.failed_pairs[f"{symbol}@{ex}"] = f"{type(exc).__name__}: {exc}"
                 log(f"ingest: {symbol} {ex} luki BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
+        if history:
+            try:
+                back = ing.backfill_history(symbol)
+                if back:
+                    log(f"ingest: {symbol} historia wstecz zapisane {back}")
+            except Exception as exc:  # historia nie zatrzymuje bieżących świec
+                result.failed_pairs[f"{symbol}@historia"] = f"{type(exc).__name__}: {exc}"
+                log(f"ingest: {symbol} historia BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
         result.written += written
         result.repaired_parts += len(parts)
         now = ing.now_ms()
@@ -148,6 +161,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     cycles: int | None = None,
     log: Callable[[str], None] = print,
     paused: bool = False,
+    history: bool = False,
     derivatives: object | None = None,
     quarterly: object | None = None,
     external: object | None = None,
@@ -163,7 +177,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
         log("ingest: wstrzymany (GOATCASH_INGEST_PAUSED=1), bez zapytań do giełd")
     while cycles is None or done < cycles:
         if not paused:
-            run_cycle(ing, store, publish, log=log, on_progress=beat)
+            run_cycle(ing, store, publish, log=log, on_progress=beat, history=history)
             if derivatives is not None:  # E19c: funding i open interest po świecach
                 try:
                     cast(Any, derivatives).run(ing.now_ms(), log=log, on_progress=beat)
@@ -240,8 +254,9 @@ def report_rows(store: MarketStore, universe: Universe, now_ms: int) -> list[Rep
             # świeca bez wartości w bazie to przerwa w danych)
             missing_72h = last72.expected - last72.stored - last72.exchange_missing
             problems: list[str] = []
-            if r.first_ts_ms != universe.start_ms:
-                problems.append("pierwsza świeca ≠ początek uniwersum")
+            # historia od 2019 (E4-6) zaczyna się wcześniej niż `start`; błąd: brak początku
+            if r.first_ts_ms is None or r.first_ts_ms > universe.start_ms:
+                problems.append("pierwsza świeca po początku uniwersum")
             if r.unexplained:
                 problems.append(f"{len(r.unexplained)} brakujących bez opisu")
             if r.completeness < MIN_COMPLETENESS:

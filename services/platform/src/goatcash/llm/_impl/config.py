@@ -46,10 +46,18 @@ class RoleConfig:
     max_tokens: int
     timeout_s: float
     effort: str
+    # Modele zapasowe w kolejności (E10-3, roadmapa E10 pkt 1 „kolejność zapasowa”): bramka
+    # próbuje ich po błędzie dostawcy, otwartym wyłączniku albo braku budżetu na droższy model.
+    fallbacks: tuple[ModelPrice, ...] = ()
 
-    def worst_case_micro_usd(self, prompt_chars: int) -> int:
+    @property
+    def chain(self) -> tuple[ModelPrice, ...]:
+        """Model główny i zapasowe, w kolejności prób."""
+        return (self.model, *self.fallbacks)
+
+    def worst_case_micro_usd(self, prompt_chars: int, model: ModelPrice | None = None) -> int:
         tokens_in = math.ceil(prompt_chars / CHARS_PER_TOKEN)
-        return self.model.micro_usd(tokens_in, self.max_tokens)
+        return (model or self.model).micro_usd(tokens_in, self.max_tokens)
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,9 +92,14 @@ class Config:
         return self.roles[name]
 
 
+PROVIDERS = frozenset({"anthropic", "openai_compat"})  # dostawcy, których bramka umie wołać
+
+
 def parse_config(doc: Mapping[str, Any]) -> Config:
     models: dict[str, ModelPrice] = {}
     for name, raw in cast(Mapping[str, Mapping[str, Any]], doc["models"]).items():
+        if str(raw["provider"]) not in PROVIDERS:  # literówka = model zawsze pomijany
+            raise ValueError(f"models.yaml: model {name} ma nieznanego dostawcę {raw['provider']}")
         models[name] = ModelPrice(
             model=name,
             provider=str(raw["provider"]),
@@ -102,6 +115,12 @@ def parse_config(doc: Mapping[str, Any]) -> Config:
             raise ValueError(f"models.yaml: rola {name} ma nieznany budżet {budget}")
         if str(raw["model"]) not in models:
             raise ValueError(f"models.yaml: rola {name} ma nieznany model {raw['model']}")
+        fallbacks = [str(m) for m in cast(Sequence[Any], raw.get("fallbacks") or ())]
+        for m in fallbacks:
+            if m not in models:
+                raise ValueError(f"models.yaml: rola {name} ma nieznany model zapasowy {m}")
+        if len({str(raw["model"]), *fallbacks}) != 1 + len(fallbacks):
+            raise ValueError(f"models.yaml: rola {name} powtarza model w łańcuchu zapasowym")
         roles[name] = RoleConfig(
             role=name,
             model=models[str(raw["model"])],
@@ -111,6 +130,7 @@ def parse_config(doc: Mapping[str, Any]) -> Config:
             max_tokens=int(raw["max_tokens"]),
             timeout_s=float(raw["timeout_s"]),
             effort=str(raw["effort"]),
+            fallbacks=tuple(models[m] for m in fallbacks),
         )
     return Config(roles=roles)
 

@@ -80,6 +80,8 @@ def ingest_main() -> int:
         store,
         outbox_publisher(store, env("GOATCASH_VALKEY_URL"), producer),
         paused=paused,
+        # E4-6: historia wstecz od 2019 tylko po jawnym włączeniu (obciąża zapytania do giełd)
+        history=os.environ.get("GOATCASH_HISTORY_BACKFILL", "0") == "1",
         derivatives=derivatives_job(universe),
         quarterly=quarterly_job(universe),
         external=external_job(universe),
@@ -207,7 +209,15 @@ def main(argv: list[str] | None = None) -> int:
         "--verify", action="store_true", help="też 500 świec i agregaty 4 h wobec giełdy (E4-10/11)"
     )
     rep.add_argument("--g4", action="store_true", help="też uniwersum z kryterium G4 (dowód G4)")
+    con = sub.add_parser("contract", help="test kontraktowy API giełd (E4-14; kod 1 przy zmianie)")
+    con.add_argument(
+        "--require-all", action="store_true", help="każda giełda musi odpowiedzieć ok (dowód G4)"
+    )
     args = parser.parse_args(argv)
+    if args.command == "contract":
+        from goatcash.marketdata._impl.contract import contract_main  # noqa: PLC0415
+
+        return contract_main(require_all=bool(args.require_all))
     if args.command == "probe":
         return run_probe(load_universe(), record_exchange=args.record)
     if args.command == "ingest":

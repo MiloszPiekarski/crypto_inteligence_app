@@ -25,6 +25,15 @@ from goatcash.features._impl.job import (
     features_ready,
     vector_frame,
 )
+from goatcash.features._impl.minute_features import (
+    MINUTE_FEATURE_NAMES,
+    MINUTE_FEATURES,
+    WINDOWS,
+    MinuteFeature,
+    compute_minute_features,
+    features_asof,
+    minute_feature_set_version,
+)
 from goatcash.features._impl.pgstore import PostgresFeatureStore, PostgresRefSource
 from goatcash.features._impl.service import (
     btc_pair,
@@ -47,6 +56,7 @@ from goatcash.features._impl.types import (
     RefBar,
     floor_hour,
 )
+from goatcash.features._impl.vanishing import vanishing_scores
 from goatcash.features._impl.view import (
     BAR_SCHEMA,
     InMemoryRefSource,
@@ -66,8 +76,11 @@ __all__ = [
     "GROUP",
     "LONG_SCHEMA",
     "MAX_DELIVERIES",
+    "MINUTE_FEATURES",
+    "MINUTE_FEATURE_NAMES",
     "STATUSES",
     "STATUS_SUFFIX",
+    "WINDOWS",
     "FeatureDef",
     "FeatureJob",
     "FeatureSetMismatchError",
@@ -79,6 +92,7 @@ __all__ = [
     "IndicatorPoint",
     "LookAheadError",
     "MarketView",
+    "MinuteFeature",
     "Pair",
     "PostgresFeatureStore",
     "PostgresRefSource",
@@ -87,18 +101,22 @@ __all__ = [
     "StreamConsumer",
     "UnsupportedEventError",
     "btc_pair",
+    "compute_minute_features",
     "compute_pair",
     "definition_hash",
     "ema_values",
     "feature_set_definition",
     "feature_set_version",
+    "features_asof",
     "features_at",
     "features_ready",
     "floor_hour",
     "indicator_series",
+    "minute_feature_set_version",
     "pair_frame",
     "recompute_history",
     "status_column",
     "values_digest",
+    "vanishing_scores",
     "vector_frame",
 ]
