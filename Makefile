@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
+.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -212,6 +212,36 @@ brain-status-test: ## Mózg AI M1: GET /v1/brain/data-status z plików stanu (wr
 	uv run pytest --no-cov services/platform/tests/api/test_api_brain.py
 	pnpm --filter @goatcash/web exec vitest run lib/mozg.test.ts
 
+# Mózg AI, krok M2 (E20b, ADR-0012): bramka G20b (testy.md 3c); część na serwerze: dowód
+# z workflow lab-report.yml (raport strategii odniesienia na historii, gates/G20b.yaml).
+.PHONY: lab-ledger-test lab-replay-test lab-features-test lab-stats-test
+lab-ledger-test: ## Mózg AI M2: księga Decimal i prowizje, model wypełnień, silnik zdarzeniowy (≥ 20 scenariuszy ręcznych, Hypothesis) (G20b)
+	uv run pytest --no-cov services/platform/tests/bot_core services/platform/tests/backtest/test_minute_fills.py services/platform/tests/backtest/test_minute_engine.py
+
+lab-replay-test: ## Mózg AI M2: kaseta ze staging = backtest (te same zlecenia i wypełnienia) (G20b)
+	uv run pytest --no-cov services/platform/tests/backtest/test_minute_replay.py
+
+lab-features-test: ## Mózg AI M2: cechy minutowe fm-1 (referencja 1e-9, bez zaglądania w przyszłość), znikające zlecenia ≥ 90% przy ≤ 5% (G20b)
+	uv run pytest --no-cov services/platform/tests/features/test_minute_features.py services/platform/tests/features/test_vanishing.py
+
+lab-stats-test: ## Mózg AI M2: rejestr prób, DSR i PBO niezależnie, Monte Carlo, strategie odniesienia, raport laboratorium (G20b)
+	uv run pytest --no-cov services/platform/tests/backtest/test_lab_stats.py services/platform/tests/backtest/test_lab_registry_baselines.py services/platform/tests/backtest/test_lab_report.py
+
+# Mózg AI, krok M3 (E20c, ADR-0012): bramka G20c (testy.md 3c); część na serwerze: dowód
+# z workflow brain-frozen.yml (raport zamrożonego okresu, gates/G20c.yaml).
+.PHONY: brain-labels-test brain-components-test brain-signal-test brain-study-test
+brain-labels-test: ## Mózg AI M3: etykiety w R = silnik M2 świeca po świecy, skanery, epizody (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_labels_scanners.py
+
+brain-components-test: ## Mózg AI M3: zespół, ACI/EnbPI, kalibracja, Venn-Abers, nowość, dowód, meta-labeling, klasy (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_ensemble.py services/platform/tests/brain/test_evidence_novelty.py services/platform/tests/brain/test_calibration_classes.py services/platform/tests/brain/test_windows_enbpi.py
+
+brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewaga wykryta w ≥ 80% (zasada 8, G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_signal_and_noise.py
+
+brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
+	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
+
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
@@ -363,7 +393,7 @@ auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLim
 auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, SQL roli właściciela (staging-admin), 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py services/platform/tests/api/test_staging_admin_db.py
 
-.PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test
+.PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test sbom-test asvs-check runbooks-test
 auth-roles-test: ## Role i panel administratora (0 zasobów admina dla user i pro_tester, mutacje require_role), profil, zgody, audyt, macierz autoryzacji, komunikaty 422 po polsku (G6, F-10)
 	uv run pytest --no-cov services/platform/tests/api/test_api_admin.py services/platform/tests/api/test_api_messages.py
 
@@ -372,6 +402,15 @@ api-readlimit-test: ## Limit odczytu na całym API: RateLimit-* na każdym GET, 
 
 api-k6-test: ## k6 z prawdziwym Valkey: odczyt, zapisy konta i backtest; 429 z RateLimit-* i Retry-After po przekroczeniu (Docker; G6, F-11)
 	./scripts/api_k6_test.sh
+
+asvs-check: ## [E15] lista ASVS L2: rozdziały V1–V14, istniejące dowody, 0 otwartych ustaleń wysokich i krytycznych (G15, NF-05)
+	uv run -q --frozen python scripts/asvs_check.py
+
+runbooks-test: ## [E15] runbooki incydentów: komplet, sekcje, istniejące ścieżki (G15, E15-9)
+	uv run -q --frozen pytest -q scripts/tests/test_runbooks.py
+
+sbom-test: ## [E15] SBOM źródeł (Syft, CycloneDX): 100% pakietów uv.lock i zależności apps/web, bez katalogów narzędzi (G15)
+	uv run -q --frozen python scripts/sbom.py repo
 
 api-zap-test: ## OWASP ZAP (skan API z OpenAPI, bez logowania i z tokenem) na lokalnej instancji: 0 alertów wysokich (Docker; G6)
 	./scripts/api_zap_test.sh
@@ -399,6 +438,18 @@ llm-injection-test: ## [E] zbiór ataków wstrzykiwania poleceń: Narrator, Adwo
 
 llm-resilience-test: ## [C] awaria dostawcy, budżet, wyłącznik → szablon (G10p, F-20)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_resilience.py services/platform/tests/llm/test_llm_provider.py services/platform/tests/llm/test_llm_real_eval.py
+
+llm-failover-test: ## [C] awaria dostawcy głównego → model zapasowy → szablon; adapter zgodny z OpenAI (G10, F-20)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_failover.py services/platform/tests/llm/test_llm_openai_compat.py
+
+llm-narrations-500-test: ## [C] 500 narracji przez walidator (G10, F-18; jeszcze nie zrobione)
+	@echo "G10: zbiór 500 narracji jeszcze nie powstał (rozmowa 05, PR 2; docs/produkt/stan/05.md)" >&2; exit 1
+
+llm-news-classifier-test: ## [C] klasyfikator newsów ≥ FinBERT + 5 pp. (G10, F-19; jeszcze nie zrobione)
+	@echo "G10: klasyfikator newsów i zbiór 300 nagłówków jeszcze nie powstały (docs/produkt/stan/05.md)" >&2; exit 1
+
+llm-quality-test: ## [C] jakość narracji modelem innej rodziny i 50 ręcznie (G10, F-18; czeka na budżet W3)
+	@echo "G10: ocena jakości wymaga płatnych wywołań; czeka na budżet LLM właściciela (W3)" >&2; exit 1
 
 llm-db-test: ## [C] narracje kontem goatcash_worker na Postgresie, budżet i wyłącznik w Valkey (Docker; G10p, F-20)
 	uv run pytest --no-cov -m db services/platform/tests/llm/test_llm_guard_valkey.py services/platform/tests/agents/test_agent_assessment_db.py -k "guard or valkey or reservation or settle or breaker or narrat"

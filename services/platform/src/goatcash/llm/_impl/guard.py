@@ -9,8 +9,11 @@ korygowana do kosztu rzeczywistego (z `usage`); po błędzie dostawcy rezerwacja
 (dostawca mógł policzyć tokeny, więc liczymy ostrożnie).
 
 **Wyłącznik obwodu:** `FAILURES_TO_OPEN` kolejnych błędów dostawcy (timeout, 429, 5xx,
-połączenie, odmowa, ucięta odpowiedź) otwiera wyłącznik na `OPEN_S` sekund; w tym czasie
-wywołań nie ma (szablon albo komunikat). Sukces zeruje licznik błędów.
+połączenie, odrzucone żądanie) otwiera wyłącznik na `OPEN_S` sekund; w tym czasie
+wywołań nie ma (szablon albo komunikat). Sukces zeruje licznik błędów. Wyłącznik jest
+osobny dla każdego dostawcy (`provider`, E10-3, roadmapa E10 pkt 1 „wyłącznik obwodu per
+dostawca”): pusta nazwa to dostawca główny (klucze bez przyrostka, jak przed E10-3),
+dostawca zapasowy ma własne klucze, więc awaria jednego nie wyłącza drugiego.
 
 **Brak Valkey** = brak budżetu (rezerwacja odrzucona) i wyłącznik otwarty: bez kontroli
 kosztu nie wołamy płatnego modelu (fail-closed).
@@ -71,9 +74,9 @@ class Guard(Protocol):
     def reserve(self, group: str, day: str, micro_usd: int, limit_micro_usd: int) -> bool: ...
     def settle(self, group: str, day: str, delta_micro_usd: int) -> None: ...
     def spent(self, group: str, day: str) -> int: ...
-    def allow(self) -> bool: ...
-    def failure(self) -> None: ...
-    def success(self) -> None: ...
+    def allow(self, provider: str = "") -> bool: ...
+    def failure(self, provider: str = "") -> None: ...
+    def success(self, provider: str = "") -> None: ...
     def count(self, day: str, role: str, outcome: str) -> None: ...
 
 
@@ -83,6 +86,13 @@ def budget_key(group: str, day: str) -> str:
 
 BREAKER_OPEN = "llm:breaker:open"
 BREAKER_FAILS = "llm:breaker:failures"
+
+
+def breaker_keys(provider: str = "") -> tuple[str, str]:
+    """Klucze wyłącznika (otwarty, licznik błędów): bez przyrostka dla dostawcy głównego."""
+    if not provider:
+        return BREAKER_OPEN, BREAKER_FAILS
+    return f"{BREAKER_OPEN}:{provider}", f"{BREAKER_FAILS}:{provider}"
 
 
 class ValkeyGuard:
@@ -121,26 +131,34 @@ class ValkeyGuard:
             return -1
         return 0 if v is None else int(v)
 
-    def allow(self) -> bool:
+    def allow(self, provider: str = "") -> bool:
+        is_open, _ = breaker_keys(provider)
         try:
-            return int(self._r.exists(BREAKER_OPEN)) == 0
+            return int(self._r.exists(is_open)) == 0
         except Exception:
             return False
 
-    def failure(self) -> None:
+    def failure(self, provider: str = "") -> None:
+        is_open, fails = breaker_keys(provider)
         try:
-            n = int(self._r.incr(BREAKER_FAILS))
-            self._r.expire(BREAKER_FAILS, FAILURE_WINDOW_S)
+            n = int(self._r.incr(fails))
+            self._r.expire(fails, FAILURE_WINDOW_S)
             if n >= FAILURES_TO_OPEN:
-                self._r.set(BREAKER_OPEN, "1", ex=OPEN_S)
-                self._r.delete(BREAKER_FAILS)
-                log.warning("wyłącznik LLM otwarty na %d s po %d błędach dostawcy", OPEN_S, n)
+                self._r.set(is_open, "1", ex=OPEN_S)
+                self._r.delete(fails)
+                log.warning(
+                    "wyłącznik LLM %s otwarty na %d s po %d błędach dostawcy",
+                    provider or "główny",
+                    OPEN_S,
+                    n,
+                )
         except Exception:
             log.warning("wyłącznik LLM: Valkey niedostępny")
 
-    def success(self) -> None:
+    def success(self, provider: str = "") -> None:
+        _, fails = breaker_keys(provider)
         try:
-            self._r.delete(BREAKER_FAILS)
+            self._r.delete(fails)
         except Exception:
             log.warning("wyłącznik LLM: Valkey niedostępny")
 
@@ -155,13 +173,16 @@ class ValkeyGuard:
 
 @dataclass
 class MemoryGuard:
-    """Ta sama logika w pamięci (testy jednostkowe, ewaluacja na nagranych odpowiedziach)."""
+    """Ta sama logika w pamięci (testy jednostkowe, ewaluacja na nagranych odpowiedziach).
+    `failures` i `open_until` to wyłącznik dostawcy głównego; zapasowi mają `backup`."""
 
     budgets: dict[tuple[str, str], int] = field(default_factory=dict[tuple[str, str], int])
     failures: int = 0
     open_until: float = 0.0
     now: float = 0.0
     stats: dict[tuple[str, str, str], int] = field(default_factory=dict[tuple[str, str, str], int])
+    # dostawca zapasowy → (kolejne błędy, otwarty do)
+    backup: dict[str, tuple[int, float]] = field(default_factory=dict[str, tuple[int, float]])
 
     def reserve(self, group: str, day: str, micro_usd: int, limit_micro_usd: int) -> bool:
         spent = self.budgets.get((group, day), 0)
@@ -176,16 +197,28 @@ class MemoryGuard:
     def spent(self, group: str, day: str) -> int:
         return self.budgets.get((group, day), 0)
 
-    def allow(self) -> bool:
+    def allow(self, provider: str = "") -> bool:
+        if provider:
+            return self.now >= self.backup.get(provider, (0, 0.0))[1]
         return self.now >= self.open_until
 
-    def failure(self) -> None:
+    def failure(self, provider: str = "") -> None:
+        if provider:
+            fails, until = self.backup.get(provider, (0, 0.0))
+            fails += 1
+            if fails >= FAILURES_TO_OPEN:
+                fails, until = 0, self.now + OPEN_S
+            self.backup[provider] = (fails, until)
+            return
         self.failures += 1
         if self.failures >= FAILURES_TO_OPEN:
             self.open_until = self.now + OPEN_S
             self.failures = 0
 
-    def success(self) -> None:
+    def success(self, provider: str = "") -> None:
+        if provider:
+            self.backup[provider] = (0, self.backup.get(provider, (0, 0.0))[1])
+            return
         self.failures = 0
 
     def count(self, day: str, role: str, outcome: str) -> None:

@@ -1,6 +1,120 @@
 {
   "components": {
     "schemas": {
+      "AdminDq": {
+        "additionalProperties": false,
+        "description": "Status jakości danych każdego instrumentu i zbioru (najgorsze najpierw).",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "liczba wpisów według statusu",
+            "title": "Counts",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDqItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "title": "AdminDq",
+        "type": "object"
+      },
+      "AdminDqItem": {
+        "additionalProperties": false,
+        "properties": {
+          "completeness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kompletność 0–1; null, gdy brak oceny",
+            "title": "Completeness"
+          },
+          "dataset": {
+            "description": "zbiór danych (np. świece 1 h)",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "exchange": {
+            "description": "giełda",
+            "title": "Exchange",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "spot",
+              "perp"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_ts": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ostatnia świeca w zbiorze",
+            "title": "Last Ts"
+          },
+          "pair": {
+            "description": "para w postaci BAZA/KWOTOWANIE",
+            "title": "Pair",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "stale",
+              "down"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "symbol": {
+            "description": "symbol instrumentu na giełdzie",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "czas ostatniej oceny DQ",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "symbol",
+          "kind",
+          "pair",
+          "dataset",
+          "status",
+          "completeness",
+          "last_ts",
+          "updated_at"
+        ],
+        "title": "AdminDqItem",
+        "type": "object"
+      },
       "AdminUser": {
         "additionalProperties": false,
         "properties": {
@@ -7309,6 +7423,78 @@
           }
         },
         "summary": "Dziennik audytu (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/dq": {
+      "get": {
+        "description": "Status jakości danych każdego instrumentu giełdy i zbioru danych z `dq_status`\n(najgorsze najpierw: down, stale, degraded, ok); karta E6, zakres pkt 9.",
+        "operationId": "adminDq",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDq"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Status jakości danych (administrator)",
         "tags": [
           "admin"
         ]
