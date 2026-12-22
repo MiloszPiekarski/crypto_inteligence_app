@@ -7,7 +7,9 @@
   oceny E9;
 - plan zapytania o świece na hypertable z wieloma fragmentami: Timescale pomija fragmenty
   spoza [since, until] (lekcja E9: stałe granice czasu i test liczby fragmentów);
-- konto z uprawnieniami jak `goatcash_api` (SELECT, sesja tylko do odczytu) czyta dane.
+- konto tylko do odczytu (jak `goatcash_api`, plus SELECT na wersjach świec) czyta dane;
+- odtworzenie z `known_at` czyta wersje świec (`candles_ref_versions`): świeca poprawiona po
+  `known_at` ma starą wartość, a nie lukę (uwaga rozmowy 03, #407; rozmowa 06).
 """
 
 from __future__ import annotations
@@ -135,7 +137,9 @@ def db() -> Iterator[tuple[str, str]]:
                 f"CREATE ROLE {ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
                 f"NOREPLICATION NOBYPASSRLS PASSWORD '{PASSWORD}'"
             )
-            c.execute(f"GRANT SELECT ON assets, candles_ref, assessments TO {ROLE}")
+            c.execute(
+                f"GRANT SELECT ON assets, candles_ref, candles_ref_versions, assessments TO {ROLE}"
+            )  # wersje: odtworzenie z `known_at` (konto testu, nie `goatcash_api`)
             c.execute(f"ALTER ROLE {ROLE} SET default_transaction_read_only = on")
         params = conninfo_to_dict(url)
         params.update(user=ROLE, password=PASSWORD)
@@ -262,7 +266,6 @@ def test_candles_query_skips_chunks_outside_range(db: tuple[str, str]) -> None:
             "quote": "USDT",
             "since": _dt(since),
             "last_ts": _dt(since + 10 * 24 * H),
-            "known_at": None,
         }
         row = c.execute(
             "EXPLAIN (ANALYZE, FORMAT JSON) " + CANDLES_SQL,  # pyright: ignore[reportArgumentType]
@@ -271,6 +274,62 @@ def test_candles_query_skips_chunks_outside_range(db: tuple[str, str]) -> None:
         assert row is not None
         chunks = _plan_chunks(row[0][0]["Plan"])
         assert 1 <= len(chunks) <= 3, chunks  # 10 dni: najwyżej 3 tygodniowe fragmenty
+
+
+def test_known_at_replays_candle_versions(db: tuple[str, str]) -> None:
+    """Świeca poprawiona po `known_at`: replay widzi wersję sprzed poprawki (zapytanie po
+    bieżącym `candles_ref` z `ingested_at ≤ known_at` dawało lukę), bez `known_at` i po
+    poprawce widać nową wartość; czyta konto tylko do odczytu jak `goatcash_api`."""
+    sol = Pair("SOL", "USDT")
+    # Świece z ostatnich dni (poza polityką kompresji 90 dni: zapis do skompresowanego
+    # fragmentu nie jest tu sprawdzany; recenzja, D3).
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    s0 = round(now.timestamp() * 1000) - 48 * H
+    with psycopg.connect(db[0], autocommit=True) as c:
+        c.execute("INSERT INTO assets (symbol, name) VALUES ('SOL', 'SOL')")
+        ids = {str(s): int(i) for i, s in c.execute("SELECT asset_id, symbol FROM assets")}
+        for i in range(5):
+            ts = s0 + i * H
+            c.execute(
+                "INSERT INTO candles_ref (asset_id, quote_asset_id, timeframe, ts, open, high, "
+                "low, close, volume, sources, source, ingested_at) "
+                "VALUES (%s, %s, '1h', %s, 10, 12, 9, 11, 5, '{okx}', 'median', %s)",
+                (ids["SOL"], ids["USDT"], _dt(ts), _dt(ts + H + 60_000)),
+            )
+        # poprawka świecy 2 zapisana 10 h po jej zamknięciu
+        c.execute(
+            "UPDATE candles_ref SET close = 11.5, high = 12.5, ingested_at = %s "
+            "WHERE asset_id = %s AND quote_asset_id = %s AND ts = %s",
+            (_dt(s0 + 13 * H), ids["SOL"], ids["USDT"], _dt(s0 + 2 * H)),
+        )
+    data = PostgresBacktestData.from_url(db[1])
+    try:
+
+        def closes(known_at_ms: int | None, since_ms: int = s0) -> list[tuple[int, float]]:
+            bars = data.candles(since_ms=since_ms).ref_bars(
+                sol, close_until_ms=s0 + 5 * H, known_at_ms=known_at_ms
+            )
+            return [((b.ts_ms - s0) // H, b.close) for b in bars]
+
+        before = closes(s0 + 8 * H)  # wszystkie 5 świec zapisane, poprawka jeszcze nie
+        assert before == [(0, 11.0), (1, 11.0), (2, 11.0), (3, 11.0), (4, 11.0)]
+        after = [(0, 11.0), (1, 11.0), (2, 11.5), (3, 11.0), (4, 11.0)]
+        assert closes(s0 + 13 * H) == after
+        assert closes(None) == after
+        # świeca jeszcze niezapisana w `known_at` nie istnieje w widoku
+        assert closes(s0 + 3 * H + 60_000) == [(0, 11.0), (1, 11.0), (2, 11.0)]
+        # dolna granica `since` działa także w odtworzeniu (recenzja, D1)
+        assert closes(s0 + 8 * H, since_ms=s0 + 2 * H) == [(2, 11.0), (3, 11.0), (4, 11.0)]
+        # na pełnych danych fikstury (luki 500, 501, 1700) oba zapytania dają to samo (D2)
+        late = T0 + (DAYS + 10) * 24 * H
+        for pair in (BTC, ETH):
+            src = data.candles(since_ms=T0)
+            until = T0 + DAYS * 24 * H
+            assert src.ref_bars(pair, close_until_ms=until, known_at_ms=late) == src.ref_bars(
+                pair, close_until_ms=until, known_at_ms=None
+            )
+    finally:
+        data.close()
 
 
 def test_api_account_reads_but_cannot_write(db: tuple[str, str]) -> None:

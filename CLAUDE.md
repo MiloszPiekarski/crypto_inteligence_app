@@ -15,7 +15,7 @@ w `docs/produkt/koordynacja.md`; prompty w `docs/produkt/rozmowy/`; sposób prac
 „Tryb ścieżki produktu” niżej. Ścieżki sygnałów (E19) i Mózgu AI (E20, E21) biegną dalej
 równolegle w swoich trybach; czego przejęły, rozmowy produktu nie robią.
 
-**Teraz obowiązuje ścieżka sygnałów** (od 13.12.2026, ADR-0011): kolejność kroków S0–S6
+**Równolegle biegnie ścieżka sygnałów** (od 13.12.2026, ADR-0011): kolejność kroków S0–S6
 w tabeli „Ścieżka sygnałów” w `docs/dokumentacja/roadmapa.md` (pełny opis: karta E19),
 bramki G19a, G19b, G19c w `docs/dokumentacja/testy.md` (sekcja 3b), sposób pracy w sekcji
 „Tryb ścieżki sygnałów” niżej. Ścieżka pracy inżynierskiej (ADR-0008, tabela „Kolejność
@@ -26,7 +26,8 @@ tryb sygnałów nie mówi inaczej. Wszystko odłożone jest opisane w roadmapie 
 **Plan docelowy: Mózg AI** (od 16.12.2026, ADR-0012): specyfikacja właściciela
 `docs/dokumentacja/mozg-ai.md`, kroki M0–M7 w tabeli „Ścieżka Mózgu AI” w roadmapie (karty
 E20 i E21; krok M7 = bot E14), bramki G20a–G20c i G21a–G21c w `testy.md` (sekcja 3c).
-Każdy krok zaczyna się dopiero po bramce poprzedniego. Sposób pracy jak w „Tryb ścieżki
+Każdy krok zaczyna się dopiero po bramce poprzedniego (wyjątek: M2 i M3 równolegle z domykaniem
+M1, decyzja właściciela 20.12.2026, M51; zaliczenie kroku nadal tylko z jego bramką). Sposób pracy jak w „Tryb ścieżki
 sygnałów”. Do scalenia S13 (druga rozmowa właściciela) kod E20 powstaje tylko w nowych
 plikach i modułach (ADR-0012, decyzja M6). **Zasada pewności w Mózgu AI (W1, decyzja
 właściciela 16.12.2026):** karta A/B tylko przy dolnej granicy oczekiwanego wyniku po
@@ -65,7 +66,9 @@ bo właściciel chce pracować dalej szybko i autonomicznie.
 1. **Zakres:** rozmowy 02–11 (`docs/produkt/koordynacja.md`, „Podział na rozmowy”) według
    `docs/produkt/inwentaryzacja.md`; punktów przejętych przez E19 albo Mózg AI (🔀) nie
    robimy. Każda rozmowa produktu ma prompt w `docs/produkt/rozmowy/` i własny plik stanu
-   `docs/produkt/stan/NN.md`.
+   `docs/produkt/stan/NN.md`. Od 20.12.2026 rozmowy 03–11 biegną od razu i równolegle
+   (reguła przyspieszenia, decyzja właściciela „nie czekamy az jakies bramki sie zrobia”,
+   ADR-0013 „Zmiany”).
 2. **Autonomia i scalanie** jak w „Tryb ścieżki pracy”, pkt 2, 9 i 10: sesja w chmurze, PR do
    `main` z etykietą etapu, poprawki do zielonego CI, asystent sam scala po zielonych `ci-ok`,
    `gate-guard` i CodeQL; decyzje zapisywane jako „decyzja asystenta, zgoda ogólna
@@ -74,7 +77,9 @@ bo właściciel chce pracować dalej szybko i autonomicznie.
    testy lokalne.
 4. **Pełne bramki** z `testy.md` (sekcja 3) jako warunek zaliczenia etapu; ✅ tylko z dowodem
    (`docs/gates/G<nr>.passed.json`). `gate-guard` sprawdza mapę `produkt`; reguła przejściowa
-   dla etykiet trwających rozmów: ADR-0013 pkt 4.
+   dla etykiet trwających rozmów: ADR-0013 pkt 4; od 20.12.2026 reguła przyspieszenia (ADR-0013
+   „Zmiany”): wpisy przejściowe E5–E13 i E15–E18, E14a–c pełne, twarde stopy bez zmian;
+   kolejność dowodów bramek pilnuje `test_stage_gate_not_before_its_targets`.
 5. **Niezależny recenzent** (osobny agent) obowiązkowo przy bezpieczeństwie (logowanie, JWT,
    uprawnienia, warstwa LLM i wstrzykiwanie poleceń), sekretach, kontroli bramek
    (`gates/requirements.yaml`, `scripts/gate_guard.py`, `gate_pass.py`, `check_requirements.py`,

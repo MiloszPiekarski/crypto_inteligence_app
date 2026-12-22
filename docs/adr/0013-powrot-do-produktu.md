@@ -142,4 +142,20 @@ w `docs/produkt/koordynacja.md`).
 
 ## Zmiany
 
-(brak)
+- **20.12.2026, reguła przyspieszenia (decyzja właściciela):** „nie czekamy az jakies bramki sie zrobia - lecimy dalej z robota i nie czekamy bo nie ma czasu - jest zgoda odemnie”. Rozmowy produktu
+  03–11 startują od razu, bez warunków startu z grafu bramek (`docs/produkt/koordynacja.md`).
+  Żeby `gate-guard` nie blokował ich PR-ów, etapy E5–E13 i E15–E18 mają w mapie `produkt`
+  wpisy przejściowe na pełnych bramkach, które już mają dowód i przechodnio poświadczają bramki
+  pracy etapu (G19a; G6 i G19b), tą samą zasadą co punkt 4; dla etapów bez bramek pracy
+  (E10a, E11a, E13, E15–E18) wpis to tylko drzwi otwarte decyzją właściciela. Kolejność
+  zaliczania pełnych bramek pilnuje test `test_stage_gate_not_before_its_targets`. Kryteria pełnych bramek w `testy.md`
+  się nie zmieniają: etap jest zaliczony dopiero z dowodem swojej pełnej bramki, a wpis wraca
+  do pełnego, gdy jego bramki mają dowód. Bez zmian: E14a–E14c (bot: papier i testnet, decyzja
+  Mózgu AI i właściciela), E20–E21 (Mózg AI) i twarde stopy (koszty, np. serwer w E16, prawdziwy
+  handel, klucze właściciela). Ryzyka: etapy budowane na danych i cechach przed G4 i G5 mogą
+  wymagać poprawek po ich zaliczeniu; więcej równoległych rozmów to więcej konfliktów
+  w plikach i wyścigów o aktualność gałęzi (strict) w CI, więc obowiązuje własność plików
+  z `koordynacja.md`. Niezależna recenzja: `docs/recenzje/produkt-przyspieszenie-recenzja.md`.
+  Cofnięcie: jeden PR przywracający pełne wpisy (lista w komentarzach `requirements.yaml`).
+  Uchylony jest też limit 3–4 rozmów naraz (Konsekwencje wyżej): od 20.12.2026 biegną
+  wszystkie rozmowy 02–11 obok E19, Mózgu AI i Codexa, przy ścisłej własności plików.

@@ -77,6 +77,8 @@ def ingest_main() -> int:
         store,
         outbox_publisher(store, env("GOATCASH_VALKEY_URL"), producer),
         paused=paused,
+        # E4-6: historia wstecz od 2019 tylko po jawnym włączeniu (obciąża zapytania do giełd)
+        history=os.environ.get("GOATCASH_HISTORY_BACKFILL", "0") == "1",
         derivatives=derivatives_job(universe),
         quarterly=quarterly_job(universe),
         external=external_job(universe),

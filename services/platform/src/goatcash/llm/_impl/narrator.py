@@ -30,6 +30,7 @@ import pydantic
 from pydantic import Field
 
 from goatcash.agents.api import Evidence
+from goatcash.fusion.api import BASELINES as FUSION_BASELINES
 from goatcash.fusion.api import (
     DIRECTION_PROVEN,
     Direction,
@@ -74,7 +75,9 @@ HORIZON_LABELS: Mapping[str, str] = {
     "1d": "1 dzień",
     "7d": "7 dni",
 }
-BASELINES = frozenset({"baseline_50", "baseline_freq"})
+# Punkty odniesienia z fuzji (jedno źródło prawdy, prośba rozmowy 04 przy #452: nowe punkty
+# odniesienia, np. `baseline_persistence`, nie mogą stać się „dowodami” w narracji).
+BASELINES = frozenset(FUSION_BASELINES)
 SHAP_PREFIX = FACT_PREFIX["direction"]
 MAX_DRIVERS = 4
 

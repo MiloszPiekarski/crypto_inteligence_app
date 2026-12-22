@@ -13,12 +13,15 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from goatcash.stream.api import (
+    BookFlow,
     BookGapError,
     BookMessage,
+    BookMinuteSampler,
     BookNotReadyError,
     LocalBook,
     Trade,
     TradeMinuteAggregator,
+    book_flow,
     book_metrics,
 )
 
@@ -221,3 +224,144 @@ def test_unsorted_trade_from_older_open_minute_is_late() -> None:
     assert agg.late == 1
     (minute,) = agg.flush(10**12)
     assert (minute.ts_ms, minute.trades, minute.buy_volume) == (5 * 60_000, 1, Decimal(1))
+
+
+# --- przepływ arkusza (decyzja M43) ---
+
+Lv = list[tuple[Decimal, Decimal]]
+
+
+def _flow_reference(prev_b: Lv, prev_a: Lv, b: Lv, a: Lv) -> tuple[Fraction, ...]:
+    """Niezależnie: wspólna granica widoczności obu migawek i pasma, potem różnice
+    głębokości na każdej cenie z sumy zbiorów cen (ułamki dokładne)."""
+    mid = (Fraction(prev_b[0][0]) + Fraction(prev_a[0][0])) / 2
+
+    def side(prev: Lv, curr: Lv, is_bid: bool) -> tuple[Fraction, Fraction]:
+        edges = [Fraction(x[-1][0]) for x in (prev, curr) if len(x) >= 20]
+        before = {Fraction(p): Fraction(q) for p, q in prev}
+        after = {Fraction(p): Fraction(q) for p, q in curr}
+        if is_bid:
+            floor = max([mid * Fraction(99, 100), *edges])
+            visible = [p for p in before.keys() | after.keys() if p >= floor]
+        else:
+            ceiling = min([mid * Fraction(101, 100), *edges])
+            visible = [p for p in before.keys() | after.keys() if p <= ceiling]
+        diff = [(before.get(p, Fraction(0)) - after.get(p, Fraction(0))) * p for p in visible]
+        return sum((d for d in diff if d > 0), Fraction(0)), sum(
+            (-d for d in diff if d < 0), Fraction(0)
+        )
+
+    br, ba = side(prev_b, b, True)
+    ar, aa = side(prev_a, a, False)
+    return br, ar, ba, aa
+
+
+book_side = st.lists(
+    st.tuples(st.integers(0, 150), st.integers(1, 9)),
+    min_size=1,
+    max_size=26,
+    unique_by=lambda x: x[0],
+)
+
+
+def _levels(raw: list[tuple[int, int]], is_bid: bool) -> Lv:
+    # bidy 98,50–100,00, aski 100,10–101,60 (część poza pasmem ±1%), górne 20 poziomów
+    rows = [
+        (Decimal(10_000 - 1 * p) / 100 if is_bid else Decimal(10_010 + p) / 100, Decimal(q))
+        for p, q in raw
+    ]
+    return sorted(rows, key=lambda x: x[0], reverse=is_bid)[:20]
+
+
+@settings(max_examples=300, deadline=None)
+@given(pb=book_side, pa=book_side, cb=book_side, ca=book_side)
+def test_book_flow_matches_independent_exact(
+    pb: list[tuple[int, int]],
+    pa: list[tuple[int, int]],
+    cb: list[tuple[int, int]],
+    ca: list[tuple[int, int]],
+) -> None:
+    prev_b, prev_a, b, a = (
+        _levels(pb, True),
+        _levels(pa, False),
+        _levels(cb, True),
+        _levels(ca, False),
+    )
+    flow = book_flow(prev_b, prev_a, b, a)
+    got = tuple(
+        Fraction(x) for x in (flow.bid_removed, flow.ask_removed, flow.bid_added, flow.ask_added)
+    )
+    assert got == _flow_reference(prev_b, prev_a, b, a)
+    assert all(x >= 0 for x in got)
+
+
+@settings(max_examples=200, deadline=None)
+@given(pb=book_side, pa=book_side, cb=book_side, ca=book_side)
+def test_book_flow_properties(
+    pb: list[tuple[int, int]],
+    pa: list[tuple[int, int]],
+    cb: list[tuple[int, int]],
+    ca: list[tuple[int, int]],
+) -> None:
+    prev_b, prev_a = _levels(pb, True), _levels(pa, False)
+    same = book_flow(prev_b, prev_a, prev_b, prev_a)  # bez zmian: zero przepływu
+    assert (same.bid_removed, same.ask_removed, same.bid_added, same.ask_added) == (0, 0, 0, 0)
+    # ta sama cena środkowa w obu migawkach: ubytek w jedną stronę = przyrost w drugą
+    b = [prev_b[0], *(x for x in _levels(cb, True) if x[0] < prev_b[0][0])][:20]
+    a = [prev_a[0], *(x for x in _levels(ca, False) if x[0] > prev_a[0][0])][:20]
+    there, back = book_flow(prev_b, prev_a, b, a), book_flow(b, a, prev_b, prev_a)
+    assert (there.bid_removed, there.ask_removed) == (back.bid_added, back.ask_added)
+    assert (there.bid_added, there.ask_added) == (back.bid_removed, back.ask_removed)
+
+
+def test_book_flow_hand_cases() -> None:
+    d = Decimal
+    prev_b = [(d(100), d(2)), (d(99.5), d(1)), (d("98.5"), d(5))]  # 98,5 poza pasmem ±1%
+    prev_a = [(d(101), d(1))]
+    # bid 100: 2 → 1 (ubytek 100), 99,5 znika (ubytek 99,5), nowy 99,8 × 3 (przyrost 299,4),
+    # 98,5 znika poza pasmem (nie liczy się); ask 101 rośnie 1 → 4 (przyrost 303)
+    b = [(d(100), d(1)), (d("99.8"), d(3))]
+    a = [(d(101), d(4))]
+    flow = book_flow(prev_b, prev_a, b, a)
+    assert flow.bid_removed == d("199.5")
+    assert flow.bid_added == d("299.4")
+    assert (flow.ask_removed, flow.ask_added) == (0, d(303))
+
+
+def test_book_flow_ignores_level_pushed_out_of_top_20() -> None:
+    """Pełne 20 poziomów: poziom, który wypadł za widoczną krawędź (bo nad nim pojawił się
+    nowy), nie jest ubytkiem; nowy poziom za krawędzią poprzedniej migawki nie jest przyrostem."""
+    d = Decimal
+    prev_b = [(d(10_000 - i) / 100, d(1)) for i in range(20)]  # 100,00 … 99,81
+    prev_a = [(d("100.10"), d(1))]
+    new_top = (d("100.005"), d(2))
+    b = [new_top, *prev_b[:19]]  # 99,81 wypadł z widoku
+    flow = book_flow(prev_b, prev_a, b, prev_a)
+    assert flow.bid_removed == 0
+    assert flow.bid_added == d("200.010")
+    # odwrotnie: 99,81 „pojawia się” za krawędzią poprzedniej migawki → bez przyrostu
+    back = book_flow(b, prev_a, prev_b, prev_a)
+    assert back.bid_added == 0
+    assert back.bid_removed == d("200.010")
+
+
+def test_book_sampler_keeps_receive_time_and_sums_flow() -> None:
+    d = Decimal
+    sampler = BookMinuteSampler("okx", "BTC-USDT")
+    levels = ([(d(99), d(1))], [(d(101), d(1))])
+    f1 = BookFlow(d(1), d(2), d(3), d(4))
+    f2 = BookFlow(d(10), d(20), d(30), d(40))
+    assert sampler.sample(book_metrics(*levels, 1_000), 1_400) == []
+    assert sampler.sample(book_metrics(*levels, 2_000), 2_300, f1) == []
+    assert sampler.sample(book_metrics(*levels, 3_000), 2_900, f2) == []  # odbiór nie rośnie
+    (minute,) = sampler.sample(book_metrics(*levels, 61_000), 61_200)
+    assert minute.last_received_at_ms == 2_900
+    assert minute.flow == BookFlow(d(11), d(22), d(33), d(44))
+    assert minute.flow_pairs == 2
+    (nxt,) = sampler.flush(200_000)  # następna minuta bez par: bez przepływu, własny odbiór
+    assert (nxt.last_received_at_ms, nxt.flow, nxt.flow_pairs) == (61_200, None, 0)
+    # bez czasu odbioru (np. stare wywołania) pole zostaje puste
+    plain = BookMinuteSampler("okx", "BTC-USDT")
+    plain.sample(book_metrics(*levels, 1_000))
+    (m,) = plain.flush(100_000)
+    assert m.last_received_at_ms is None
