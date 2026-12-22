@@ -538,3 +538,39 @@ def test_no_login_role_may_change_audit_log(db_url: str, users_url: str) -> None
     for sql in ("UPDATE audit_log SET action = 'x'", "DELETE FROM audit_log", "TRUNCATE audit_log"):
         with pytest.raises(psycopg.Error, match="tylko do dopisywania"):
             admin(db_url, sql)
+
+
+def test_admin_dq_on_postgres(db_url: str, pg_client: ad.Api) -> None:
+    """Podgląd DQ (karta E6 pkt 9) z prawdziwej tabeli `dq_status`: SQL, para i kolejność."""
+    root = make_db_admin(db_url, pg_client)
+    ids = dict(admin(db_url, "SELECT symbol, asset_id FROM assets WHERE symbol IN ('SOL', 'DOGE')"))
+    inst = admin(
+        db_url,
+        "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id) "
+        "VALUES ('bybit', 'SOLDOGE', 'spot', %s, %s) "
+        "ON CONFLICT (exchange, symbol, kind) DO UPDATE SET active = true "
+        "RETURNING instrument_id",
+        (ids["SOL"], ids["DOGE"]),
+    )[0][0]
+    admin(
+        db_url,
+        "INSERT INTO dq_status (dataset, instrument_id, status, completeness, last_ts) "
+        "VALUES ('test_dq', %s, 'down', 0.25, now()) "
+        "ON CONFLICT (dataset, instrument_id) DO UPDATE SET status = 'down'",
+        (inst,),
+    )
+    try:
+        r = pg_client.get("/v1/admin/dq", headers=root)
+        assert r.status_code == 200, r.text
+        items = r.json()["items"]
+        found = [i for i in items if i["dataset"] == "test_dq"]
+        assert len(found) == 1
+        assert found[0]["pair"] == "SOL/DOGE"
+        assert found[0]["exchange"] == "bybit"
+        assert found[0]["completeness"] == 0.25
+        assert items[0]["status"] == "down"  # najgorsze najpierw
+        assert r.json()["counts"]["down"] >= 1
+        # zwykły użytkownik: 403
+        assert pg_client.get("/v1/admin/dq", headers=ta.A).status_code == 403
+    finally:
+        admin(db_url, "DELETE FROM dq_status WHERE dataset = 'test_dq'")

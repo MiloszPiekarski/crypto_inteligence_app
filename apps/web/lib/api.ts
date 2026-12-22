@@ -304,6 +304,13 @@ export function ustawBlokadeApi(id: string, blocked: boolean, konto: DaneKonta) 
   );
 }
 
+/** Status jakości danych giełd (administrator; karta E6 pkt 9). */
+export function pobierzDqAdmin(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/dq", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
 /** Strona dziennika audytu (najnowsze najpierw); `przed` = kursor `before`. */
 export function pobierzAudyt(przed: number | undefined, limit: number, konto: DaneKonta) {
   return wywolaj(() =>

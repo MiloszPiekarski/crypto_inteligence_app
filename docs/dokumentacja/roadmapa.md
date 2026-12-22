@@ -702,7 +702,7 @@ Pełna bramka G5.
 
 ## E6. Backend API, użytkownicy, konta i uprawnienia
 
-**Status:** ✅ zakres pracy (G6p zaliczona 29.11.2026, dowód `docs/gates/G6p.passed.json`, raport `docs/gates/G6p.md`) · ✅ pełna bramka G6 zaliczona 18.12.2026 (ścieżka produktu, rozmowa 02: dowód `docs/gates/G6.passed.json`, przebieg 50202214578 na `fba060b`, raport `docs/gates/G6.md`, PR #369, #371, #374, #375); poza bramką: WebSocket `/v1/stream` (E6-8) po kroku M1 Mózgu AI
+**Status:** ✅ zakres pracy (G6p zaliczona 29.11.2026, dowód `docs/gates/G6p.passed.json`, raport `docs/gates/G6p.md`) · ✅ pełna bramka G6 zaliczona 18.12.2026 (ścieżka produktu, rozmowa 02: dowód `docs/gates/G6.passed.json`, przebieg 50202214578 na `fba060b`, raport `docs/gates/G6.md`, PR #369, #371, #374, #375); poza bramką: WebSocket `/v1/stream` (E6-8) częściowo od 20.12.2026 (stan zbierania danych M1 na żywo; świece i oceny przez WebSocket po udostępnieniu świec M1, decyzja 19 w `docs/produkt/stan/02.md`)
 
 Etap kończy się, gdy użytkownik może założyć konto, włączyć 2FA i pobrać dane rynkowe przez API z kontrolą uprawnień i limitów, a testy kontraktowe potwierdzają zgodność z OpenAPI.
 
@@ -2086,7 +2086,7 @@ Tryby 2 i 3 korzystają wyłącznie z polityki w statusie champion z rejestru E1
 
 ## E15. Bezpieczeństwo, wydajność i odporność
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku od 20.12.2026 (ścieżka produktu, rozmowa 09; start bez czekania na G12, G13, G14b: decyzja właściciela 20.12.2026 przekazana przez rozmowę 01; zapis w ADR-0013 „Zmiany” robi rozmowa 01). Stan i dowody: `docs/produkt/stan/09.md`; lista ASVS `docs/bezpieczenstwo/asvs-l2.yaml`; bramka `gates/G15.yaml` (w `gate-next`). Kryteria G15 bez zmian.
 
 Etap kończy się, gdy platforma przechodzi audyt według OWASP ASVS poziom 2, wytrzymuje dziesięciokrotność zakładanego ruchu beta, a ćwiczenie awarii z pełnym odtworzeniem mieści się w RTO 4 h. Bez G15 nie ma publicznego startu ani bota na żywych środkach.
 
