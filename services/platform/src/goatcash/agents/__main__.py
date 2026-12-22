@@ -729,6 +729,7 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
         Narrator,
         PostgresNarrativeStore,
         ValkeyGuard,
+        backups_from_env,
         load_config,
         provider_from_env,
         universe_validator,
@@ -745,7 +746,7 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
     analysis = PostgresAnalysisReader.from_url(url)
     job = NarrationJob(
         narrator=Narrator(
-            Gateway(provider, load_config(), ValkeyGuard(client)),  # pyright: ignore[reportArgumentType]
+            Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env()),  # pyright: ignore[reportArgumentType]
             universe_validator(),
         ),
         store=PostgresNarrativeStore.from_url(url, read_only=False),
