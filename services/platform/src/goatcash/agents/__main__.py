@@ -767,7 +767,6 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
     `goatcash_worker` (`narratives`: SELECT i INSERT), odczyt ocen i dowodów tylko do odczytu:
     trzy połączenia (`WORKER_DB_CONNECTIONS`). Konstrukcja nie łączy się z bazą (połączenia
     przy pierwszym użyciu)."""
-    import redis  # noqa: PLC0415
 
     from goatcash.agents._impl.reader import PostgresAnalysisReader  # noqa: PLC0415
     from goatcash.fusion.api import PostgresAssessmentReader  # noqa: PLC0415
@@ -781,6 +780,7 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
         load_config,
         provider_from_env,
         universe_validator,
+        valkey_client,
     )
     from goatcash.marketdata.api import load_universe  # noqa: PLC0415
 
@@ -789,12 +789,13 @@ def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = 
         "worker: narracje "
         + ("z modelem językowym" if provider is not None else "z szablonów (brak klucza LLM)")
     )
-    client = redis.Redis.from_url(valkey_url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    # budżet LLM narracji: limit czasu i bez ponowień redis-py (#461; brak Valkey = szablon)
+    client = valkey_client(valkey_url, timeout_s=2.0)
     u = load_universe()
     analysis = PostgresAnalysisReader.from_url(url)
     job = NarrationJob(
         narrator=Narrator(
-            Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env()),  # pyright: ignore[reportArgumentType]
+            Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env()),
             universe_validator(),
         ),
         store=PostgresNarrativeStore.from_url(url, read_only=False),

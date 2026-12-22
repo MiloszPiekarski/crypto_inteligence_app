@@ -70,6 +70,24 @@ class Valkey(Protocol):
     def incr(self, name: str, amount: int = 1) -> Any: ...
 
 
+def valkey_client(url: str, *, timeout_s: float) -> Valkey:
+    """Klient Valkey budżetu i wyłącznika LLM: limit czasu gniazda i połączenia, **bez
+    ponowień** (#461: redis-py 8 domyślnie ponawia do 10 razy, więc przy awarii Valkey jedno
+    wywołanie trwało 4–10 s mimo limitu 0,5 s). Brak Valkey i tak kończy się szablonem
+    (fail-closed), więc ponowienia tylko opóźniają odpowiedź."""
+    import redis  # noqa: PLC0415
+    from redis.backoff import NoBackoff  # noqa: PLC0415
+    from redis.retry import Retry  # noqa: PLC0415
+
+    return redis.Redis.from_url(  # pyright: ignore[reportUnknownMemberType, reportReturnType]
+        url,
+        decode_responses=True,
+        socket_timeout=timeout_s,
+        socket_connect_timeout=timeout_s,
+        retry=Retry(NoBackoff(), 0),
+    )
+
+
 class Guard(Protocol):
     def reserve(self, group: str, day: str, micro_usd: int, limit_micro_usd: int) -> bool: ...
     def settle(self, group: str, day: str, delta_micro_usd: int) -> None: ...
