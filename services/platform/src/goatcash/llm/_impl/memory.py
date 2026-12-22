@@ -45,18 +45,33 @@ DOMAIN = b"goatcash-chat-memory-v1."
 VERSION = 1
 TTL_S = 30 * 60
 MAX_TURNS = 3
-MAX_QUESTION = 500
-MAX_ANSWER = 400
-# limit ciała zapytania API to 4096 B (`http_api.limits`): pytanie (do 500 znaków, ≤ 1000 B
-# w UTF-8) i token muszą się w nim zmieścić; za długi token traci najstarsze tury
-MAX_TOKEN_CHARS = 2600
+MAX_QUESTION = 250
+MAX_ANSWER = 350
+# limit ciała zapytania API to 4096 B (`http_api.limits`): pytanie (do 500 znaków, także
+# 4-bajtowych w UTF-8, ≤ 2000 B) i token muszą się w nim zmieścić; za długi token traci
+# najstarsze tury, a jedna tura z polskimi znakami (`MAX_QUESTION` + `MAX_ANSWER`) mieści się
+# zawsze (recenzja E10-11, ustalenie 7)
+MAX_TOKEN_CHARS = 1900
 MEMORY_TOKEN_MAX = MAX_TOKEN_CHARS  # długość pola `context` w API
 MIN_KEY_BYTES = 32
 MAX_OWNER_CHARS = 64
 NUMBER_MASK = "[liczba]"
 # liczba z separatorami tysięcy i ułamkiem („72 345,5”, „1.2”, „−3”) jako jedna całość
 _NUMBER = re.compile(r"[-−+]?\d(?:[\d\u00a0\u202f ]*\d)?(?:[.,]\d+)*")
-_TOKEN = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$")
+# liczebniki słownie, ułamki i znaki liczbowe spoza cyfr („pięć”, „połowę”, „½”, „²”, „Ⅻ”):
+# walidator ich nie łapie w każdej formie, a w historii byłyby nieaktualnym faktem
+# (recenzja E10-11, ustalenie 8)
+_WORD_NUMBER = re.compile(
+    r"\b(?:jed(?:en|na|nej|nego|nym|ną|nemu)|dw(?:a|ie|óch|om|oma|u)|trz(?:y|ech|em|ema)|"
+    r"czter\w*|pię(?:ć|ciu|cioma)|sześ(?:ć|ciu)|siedem|siedmiu|osiem|ośmiu|dziewię(?:ć|ciu)|"
+    r"dziesię(?:ć|ciu)|\w+naście|\w+naściu|\w+dzieści\w*|\w+dziest\w*|"
+    r"(?:dwie|trzy|czter|pięć|sześć|siedem|osiem|dziewięć)\w*(?:set|sta|ście)|stu|sto|setk\w*|"
+    r"tysi\w*|milion\w*|miliard\w*|bilion\w*|połow\w*|półtor\w*|ćwier\w*|ćwiart\w*|"
+    r"tercj\w*|\w+krotn\w*)\b"
+    r"|[\u00bc-\u00be\u2150-\u218b\u00b2\u00b3\u00b9\u2070-\u209f]",
+    re.IGNORECASE,
+)
+_TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}")
 
 
 @dataclass(frozen=True)
@@ -76,10 +91,12 @@ def _unb64(text: str) -> bytes:
 
 def key_from_text(text: str | None) -> bytes:
     """Klucz z wartości zmiennej (base64url, ≥ `MIN_KEY_BYTES` bajtów) albo losowy, gdy
-    zmiennej brak. Za krótki albo zły klucz to błąd konfiguracji (`ValueError`), nie cichy
-    powrót do losowego."""
-    if not text:
+    zmiennej brak (`None`). Pusta wartość, za krótki albo zły klucz to błąd konfiguracji
+    (`ValueError`), nie cichy powrót do losowego."""
+    if text is None:
         return secrets.token_bytes(MIN_KEY_BYTES)
+    if not text.strip():  # pusty wpis w SOPS albo compose to błąd, nie klucz losowy
+        raise ValueError("klucz pamięci czatu: pusta zmienna")
     try:
         raw = _unb64(text.strip())
     except (binascii.Error, ValueError) as e:
@@ -94,7 +111,7 @@ def clip(turn: Turn) -> Turn:
 
 
 def mask_numbers(text: str) -> str:
-    return _NUMBER.sub(NUMBER_MASK, text)
+    return _WORD_NUMBER.sub(NUMBER_MASK, _NUMBER.sub(NUMBER_MASK, text))
 
 
 def for_model(turns: Sequence[Turn]) -> list[dict[str, str]]:
@@ -138,7 +155,7 @@ class MemorySeal:
 
     def open(self, owner: str | None, token: str | None) -> tuple[Turn, ...]:
         """Tury z ważnego tokenu tego konta; w każdym innym przypadku pusta krotka."""
-        if not owner or not token or len(token) > MAX_TOKEN_CHARS or not _TOKEN.match(token):
+        if not owner or not token or len(token) > MAX_TOKEN_CHARS or not _TOKEN.fullmatch(token):
             return ()
         body, mac = token.split(".")
         if not hmac.compare_digest(mac, self._mac(body)):

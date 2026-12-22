@@ -92,8 +92,9 @@ def chat_from_env() -> Chat:
     (zegar systemowy, #267)."""
     chat = new_chat(gateway_from_env())
     chat.now_ms = lambda: time.time_ns() // 1_000_000
+    seal = memory_seal_from_env()  # zły klucz = błąd startu także przed włączeniem pamięci
     if chat.memory:
-        chat.seal = memory_seal_from_env()
+        chat.seal = seal
     return chat
 
 

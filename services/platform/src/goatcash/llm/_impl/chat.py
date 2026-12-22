@@ -903,8 +903,12 @@ class Chat:
         now = None if self.now_ms is None else self.now_ms()
         tools = ChatTools(sources, self.symbols, self.agents, now_ms=now)
         data: dict[str, Any] = {"pytanie": question[:MAX_QUESTION]}
+        asked = question
         if self.memory and history:
             data = {"poprzednie": for_model(history), **data}
+            # cięcie zdań wyłączone także przy cyfrze w pytaniu z historii: inaczej polecenie
+            # z liczbą w turze 1 wraca w turze 2 bez liczby (recenzja E10-11, ustalenie 1)
+            asked = " ".join([*(t.question for t in history), question])
         conv = self.gateway.converse(
             ROLE,
             data,
@@ -912,7 +916,7 @@ class Chat:
             ChatReply,
             checker(self.validator, tools),
             owner=owner,
-            repair=lambda v: prune(v, self.validator, tools, question),
+            repair=lambda v: prune(v, self.validator, tools, asked),
         )
         o = conv.outcome
         if o.value is None:

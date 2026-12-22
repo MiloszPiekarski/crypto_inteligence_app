@@ -753,7 +753,7 @@ class ChatQuestion(Model):
     )
     context: str | None = Field(
         default=None,
-        max_length=2600,
+        max_length=1900,
         pattern=r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$",
         description="token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania "
         "uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. "

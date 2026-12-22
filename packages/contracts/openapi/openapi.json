@@ -3026,7 +3026,7 @@
           "context": {
             "anyOf": [
               {
-                "maxLength": 2600,
+                "maxLength": 1900,
                 "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}$",
                 "type": "string"
               },
