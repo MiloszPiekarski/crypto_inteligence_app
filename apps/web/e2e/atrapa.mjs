@@ -903,28 +903,38 @@ function terazAtrapy() {
   return new Date(Date.now() - przesuniecie()).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-const OPISY_REGUL = new Map(
-  Object.entries({
-    price: (a, c) => `${a}: cena ${c.op === "above" ? "powyżej" : "poniżej"} ${c.value}`,
-    regime: (a, c) => `${a}: zmiana reżimu${c.to ? ` na ${c.to}` : ""}`,
-    flip: (a) => `${a}: odwrócenie kierunku oceny`,
-    disagreement: (a, c) => `${a}: niezgoda agentów powyżej ${c.value}`,
-    anomaly: (a) => `${a}: anomalia danych albo rynku`,
-    news: (a, c) => `${a}: ważny news (waga ≥ ${c.min_importance ?? 3})`,
-    depeg: (a, c) => `${a}: odejście od 1 USD o więcej niż ${100 * c.value}%`,
-  }),
-);
+const TYPY_REGUL = new Set(["price", "regime", "flip", "disagreement", "anomaly", "news", "depeg"]);
+
+/** Opis reguły jak w API; `switch` zamiast wywołania funkcji po kluczu z żądania (CodeQL). */
+function opisReguly(a, c) {
+  switch (c.type) {
+    case "price":
+      return `${a}: cena ${c.op === "above" ? "powyżej" : "poniżej"} ${c.value}`;
+    case "regime":
+      return `${a}: zmiana reżimu${c.to ? ` na ${c.to}` : ""}`;
+    case "flip":
+      return `${a}: odwrócenie kierunku oceny`;
+    case "disagreement":
+      return `${a}: niezgoda agentów powyżej ${c.value}`;
+    case "anomaly":
+      return `${a}: anomalia danych albo rynku`;
+    case "news":
+      return `${a}: ważny news (waga ≥ ${c.min_importance ?? 3})`;
+    case "depeg":
+      return `${a}: odejście od 1 USD o więcej niż ${100 * c.value}%`;
+    default:
+      return `${a}: reguła`;
+  }
+}
 
 function regula(id, asset, condition, active, cooldown_s = 3600) {
-  // Map, nie obiekt: `type` przychodzi z żądania (np. "constructor" nie sięga do prototypu)
-  const opis = OPISY_REGUL.get(condition.type) ?? (() => `${asset}: reguła`);
   return {
     id,
     asset,
     condition,
     cooldown_s,
     active,
-    description: opis(asset ?? "watchlista", condition),
+    description: opisReguly(asset ?? "watchlista", condition),
     created_at: OD_ALERTOW,
     updated_at: OD_ALERTOW,
   };
@@ -998,7 +1008,7 @@ function alertyKonta(sub) {
 
 function nowaRegula(stan, cialo) {
   const { asset = null, condition, cooldown_s = 3600, active = true } = cialo ?? {};
-  if (typeof condition?.type !== "string" || !OPISY_REGUL.has(condition.type))
+  if (typeof condition?.type !== "string" || !TYPY_REGUL.has(condition.type))
     return problem(422, "asset: wymagany symbol aktywa (bez aktywa tylko reguła news)");
   if (asset === null && condition.type !== "news")
     return problem(422, "asset: wymagany symbol aktywa (bez aktywa tylko reguła news)");
