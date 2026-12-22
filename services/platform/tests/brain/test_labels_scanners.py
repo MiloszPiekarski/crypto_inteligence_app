@@ -468,3 +468,119 @@ def test_hourly_params_hold_hours_to_days() -> None:
     assert HOURLY.breakout_minutes == HOURLY.squeeze_minutes == 72 * 60
     assert HOURLY.reversion_minutes == HOURLY.lookback * 60
     assert HOURLY.carry_minutes == 24 * 60
+
+
+def _independent_limit_label(
+    rows: list[Row], c: Candidate, fill: int, costs: Costs, start: int = 2
+) -> tuple[str, int, int, Decimal, Decimal] | tuple[str, int]:
+    """M61 przeliczone niezależnie (Decimal, minuta po minucie): limit po cenie odniesienia,
+    przejście ściśle przez limit w oknie `fill` minut, w minucie wypełnienia tylko stop,
+    potem luka, dotknięcie stopu i przejście przez cel; koszt maker na wejściu."""
+    lim, stp = dec(c.reference), dec(c.stop)
+    long = c.side == "long"
+    f = next(
+        (
+            i
+            for i in range(start, min(start + fill, len(rows)))
+            if (dec(rows[i][2]) < lim if long else dec(rows[i][1]) > lim)
+        ),
+        None,
+    )
+    if f is None:
+        return ("unfilled", start + fill - 1)
+    risk = lim - stp if long else stp - lim
+    tgt = lim + dec(c.target_r) * risk if long else lim - dec(c.target_r) * risk
+    last = f + c.max_minutes - 1
+    reason, ex_i, ex = "time", last, dec(rows[last][3])
+    for i in range(f, last + 1):
+        o, h, lo = (dec(v) for v in rows[i][:3])
+        hit_stop = lo <= stp if long else h >= stp
+        if i == f:
+            if hit_stop:
+                reason, ex_i, ex = "stop", i, stp
+                break
+            continue
+        if (o <= stp) if long else (o >= stp):
+            reason, ex_i, ex = "stop", i, o
+            break
+        if hit_stop:
+            reason, ex_i, ex = "stop", i, stp
+            break
+        if (h > tgt) if long else (lo < tgt):
+            reason, ex_i, ex = "target", i, tgt
+            break
+    move = ex - lim if long else lim - ex
+    fee_out = dec(costs.maker) if reason == "target" else dec(costs.taker) + dec(costs.slippage)
+    cost = lim * dec(costs.maker) + ex * fee_out
+    return (reason, f, ex_i, move / risk, cost / risk)
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    seed=st.integers(0, 100_000),
+    long=st.booleans(),
+    target_r=st.sampled_from([1.0, 1.5, 2.0]),
+    offset=st.sampled_from([-0.01, -0.003, 0.0, 0.003]),
+    fill=st.sampled_from([1, 5, 30]),
+)
+def test_limit_entry_label_equals_independent_recalculation(
+    seed: int, long: bool, target_r: float, offset: float, fill: int
+) -> None:
+    """M61: etykieta z wejściem z limitem = niezależne przeliczenie świeca po świecy."""
+    rows = random_rows(seed)
+    ref = round(rows[1][3] * (1 + (offset if long else -offset)), 2)
+    dist = round(ref * 0.02, 2)
+    stop = ref - dist if long else ref + dist
+    side: Side = "long" if long else "short"
+    c = Candidate("t", side, T0 + KNOWN_AFTER_MS, ref, stop, target_r, 30)
+    costs = Costs()
+    lab = label_r(bars_of(rows), c, costs, entry_mode="limit", fill_minutes=fill)
+    want = _independent_limit_label(rows, c, fill, costs)
+    if want[0] == "unfilled":
+        assert lab.reason == "unfilled"
+        assert lab.known_ms == T0 + want[1] * M + KNOWN_AFTER_MS
+        return
+    reason, f, ex_i, r_gross, cost_r = want  # type: ignore[misc]
+    assert (lab.reason, lab.entry_ms, lab.exit_ms) == (reason, T0 + f * M, T0 + ex_i * M)
+    assert lab.entry == ref
+    assert lab.r_gross == pytest.approx(float(r_gross), abs=1e-9)
+    assert lab.cost_r == pytest.approx(float(cost_r), rel=1e-9)
+
+
+def test_limit_entry_needs_trade_through_and_stops_in_fill_minute() -> None:
+    c = Candidate("t", "long", T0 + KNOWN_AFTER_MS, 100.0, 98.0, 2.0, 5)
+    touch = [FLAT, FLAT, (100.5, 101.0, 100.0, 100.5), (100.5, 101.0, 100.0, 100.5)] + [FLAT] * 6
+    lab = label_r(bars_of(touch), c, NO_COST, entry_mode="limit", fill_minutes=2)
+    assert lab.reason == "unfilled"  # dotknięcie limitu to nie wypełnienie
+    assert lab.known_ms == T0 + 3 * M + KNOWN_AFTER_MS
+    short = label_r(bars_of(touch[:3]), c, NO_COST, entry_mode="limit", fill_minutes=2)
+    assert short.reason == "unknown"  # okno zlecenia poza danymi
+    # minuta wypełnienia z dołkiem pod stopem i szczytem nad celem: stop (cel dopiero dalej)
+    both = [FLAT, FLAT, (100.5, 105.0, 97.0, 99.0)] + [FLAT] * 6
+    lab = label_r(bars_of(both), c, NO_COST, entry_mode="limit")
+    assert (lab.reason, lab.entry, lab.exit, lab.r_gross) == ("stop", 100.0, 98.0, -1.0)
+    # wypełnienie, cel w następnej minucie, koszt wejścia maker bez poślizgu
+    win = [FLAT, FLAT, (100.5, 100.6, 99.9, 100.2), (100.2, 104.5, 100.1, 104.0)] + [FLAT] * 6
+    costs = Costs(taker=0.001, maker=0.0002, slippage=0.0005)
+    lab = label_r(bars_of(win), c, costs, entry_mode="limit")
+    assert lab.reason == "target"
+    assert lab.cost_r == pytest.approx((100.0 * 0.0002 + 104.0 * 0.0002) / 2.0, rel=1e-12)
+
+
+def test_label_episodes_with_limit_entry_equals_episodes_of_all_labels() -> None:
+    """Niewypełniony limit nie jest epizodem, ale blokuje rodzinę do końca okna zlecenia;
+    `label_episodes` daje to samo co `episodes` na etykietach wszystkich kandydatów."""
+    df = candles(3_000, 9, shock_at=2_000, shock=0.02)
+    bars = MinuteBars(
+        df["ts_ms"].to_numpy().astype(np.int64),
+        df["open"].to_numpy(),
+        df["high"].to_numpy(),
+        df["low"].to_numpy(),
+        df["close"].to_numpy(),
+    )
+    cands = scan(df, perp=True, params=ScanParams(max_cost_r=math.inf))
+    labels = [label_r(bars, c, entry_mode="limit", fill_minutes=10) for c in cands]
+    assert any(lab.reason == "unfilled" for lab in labels)
+    full = episodes(cands, labels)
+    assert label_episodes(bars, cands, entry_mode="limit", fill_minutes=10) == full
+    assert all(lab.reason != "unfilled" for _, lab in full)

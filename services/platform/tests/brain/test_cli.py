@@ -263,3 +263,22 @@ def test_report_shows_cost_floor_per_family() -> None:
     assert "| carry | 16 | 4 | 12 (75.0%) |" in lines
     assert not any("squeeze" in line for line in lines)
     assert cli.cost_floor_lines({"pairs": {}}) == []
+
+
+def test_limit_entry_is_a_separate_trial_family_with_maker_cost_floor(tmp_path: Path) -> None:
+    """M61: `--entry limit` to osobne rodziny prób `…-limit` (także z `-1h`), próg kosztu M57
+    z kosztem maker + taker + poślizg wyjścia (0,10%), raport oznaczony."""
+    params, entry = cli.setup(60, "limit")
+    assert entry == "limit"
+    assert params.bar_minutes == 60
+    assert params.round_trip_cost == pytest.approx(0.0010)
+    assert cli.setup(1, "market")[0].round_trip_cost == pytest.approx(0.0016)
+    write_history(tmp_path, "AAA-USDT", 120, 5)
+    write_history(tmp_path, "BBB-USDT", 120, 6)
+    code, rep = run(tmp_path, "--families", "breakout", "--pooled", "--entry", "limit")
+    assert code == 0
+    assert rep["entry"] == "limit"
+    assert "zleceniem z limitem" in cli.render(rep)
+    run(tmp_path, "--families", "breakout", "--pooled", "--entry", "limit", "--bar-minutes", "60")
+    entries = TrialRegistry(tmp_path / "r.jsonl").entries()
+    assert [e["family"] for e in entries] == ["m3-breakout-limit", "m3-breakout-1h-limit"]

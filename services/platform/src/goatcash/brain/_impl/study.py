@@ -40,6 +40,7 @@ from goatcash.brain._impl.evidence import (
 from goatcash.brain._impl.labels import (
     Candidate,
     Costs,
+    Entry,
     FundingRates,
     MinuteBars,
     label_episodes,
@@ -65,6 +66,8 @@ class StudyConfig:
     perp: bool = True
     min_agree: int = 14
     costs: Costs = field(default_factory=Costs)
+    entry_mode: Entry = "market"  # "limit": wejście zleceniem z limitem (M61)
+    fill_minutes: int = 60
     ensemble: EnsembleConfig = field(default_factory=EnsembleConfig)
     scan_params: ScanParams = field(default_factory=ScanParams)
 
@@ -159,7 +162,9 @@ def family_episodes(
         if cfg.perp and funding is not None and funding.height
         else None
     )
-    eps = label_episodes(bars, cands, cfg.costs, rates)
+    eps = label_episodes(
+        bars, cands, cfg.costs, rates, entry_mode=cfg.entry_mode, fill_minutes=cfg.fill_minutes
+    )
     if not eps:
         empty = np.zeros(0, dtype=np.int64)
         return FamilyEpisodes(

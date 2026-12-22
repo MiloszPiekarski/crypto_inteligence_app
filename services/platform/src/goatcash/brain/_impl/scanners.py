@@ -260,7 +260,8 @@ def episodes(
     candidates: Sequence[Candidate], labels: Sequence[RLabel]
 ) -> list[tuple[Candidate, RLabel]]:
     """Jeden kandydat na rodzinę, dopóki poprzedni nie jest rozliczony (M18); pomija
-    kandydatów bez wyniku (`invalid`, `unknown`)."""
+    kandydatów bez wyniku (`invalid`, `unknown`); niewypełniony limit (`unfilled`, M61) nie
+    jest epizodem, ale blokuje rodzinę do końca okna zlecenia."""
     if len(candidates) != len(labels):
         raise ValueError("kandydaci i etykiety różnej długości")
     busy_until: dict[str, int] = {}
@@ -269,6 +270,9 @@ def episodes(
         if lab.reason in {"invalid", "unknown"}:
             continue
         if cand.decided_ms < busy_until.get(cand.family, -1):
+            continue
+        if lab.reason == "unfilled":
+            busy_until[cand.family] = lab.known_ms
             continue
         kept.append((cand, lab))
         busy_until[cand.family] = lab.known_ms
