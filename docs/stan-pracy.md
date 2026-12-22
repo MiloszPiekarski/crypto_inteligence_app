@@ -200,8 +200,8 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   **S27e (21.12.2026):** etykiety stanu z walk-forward (`ml/sygnaly/s27e_stany.py`) zgadzają się
   z produkcyjnymi w 48,8%; na nich agent Ryzyko trzyma ±3 pkt (trend wzrostowy 88,5%;
   wyjątek: wysoka zmienność 93,6% na 133 dniach, za ostrożnie; K2 zbędne),
-  a wachlarz i dotknięcia nie w trendzie wzrostowym, wysokiej zmienności i (7 dni) skrajnych
-  wahaniach; mapa koszyk × stan nie przenosi się poza próbę. Strona: pole `regime_check` w
+  a wachlarz i dotknięcia tylko w trendzie spadkowym (po recenzji: ±3 pkt na obu rodzajach
+  etykiet); mapa koszyk × stan nie przenosi się poza próbę. Strona: pole `regime_check` w
   `GET …/future`, w stanie bez potwierdzenia pokrycie zmierzone w stanie zamiast „90%” i bez szans
   dotknięcia. Raport `docs/praca/raport-sygnaly-s27e.md`.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**

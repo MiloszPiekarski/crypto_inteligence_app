@@ -4,6 +4,20 @@ Decyzja asystenta, zgoda ogólna właściciela 13.12.2026 i 19.12.2026. Ciąg da
 (`raport-sygnaly-s27c-pomiar.md`), w którym wyniki „w stanach rynku” liczyliśmy na etykietach
 z parametrów produkcyjnych HMM, dopasowanych na całej historii, czyli znających okres testu.
 
+## Po niezależnej recenzji 21.12.2026 (obowiązuje; tabela „✓/✗” niżej to pierwsza wersja)
+
+Strona widzi etykiety produkcyjnego HMM, więc stan jest potwierdzony tylko wtedy, gdy mieści się
+w ±3 pkt w **obu** pomiarach: na etykietach z walk-forward i na produkcyjnych
+(`ocena_stany_prod.json`). Strona podaje gorszy z dwóch wyników (K2 recenzji):
+
+| Stan             | 24 h: pasmo 90% | 24 h: błąd dotknięć | 7 dni: pasmo 90% | 7 dni: błąd dotknięć | liczby na stronie |
+| ---------------- | --------------- | ------------------- | ---------------- | -------------------- | ----------------- |
+| trend spadkowy   | 90,5%           | 2,4 pkt             | 90,9%            | 2,1 pkt              | **tak**           |
+| trend wzrostowy  | 83,1%           | 6,3 pkt             | 81,2%            | 9,0 pkt              | nie               |
+| boczny           | 87,8%           | 5,4 pkt             | 87,2%            | 3,9 pkt              | nie               |
+| wysoka zmienność | 93,9%           | 7,1 pkt             | 96,4%            | 16,8 pkt             | nie               |
+| skrajne wahania  | 92,2%           | 3,01 pkt            | 95,5%            | 4,6 pkt              | nie               |
+
 ## Etykiety bez znajomości testu (`ml/sygnaly/s27e_stany.py`)
 
 Model HMM agenta Reżim (ten sam kod: prototypy stanów, Baum-Welch, nazwy stanów
@@ -40,7 +54,7 @@ Liczby tylko tam, gdzie test je potwierdził (S47; tak jak w panelu S27d):
 
 - `signals/config/future_check.json`, blok `by_regime` każdego horyzontu (skrypt
   `ml/sygnaly/s27e_sprawdzenie.py`): dni, pokrycie, błąd dotknięć i `reliable` (pokrycie w ±3
-  pkt i błąd ≤ 3 pkt, wartości punktowe);
+  pkt i błąd ≤ 3 pkt, wartości punktowe, w obu pomiarach);
 - `GET /v1/assets/{id}/future`: pole `regime_check` ze stanu w aktywnym, świeżym (≤ 2 h)
   dowodzie agenta Reżim;
 - strona: w stanie bez potwierdzenia opis wachlarza podaje pokrycie zmierzone w tym stanie
