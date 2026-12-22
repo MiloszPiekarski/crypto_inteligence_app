@@ -78,6 +78,80 @@ def collect(root: Path) -> tuple[Cassette, Feed, Collector]:
     return cassette, feed, collector
 
 
+def _trade_receive_times(cassette: Cassette) -> dict[tuple[str, str, int], int]:
+    """(giełda, para, minuta) → najpóźniejszy odbiór wiadomości z transakcją tej minuty."""
+    received_of: dict[tuple[str, str, int], int] = {}
+    for m in cassette.messages:
+        if not m.raw.startswith("{"):
+            continue
+        msg = cast(dict[str, Any], json.loads(m.raw))
+        rows_: list[tuple[str, str, int]] = []
+        if m.url == OKX_BUSINESS_URL and msg.get("arg", {}).get("channel") == "trades-all":
+            rows_ = [("okx", t["instId"], int(t["ts"])) for t in msg.get("data", [])]
+        elif m.url == BYBIT_SPOT_URL and str(msg.get("topic", "")).startswith("publicTrade."):
+            rows_ = [
+                ("bybit", t["s"].replace("USDT", "-USDT"), t["T"]) for t in msg.get("data", [])
+            ]
+        for ex, sym, ts in rows_:
+            key = (ex, sym, ts - ts % MIN)
+            received_of[key] = max(received_of.get(key, 0), m.received_at_ms)
+    return received_of
+
+
+Snaps = dict[tuple[str, str, int], list[tuple[int, list[list[str]], list[list[str]]]]]
+Flows = dict[tuple[str, str, int], list[tuple[float, float, float, float]]]
+
+
+def _book_reference(root: Path) -> tuple[Snaps, dict[tuple[str, str, int], int], Flows]:
+    """Z surowego archiwum: migawki minut, odbiór ostatniej migawki i przepływ par (M43)."""
+    snaps: Snaps = defaultdict(list)
+    # M43: odbiór ostatniej migawki minuty i przepływ ±1% z par kolejnych migawek (≤ 5 s)
+    book_rx: dict[tuple[str, str, int], int] = {}
+    flows: Flows = defaultdict(list)
+    previous: dict[tuple[str, str], tuple[int, list[list[str]], list[list[str]]]] = {}
+    for path in sorted(root.rglob("*.jsonl.gz")):
+        for url, received, raw in iter_archive(path):
+            if url.startswith(BOOK_URL_PREFIX):
+                snap = cast(dict[str, Any], json.loads(raw))
+                ts = int(snap["exchange_ts_ms"])
+                exchange = url.removeprefix(BOOK_URL_PREFIX)
+                key = (exchange, snap["symbol"], ts - ts % MIN)
+                snaps[key].append((ts, snap["bids"], snap["asks"]))
+                book_rx[key] = max(book_rx.get(key, 0), received)
+                before = previous.get((exchange, snap["symbol"]))
+                if before is not None and 0 <= received - before[0] <= 5_000:
+                    flows[key].append(
+                        _flow_floats(before[1], before[2], snap["bids"], snap["asks"])
+                    )
+                previous[exchange, snap["symbol"]] = (received, snap["bids"], snap["asks"])
+    return snaps, book_rx, flows
+
+
+def _flow_floats(
+    prev_b: list[list[str]], prev_a: list[list[str]], b: list[list[str]], a: list[list[str]]
+) -> tuple[float, float, float, float]:
+    """Niezależne przeliczenie przepływu (float): wspólna granica widoczności i pasma ±1%
+    od ceny środkowej poprzedniej migawki, różnice głębokości po cenach z sumy zbiorów."""
+    mid = (float(prev_b[0][0]) + float(prev_a[0][0])) / 2
+
+    def side(prev: list[list[str]], curr: list[list[str]], is_bid: bool) -> tuple[float, float]:
+        edges = [float(x[-1][0]) for x in (prev, curr) if len(x) >= 20]
+        before = {float(p): float(q) for p, q in prev}
+        after = {float(p): float(q) for p, q in curr}
+        if is_bid:
+            bound = max([mid * 0.99, *edges])
+            prices = [p for p in before.keys() | after.keys() if p >= bound]
+        else:
+            bound = min([mid * 1.01, *edges])
+            prices = [p for p in before.keys() | after.keys() if p <= bound]
+        diff = [(before.get(p, 0.0) - after.get(p, 0.0)) * p for p in prices]
+        return sum(d for d in diff if d > 0), sum(-d for d in diff if d < 0)
+
+    br, ba = side(prev_b, b, True)
+    ar, aa = side(prev_a, a, False)
+    return br, ar, ba, aa
+
+
 def day_of(ms: int) -> date:
     return datetime.fromtimestamp(ms / 1000, tz=UTC).date()
 
@@ -145,21 +219,31 @@ def test_compacted_day_matches_live_pipeline_and_independent_counts(  # noqa: PL
     }
     assert expected
     assert trades == {k: len(v) for k, v in expected.items()}
+    # M43: czas odbioru ostatniej transakcji minuty = najpóźniejszy odbiór wiadomości z nią
+    received_of = _trade_receive_times(cassette)
+    stored_rx = {
+        (r["exchange"], r["symbol"], r["ts_ms"]): r["last_received_at_ms"]
+        for r in read_table(out, "trades_1m").iter_rows(named=True)
+    }
+    assert stored_rx == received_of
 
     # arkusz: metryki ostatniej migawki minuty i średnia spreadu liczone z surowych wierszy
-    snaps: dict[tuple[str, str, int], list[tuple[int, list[list[str]], list[list[str]]]]] = (
-        defaultdict(list)
-    )
-    for path in sorted(root.rglob("*.jsonl.gz")):
-        for url, _, raw in iter_archive(path):
-            if url.startswith(BOOK_URL_PREFIX):
-                snap = cast(dict[str, Any], json.loads(raw))
-                ts = int(snap["exchange_ts_ms"])
-                key = (url.removeprefix(BOOK_URL_PREFIX), snap["symbol"], ts - ts % MIN)
-                snaps[key].append((ts, snap["bids"], snap["asks"]))
+    snaps, book_rx, flows = _book_reference(root)
     books = read_table(out, "book_1m")
     assert books.height == len(snaps)
+    assert any(r > 0 for r in books["flow_pairs"])
     for r in books.iter_rows(named=True):
+        key = (r["exchange"], r["symbol"], r["ts_ms"])
+        assert r["last_received_at_ms"] == book_rx[key]
+        assert r["flow_pairs"] == len(flows[key])
+        if flows[key]:
+            for i, name in enumerate(
+                ("bid_removed_1", "ask_removed_1", "bid_added_1", "ask_added_1")
+            ):
+                want = sum(f[i] for f in flows[key])
+                assert abs(r[name] - want) <= 1e-6 * max(want, 1.0), (key, name)
+        else:
+            assert r["bid_removed_1"] is None
         minute = sorted(snaps[(r["exchange"], r["symbol"], r["ts_ms"])], key=lambda x: x[0])
         _, bids, asks = minute[-1]
         mid = (float(bids[0][0]) + float(asks[0][0])) / 2
@@ -190,6 +274,8 @@ def test_compacted_day_matches_live_pipeline_and_independent_counts(  # noqa: PL
     # stablecoin: ostatnia cena w minucie blisko 1
     tickers = read_table(out, "tickers_1m")
     assert tickers.height > 0
+    assert tickers["received_at_ms"].null_count() == 0
+    assert (tickers["received_at_ms"] >= tickers["exchange_ts_ms"] - 5_000).all()
     assert set(tickers["symbol"]) == {"USDC-USDT"}
     assert ((tickers["last"] - 1.0).abs() < 0.01).all()
     assert marker["rows"] == {t: read_table(out, t).height for t in TABLES}
@@ -549,3 +635,63 @@ def test_service_pass_compacts_then_prunes_with_configured_retention(tmp_path: P
     assert (root / "okx" / "2026-12-03").is_dir()
     policy = json.loads((out / "_retention.json").read_text())
     assert policy == {"dry_run": False, "raw_keep_days": 2, "written_at_ms": now}
+
+
+def test_book_flow_pairs_only_close_snapshots_and_receive_time(tmp_path: Path) -> None:
+    """M43: para migawek odebranych > 5 s po sobie (restart, utrata arkusza) nie daje
+    przepływu; czas odbioru minuty to odbiór jej ostatniej migawki."""
+    root, out = tmp_path / "stream", tmp_path / "parquet"
+    archive = RawArchive(root, disk_usage=plenty, run_id="1")
+    url = BOOK_URL_PREFIX + "bybit"
+    minute = D0 + 20 * MIN
+
+    def snap(ts: int, bid_size: str) -> str:
+        return json.dumps(
+            {
+                "symbol": "BTC-USDT",
+                "exchange_ts_ms": ts,
+                "bids": [["99", bid_size]],
+                "asks": [["101", "1"]],
+            }
+        )
+
+    archive.add("bybit", url, minute + 1_100, snap(minute + 1_000, "3"))
+    archive.add("bybit", url, minute + 2_100, snap(minute + 2_000, "1"))  # ubytek 2 × 99
+    archive.add("bybit", url, minute + 9_100, snap(minute + 9_000, "5"))  # przerwa 7 s: bez pary
+    archive.add("bybit", url, minute + 70_000, snap(minute + 69_000, "5"))  # następna minuta
+    archive.flush(D0, force=True)
+    compact_day(root, out, BYBIT, DAY0)
+    rows = read_table(out, "book_1m", [DAY0]).sort("ts_ms").to_dicts()
+    first, second = rows
+    assert (first["flow_pairs"], first["bid_removed_1"], first["bid_added_1"]) == (1, 198.0, 0.0)
+    assert first["last_received_at_ms"] == minute + 9_100
+    assert (second["flow_pairs"], second["bid_removed_1"]) == (0, None)  # przerwa 60,9 s
+    assert second["last_received_at_ms"] == minute + 70_000
+
+
+def test_read_table_fills_columns_missing_in_frozen_old_version_day(tmp_path: Path) -> None:
+    """Dzień zamrożony po retencji w wersji 1 (M42) nie ma kolumn M43: dostają null, a odczyt
+    wielu dni nie pada na różnicy schematów."""
+    from goatcash.stream._impl.compact import SCHEMAS  # noqa: PLC0415
+
+    out = tmp_path / "parquet"
+    old_day, new_day = date(2026, 12, 1), date(2026, 12, 2)
+    for table in TABLES:  # dzień jest zakończony, gdy ma wszystkie tabele
+        (out / table).mkdir(parents=True)
+        for day in (old_day, new_day):
+            pl.DataFrame(schema=SCHEMAS[table]).write_parquet(out / table / f"{day}.parquet")
+    (out / "_done").mkdir()
+    old_schema = {k: v for k, v in SCHEMAS["trades_1m"].items() if k != "last_received_at_ms"}
+    row = {"exchange": "okx", "symbol": "BTC-USDT", "trades": 1, "buy_volume": 1.0}
+    row |= {"sell_volume": 0.0, "vwap": 100.0, "max_trade_size": 1.0}
+    pl.DataFrame([{**row, "ts_ms": 1}], schema=old_schema).write_parquet(
+        out / "trades_1m" / f"{old_day}.parquet"
+    )
+    pl.DataFrame(
+        [{**row, "ts_ms": 2, "last_received_at_ms": 5}], schema=SCHEMAS["trades_1m"]
+    ).write_parquet(out / "trades_1m" / f"{new_day}.parquet")
+    (out / "_done" / f"{old_day}.json").write_text(json.dumps({"version": 1, "raw_pruned": True}))
+    (out / "_done" / f"{new_day}.json").write_text(json.dumps({"version": VERSION}))
+    table = read_table(out, "trades_1m", [old_day, new_day])
+    assert table.schema == pl.Schema(SCHEMAS["trades_1m"])
+    assert table.select("ts_ms", "last_received_at_ms").rows() == [(1, None), (2, 5)]

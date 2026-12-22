@@ -158,6 +158,11 @@ case "$KIND" in
     # z bazy, CHECK przed 00:15 UTC dnia prognozy; bez r_next i settled_at), UPDATE tylko wyniku
     # rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
     GRANTS+=";volatility_ledger=SELECT,INSERT(config_version|asset|target_day|made_at|r_today|xhat|side|status|late),UPDATE(status|r_next)"
+    # Dziennik kwartalny (S26b): odczyt cen kontraktów (`futures_basis`, zapis ma konto ingest),
+    # wpis zapisany raz (bez created_at: chwila zapisu z bazy, CHECK do 2 h po cenach i przed
+    # wygaśnięciem; bez cen wyjścia i settled_at), UPDATE tylko rozliczenia (raz; wyzwalacz)
+    GRANTS+=";futures_basis=SELECT"
+    GRANTS+=";quarterly_ledger=SELECT,INSERT(exchange|contract|base|contract_type|expiry_at|as_of|spot|future|days|locked|annual|cost|status),UPDATE(status|spot_exit|future_exit|realized)"
     GRANTS+=";$OUTBOX"
     ;;
   users)
