@@ -245,6 +245,10 @@ w docs/produkt/inwentaryzacja.md, ADR-0013 i ADR-y etapu, karta E<nr> w roadmapi
 (sekcja 3, wiersz G<nr>), wymagania z gate: G<nr>, gates/requirements.yaml, raport bramki pracy.
 
 ## 3. Warunek startu
+
+(Od 20.12.2026 reguła przyspieszenia, ADR-0013 „Zmiany”: warunki startu dotyczące pełnych
+bramek G4–G18 nie obowiązują; W3, kroki Mózgu AI, klucze, `terraform apply`, DNS i koszty
+obowiązują bez zmian. Wzór notki: prompty `docs/produkt/rozmowy/03..11-*.md`, sekcja 3.)
 <bramki i kroki Mózgu AI, które muszą mieć dowód; inaczej tylko plan i raport>
 
 ## 4. Zakres / Nie robisz

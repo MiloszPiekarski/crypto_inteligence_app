@@ -1413,6 +1413,13 @@ test("panel administratora: konta ze stronami, rola, blokada, dziennik audytu, 4
       ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: true }],
       ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: false }],
     ]);
+    // jakość danych (karta E6 pkt 9): najgorsze najpierw, podsumowanie według stanu
+    const dq = page.getByTestId("dq").locator("tbody tr");
+    await expect(dq).toHaveCount(4);
+    await expect(dq.nth(0)).toContainText("brak danych");
+    await expect(dq.nth(0)).toContainText("ETH/USDT");
+    await expect(dq.nth(2)).toContainText("97%");
+    await expect(page.getByTestId("dq-podsumowanie")).toContainText("Brak danych: 1");
     // dziennik audytu: najnowsze najpierw, własne wpisy oznaczone
     const audyt = page.getByTestId("audyt").locator("tbody tr");
     await expect(audyt).toHaveCount(6);

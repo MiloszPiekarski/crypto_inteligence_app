@@ -1,6 +1,120 @@
 {
   "components": {
     "schemas": {
+      "AdminDq": {
+        "additionalProperties": false,
+        "description": "Status jakości danych każdego instrumentu i zbioru (najgorsze najpierw).",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "liczba wpisów według statusu",
+            "title": "Counts",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDqItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "title": "AdminDq",
+        "type": "object"
+      },
+      "AdminDqItem": {
+        "additionalProperties": false,
+        "properties": {
+          "completeness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kompletność 0–1; null, gdy brak oceny",
+            "title": "Completeness"
+          },
+          "dataset": {
+            "description": "zbiór danych (np. świece 1 h)",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "exchange": {
+            "description": "giełda",
+            "title": "Exchange",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "spot",
+              "perp"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_ts": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ostatnia świeca w zbiorze",
+            "title": "Last Ts"
+          },
+          "pair": {
+            "description": "para w postaci BAZA/KWOTOWANIE",
+            "title": "Pair",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "stale",
+              "down"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "symbol": {
+            "description": "symbol instrumentu na giełdzie",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "czas ostatniej oceny DQ",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "symbol",
+          "kind",
+          "pair",
+          "dataset",
+          "status",
+          "completeness",
+          "last_ts",
+          "updated_at"
+        ],
+        "title": "AdminDqItem",
+        "type": "object"
+      },
       "AdminUser": {
         "additionalProperties": false,
         "properties": {
@@ -5163,6 +5277,184 @@
         "title": "Quantiles",
         "type": "object"
       },
+      "QuarterlyLedger": {
+        "additionalProperties": false,
+        "description": "Dziennik sygnałów „kontrakt z datą wygaśnięcia” (S26b): każdy sygnał zapisany przed\nfaktem i rozliczony po wygaśnięciu, także straty i brak danych.",
+        "properties": {
+          "available": {
+            "description": "false: dziennik niedostępny (bez zer udających stan)",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "entries": {
+            "description": "od najnowszego, najwyżej 200",
+            "items": {
+              "$ref": "#/components/schemas/QuarterlyLedgerEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "positive": {
+            "description": "rozliczone z wynikiem > 0",
+            "minimum": 0.0,
+            "title": "Positive",
+            "type": "integer"
+          },
+          "settled": {
+            "minimum": 0.0,
+            "title": "Settled",
+            "type": "integer"
+          },
+          "void": {
+            "minimum": 0.0,
+            "title": "Void",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "entries",
+          "settled",
+          "positive",
+          "void",
+          "note",
+          "disclaimer"
+        ],
+        "title": "QuarterlyLedger",
+        "type": "object"
+      },
+      "QuarterlyLedgerEntry": {
+        "additionalProperties": false,
+        "description": "Wpis dziennika „kontrakt z datą wygaśnięcia” (S26b): plan zapisany przed faktem i wynik\npo wygaśnięciu.",
+        "properties": {
+          "annual": {
+            "description": "`locked` w skali roku",
+            "title": "Annual",
+            "type": "number"
+          },
+          "as_of": {
+            "description": "zamknięcie świecy, z której są ceny wejścia",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "base": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Base",
+            "type": "string"
+          },
+          "contract": {
+            "title": "Contract",
+            "type": "string"
+          },
+          "contract_type": {
+            "enum": [
+              "linear",
+              "inverse"
+            ],
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "binance",
+              "deribit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "expiry": {
+            "format": "date-time",
+            "title": "Expiry",
+            "type": "string"
+          },
+          "future": {
+            "exclusiveMinimum": 0.0,
+            "title": "Future",
+            "type": "number"
+          },
+          "locked": {
+            "description": "zysk zamknięty przy wejściu (premia po kosztach)",
+            "title": "Locked",
+            "type": "number"
+          },
+          "realized": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik po kosztach na nominał jednej nogi",
+            "title": "Realized"
+          },
+          "recorded_at": {
+            "description": "chwila zapisu w bazie (≤ 2 h po cenach)",
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At"
+          },
+          "spot": {
+            "exclusiveMinimum": 0.0,
+            "title": "Spot",
+            "type": "number"
+          },
+          "status": {
+            "description": "open: przed rozliczeniem; settled: wynik; void: brak cen po wygaśnięciu",
+            "enum": [
+              "open",
+              "settled",
+              "void"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "contract",
+          "base",
+          "contract_type",
+          "expiry",
+          "as_of",
+          "recorded_at",
+          "spot",
+          "future",
+          "locked",
+          "annual",
+          "status",
+          "realized",
+          "settled_at"
+        ],
+        "title": "QuarterlyLedgerEntry",
+        "type": "object"
+      },
       "QuarterlyPlan": {
         "additionalProperties": false,
         "description": "Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk\nznany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach\ndo wygaśnięcia (w teście zysk w 100% takich wejść). Od S25 także Deribit (kontrakty\nmiesięczne i kwartalne rozliczane w BTC/ETH, test S24).",
@@ -7219,6 +7511,78 @@
           }
         },
         "summary": "Dziennik audytu (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/dq": {
+      "get": {
+        "description": "Status jakości danych każdego instrumentu giełdy i zbioru danych z `dq_status`\n(najgorsze najpierw: down, stale, degraded, ok); karta E6, zakres pkt 9.",
+        "operationId": "adminDq",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDq"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Status jakości danych (administrator)",
         "tags": [
           "admin"
         ]
@@ -10332,6 +10696,48 @@
           }
         },
         "summary": "Dziennik sygnałów",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
+    "/v1/signals/quarterly-ledger": {
+      "get": {
+        "description": "Sygnały „kup spot, sprzedaj kontrakt z datą wygaśnięcia” zapisane przed faktem\ni rozliczone po wygaśnięciu (S26b).\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getQuarterlyLedger",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuarterlyLedger"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Dziennik kontraktów z datą wygaśnięcia",
         "tags": [
           "signals"
         ]

@@ -11,6 +11,8 @@ import type {
   CarryTypeInfo,
   ConfidenceBand,
   FutureChart,
+  QuarterlyLedger,
+  QuarterlyLedgerEntry,
   QuarterlyPlan,
   ShadowHypothesis,
   ShadowWeek,
@@ -1087,3 +1089,24 @@ export const BADANIA: readonly Badanie[] = [
     raport: "docs/praca/raport-sygnaly-s23.md",
   },
 ];
+
+/** Dziennik kontraktów z datą wygaśnięcia (S26b), jednym zdaniem: ile zapisanych i jak wyszły. */
+export function dziennikKwartalnySlowami(d: QuarterlyLedger): string {
+  if (d.entries.length === 0) {
+    return (
+      "Dziennik nie ma jeszcze wpisów. Pierwszy sygnał (premia po kosztach powyżej progu) " +
+      "zapiszemy tu przed faktem i rozliczymy po wygaśnięciu."
+    );
+  }
+  const otwarte = d.entries.filter((e) => e.status === "open").length;
+  const czesci = [`zapisane sygnały: ${d.entries.length}`, `czeka na wygaśnięcie: ${otwarte}`];
+  if (d.settled > 0) czesci.push(`rozliczone: ${d.settled}, z zyskiem: ${d.positive}`);
+  if (d.void > 0) czesci.push(`bez cen po wygaśnięciu: ${d.void}`);
+  return `${czesci.join("; ")}.`;
+}
+
+export const STAN_KWARTALNY: Record<QuarterlyLedgerEntry["status"], string> = {
+  open: "czeka na wygaśnięcie",
+  settled: "rozliczony",
+  void: "brak cen po wygaśnięciu",
+};

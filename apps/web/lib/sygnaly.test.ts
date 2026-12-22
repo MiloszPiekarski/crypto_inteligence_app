@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import przyszlosc7 from "@/e2e/fixtures/future-BTC-7d.json";
 import przyszlosc from "@/e2e/fixtures/future-BTC-24h.json";
 import przyszloscEth from "@/e2e/fixtures/future-ETH-24h.json";
+import dziennikKw from "@/e2e/fixtures/quarterly-ledger.json";
+import dziennikKwBrak from "@/e2e/fixtures/quarterly-ledger-brak.json";
 import sygnal from "@/e2e/fixtures/signal-BTC.json";
 import sygnalyTeraz from "@/e2e/fixtures/signals.json";
 import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
@@ -17,6 +19,7 @@ import {
   czynnosc,
   DNI_POTWIERDZENIA,
   dataDnia,
+  dziennikKwartalnySlowami,
   kapitalZCiasteczka,
   kontraktyOdmiana,
   krokiCarry,
@@ -51,6 +54,7 @@ import {
 } from "@/lib/sygnaly";
 import type {
   FutureChart,
+  QuarterlyLedger,
   ShadowHypothesis,
   SignalsNow,
   SignalTypeInfo,
@@ -784,5 +788,16 @@ describe("BADANIA (sekcja „Co sprawdziliśmy”)", () => {
       // wynik negatywny podany wprost: żadne badanie nie dało sygnału
       expect(b.wynik).toMatch(/Żaden wariant|0 z \d+|^Brak sygnału\./);
     }
+  });
+});
+
+describe("dziennik kontraktów z datą wygaśnięcia (S26b)", () => {
+  it("podsumowanie z liczbami z API, bez wpisów: informacja zamiast zer", () => {
+    expect(dziennikKwartalnySlowami(dziennikKw as unknown as QuarterlyLedger)).toBe(
+      "zapisane sygnały: 2; czeka na wygaśnięcie: 1; rozliczone: 1, z zyskiem: 1.",
+    );
+    expect(dziennikKwartalnySlowami(dziennikKwBrak as unknown as QuarterlyLedger)).toContain(
+      "Dziennik nie ma jeszcze wpisów.",
+    );
   });
 });

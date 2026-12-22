@@ -1374,6 +1374,41 @@ class ShadowHypothesis(Model):
     recent: list[ShadowWeek] = Field(description="ostatnie rozliczone decyzje, najnowsze pierwsze")
 
 
+class QuarterlyLedgerEntry(Model):
+    """Wpis dziennika „kontrakt z datą wygaśnięcia” (S26b): plan zapisany przed faktem i wynik
+    po wygaśnięciu."""
+
+    exchange: Literal["binance", "deribit"]
+    contract: str
+    base: Symbol
+    contract_type: Literal["linear", "inverse"]
+    expiry: Timestamp
+    as_of: Timestamp = Field(description="zamknięcie świecy, z której są ceny wejścia")
+    recorded_at: Timestamp = Field(description="chwila zapisu w bazie (≤ 2 h po cenach)")
+    spot: Price
+    future: Price
+    locked: float = Field(description="zysk zamknięty przy wejściu (premia po kosztach)")
+    annual: float = Field(description="`locked` w skali roku")
+    status: Literal["open", "settled", "void"] = Field(
+        description="open: przed rozliczeniem; settled: wynik; void: brak cen po wygaśnięciu"
+    )
+    realized: float | None = Field(description="wynik po kosztach na nominał jednej nogi")
+    settled_at: Timestamp | None
+
+
+class QuarterlyLedger(Model):
+    """Dziennik sygnałów „kontrakt z datą wygaśnięcia” (S26b): każdy sygnał zapisany przed
+    faktem i rozliczony po wygaśnięciu, także straty i brak danych."""
+
+    available: bool = Field(description="false: dziennik niedostępny (bez zer udających stan)")
+    entries: list[QuarterlyLedgerEntry] = Field(description="od najnowszego, najwyżej 200")
+    settled: int = Field(ge=0)
+    positive: int = Field(ge=0, description="rozliczone z wynikiem > 0")
+    void: int = Field(ge=0)
+    note: str
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
 class ShadowMode(Model):
     """Tryb cienia (S16): preregistrowane hipotezy kierunkowe obserwowane na żywo, bez
     sygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela

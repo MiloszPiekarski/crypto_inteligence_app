@@ -42,6 +42,8 @@ from goatcash.http_api.schemas import (
     FutureLevel,
     FutureRegimeCheck,
     MacroEventOut,
+    QuarterlyLedger,
+    QuarterlyLedgerEntry,
     QuarterlyPlan,
     ShadowHypothesis,
     ShadowLeg,
@@ -71,7 +73,9 @@ from goatcash.signals.api import (
     FundingService,
     FundingView,
     FuturePaths,
+    LedgerEntry,
     LiveStat,
+    PostgresQuarterlyLedger,
     QuarterlyReader,
     QuarterlyView,
     Settled,
@@ -866,6 +870,73 @@ def shadow_mode(request: Request) -> ShadowMode:
         beta=cfg.sprt.beta,
         hypotheses=hyps,
         note=SHADOW_NOTE,
+        disclaimer=DISCLAIMER,
+    )
+
+
+QUARTERLY_LEDGER_LIMIT = 200
+QUARTERLY_LEDGER_NOTE = (
+    "Każdy sygnał „kontrakt z datą wygaśnięcia” zapisujemy przed faktem (z cen świecy "
+    "zamkniętej najwyżej 2 h wcześniej) i rozliczamy po wygaśnięciu na zamknięciu spotu "
+    "i kontraktu z ostatniej godziny przed wygaśnięciem (przybliżenie ceny rozliczenia giełdy). "
+    "Wynik na nominał jednej nogi po kosztach; brak cen po wygaśnięciu: wpis nierozliczony."
+)
+
+
+def _quarterly_entries(request: Request) -> list[LedgerEntry] | None:
+    """Wpisy dziennika kwartalnego (S26b); None: dziennik niedostępny."""
+    src = getattr(request.app.state, "signals", None)
+    conn = getattr(src, "connection", None)
+    fn = getattr(src, "quarterly_entries", None)
+    try:
+        if conn is not None:
+            return PostgresQuarterlyLedger(conn).entries(QUARTERLY_LEDGER_LIMIT)
+        if fn is not None:
+            return cast(list[LedgerEntry], fn(QUARTERLY_LEDGER_LIMIT))
+    except Exception as exc:
+        _log.warning("api: dziennik kwartalny niedostępny: %s", type(exc).__name__)
+    return None
+
+
+@router.get(
+    "/signals/quarterly-ledger",
+    summary="Dziennik kontraktów z datą wygaśnięcia",
+    operation_id="getQuarterlyLedger",
+    responses=responses(503),
+)
+def quarterly_ledger(request: Request) -> QuarterlyLedger:
+    """Sygnały „kup spot, sprzedaj kontrakt z datą wygaśnięcia” zapisane przed faktem
+    i rozliczone po wygaśnięciu (S26b).
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    rows = _quarterly_entries(request)
+    items = [
+        QuarterlyLedgerEntry(
+            exchange=e.exchange,  # pyright: ignore[reportArgumentType]
+            contract=e.contract,
+            base=e.base,
+            contract_type=e.contract_type,  # pyright: ignore[reportArgumentType]
+            expiry=_ms_dt(e.expiry_ms),
+            as_of=_ms_dt(e.as_of_ms),
+            recorded_at=_ms_dt(e.created_ms or e.as_of_ms),
+            spot=e.spot,
+            future=e.future,
+            locked=e.locked,
+            annual=e.annual,
+            status=e.status,  # pyright: ignore[reportArgumentType]
+            realized=e.realized,
+            settled_at=None if e.settled_ms is None else _ms_dt(e.settled_ms),
+        )
+        for e in rows or []
+    ]
+    return QuarterlyLedger(
+        available=rows is not None,
+        entries=items,
+        settled=sum(1 for x in items if x.status == "settled"),
+        positive=sum(1 for x in items if x.status == "settled" and (x.realized or 0) > 0),
+        void=sum(1 for x in items if x.status == "void"),
+        note=QUARTERLY_LEDGER_NOTE,
         disclaimer=DISCLAIMER,
     )
 
