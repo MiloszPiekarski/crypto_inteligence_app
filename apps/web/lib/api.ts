@@ -2,11 +2,15 @@ import "server-only";
 import { createApiClient } from "@goatcash/contracts";
 import { cache } from "react";
 import type {
+  AlertSettings,
   AssignableRole,
   BacktestRequest,
+  ChannelInput,
   ConsentInput,
   ConsentKind,
   ProfileInput,
+  RuleInput,
+  RulePatch,
   SavedStrategyInput,
   Timeframe,
 } from "@/lib/typy";
@@ -411,3 +415,173 @@ export const pobierzPrzyszlosc = cache((id: string, horyzont: "24h" | "7d") =>
     }),
   ),
 );
+
+// Alerty użytkownika (E13, rozmowa 08): reguły, kanały, kod Telegrama, ustawienia i skrzynka
+// z tokenem zalogowanego; wypisanie z e-maili bez logowania (token z linku, RFC 8058).
+
+/** Odpowiedź 204 (usunięcie): bez treści, błąd jak przy innych wywołaniach. */
+async function bezTresci(zapytanie: () => Promise<Odpowiedz<unknown>>) {
+  try {
+    const odp = await zapytanie();
+    return odp.response.status === 204
+      ? { ok: true as const }
+      : { ok: false as const, blad: bladZ(odp) };
+  } catch {
+    return { ok: false as const, blad: BRAK_POLACZENIA };
+  }
+}
+
+export function pobierzRegulyAlertow(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/alerts/rules", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function dodajReguleAlertu(body: RuleInput, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().POST("/v1/alerts/rules", { ...odczyt(), body, headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function zmienReguleAlertu(id: string, body: RulePatch, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().PATCH("/v1/alerts/rules/{rule_id}", {
+      ...odczyt(),
+      params: { path: { rule_id: id } },
+      body,
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+export function usunReguleAlertu(id: string, konto: DaneKonta) {
+  return bezTresci(() =>
+    klient().DELETE("/v1/alerts/rules/{rule_id}", {
+      ...odczyt(),
+      params: { path: { rule_id: id } },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+export function pobierzKanalyAlertow(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/alerts/channels", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Nowy kanał (e-mail konta albo Web Push); ten sam adres drugi raz tylko odświeża kanał. */
+export function dodajKanalAlertow(body: ChannelInput, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().POST("/v1/alerts/channels", { ...odczyt(), body, headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function wlaczKanalAlertow(id: string, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().POST("/v1/alerts/channels/{channel_id}/enable", {
+      ...odczyt(),
+      params: { path: { channel_id: id } },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+export function usunKanalAlertow(id: string, konto: DaneKonta) {
+  return bezTresci(() =>
+    klient().DELETE("/v1/alerts/channels/{channel_id}", {
+      ...odczyt(),
+      params: { path: { channel_id: id } },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+export function kodTelegramuApi(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().POST("/v1/alerts/telegram/link-code", {
+      ...odczyt(),
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+/** Klucz publiczny VAPID do `PushManager.subscribe` (503: Web Push nieskonfigurowany). */
+export function pobierzKluczPush(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/alerts/push-key", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function pobierzUstawieniaAlertow(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/alerts/settings", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function zapiszUstawieniaAlertow(body: AlertSettings, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().PUT("/v1/alerts/settings", { ...odczyt(), body, headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Strona skrzynki (najnowsze najpierw); `przed` = kursor `before` (`next_before`). */
+export function pobierzSkrzynkeAlertow(przed: number | undefined, limit: number, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/alerts/inbox", {
+      ...odczyt(),
+      params: { query: { limit, ...(przed ? { before: przed } : {}) } },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+export function oznaczAlertyApi(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().POST("/v1/alerts/inbox/read", {
+      ...odczyt(),
+      body: { all: true },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+/** Sprawdzenie linku wypisania (bez zmian; bez logowania). */
+export function sprawdzWypisanie(token: string) {
+  return wywolaj(() =>
+    klient().GET("/v1/alerts/unsubscribe", { ...odczyt(), params: { query: { token } } }),
+  );
+}
+
+/** Wypisanie z alertów e-mail (bez logowania); `ip` dla limitu per IP w API. */
+export function wypiszApi(token: string, ip: string | null) {
+  return wywolaj(() =>
+    klient().POST("/v1/alerts/unsubscribe", {
+      ...odczyt(),
+      params: { query: { token } },
+      headers: ip ? { "X-GoatCash-Client-IP": ip } : undefined,
+    }),
+  );
+}
+
+// E18 (rozmowa 11): skan tokenu Solana tylko dla zalogowanych (koszt kredytów RPC, dzienny
+// limit na konto); skan na żywo trwa do kilkunastu sekund, więc dłuższy limit niż odczyt.
+const LIMIT_SKANU_MS = 45_000;
+const SKAN_ZA_DLUGO: Blad = {
+  status: 504,
+  title: "Skan trwał za długo",
+  detail: "Skaner nie odpowiedział w 45 s. Ponowna próba jest możliwa za chwilę.",
+};
+
+export function pobierzSkanTokenu(mint: string, konto: { token: string; ip: string | null }) {
+  return zLimitem(LIMIT_SKANU_MS, SKAN_ZA_DLUGO, (signal) =>
+    wywolaj(() =>
+      klient().GET("/v1/onchain/tokens/{mint}", {
+        ...bezCache,
+        params: { path: { mint } },
+        headers: naglowkiKonta(konto),
+        signal,
+      }),
+    ),
+  );
+}
