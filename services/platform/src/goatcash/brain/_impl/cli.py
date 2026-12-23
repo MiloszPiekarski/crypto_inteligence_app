@@ -391,6 +391,7 @@ def render(report: dict[str, Any]) -> str:
                     f"{_fmt(g['lower_r'])} |"
                 )
     lines += cost_floor_lines(report)
+    lines += dependence_lines(report)
     lines += [
         "",
         "Brak przewagi raportujemy tak samo jak przewagę; karty A/B tylko dla rodziny, która "
@@ -424,6 +425,26 @@ def cost_floor_lines(report: dict[str, Any]) -> list[str]:
         dropped = raw[fam] - kept[fam]
         share = f"{dropped / raw[fam]:.1%}" if raw[fam] else "—"
         lines.append(f"| {fam} | {raw[fam]} | {kept[fam]} | {dropped} ({share}) |")
+    return lines
+
+
+def dependence_lines(report: dict[str, Any]) -> list[str]:
+    """Zależność w czasie wyników rodzin badania łącznego (M63): współczynnik wariancji okresów
+    21 i 63 dni z okna treningu; ok. 1 = brak wspólnego reżimu."""
+    fams = report.get("pooled", {}).get("families", {})
+    rows = [(f, r["dependence"]) for f, r in sorted(fams.items()) if "dependence" in r]
+    if not rows:
+        return []
+    lines = [
+        "",
+        "Zależność w czasie (M63: współczynnik wariancji średniej, okno treningu, 1 = brak):",
+        "",
+        "| Rodzina | VR 21 dni | VR 63 dni |",
+        "| ------- | --------- | --------- |",
+    ]
+    for fam, dep in rows:
+        cells = ["—" if dep.get(k) is None else f"{dep[k]:.2f}" for k in ("vr_21", "vr_63")]
+        lines.append(f"| {fam} | {cells[0]} | {cells[1]} |")
     return lines
 
 

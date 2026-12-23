@@ -310,6 +310,19 @@ cechy M43. Kontrola nocna 23.12 01:00: kompaktacja 22.12 kompletna (wersja 2, 6 
 0 uszkodzeń), stream bez dq_events i błędów giełd, p99 ≤ 221 ms poza minutą startu po
 wdrożeniu 00:11 (882 ms) i kompaktacją (556 ms), derywaty i likwidacje REST bez błędów.
 
+**23.12.2026:** scalony #484 (M59 badanie łączne, M60 horyzont 1 h, M61 wejście z limitem).
+`brain-study` 51343137577 i `brain-study-limit` 51343205270: przewagi brak
+(`docs/mozg-ai/brain-study-2026-12-23.md`). Wszystkie pary razem: breakout −0,08 R na minutach
+i −0,04 R na godzinach, powrót do średniej i ściśnięcie −0,21 R (1 h: −0,08 do −0,11), carry
+bez dowodu (n ≈ 130–300); 0 z 88 podzbiorów przez Holma. Wejście z limitem pogarsza minuty
+(−0,27 R: próg kosztu wpuszcza marginalne transakcje, wypełnienie to negatywna selekcja).
+Jedyna wskazówka: breakout 1 h z filtrem ML w tę samą stronę na obu giełdach, bez istotności.
+Znaleziony błąd: „z ML” zawsze p = 1 (blok bootstrapu z gęstości wszystkich epizodów);
+poprawka M62 po niezależnej recenzji (`docs/recenzje/M62-blok-bootstrapu.md`): średnia „z ML”
+z bloków w czasie kalendarza i warunek ≥ 20 okresów 21 dni. Recenzja wykazała też, że przy
+dryfie reżimu bootstrap 21 dni daje 6–9% fałszywych odkryć zamiast 0,5%, a próba `--frozen`
+(ok. 182 dni) nie może mieć 20 bloków: następny krok M63, przed kandydatem i próbą.
+
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 
 Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:

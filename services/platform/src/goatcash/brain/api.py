@@ -32,6 +32,7 @@ from goatcash.brain._impl.evidence import (
     holm_levels,
     holm_reject,
     lower_bound,
+    selected_stat,
     shrunk_mean,
     stationary_bootstrap_means,
     subset_stat,
@@ -60,11 +61,14 @@ from goatcash.brain._impl.scanners import (
 from goatcash.brain._impl.study import (
     FamilyEpisodes,
     StudyConfig,
+    bootstrap_block,
+    chosen_periods,
     evaluate_episodes,
     family_episodes,
     pool_episodes,
     regime_labels,
     study_family,
+    variance_ratio,
 )
 from goatcash.brain._impl.windows import Windows, three_windows
 
@@ -104,7 +108,9 @@ __all__ = [
     "Windows",
     "affordable",
     "auc",
+    "bootstrap_block",
     "bootstrap_p_value",
+    "chosen_periods",
     "classify",
     "difference_lower_bound",
     "difference_stat",
@@ -123,10 +129,12 @@ __all__ = [
     "resample",
     "scan",
     "scan_all",
+    "selected_stat",
     "shrunk_mean",
     "stationary_bootstrap_means",
     "study_family",
     "study_from_args",
     "subset_stat",
     "three_windows",
+    "variance_ratio",
 ]
