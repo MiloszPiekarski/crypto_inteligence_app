@@ -43,6 +43,8 @@ const ZAKLADKI: Readonly<Record<string, Exclude<Miejsce, "intro" | "obserwatoriu
   // Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo, panele na tle Trafności modeli
   "/mozg": "stacja",
   "/zapytaj": "rozmowa",
+  // Skaner Solana (E18, rozmowa 11): panele na przygaszonym tle, jak Zapytaj rynek
+  "/skaner": "rozmowa",
   "/konto": "konto",
   // Polityka prywatności: panele na tle Konta (audyt końcowy rozszerzenia, K1)
   "/prywatnosc": "konto",

@@ -563,3 +563,25 @@ export function wypiszApi(token: string, ip: string | null) {
     }),
   );
 }
+
+// E18 (rozmowa 11): skan tokenu Solana tylko dla zalogowanych (koszt kredytów RPC, dzienny
+// limit na konto); skan na żywo trwa do kilkunastu sekund, więc dłuższy limit niż odczyt.
+const LIMIT_SKANU_MS = 45_000;
+const SKAN_ZA_DLUGO: Blad = {
+  status: 504,
+  title: "Skan trwał za długo",
+  detail: "Skaner nie odpowiedział w 45 s. Ponowna próba jest możliwa za chwilę.",
+};
+
+export function pobierzSkanTokenu(mint: string, konto: { token: string; ip: string | null }) {
+  return zLimitem(LIMIT_SKANU_MS, SKAN_ZA_DLUGO, (signal) =>
+    wywolaj(() =>
+      klient().GET("/v1/onchain/tokens/{mint}", {
+        ...bezCache,
+        params: { path: { mint } },
+        headers: naglowkiKonta(konto),
+        signal,
+      }),
+    ),
+  );
+}

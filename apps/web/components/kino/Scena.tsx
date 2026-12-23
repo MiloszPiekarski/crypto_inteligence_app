@@ -1329,6 +1329,8 @@ export function Scena({
   const naMozgu = klucz?.split("?")[0] === "/mozg";
   // Alerty (E13, rozmowa 08) stoją na tle Konta; zakładkę odróżnia adres strony
   const naAlertach = klucz?.split("?")[0] === "/alerty";
+  // Skaner Solana (E18) stoi na tle Zapytaj rynek (miejsce „rozmowa”)
+  const naSkanerze = klucz?.split("?")[0] === "/skaner";
 
   // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
   useEffect(() => {
@@ -1451,8 +1453,19 @@ export function Scena({
                 </Link>
               </li>
               <li>
-                <Link href="/zapytaj" aria-current={miejsce === "rozmowa" ? "page" : undefined}>
+                <Link
+                  href="/zapytaj"
+                  aria-current={miejsce === "rozmowa" && !naSkanerze ? "page" : undefined}
+                >
                   <span className="kino-nawigacja__zakladka">{t.zapytaj}</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/skaner"
+                  aria-current={miejsce === "rozmowa" && naSkanerze ? "page" : undefined}
+                >
+                  <span className="kino-nawigacja__zakladka">{t.skaner}</span>
                 </Link>
               </li>
               <li>

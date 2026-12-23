@@ -45,6 +45,7 @@ MIN_TEMPLATE_TEXT = 12  # najmniej znaków stałego tekstu w f-napisie API użyt
 BTC = "2aa59170-4043-1bce-2e3f-7dec46717990"
 ETH = "5748fec5-6da9-cc4a-d82b-e5065796569c"
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
+ONCHAIN_MINT = "FCXvQNids5C3NPSChsP8xaLVV78uXoHtsciGmdZ28SiW"
 OK = 200
 FIRST_ERROR = 400
 SCENARIOS = (
@@ -71,6 +72,9 @@ SCENARIOS = (
     "konto-zablokowane",
     # zgoda na prywatność udzielona na poprzednią wersję tekstu (recenzja panelu, R4)
     "zgoda-stara",
+    # E18 (rozmowa 11): skaner Solana bez klucza RPC (503) i skan niepełny
+    "skaner-brak-klucza",
+    "skaner-niepelny",
 )
 # Kody getMe, deleteMe, getMe: token przyjęty, konto usunięte, potem odrzucony; przy
 # nieświeżej sesji usunięcie odrzucone, a konto zostaje.
@@ -189,6 +193,8 @@ def account_calls() -> list[Call]:
         ("adminDq", "GET", "/v1/admin/dq", None),
         ("adminAudit", "GET", "/v1/admin/audit?limit=2&before=1000", None),
         ("getWatchlist", "GET", "/v1/me/watchlist", None),
+        # E18 (rozmowa 11): skan tokenu Solana (tylko z tokenem)
+        ("getOnchainToken", "GET", f"/v1/onchain/tokens/{ONCHAIN_MINT}", None),
         ("listStrategies", "GET", "/v1/me/strategies", None),
         *alert_calls(),
         ("askMarket", "POST", "/v1/chat", {"question": "Jak wygląda ocena BTC?"}),

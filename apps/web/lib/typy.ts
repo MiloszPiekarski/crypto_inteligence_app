@@ -87,3 +87,7 @@ export type AlertSettings = S["AlertSettingsBody"];
 export type AlertInbox = S["Inbox"];
 export type AlertInboxEntry = S["InboxEntry"];
 export type UnsubscribeResult = S["UnsubscribeResult"];
+// E18 (rozmowa 11): skaner tokenów Solana
+export type OnchainScan = S["OnchainScan"];
+export type OnchainHolder = S["OnchainHolder"];
+export type OnchainOperator = S["OnchainOperator"];

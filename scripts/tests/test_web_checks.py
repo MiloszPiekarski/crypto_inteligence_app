@@ -223,8 +223,6 @@ NOT_YET_IN_PANEL = {
     # pełny DSL E11 (rozmowa 06): eksport CSV i szablony; ekrany w Laboratorium robi rozmowa 07
     "exportBacktestCsv",
     "listStrategyTemplates",
-    # E18 (rozmowa 11): strona tokenu Solana w osobnym PR (docs/produkt/stan/11.md)
-    "getOnchainToken",
 }
 
 
