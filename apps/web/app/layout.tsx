@@ -17,6 +17,11 @@ import "./globals.css";
 import "./komponenty.css";
 import "./scena.css";
 import "./kino.css";
+import "./atlas.css";
+import "./biuro.css";
+import "./orbita.css";
+import "./pietro.css";
+import "./wyniki.css";
 
 // Metadane liczone przy żądaniu (strony i tak są dynamiczne): `robots` zależy od zmiennej
 // serwera `GOATCASH_INDEXING` (lib/indeksowanie.ts), więc ten sam obraz działa na stagingu
@@ -41,7 +46,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // barwa paska przeglądarki = tło sceny (token `kino.tlo`)
-export const viewport: Viewport = { themeColor: "#04060B" };
+export const viewport: Viewport = { themeColor: "#090908" };
 
 // Strony zależą od danych z API i od nagłówka CSP z nonce: zawsze renderowane na żądanie.
 export const dynamic = "force-dynamic";

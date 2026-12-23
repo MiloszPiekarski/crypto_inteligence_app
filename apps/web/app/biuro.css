@@ -1,0 +1,382 @@
+/* Biuro i korytarze. W zwykłym widoku nawigacja nie zasłania danych. */
+.sala {
+  width: 100%;
+  max-width: 430px;
+  min-width: 0;
+  align-self: center;
+  justify-self: end;
+  text-shadow: none;
+}
+.sala-okno {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  aspect-ratio: 1.5;
+  background: none;
+  color: white;
+  cursor: zoom-in;
+}
+.sala-okno:is(:hover, :focus-visible) .sala-etykieta {
+  color: #ffca9a;
+  border-color: currentColor;
+}
+[data-sala],
+.plan-tlo,
+[data-plan],
+:is([data-sala], [data-plan]) canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+[data-sala],
+.plan-tlo {
+  background-size: 200% 200%;
+}
+.sala-etykieta {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 9px 13px;
+  border-radius: 20px;
+  background: #171715ed;
+  border: 1px solid #ffffff50;
+  font:
+    590 13px / 1.25 "Inter Variable",
+    sans-serif;
+  color: #fff;
+}
+.sala-podpis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin: 9px 3px;
+  color: #bbc8d4;
+  text-align: left;
+}
+.sala-podpis b {
+  color: #ebf7ff;
+  font-weight: 600;
+}
+#plan-biura {
+  margin: auto;
+  border: 1px solid #ffffff30;
+  border-radius: 22px;
+  background: #101010;
+  color: #ecf6ff;
+  padding: 16px;
+  max-width: 96vw;
+  max-height: 94dvh;
+  width: min(1170px, 152vh);
+  overscroll-behavior: contain;
+}
+#plan-biura::backdrop {
+  background: #01040bd9;
+  backdrop-filter: blur(9px);
+}
+body:has(#plan-biura[open]) {
+  overflow: hidden;
+}
+.plan-belka {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 8px 10px;
+}
+.plan-belka h2 {
+  font-size: 24px;
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.plan-belka button {
+  width: 44px;
+  height: 44px;
+  background: #2b2926;
+  color: white;
+  border: 1px solid #ffffff35;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.plan-siatka {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  aspect-ratio: 2;
+}
+.plan-siatka button {
+  position: relative;
+  background: none;
+  border: 0;
+  color: white;
+  cursor: pointer;
+  padding: 0;
+  min-height: 44px;
+}
+.plan-siatka button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.plan-tlo {
+  inset: 3.3%;
+  width: 93.4%;
+  height: 93.4%;
+  border-radius: 6px;
+}
+[data-plan] {
+  z-index: 1;
+}
+.plan-siatka button:is(:hover, :focus-visible, [aria-current])::after {
+  content: "";
+  position: absolute;
+  inset: 2%;
+  border: 2px solid #ffc28a;
+  box-shadow: 0 0 12px #68cfff50;
+  border-radius: 7px;
+  z-index: 2;
+}
+.plan-opis {
+  position: absolute;
+  z-index: 3;
+  bottom: 7%;
+  left: 50%;
+  translate: -50%;
+  background: #02060eee;
+  color: #fff;
+  font:
+    580 clamp(12px, 1vw, 16px) / 1.25 "Inter Variable",
+    sans-serif;
+  padding: 5px 9px;
+  border-radius: 8px;
+  width: max-content;
+  max-width: 96%;
+}
+.plan-siatka [aria-current] .plan-opis {
+  background: #ffc28a;
+  color: #04101e;
+}
+#plan-biura p {
+  margin: 10px 8px 0;
+  font-size: 14px;
+  color: #c1ccde;
+}
+@media (max-width: 650px) {
+  #plan-biura {
+    padding: 8px;
+  }
+  .plan-siatka {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    aspect-ratio: 0.5;
+  }
+  .plan-opis {
+    font-size: 12px;
+  }
+  .sala-etykieta {
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+  .sala-podpis {
+    font-size: 11px;
+  }
+}
+.kino .kino-tresc .kino-panel p:not(.liczby) {
+  max-width: 75ch;
+}
+.kino .kino-tresc .kino-panel details > summary {
+  padding-block: 12px;
+  color: var(--lod);
+  font-weight: 580;
+  min-height: 44px;
+}
+.kino [data-widok] .kino-tytul:has(.sala) {
+  padding: var(--pas-odstep, 0px) 0 0;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  min-height: 0;
+}
+.kino [data-widok] .kino-tytul::before {
+  content: none;
+}
+.kino [data-widok] .kino-tytul .kino-kicker {
+  padding-right: 0;
+  min-height: 0;
+  color: #92e4f9;
+}
+.kino [data-widok] .kino-h1 {
+  font-weight: 640;
+  letter-spacing: -0.052em;
+}
+.kino [data-widok] .kino-tytul .sala {
+  order: -1;
+  justify-self: start;
+}
+.kino [data-widok] .kino-tytul .mapa-zmian {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  order: 9;
+}
+.kino [data-widok] .kino-stat {
+  background: #101c29;
+  box-shadow: inset 0 1px #def3ff22;
+}
+.kino [data-widok] .kino-stat__wartosc {
+  font-weight: 675;
+  font-size: clamp(23px, 2.1vw, 38px);
+}
+.kino [data-widok] .kino-stat__etykieta {
+  color: #cbdeeb;
+  letter-spacing: 0.05em;
+}
+.kino [data-widok] table tbody tr:hover {
+  background: #8ad7ff0e;
+}
+.kino [data-widok] table thead th {
+  color: #d3e8f7;
+  background: #1a2a39;
+}
+.kino
+  [data-widok]
+  :is(
+    [data-testid="sygnaly-wniosek"],
+    [data-testid="mozg-wniosek"],
+    [data-testid="zdanie-odpowiedz"]
+  ) {
+  font-weight: 520;
+  line-height: 1.48;
+  color: #e8f6ff;
+  max-width: 64ch;
+}
+@media (min-width: 861px) {
+  .kino [data-widok] .mapa-zmian__pola {
+    grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
+  }
+}
+.kino:not(:has(.kino-start)) .kino-naglowek > nav {
+  background: #0c0c0d;
+}
+.kino .kino-naglowek :is(.kino-menu, .kino-animacje .przycisk) {
+  background: #132333;
+  border-color: #bfe3ff40;
+  color: #e8f6ff;
+}
+.kino [data-widok="rynek"] .kino-tytul:has(.sala) {
+  padding-top: 46px;
+}
+@media (max-aspect-ratio: 4 / 5) {
+  .kino [data-widok="rynek"] .kino-tytul:has(.sala) {
+    padding-top: var(--tytul-odstep, 72px);
+  }
+}
+.kino .kino-start .kino-start__hero .sala-podpis {
+  background: #06101df5;
+  border-radius: 9px;
+  padding: 7px 12px;
+  margin: 6px 0;
+}
+.kino .kino-panel details.objasnienia {
+  padding: 0 14px;
+  background: #06121d88;
+  border: 1px solid var(--linia);
+  border-radius: 11px;
+}
+.kino .kino-panel details.objasnienia[open] {
+  padding-bottom: 14px;
+}
+.kino .kino-panel .wynik-dziennika {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px), 1fr));
+  gap: 10px;
+}
+.kino .wynik-dziennika p {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  background: #07131f;
+  padding: 16px;
+  border: 1px solid #a6ddff20;
+  border-radius: 14px;
+  color: #c6d9ef;
+  font-size: 15px;
+  margin: 0;
+}
+.kino .wynik-dziennika p > span {
+  font-size: 28px;
+  font-weight: 670;
+  letter-spacing: -0.045em;
+}
+.kino .wynik-dziennika p > span:not([class*="kierunek"]) {
+  color: #f0faff;
+}
+.kino .kino-tresc .kino-trzy > .kino-panel {
+  border-top: 2px solid #84cce6;
+}
+.kino .kino-tresc .kino-trzy > .kino-panel:nth-child(2) {
+  border-color: #f1bd78;
+}
+.kino .kino-tresc .kino-trzy > .kino-panel:nth-child(3) {
+  border-color: #eb9991;
+}
+
+@media (max-aspect-ratio: 4 / 5) {
+  .kino:has([data-widok="rynek"]) .kino-etykiety {
+    position: absolute;
+    top: var(--dane-y, 190px);
+    height: 52px;
+    left: var(--brzeg);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .kino:has([data-widok="rynek"]) .kino-etykieta:is(.kino-etykieta--okx, .kino-etykieta--bybit) {
+    position: static;
+    background: #101f2e;
+    color: #cff3ff;
+  }
+}
+
+[data-sala]:has(canvas:not([hidden])),
+.plan-siatka:has(canvas:not([hidden])) .plan-tlo {
+  background-image: none !important;
+}
+.plan-siatka:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#ffffff09 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff09 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse, black, transparent);
+}
+.plan-siatka button:is(:hover, :focus-visible, [aria-current])::after {
+  box-shadow: none;
+  border-width: 1px;
+  border-radius: 14px;
+}
+.plan-opis {
+  background: #0d0d0ce6;
+  bottom: 1%;
+}
+.sala-podpis,
+.sala-podpis b {
+  color: #c6c4bf;
+}
+.sala-podpis {
+  margin-top: 12px;
+  border-top: 1px solid var(--linia);
+  padding-top: 8px;
+}
+.sala-okno canvas {
+  filter: drop-shadow(0 13px 20px #0007);
+}

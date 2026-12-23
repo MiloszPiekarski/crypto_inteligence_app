@@ -14,7 +14,7 @@
 // powiadomienie bez treści (serwer push nie widzi alertu, worker nie ma tokenu API), więc
 // pokazujemy ogólne „Nowe alerty”; kliknięcie otwiera albo przenosi kartę na `/alerty`.
 // Bez `fetch` i bez pamięci.
-const WERSJA = "goatcash-1-0c284d6dcb8c";
+const WERSJA = "goatcash-2-537997014b1d";
 const OFFLINE = "/offline.html";
 const POCZATKOWE = [OFFLINE, "/ikona-192.png"];
 const LIMIT = 150;

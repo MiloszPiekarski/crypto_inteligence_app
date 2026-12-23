@@ -2,6 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { preload } from "react-dom";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokaz } from "@/components/kino/Pokaz";
+import { Pokoj } from "@/components/kino/Pokoj";
+import { PoleGwiazd } from "@/components/kino/PoleGwiazd";
+import { Tabela } from "@/components/kino/Tabela";
+import { WirtualneBiuro } from "@/components/kino/WirtualneBiuro";
+import { Udzial } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
@@ -204,7 +210,7 @@ function SygnalyTeraz({
       {sygnaly === null ? (
         <p className="drugorzedny">Sygnały są chwilowo niedostępne.</p>
       ) : sygnaly.signals.length > 0 ? (
-        <ul className="stos">
+        <ul className="stos wynik-sygnaly">
           {sygnaly.signals.map((s) => (
             <li key={s.signal_id}>
               <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
@@ -216,8 +222,17 @@ function SygnalyTeraz({
                   (typ testowy: {OPIS_TESTOWEGO}){" "}
                 </span>
               ) : null}
-              w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}, pewność{" "}
-              <span className="liczby">{procent(s.confidence, 0)}</span>.{" "}
+              <span>
+                w strefie{" "}
+                <b className="liczby">
+                  {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
+                </b>
+                ,
+              </span>{" "}
+              <span>
+                pewność <b className="liczby">{procent(s.confidence, 0)}</b>.
+                <Udzial ile={s.confidence} razem={1} />
+              </span>{" "}
               {ids[s.asset] ? (
                 <Link href={`/aktywa/${ids[s.asset]}`}>Plan krok po kroku</Link>
               ) : null}
@@ -298,13 +313,17 @@ export default async function StronaGlowna({
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
   const zakladka = zakladkaRynkow(rynki);
   const tabela = rynkiStrony(w, zakladka, 10);
+  const przyklad = w.find((a) => a.symbol === "BTC") ?? w[0];
 
   return (
     <>
       <div className="kino-tresc kino-start">
         <header className="kino-tytul kino-start__hero">
+          <PoleGwiazd />
           <p className="kino-kicker">GoatCash · darmowa analiza rynku kryptowalut</p>
-          <h1 className="kino-h1">Zrozum rynek kryptowalut, zanim podejmiesz decyzję</h1>
+          <h1 className="kino-h1">
+            Zrozum rynek kryptowalut, <span>zanim podejmiesz decyzję</span>
+          </h1>
           <p className="kino-lead">
             Co godzinę sprawdzamy kryptowaluty z giełd OKX i Bybit i mówimy zwykłymi słowami, co
             może się stać z ceną w ciągu doby, jak duże jest ryzyko i jak często nasze modele miały
@@ -318,6 +337,29 @@ export default async function StronaGlowna({
               Zapytaj rynek
             </Link>
           </p>
+          <div className="pasek-rynku">
+            {p ? (
+              <div className="notowania">
+                {paryKarty(w, 4).map((x) => (
+                  <Link key={x.id} href={`/aktywa/${x.id}`}>
+                    <strong>
+                      <span aria-hidden="true" className="znak-pary" data-symbol={x.symbol}>
+                        {x.symbol === "BTC" ? "₿" : x.symbol === "ETH" ? "♦" : x.symbol[0]}
+                      </span>
+                      {x.symbol}
+                    </strong>
+                    <span className="liczby">{cena(x.cena)} USDT</span>
+                    {x.zmiana !== null && !x.wyszarzony ? (
+                      <span className={`kierunek-${zmiana(x.zmiana).kierunek}`}>
+                        {zmiana(x.zmiana).tekst} <span className="tylko-czytnik">w 24 h</span>
+                      </span>
+                    ) : null}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+            <Pokoj typ="" />
+          </div>
         </header>
 
         <ul className="kino-start__fakty" aria-label="GoatCash w skrócie">
@@ -336,6 +378,16 @@ export default async function StronaGlowna({
             <span className="drugorzedny">bez opłat, licencja AGPL-3.0</span>
           </li>
         </ul>
+
+        <section className="kino-start__biuro" aria-labelledby="tytul-biura">
+          <p className="kino-kicker">GoatCash · modele</p>
+          <h2 className="kino-h3" id="tytul-biura">
+            Jak agenci czytają rynek?
+          </h2>
+          <WirtualneBiuro
+            aktywo={przyklad ? { id: przyklad.id, symbol: przyklad.symbol } : undefined}
+          />
+        </section>
 
         <SygnalyTeraz
           sygnaly={sygnaly.ok ? sygnaly.data : null}
@@ -428,7 +480,9 @@ export default async function StronaGlowna({
                 </Link>
               </p>
             </div>
-            <div className={`kino-start__obraz kino-start__obraz--${x.obraz}`} aria-hidden="true" />
+            <div className={`kino-start__obraz kino-start__obraz--${x.obraz}`}>
+              <Pokaz typ={x.obraz} />
+            </div>
           </section>
         ))}
 
@@ -457,7 +511,7 @@ export default async function StronaGlowna({
           {!przeglad.ok ? (
             <StanBledu blad={przeglad.blad} sekcja="Rynki teraz" />
           ) : tabela.length > 0 ? (
-            <table className="kino-start__tabela">
+            <Tabela className="kino-start__tabela">
               <caption className="tylko-czytnik">
                 {RYNKI.find((r) => r.id === zakladka)?.opis}
               </caption>
@@ -474,7 +528,7 @@ export default async function StronaGlowna({
                   <WierszRynku key={x.id} w={x} />
                 ))}
               </tbody>
-            </table>
+            </Tabela>
           ) : (
             <p className="drugorzedny">{RYNKI.find((r) => r.id === zakladka)?.pusto}</p>
           )}
