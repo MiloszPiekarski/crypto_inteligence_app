@@ -4,6 +4,7 @@
   i publikacja własnych `features.ready` z outbox; zmienne `GOATCASH_DATABASE_URL`
   i `GOATCASH_VALKEY_URL`. Na staging od E7 (decyzja właściciela 27.11.2026, karta E5).
 - `recompute [--until ISO]`: pełne przeliczenie historii cech i zapis (zadanie wsadowe).
+- `export --month RRRR-MM --out KATALOG`: miesiąc `fs-1p` do Parquet z manifestem (E5-2).
 """
 
 from __future__ import annotations
@@ -92,15 +93,56 @@ def recompute_main(until: str | None) -> int:
     return 0
 
 
+def export_main(month: str, out: str) -> int:
+    """Eksport miesiąca `fs-1p` (aktualna wersja definicji) do Parquet z manifestem (E5-2)."""
+    from pathlib import Path  # noqa: PLC0415
+
+    from goatcash.features._impl.definitions import (  # noqa: PLC0415
+        FEATURE_SET_NAME,
+        feature_set_version,
+    )
+    from goatcash.features._impl.export import (  # noqa: PLC0415
+        check_export,
+        export_month,
+        month_range,
+    )
+    from goatcash.features._impl.pgstore import PostgresFeatureStore  # noqa: PLC0415
+
+    store = PostgresFeatureStore(_connect(_env("GOATCASH_DATABASE_URL")))
+    version = feature_set_version()
+    set_id = store.feature_set_id(FEATURE_SET_NAME, version)
+    if set_id is None:
+        raise SystemExit(f"brak zbioru {FEATURE_SET_NAME} {version} w bazie")
+    start, end = month_range(month)
+    values = store.values_between(set_id, start, end)
+    manifest = export_month(
+        values,
+        feature_set=FEATURE_SET_NAME,
+        version=version,
+        month=month,
+        out_dir=Path(out),
+    )
+    problems = check_export(Path(out) / manifest.file, manifest, values)
+    if problems:
+        raise SystemExit("eksport niezgodny: " + "; ".join(problems))
+    print(f"eksport: {manifest.file}, wierszy {manifest.rows}, skrót {manifest.content_digest}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m goatcash.features")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("worker", help="liczenie cech po candle.closed (Valkey + Postgres)")
     rec = sub.add_parser("recompute", help="pełne przeliczenie historii cech")
     rec.add_argument("--until", help="koniec przeliczenia (ISO 8601 ze strefą); domyślnie teraz")
+    exp = sub.add_parser("export", help="eksport miesiąca cech do Parquet z manifestem (E5-2)")
+    exp.add_argument("--month", required=True, help="miesiąc RRRR-MM")
+    exp.add_argument("--out", required=True, help="katalog wynikowy")
     args = parser.parse_args(argv)
     if args.command == "worker":
         return worker_main()
+    if args.command == "export":
+        return export_main(args.month, args.out)
     return recompute_main(args.until)
 
 

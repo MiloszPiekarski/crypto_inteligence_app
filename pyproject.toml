@@ -59,6 +59,9 @@ dev = [
   # z 27.08.2026). Tylko testy, nie trafiają do obrazu.
   "arch==9.0.0",
   "statsmodels==0.15.0",
+  # E5-6: odczyt miesięcznego eksportu cech (Parquet) w DuckDB i porównanie z bazą, jak
+  # w treningu (karta E5, tabela „Testy”); wersja z 20.11.2026, tylko testy, nie trafia do obrazu.
+  "duckdb==2.0.1",
   # Mózg AI M3 (E20c): niezależne wzorce w testach oceny okazji (tabela wartości referencyjnych
   # G20c): Venn-Abers (pakiet venn-abers 1.5.4 z 12.08.2026), conformal EnbPI (MAPIE 1.6.0
   # z 19.10.2026) i predykcja konformalna (crepes 0.9.1 z 12.06.2026). Tylko testy.
