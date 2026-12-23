@@ -159,6 +159,8 @@ test("ładowanie: scena czeka z napisem i aria-busy, zanim przyjdą dane", async
   await expect(page.locator("#kino-tresc")).toHaveAttribute("aria-busy", "true");
   await widacCzekanie(page);
   await expect(page.getByTestId("baner-porady")).toBeVisible();
+  // tekst stanu ładowania przeglądu do kontroli języka (U9, `scripts/web_text_check.py`)
+  await zapiszTekst(page, "stan-ladowanie-przeglad");
   // atrapa w stanie „wolno” trzyma odpowiedzi do zmiany scenariusza (najdłużej 12 s każdą)
   await scenariusz("dane");
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible({ timeout: 15_000 });
@@ -178,6 +180,7 @@ test("ładowanie aktywa przy wolnym API: czekanie sceny po kliknięciu widoczneg
   await btc.click();
   await expect(page.locator("#kino-tresc")).toHaveAttribute("aria-busy", "true");
   await widacCzekanie(page);
+  await zapiszTekst(page, "stan-ladowanie-aktywo");
   await scenariusz("dane");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC", { timeout: 15_000 });
 });
