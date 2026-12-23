@@ -1,0 +1,47 @@
+# Pełna bramka G12 (E12: frontend, UI/UX). Ścieżka produktu, rozmowa 07
+# (docs/produkt/stan/07.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3 (wiersz
+# G12: „5/5 zadań w testach użyteczności, E2E, axe, Lighthouse ≥ 90”), tabela „Testy” karty E12
+# w roadmapie i kolumna „przechodzi do produktu” wierszy G12p, G12p2, G12p3 (sekcja 3a);
+# wymagania z `gate: G12` (F-25, F-26, F-38, F-39, F-43, F-44, NF-06). Uruchomienie:
+# make gate G=12.
+#
+# Bramka w toku: job `gate-next` w ci.yml (poza ci-ok). Pierwszy PR rozmowy 07 (20.12.2026)
+# dodał przeglądarki, PWA, regresję wizualną i Lighthouse; EN, motywy, widoki i sesje
+# z użytkownikami dojdą kolejnymi PR-ami (każdy dopisuje tu swoje sprawdzenie). Kryteriów nie
+# osłabiamy: dopóki Lighthouse < 90 albo sesji brak, bramka jest niezaliczona.
+gate: G12
+stage: E12
+criteria: >-
+  Zadania kluczowe i stany widoków w Playwright (Chromium) oraz zadania kluczowe, axe i PWA
+  także w Firefox, WebKit i na telefonach (Pixel 7, iPhone 15); axe: 0 naruszeń critical
+  i serious na każdym widoku i stanie; PWA (manifest, service worker, strona bez sieci); regresja
+  wizualna głównych zakładek na komputerze i telefonie; Lighthouse ≥ 90 w wydajności,
+  dostępności, dobrych praktykach i SEO na każdej zakładce (telefon i komputer); 5/5 zadań
+  w sesjach moderowanych (E12-11; PR 3 rozmowy 07)
+checks:
+  - id: web-e2e
+    name: "Playwright (Chromium): 4 zadania kluczowe, backtest i stany widoków, język tekstów (F-25)"
+    run: make -s web-e2e-test
+  - id: web-a11y
+    name: "axe: 0 naruszeń critical i serious na każdym widoku i stanie (NF-06)"
+    run: make -s web-a11y-test
+  - id: web-animations
+    name: "animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza CSS i ECharts (NF-06)"
+    run: make -s web-animations-test
+  - id: web-kino-scena
+    name: "scena: renderer programowy (bez GPU) daje tryb bez WebGL, z GPU cząstki; bez kozy nad granią (E12-10, P20)"
+    run: make -s web-kino-scena-test
+  - id: web-browsers
+    name: "zadania kluczowe, axe i PWA w Firefox, WebKit, Pixel 7 i iPhone 15 (E12-8, F-26)"
+    run: make -s web-browsers-e2e-test
+  - id: web-pwa
+    name: "PWA: manifest z ikonami 192/512/maskable, service worker, strona „Brak połączenia” (E12-7, F-25)"
+    run: make -s web-pwa-test
+  - id: web-visual
+    name: "regresja wizualna: 6 zakładek na 1440×900 i 390×844 względem wzorców (E12-9, F-26)"
+    run: make -s web-visual-test
+  - id: web-lighthouse
+    name: "Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO), 7 zakładek, telefon i komputer (E12-10, F-26)"
+    run: make -s web-lighthouse-test
+reports:
+  - docs/gates/G12.md

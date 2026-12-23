@@ -32,3 +32,18 @@ ADR-0013 „Zmiany”, `docs/produkt/koordynacja.md`, prompty 03–11.
 
 Werdykt recenzenta: **DO POPRAWY** (bez blokerów: kod kontroli i kryteria zaliczania bramek się
 nie zmieniły). Wszystkie ustalenia R1–R8 poprawione w PR #432; testy po poprawkach: 603 passed.
+
+## Runda 2 (21.12.2026, na `main` `d61e967`)
+
+Drugi niezależny recenzent sprawdził R1–R8 na `main`: wszystkie poprawione. Test kolejności
+przeszedł dwie mutacje: dowód G5 bez G4 i dowód G4 późniejszy niż G5. Wynik `scripts/tests`:
+603 passed. Nowe ustalenia i odpowiedzi:
+
+| Nr  | Waga   | Ustalenie                                                                                                                                               | Odpowiedź                                                                                                                                                |
+| --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | ważne  | Prompt 07 nadal kazał przywrócić pełny `E12d` (wiersz etykiet, sekcje 3, 6 i 7); w `koordynacja.md` zdania o starcie etapu dopiero po pełnych bramkach. | Poprawione w PR po audycie końcowym: `E12d` zostaje przejściowe do dowodu G6, G9, G10, G11; zdania w `koordynacja.md` zaktualizowane.                    |
+| N2  | ważne  | Rekomendacja kolejki scaleń GitHuba pomijała brak wyzwalacza `merge_group` w `ci.yml` i `gate-guard.yml`; włączenie zatrzymałoby scalenia.              | Poprawione: rekomendacja zmieniona na „jeszcze nie włączać” do PR-a z `merge_group` i rozwiązaniem dla `gate-guard` (`stan-pracy.md`, `koordynacja.md`). |
+| N3  | drobne | Prompty przypisywały `koordynacja.md` zasadę „poza pierwszymi 10 minutami godziny”, której tam nie było.                                                | Dopisana w `koordynacja.md` („Tydzień pomiaru G20a”), razem z oknem 00:00–01:30 UTC i zapowiedzią odtworzenia `stream*`.                                 |
+| N4  | drobne | Prompt 03: „zaczynasz od razu” i „przed G20a tylko plan”.                                                                                               | Poprawione: G20a (M1) nie blokuje E4 ani E5; nie przejmuje się tylko plików M1 i zbioru M2.                                                              |
+
+Werdykt drugiej rundy: DO POPRAWY w dokumentach (kod kontroli bez uwag); N1–N4 poprawione.

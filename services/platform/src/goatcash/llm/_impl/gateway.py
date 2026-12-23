@@ -27,8 +27,16 @@ limicie kroków (albo przy ponowieniu po wywołaniu narzędzi) żądanie ma `too
 więc model musi odpowiedzieć. Ponowienie odpowiedzi udzielonej bez żadnego wywołania
 narzędzia dostaje jedną rundę narzędzi (`auto`; po niej znowu `none`): naruszenia „aktywo
 spoza danych” nie da się poprawić bez wyników narzędzi (drugie `llm-eval`, 07.12.2026).
-Każde żądanie ma osobną rezerwację budżetu, a pytanie kosztuje najwyżej
-`MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań (test `test_calls_per_question_are_bounded`).
+Każde żądanie ma osobną rezerwację budżetu, a pytanie to najwyżej `MAX_TOOL_STEPS +
+MAX_ATTEMPTS` żądań (test `test_calls_per_question_are_bounded`); z modelami zapasowymi
+(E10-3) każde żądanie może przejść cały łańcuch, więc wywołań dostawców jest najwyżej
+`(MAX_TOOL_STEPS + MAX_ATTEMPTS) × len(chain)` (test `test_chat_calls_bounded_with_chain`).
+Koszt i tak ogranicza budżet roli i konta (rezerwacja przed każdym modelem); opóźnienie przy
+awarii głównego rośnie o czas prób zapasu.
+
+Łańcuch modeli (`Gateway._call`, E10-3): model główny, potem zapasowe z `fallbacks` roli.
+Model zapasowy tego samego dostawcy co główny używa dostawcy i wyłącznika głównego, więc
+jedno żądanie z błędem obu modeli to dwa błędy w tym wyłączniku (awaria dotyczy dostawcy).
 
 Bramka nigdy nie rzuca wyjątku do wywołującego (0 błędów 500, ADR-0009 pkt 12): każdy
 wynik to `Outcome` z wartością albo powodem. Telemetria (ADR-0009 pkt 15): jedna linia logu
@@ -51,7 +59,7 @@ from typing import Any, Literal, Protocol, cast
 
 import pydantic
 
-from goatcash.llm._impl.config import Config, Prompt, RoleConfig, load_prompt
+from goatcash.llm._impl.config import Config, ModelPrice, Prompt, RoleConfig, load_prompt
 from goatcash.llm._impl.guard import OWNER_MARK, Guard
 from goatcash.llm._impl.provider import (
     SDK_RETRIES,
@@ -70,6 +78,9 @@ MAX_ATTEMPTS = 2  # pierwsza próba + jedno ponowienie (ADR-0009 pkt 5)
 # (np. pytania użytkownika czatu), więc nie otwierają wyłącznika wspólnego dla wszystkich ról
 # (recenzja D, D4).
 BREAKER_KINDS = frozenset({"timeout", "rate_limit", "server", "connection", "rejected"})
+# Błędy, po których bramka próbuje modelu zapasowego (E10-3): te same, co liczy wyłącznik.
+# Odmowa i ucięta odpowiedź zależą od treści, więc nie płacimy za to samo pytanie drugi raz.
+FAILOVER_KINDS = BREAKER_KINDS
 MAX_TOOL_STEPS = 4  # wywołania narzędzi czatu na pytanie (ADR-0009 pkt 7)
 TOOL_LIMIT_TEXT = "Pominięte: limit kroków narzędzi na pytanie wyczerpany."
 
@@ -182,13 +193,31 @@ class Conversation[M]:
     steps: tuple[Step, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class Called:
+    """Wynik jednego żądania przez łańcuch modeli (`Gateway._call`): odpowiedź i model, który
+    jej udzielił, albo powód braku odpowiedzi. `cost`: koszt żądania (rezerwacje modeli, które
+    zawiodły, plus koszt rzeczywisty odpowiedzi); `sent`: czy któryś dostawca dostał żądanie."""
+
+    completion: Completion | None
+    model: ModelPrice
+    cost: int
+    reason: str | None
+    sent: bool
+
+
 @dataclass
 class Gateway:
+    """`provider`: dostawca modelu głównego roli (i modeli zapasowych tego samego dostawcy);
+    `backups`: dostawcy modeli zapasowych innych dostawców, po nazwie z `models.yaml`
+    (E10-3). Brak dostawcy dla modelu zapasowego = model pominięty."""
+
     provider: Provider | None
     config: Config
     guard: Guard
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     prompts: Callable[[str, int], Prompt] = load_prompt
+    backups: Mapping[str, Provider] = field(default_factory=dict[str, Provider])
     _instructions: str | None = field(default=None, init=False, repr=False)
     _examples: tuple[str, ...] | None = field(default=None, init=False, repr=False)
 
@@ -211,7 +240,7 @@ class Gateway:
         self._telemetry(cfg, prompt, result, time.monotonic() - started)
         return result
 
-    def _run[M: pydantic.BaseModel](  # noqa: PLR0911, PLR0913, PLR0917 (powody szablonu)
+    def _run[M: pydantic.BaseModel](  # noqa: PLR0913, PLR0917 (powody szablonu)
         self,
         cfg: RoleConfig,
         prompt: Prompt,
@@ -220,15 +249,15 @@ class Gateway:
         check: Callable[[M], Sequence[str]],
         owner: str | None = None,
     ) -> Outcome[M]:
-        # ostatnia odpowiedź z samymi wątpliwościami: (wartość, jej uwagi)
-        doubted: tuple[M, tuple[str, ...]] | None = None
+        # ostatnia odpowiedź z samymi wątpliwościami: (wartość, jej uwagi, model)
+        doubted: tuple[M, tuple[str, ...], str] | None = None
         retried: tuple[str, ...] = ()  # uwagi do pierwszej odpowiedzi (W7)
 
         def fallback(
             reason: str, attempts: int, cost: int, problems: Sequence[str] = ()
         ) -> Outcome[M]:
             if doubted is not None:  # wątpliwość nigdy nie kończy się komunikatem (pkt 5)
-                value, doubts = doubted
+                value, doubts, doubt_model = doubted
                 return Outcome(
                     value,
                     "llm",
@@ -236,7 +265,7 @@ class Gateway:
                     attempts,
                     cost,
                     prompt.tag,
-                    cfg.model.model,
+                    doubt_model,
                     doubts,
                     retried,
                 )
@@ -262,8 +291,6 @@ class Gateway:
         cost = 0
         problems: list[str] = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
-            if not self.guard.allow():
-                return fallback("breaker", attempt - 1, cost, problems)
             # Rezerwacja na najgorszy przypadek każdego żądania HTTP próby (SDK ponawia do
             # `SDK_RETRIES` razy), z długością schematu wyjścia (recenzja C, C9).
             chars = (
@@ -271,47 +298,36 @@ class Gateway:
                 + len(schema_text)
                 + sum(len(str(m["content"])) for m in messages)
             )
-            reserved = (SDK_RETRIES + 1) * cfg.worst_case_micro_usd(chars)
-            refused = self._reserve(cfg, day, reserved, owner)
-            if refused is not None:
-                return fallback(refused, attempt - 1, cost, problems)
-            request = Request(
-                role=cfg.role,
-                model=cfg.model.model,
-                system=prompt.system,
-                messages=tuple(messages),
-                max_tokens=cfg.max_tokens,
-                timeout_s=cfg.timeout_s,
-                effort=cfg.effort,
-                schema=schema,
+            called = self._call(
+                cfg,
+                day,
+                owner,
+                chars,
+                Request(
+                    role=cfg.role,
+                    model=cfg.model.model,
+                    system=prompt.system,
+                    messages=tuple(messages),
+                    max_tokens=cfg.max_tokens,
+                    timeout_s=cfg.timeout_s,
+                    effort=cfg.effort,
+                    schema=schema,
+                ),
             )
-            try:
-                completion = self.provider.complete(request)
-                check_stop(completion)
-            except ProviderError as e:
-                if e.kind in BREAKER_KINDS:
-                    self.guard.failure()
-                cost += reserved
-                return fallback(e.kind, attempt, cost, problems)
-            except Exception as e:
-                self.guard.failure()
-                cost += reserved
-                log.warning("dostawca LLM: nieoczekiwany błąd %s", type(e).__name__)
-                return fallback("server", attempt, cost, problems)
-            self.guard.success()
-            actual = cfg.model.micro_usd(completion.input_tokens, completion.output_tokens)
-            self._settle(cfg, day, actual - reserved, owner)
-            cost += actual
+            cost += called.cost
+            completion = called.completion
+            if completion is None:
+                reason = called.reason or "server"
+                return fallback(reason, attempt if called.sent else attempt - 1, cost, problems)
+            used = called.model.model
             raw = completion.text()
             value, problems = _validate(raw, output, check, self._secret(), self._public(rendered))
             if value is not None:
-                return Outcome(
-                    value, "llm", None, attempt, cost, prompt.tag, cfg.model.model, (), retried
-                )
+                return Outcome(value, "llm", None, attempt, cost, prompt.tag, used, (), retried)
             if attempt == 1:
                 retried = tuple(problems)
             if only_doubts(problems):  # `_validate` przeszedł JSON i schemat, więc to się uda
-                doubted = (output.model_validate(parse_json(raw)), tuple(problems))
+                doubted = (output.model_validate(parse_json(raw)), tuple(problems), used)
             messages = [
                 messages[0],
                 {"role": "assistant", "content": raw or "(pusta odpowiedź)"},
@@ -346,7 +362,7 @@ class Gateway:
         self._telemetry(cfg, prompt, result, time.monotonic() - started, len(steps))
         return Conversation(result, tuple(steps))
 
-    def _converse[M: pydantic.BaseModel](  # noqa: PLR0913, PLR0917, PLR0911
+    def _converse[M: pydantic.BaseModel](  # noqa: PLR0913, PLR0917
         self,
         cfg: RoleConfig,
         prompt: Prompt,
@@ -384,13 +400,7 @@ class Gateway:
         answers = 0
         problems: list[str] = []
         while True:
-            if not self.guard.allow():
-                return fallback("breaker", answers, cost, problems)
             chars = fixed + len(json.dumps(messages, ensure_ascii=False))
-            reserved = (SDK_RETRIES + 1) * cfg.worst_case_micro_usd(chars)
-            refused = self._reserve(cfg, day, reserved, owner)
-            if refused is not None:
-                return fallback(refused, answers, cost, problems)
             force = (answers > 0 and bool(steps)) or len(steps) >= MAX_TOOL_STEPS
             # Pierwsze żądanie zawsze kończy się wywołaniem narzędzia: model nie odpowie
             # „z pamięci” ani z przykładu w instrukcji (trzecie `llm-eval`, 09.12.2026: 87 z 133
@@ -399,33 +409,29 @@ class Gateway:
             choice: Literal["auto", "none", "any"] = (
                 "none" if force else ("any" if first else "auto")
             )
-            request = Request(
-                role=cfg.role,
-                model=cfg.model.model,
-                system=prompt.system,
-                messages=tuple(messages),
-                max_tokens=cfg.max_tokens,
-                timeout_s=cfg.timeout_s,
-                effort=cfg.effort,
-                schema=schema,
-                tools=definitions,
-                tool_choice=choice,
+            called = self._call(
+                cfg,
+                day,
+                owner,
+                chars,
+                Request(
+                    role=cfg.role,
+                    model=cfg.model.model,
+                    system=prompt.system,
+                    messages=tuple(messages),
+                    max_tokens=cfg.max_tokens,
+                    timeout_s=cfg.timeout_s,
+                    effort=cfg.effort,
+                    schema=schema,
+                    tools=definitions,
+                    tool_choice=choice,
+                ),
             )
-            try:
-                completion = self.provider.complete(request)
-                check_stop(completion)
-            except ProviderError as e:
-                if e.kind in BREAKER_KINDS:
-                    self.guard.failure()
-                return fallback(e.kind, answers, cost + reserved, problems)
-            except Exception as e:
-                self.guard.failure()
-                log.warning("dostawca LLM: nieoczekiwany błąd %s", type(e).__name__)
-                return fallback("server", answers, cost + reserved, problems)
-            self.guard.success()
-            actual = cfg.model.micro_usd(completion.input_tokens, completion.output_tokens)
-            self._settle(cfg, day, actual - reserved, owner)
-            cost += actual
+            cost += called.cost
+            completion = called.completion
+            if completion is None:
+                return fallback(called.reason or "server", answers, cost, problems)
+            used = called.model.model
             uses = completion.tool_uses()
             if uses and not force:
                 messages.append({"role": "assistant", "content": list(completion.blocks)})
@@ -446,16 +452,7 @@ class Gateway:
                 )
             answers += 1
             if value is not None:  # `problems`: naruszenia usuniętej części (po `repair`)
-                return Outcome(
-                    value,
-                    "llm",
-                    None,
-                    answers,
-                    cost,
-                    prompt.tag,
-                    cfg.model.model,
-                    tuple(problems),
-                )
+                return Outcome(value, "llm", None, answers, cost, prompt.tag, used, tuple(problems))
             if answers >= MAX_ATTEMPTS:
                 return fallback("invalid", answers, cost, problems)
             messages += _retry_turn(prompt.retry, problems, completion, uses, raw)
@@ -496,6 +493,76 @@ class Gateway:
                 }
             )
         return out
+
+    def _call(
+        self,
+        cfg: RoleConfig,
+        day: str,
+        owner: str | None,
+        chars: int,
+        request: Request,
+    ) -> Called:
+        """Jedno żądanie przez łańcuch modeli roli (główny, potem zapasowe; E10-3). Model jest
+        pomijany, gdy nie ma dostawcy, jego wyłącznik jest otwarty albo budżet nie mieści
+        rezerwacji jego najgorszego przypadku (tańszy model może się zmieścić: roadmapa E10,
+        test „Budżety”). Po błędzie dostawcy z `FAILOVER_KINDS` próba idzie do następnego
+        modelu; odmowa i ucięta odpowiedź kończą łańcuch. Powód braku odpowiedzi to powód
+        pierwszego modelu, który go dał (zwykle głównego): telemetria pokazuje, co zawiodło."""
+        cost = 0
+        reason: str | None = None
+        sent = False
+        for model in cfg.chain:
+            same = model.provider == cfg.model.provider
+            provider = self.provider if same else self.backups.get(model.provider)
+            breaker = "" if same else model.provider
+            if provider is None:
+                continue
+            if not (self.guard.allow(breaker) if breaker else self.guard.allow()):
+                reason = reason or "breaker"
+                continue
+            reserved = (SDK_RETRIES + 1) * cfg.worst_case_micro_usd(chars, model)
+            refused = self._reserve(cfg, day, reserved, owner)
+            if refused is not None:
+                reason = reason or refused
+                continue
+            sent = True
+            try:
+                completion = provider.complete(replace(request, model=model.model))
+                check_stop(completion)
+            except ProviderError as e:
+                if e.kind in BREAKER_KINDS:
+                    self._failure(breaker)
+                cost += reserved
+                reason = reason or e.kind
+                if e.kind in FAILOVER_KINDS:
+                    continue
+                return Called(None, model, cost, reason, sent)
+            except Exception as e:
+                self._failure(breaker)
+                cost += reserved
+                reason = reason or "server"
+                log.warning("dostawca LLM: nieoczekiwany błąd %s", type(e).__name__)
+                continue
+            if breaker:
+                self.guard.success(breaker)
+            else:
+                self.guard.success()
+            # Koszt nigdy ujemny (tokeny spoza SDK, recenzja E10-3 ustalenie 1): korekta
+            # najwyżej zwraca rezerwację, nie obniża licznika budżetu poniżej wydanego.
+            actual = max(0, model.micro_usd(completion.input_tokens, completion.output_tokens))
+            self._settle(cfg, day, actual - reserved, owner)
+            if model is not cfg.model:
+                log.info("llm %s: odpowiedź modelu zapasowego %s", cfg.role, model.model)
+            return Called(completion, model, cost + actual, None, sent)
+        return Called(None, cfg.model, cost, reason or "disabled", sent)
+
+    def _failure(self, breaker: str) -> None:
+        """Błąd w wyłączniku dostawcy (główny bez argumentu: zgodność z wyłącznikami sprzed
+        E10-3, np. w ewaluacji `real_eval.py`)."""
+        if breaker:
+            self.guard.failure(breaker)
+        else:
+            self.guard.failure()
 
     def _reserve(self, cfg: RoleConfig, day: str, amount: int, owner: str | None) -> str | None:
         """Rezerwacja w budżecie roli i (z `owner`) konta; powód odmowy albo None."""
