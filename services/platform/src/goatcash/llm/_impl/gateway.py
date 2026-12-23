@@ -271,7 +271,10 @@ class Gateway:
                     doubt_model,
                     doubts,
                     retried,
-                    # druga próba też tylko z wątpliwościami: zwykły wynik; inaczej powód
+                    # druga próba też tylko z wątpliwościami: zwykły wynik; inaczej powód.
+                    # „invalid” daje tylko koniec pętli prób (`_call` zwraca powody transportu,
+                    # wyłącznika i budżetu, nigdy „invalid”; recenzja N12, ustalenie 6).
+                    # `problems` wyniku to wątpliwości pierwszej odpowiedzi (ustalenie 7).
                     None if reason == "invalid" and only_doubts(problems) else reason,
                 )
             return Outcome(
