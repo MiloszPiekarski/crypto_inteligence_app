@@ -46,18 +46,48 @@ for (const width of [390, 768, 1440]) {
     }
   });
 }
-test("Kamera zmienia pokoje także między zakładkami ze wspólnym dawnym tłem", async ({ page }) => {
+test("Biuro otwiera zakładkę nad treścią bez pełnoekranowego przelotu", async ({ page }) => {
   await page.goto("/sygnaly");
   await gotowyWidok(page);
   await expect(page.locator('[data-sala="2"]')).toBeVisible();
   const gpu = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
   if (gpu) await expect(page.locator("[data-sala] canvas")).toBeVisible();
   await page.locator('.kino-nawigacja a[href="/mozg"]').click();
-  if (gpu) {
-    await expect(page.locator(".przelot")).toBeVisible();
-    await expect(page.locator(".trasa")).toContainText("Mózg AI");
-  }
   await expect(page.locator('[data-sala="6"]')).toBeVisible();
-  await expect(page.locator(".przelot")).toBeHidden();
+  await expect(page.locator(".przelot")).toHaveCount(0);
+  const sala = page.locator(".sala");
+  const tytul = page.locator("h1").first();
+  await expect
+    .poll(
+      async () =>
+        await sala.evaluate(
+          (el) =>
+            el.getBoundingClientRect().bottom <=
+            document.querySelector("h1")!.getBoundingClientRect().top,
+        ),
+    )
+    .toBe(true);
+  await page.getByRole("button", { name: "Do treści" }).click();
+  await expect(tytul).toBeFocused();
   if (gpu) await expect(page.locator('[data-sala="6"] canvas')).toBeVisible();
+});
+
+test("Sygnały na telefonie: liczniki, poziomy, ryzyko i rozwinięcie planu", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/sygnaly");
+  await gotowyWidok(page);
+  const liczniki = page.getByRole("navigation", { name: "Sygnały według rodzaju" });
+  await expect(liczniki.locator("strong")).toHaveText(["1", "1", "1"]);
+  await liczniki.getByRole("link", { name: /Kierunek/ }).click();
+  await expect(page).toHaveURL(/#teraz-tytul$/);
+  const karta = page.getByTestId("karta-sygnalu");
+  await expect(karta.locator("dt")).toHaveText(["w strefie", "stop", "cel", "zamknij najpóźniej"]);
+  await expect(karta.getByRole("meter")).toHaveAttribute("value", "0.66");
+  await expect(karta.getByTestId("sygnal-testowy")).toBeVisible();
+  const kontrakt = page.getByTestId("karta-kwartalna");
+  await expect(kontrakt.getByTestId("kwartalny-ryzyko")).toBeVisible();
+  await expect(kontrakt.locator("ol")).toBeHidden();
+  await kontrakt.getByText("Plan krok po kroku", { exact: true }).click();
+  await expect(kontrakt.locator("ol")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

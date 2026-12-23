@@ -779,59 +779,6 @@ body:has(> main .kino) > .baner-porady {
   }
 }
 @media (max-width: 860px) {
-  .kino [data-widok] .kino-tytul .sala {
-    display: grid;
-    grid-template-columns: minmax(115px, 42%) auto;
-    width: 100%;
-    max-width: none;
-    align-items: center;
-    gap: 12px;
-    border-block: 1px solid var(--linia);
-  }
-  .kino [data-widok] .sala .sala-okno {
-    display: grid;
-    grid-template-columns: minmax(115px, 42%) auto;
-    gap: 12px;
-    grid-area: 1 / 1 / 2 / -1;
-    aspect-ratio: auto;
-    min-height: 114px;
-    align-items: center;
-  }
-  .kino [data-widok] .sala-okno [data-sala] {
-    position: relative;
-    aspect-ratio: 1.5;
-    height: auto;
-    max-width: 192px;
-    grid-row: 1;
-    pointer-events: auto;
-  }
-  .kino [data-widok] .sala-okno .sala-etykieta {
-    position: static;
-    grid-area: 1 / 2;
-    justify-self: start;
-    align-self: center;
-    translate: 0 20px;
-    border-radius: 9px;
-    min-height: 44px;
-    padding: 7px 14px;
-  }
-  .kino [data-widok] .sala-podpis {
-    grid-area: 1 / 2;
-    align-self: start;
-    margin: 0;
-    display: block;
-    border: 0;
-    padding-top: 10px;
-    z-index: 1;
-    font-size: 12px;
-    pointer-events: none;
-  }
-  .kino [data-widok] .sala-podpis b {
-    display: block;
-  }
-  .kino [data-widok] .sala-okno:focus-visible .sala-etykieta {
-    outline: 2px solid var(--swit);
-  }
   .kino .bilans-rynku .mapa-zmian__pola {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -843,9 +790,6 @@ body:has(> main .kino) > .baner-porady {
   }
 }
 @media (max-width: 525px) {
-  .kino [data-widok] .kino-tytul .sala {
-    min-height: 114px;
-  }
   .kino .bilans-rynku .kino-statystyki {
     grid-template-columns: 1fr;
   }

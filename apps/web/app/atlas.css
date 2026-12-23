@@ -1772,42 +1772,9 @@ html[data-animacje="wyl"] .ponow-lot {
     [data-widok]:is([data-widok="skaner"], [data-widok="zapytaj"], [data-widok="konto"]):not(
       :has([data-stan="zalogowany"])
     ) {
-    max-width: 1370px;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    column-gap: 5%;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 1170px;
     align-content: start;
-    align-items: start;
-  }
-  .kino
-    :is([data-widok="skaner"], [data-widok="zapytaj"], [data-widok="konto"]):not(
-      :has([data-stan="zalogowany"])
-    )
-    > .kino-tytul {
-    padding-right: 0;
-    grid-row: 1 / span 2;
-  }
-  .kino
-    :is([data-widok="skaner"], [data-widok="zapytaj"], [data-widok="konto"]):not(
-      :has([data-stan="zalogowany"])
-    )
-    .bryla {
-    position: static;
-    transform: none;
-    order: 1;
-    justify-self: center;
-    width: 100%;
-  }
-  .kino
-    :is([data-widok="skaner"], [data-widok="zapytaj"], [data-widok="konto"]):not(
-      :has([data-stan="zalogowany"])
-    )
-    > :not(header) {
-    grid-column: 2;
-  }
-  .kino
-    [data-widok="skaner"]
-    > section:not([aria-labelledby="tytul-formularza"], [aria-labelledby="tytul-stanu"]) {
-    grid-column: 1 / -1;
   }
   .kino [data-widok="konto"]:has([data-stan="zalogowany"]) {
     max-width: 1220px;

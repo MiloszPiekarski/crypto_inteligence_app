@@ -65,13 +65,17 @@ export default async function PrzegladRynku({
   const panorama = (
     <div data-widok="rynek" className="kino-tresc">
       <header className="kino-tytul kino-tytul--scena">
+        <Pokoj typ="rynek" />
         <p className="kino-kicker">Kryptowaluty w parach z USDT</p>
         <h1 className="kino-h1">Przegląd rynku</h1>
-        <Pokoj typ="rynek" />
         {p ? (
           <>
             <p className="kino-lead" data-testid="zdanie-odpowiedz">
-              {zdaniaRynku(p, p.rezimBtc ? rezim(p.rezimBtc) : null).join(" ")}
+              {zdaniaRynku(p, p.rezimBtc ? rezim(p.rezimBtc) : null).map((z) => (
+                <span key={z} className="zdanie-rynku">
+                  {z}{" "}
+                </span>
+              ))}
             </p>
             <p className="kino-drugorzedny">
               Dane na{" "}

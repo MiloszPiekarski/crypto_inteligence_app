@@ -147,7 +147,10 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
       zoom += ((aktywny < 0 ? 0 : 1) - zoom) * a;
       gl.uniform3f(kamera, kx, kz, zoom);
       gl.drawArrays(gl.TRIANGLES, 0, liczba);
-    } else gl.drawArrays(gl.POINTS, 0, Math.ceil(n * n * 0.52) + n * 18);
+    } else {
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.drawArrays(gl.POINTS, 3, Math.ceil(n * n * 0.31) + n * 20);
+    }
     if (!obszar?.hasAttribute("data-gpu")) obszar?.setAttribute("data-gpu", "1");
   }
   function wznow() {

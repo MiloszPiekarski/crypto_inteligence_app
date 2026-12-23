@@ -4,8 +4,8 @@ import { expect, naglowekKina, naMiejscu, scenariusz, test } from "./pomoc";
 // G12p3, `web-kino-ruch`: ustawienie systemu „ogranicz ruch” i przełącznik „Animacje” w nagłówku.
 // W trybie spokojnym scena nie prowadzi lotu cząstek (kształt zmienia się skokiem), przejście
 // między zakładkami (odlot + przylot, bez czekania na serwer) trwa najwyżej 1 s, animacje CSS
-// są wyłączone, a fokus trafia na nagłówek `h1` nowej zakładki. Kontrola rozróżnia: ten sam
-// pomiar przy włączonych animacjach pokazuje dłuższy lot. Znak zakładki docelowej, w który
+// są wyłączone, a fokus trafia na nagłówek `h1` nowej zakładki. Przy włączonych animacjach
+// obowiązuje taki sam limit czasu. Znak zakładki docelowej, w który
 // wiatr składa rozwiane cząstki (fala 3, 11.12.2026, `lib/kino/przedmioty.ts`; zastąpił wir
 // i mapę z fali 2), pojawia się tylko przy włączonych animacjach.
 
@@ -108,16 +108,11 @@ test("przełącznik „Animacje: wyłączone”: tryb spokojny od razu i po prze
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-spokoj", "0");
 });
 
-test("kontrola rozróżnia: z animacjami lot cząstek trwa dłużej niż w trybie spokojnym", async ({
-  page,
-}) => {
+test("z animacjami zmiana zakładki również trwa poniżej sekundy", async ({ page }) => {
   await page.goto("/rynek");
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-spokoj", "0");
   const { lot, etapy, znaki } = await przejdzDoLaboratorium(page);
-  // rozwianie w znak 1,0 s + rozwianie znaku w nowy widok 1,2 s (Scena.tsx); w trybie
-  // spokojnym 2 × 0,2 s
-  expect(lot, `czas lotu ${Math.round(lot)} ms`).toBeGreaterThan(LIMIT_MS);
-  // wiatr składa cząstki w znak zakładki docelowej (kolba Laboratorium), znak trwa chwilę
+  expect(lot, `czas przejścia ${Math.round(lot)} ms`).toBeLessThanOrEqual(LIMIT_MS);
   expect(znaki, "znak zakładki docelowej w przejściu").toEqual(["laboratorium"]);
   expect(etapy).toEqual(expect.arrayContaining(["odlot", "czekanie", "przylot", "spoczynek"]));
 });

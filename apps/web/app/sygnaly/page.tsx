@@ -97,23 +97,41 @@ function KartaSygnalu({
       <p className="etykieta-karty">
         {s.signal_type} · {STATUSY[s.status]}
       </p>
-      <p>
+      <div className="decyzja">
         <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
-          <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
+          <span aria-hidden="true">{s.side === "long" ? "↗ " : "↘ "}</span>
           {czynnosc(s.side)} {s.asset}
-        </strong>{" "}
-        {s.type_status === "testowy" ? (
-          <span className="drugorzedny" data-testid="sygnal-testowy">
-            (typ testowy: {OPIS_TESTOWEGO}){" "}
-          </span>
-        ) : null}
-        w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
-      </p>
-      <p className="drugorzedny">
-        stop {cenaZLiczby(s.stop)}, cel {cenaZLiczby(s.target1)}, zamknij najpóźniej{" "}
-        {czas(s.close_by, strefa)}; pewność{" "}
-        <span className="liczby">{procent(s.confidence, 0)}</span>
-      </p>
+        </strong>
+        <span className="pewnosc">
+          pewność <strong>{procent(s.confidence, 0)}</strong>
+          <meter min={0} max={1} value={s.confidence} aria-label="Pewność sygnału" />
+        </span>
+      </div>
+      {s.type_status === "testowy" ? (
+        <p className="drugorzedny ostrzezenie" data-testid="sygnal-testowy">
+          (typ testowy: {OPIS_TESTOWEGO})
+        </p>
+      ) : null}
+      <dl className="poziomy">
+        <div>
+          <dt>w strefie</dt>
+          <dd>
+            {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
+          </dd>
+        </div>
+        <div>
+          <dt>stop</dt>
+          <dd className="kierunek-spadek">{cenaZLiczby(s.stop)}</dd>
+        </div>
+        <div>
+          <dt>cel</dt>
+          <dd className="kierunek-wzrost">{cenaZLiczby(s.target1)}</dd>
+        </div>
+        <div>
+          <dt>zamknij najpóźniej</dt>
+          <dd>{czas(s.close_by, strefa)}</dd>
+        </div>
+      </dl>
       {id ? <Link href={`/aktywa/${id}`}>Plan krok po kroku: {s.asset}</Link> : null}
     </li>
   );
@@ -378,12 +396,39 @@ export default async function Sygnaly() {
     <>
       <div data-widok="sygnaly" className="kino-tresc">
         <Naglowek>
+          <nav className="liczniki" aria-label="Sygnały według rodzaju">
+            <a href="#teraz-tytul">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m3 17 6-7 5 4 7-9m-7 0h7v7" />
+              </svg>
+              Kierunek<strong>{t.signals.length}</strong>
+            </a>
+            <a href="#kwartalne-tytul">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M7 3v5m10-5v5M3 11h18m-13 5h3" />
+              </svg>
+              Kontrakty<strong>{t.quarterly.filter((q) => q.signal).length}</strong>
+            </a>
+            <a href="#carry-tytul">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 7h17l-4-4M21 17H4l4 4" />
+              </svg>
+              Carry<strong>{t.carry.length}</strong>
+            </a>
+          </nav>
           <p className="kino-lead" data-testid="sygnaly-wniosek">
             {wniosekSygnalow(t)}
           </p>
           <p className="kino-drugorzedny">
-            Następne sprawdzenie: {czas(t.next_check, strefa)}. {t.note}
+            Następne sprawdzenie: <strong>{czas(t.next_check, strefa)}</strong>.
           </p>
+          {t.note ? (
+            <details className="objasnienia">
+              <summary>Jak czytać sygnały</summary>
+              <p>{t.note}</p>
+            </details>
+          ) : null}
         </Naglowek>
         <Spis
           sekcje={[
@@ -447,11 +492,14 @@ export default async function Sygnaly() {
                     <p className="drugorzedny" data-testid="kwartalny-ryzyko">
                       {kwartalneRyzyko(q)}
                     </p>
-                    <ol className="stos-maly">
-                      {krokiKwartalne(q, strefa).map((k) => (
-                        <li key={k}>{k}</li>
-                      ))}
-                    </ol>
+                    <details className="objasnienia">
+                      <summary>Plan krok po kroku</summary>
+                      <ol className="stos-maly">
+                        {krokiKwartalne(q, strefa).map((k) => (
+                          <li key={k}>{k}</li>
+                        ))}
+                      </ol>
+                    </details>
                   </li>
                 ) : (
                   <li key={q.contract} className="drugorzedny" data-testid="kwartalny-brak">
@@ -678,7 +726,10 @@ export default async function Sygnaly() {
                 </p>
                 <p className="drugorzedny">{b.co}</p>
                 <p>{b.wynik}</p>
-                <p className="drugorzedny">Raport: {b.raport}</p>
+                <details className="objasnienia">
+                  <summary>Źródło wyniku</summary>
+                  <p className="drugorzedny">Raport: {b.raport}</p>
+                </details>
               </li>
             ))}
           </ul>

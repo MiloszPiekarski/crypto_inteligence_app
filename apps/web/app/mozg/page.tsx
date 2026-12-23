@@ -235,6 +235,24 @@ export default async function MozgAI() {
     <>
       <div data-widok="mozg" className="kino-tresc">
         <Naglowek>
+          {s.available ? (
+            <dl className="liczniki">
+              <div>
+                <dt>OKX · wiadomości/min</dt>
+                <dd>{duzaLiczba(m.okx)}</dd>
+              </div>
+              <div>
+                <dt>Bybit · wiadomości/min</dt>
+                <dd>{duzaLiczba(m.bybit)}</dd>
+              </div>
+              <div>
+                <dt>Opóźnienie p99</dt>
+                <dd>
+                  {s.latency_p99_ms == null ? "—" : liczba(s.latency_p99_ms, 0, true) + " ms"}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
           <p className="kino-lead" data-testid="mozg-wniosek">
             {wniosekMozgu(s)}
           </p>

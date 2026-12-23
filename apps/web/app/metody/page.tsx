@@ -110,6 +110,12 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
       <Naglowek>
         {bezRozliczen(wiersze) ? null : (
           <p className="kino-lead" data-testid="zdanie-odpowiedz">
+            <span className="miara-modeli">
+              <strong>
+                {p.lepsi} / {p.oceniani}
+              </strong>{" "}
+              Modele z przewagą w prognozie kierunku
+            </span>
             Każdą prognozę na 24 h sprawdzamy potem z tym, co naprawdę stało się z ceną. Lepiej niż
             zwykłe zgadywanie przewidywało kierunek {p.lepsi} z {p.oceniani} modeli (źródło:{" "}
             {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi nie ma, bo na 24 h jest ona

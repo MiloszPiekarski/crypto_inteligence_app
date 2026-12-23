@@ -1,0 +1,436 @@
+/* Dysk powstaje w całości w shaderze. WebP pozostaje na urządzeniach bez WebGL. */
+.gwiazdy[data-gpu] .dysk {
+  visibility: hidden;
+}
+.gwiazdy[data-gpu] .horyzont {
+  mask-image: linear-gradient(90deg, #0001 0%, #0003 32%, #000 55%);
+}
+@media (max-width: 860px) {
+  .gwiazdy[data-gpu] .horyzont {
+    mask-image: linear-gradient(black 54%, #0003 77%, transparent 88%);
+  }
+}
+/* Podczas zwykłej zmiany trasy animuje się nagłówek. Znak ładowania
+   pojawia się, tylko jeśli faktycznie trzeba czekać na odpowiedź. */
+.kino:is([data-kino-etap="odlot"], [data-kino-etap="czekanie"], [data-kino-etap="przylot"]):not(
+    :has(.kino-intro)
+  )
+  .kino-plotno {
+  opacity: 0;
+}
+.kino[data-kino-etap="czekanie"]:not(:has(.kino-intro)) .kino-plotno {
+  transition: opacity 0.22s 0.25s;
+  opacity: 1;
+}
+.kino [data-widok] .kino-tytul:has(.sala) {
+  row-gap: 10px;
+  align-content: start;
+  grid-row: auto;
+  grid-column: 1 / -1;
+}
+.kino [data-widok] .kino-tytul h1 {
+  scroll-margin-top: clamp(164px, 20vh, 220px);
+  text-wrap: balance;
+}
+.kino [data-widok] .kino-tytul .sala {
+  --poswiata: color-mix(in srgb, var(--barwa-sali) 18%, transparent);
+  grid-column: 1 / -1;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: none;
+  margin-bottom: clamp(6px, 1vw, 18px);
+  background:
+    radial-gradient(ellipse 44% 95% at 50% 83%, var(--poswiata), transparent),
+    linear-gradient(#0c0d10, #171717);
+  border: 1px solid #ffffff1a;
+  border-radius: 20px;
+  overflow: clip;
+}
+.kino [data-widok] .sala::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(#ffffff12 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff12 1px, transparent 1px);
+  background-size: 52px 52px;
+  transform: perspective(270px) rotateX(58deg) scale(1.75);
+  transform-origin: 50% 80%;
+  mask-image: linear-gradient(transparent, #000);
+}
+.kino [data-widok] .sala .sala-okno {
+  height: clamp(240px, min(27vw, 36svh), 440px);
+  aspect-ratio: auto;
+  display: block;
+  cursor: pointer;
+  outline-offset: -5px;
+  border-radius: inherit;
+}
+.kino [data-widok] .sala-okno [data-sala] {
+  aspect-ratio: 1.5;
+  margin: auto;
+  width: auto;
+  max-width: 100%;
+}
+.kino [data-widok] .sala-okno [data-sala]:has(canvas:not([hidden])) {
+  width: 100%;
+  aspect-ratio: auto;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #0006 18%,
+    #000 36%,
+    #000 64%,
+    #0006 82%,
+    transparent
+  );
+}
+.kino [data-widok] .sala-etykieta,
+.do-tresci {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  min-height: 44px;
+  background: #161619eb;
+  border: 1px solid #ffffff36;
+  border-radius: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 8px 18px;
+  color: white;
+  font-size: 14px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.do-tresci {
+  right: auto;
+  left: 16px;
+}
+.do-tresci span {
+  font-size: 19px;
+  color: var(--barwa-sali);
+}
+.do-tresci:hover,
+.sala-okno:hover .sala-etykieta {
+  border-color: var(--barwa-sali);
+}
+.kino [data-widok] .sala-podpis {
+  position: absolute;
+  pointer-events: none;
+  top: 16px;
+  left: 18px;
+  border-top: none;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  color: #d1cfcc;
+  margin: 0;
+  text-shadow: 0 1px 5px #000;
+}
+.kino [data-widok] .sala-podpis b {
+  font-size: 15px;
+  color: var(--barwa-sali);
+}
+.kino [data-widok] .kino-tytul > p:not(.kino-kicker) {
+  max-width: 70ch;
+  text-wrap: pretty;
+  line-height: 1.52;
+}
+.kino [data-widok] .kino-tytul > .kino-drugorzedny {
+  font-size: 15px;
+  color: #c4c2bf;
+}
+.kino .kino-tresc .kino-panel {
+  padding: clamp(18px, 2.3vw, 38px);
+}
+.kino .kino-tresc .kino-panel :is(p:not(.liczby), li:not(.karta)) {
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+.kino .kino-tresc .kino-panel p:not(.liczby) {
+  max-width: 68ch;
+}
+.kino .kino-tresc .kino-panel h2 {
+  text-wrap: balance;
+  font-size: clamp(23px, 2.1vw, 38px);
+  line-height: 1.14;
+  margin-bottom: 8px;
+}
+.kino [data-widok] .kino-panel > .karta + .karta {
+  margin-top: 16px;
+}
+@media (min-width: 1120px) {
+  .kino [data-widok]:not([data-widok="aktywa"]) > .spis {
+    top: 148px;
+    max-height: calc(100dvh - 176px);
+  }
+}
+@media (max-width: 740px) {
+  .kino [data-widok] .kino-tytul .sala {
+    border-radius: 16px;
+  }
+  .kino [data-widok] .sala .sala-okno {
+    height: clamp(254px, 74vw, 318px);
+  }
+  .kino [data-widok] .sala-okno [data-sala] {
+    top: 26px;
+    bottom: 48px;
+    height: calc(100% - 74px);
+  }
+  .kino [data-widok] .sala-okno [data-sala]:has(canvas:not([hidden])) {
+    mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  }
+  .kino [data-widok] .sala-etykieta,
+  .do-tresci {
+    bottom: 7px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .kino [data-widok] .sala-etykieta {
+    right: 10px;
+  }
+  .do-tresci {
+    left: 10px;
+  }
+  .kino [data-widok] .sala-podpis {
+    display: flex;
+    justify-content: space-between;
+    right: 12px;
+    top: 9px;
+    left: 12px;
+    font-size: 10px;
+    gap: 2px;
+  }
+  .kino [data-widok] .sala-podpis b {
+    font-size: 12px;
+  }
+}
+.kino .liczniki {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1vw, 16px);
+  margin: 8px 0;
+  padding: 0;
+}
+.kino .liczniki > :is(a, div),
+.miara-modeli {
+  border: 1px solid #ffffff24;
+  border-radius: 15px;
+  padding: clamp(12px, 1.5vw, 24px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-weight: 520;
+  color: #faf8f4;
+  text-decoration: none;
+  background: linear-gradient(110deg, #231f1d, #151516);
+}
+.kino .liczniki a:hover,
+.kino .liczniki a:focus-visible {
+  border-color: var(--lod);
+  background: #2a241e;
+}
+.kino .liczniki svg {
+  width: 24px;
+  height: 24px;
+  stroke: var(--lod);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.kino .liczniki :is(dd, strong),
+.miara-modeli strong {
+  margin: 0 0 0 auto;
+  font-size: clamp(27px, 2.6vw, 42px);
+  letter-spacing: -0.044em;
+  font-weight: 590;
+  color: #ffcea5;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.12;
+}
+.miara-modeli {
+  margin-bottom: 14px;
+  gap: 24px;
+}
+.miara-modeli strong {
+  margin: 0;
+}
+.kino [data-widok="rynek"] .kino-tytul .kino-lead {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: none;
+  gap: 6px 22px;
+}
+.zdanie-rynku {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.zdanie-rynku::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lod);
+}
+.kino [data-widok] .kino-tytul details.objasnienia {
+  max-width: 70ch;
+}
+.kino [data-widok] .kino-tytul details.objasnienia summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 11px;
+  min-height: 44px;
+  color: var(--lod);
+}
+.kino [data-widok] .kino-tytul details.objasnienia p {
+  line-height: 1.65;
+  color: #ddd;
+}
+.kino .kino-panel [data-testid="karta-sygnalu"] {
+  padding: clamp(14px, 1.8vw, 30px);
+  border-radius: 18px;
+  background: #1c1c1d;
+}
+.kino .decyzja {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px;
+}
+.kino .decyzja > strong {
+  font-size: clamp(26px, 2.6vw, 46px);
+  letter-spacing: -0.045em;
+}
+.kino .pewnosc {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 3px 12px;
+  align-items: center;
+  color: #ddd;
+  font-size: 15px;
+}
+.pewnosc strong {
+  font-size: 22px;
+  color: white;
+}
+.pewnosc meter {
+  width: 100%;
+  grid-column: 1 / -1;
+  accent-color: var(--lod);
+}
+.kino .poziomy {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 1fr 1.4fr;
+  gap: 10px;
+  margin: 20px 0;
+}
+.poziomy > div {
+  padding: 14px;
+  border: 1px solid #ffffff12;
+  border-radius: 12px;
+  background: #111;
+}
+.poziomy dt {
+  color: #c4c3c1;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.poziomy dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(16px, 1.3vw, 23px);
+  line-height: 1.4;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kino .kino-tresc .kino-panel p.ostrzezenie {
+  color: #ffdaa1;
+  border-left: 3px solid var(--lod);
+  padding: 6px 14px;
+}
+.kino
+  .kino-panel
+  ul:is(
+    [data-testid="sygnaly-teraz"],
+    [data-testid="kwartalne-teraz"],
+    [data-testid="carry-teraz"],
+    [data-testid="badania"]
+  ) {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.kino .kino-tresc [data-testid="badania"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 14px;
+}
+.kino .kino-tresc [data-testid="badania"] li {
+  margin: 0;
+}
+.kino .kino-panel :is([data-testid="karta-carry"], [data-testid="karta-kwartalna"]) ol {
+  padding: 0;
+  margin: 16px 0;
+  counter-reset: krok;
+}
+.kino .kino-panel :is([data-testid="karta-carry"], [data-testid="karta-kwartalna"]) ol li {
+  list-style: none;
+  counter-increment: krok;
+  padding: 13px 0 13px 46px;
+  position: relative;
+  border-top: 1px solid var(--linia);
+  max-width: 73ch;
+}
+.kino .kino-panel :is([data-testid="karta-carry"], [data-testid="karta-kwartalna"]) ol li::before {
+  content: counter(krok);
+  position: absolute;
+  top: 12px;
+  left: 0;
+  color: var(--lod);
+  background: #38271b;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 30px;
+}
+@media (max-width: 930px) {
+  .kino .liczniki > :is(a, div) {
+    flex-direction: column;
+    align-items: start;
+    font-size: clamp(12px, 2.9vw, 16px);
+    gap: 8px;
+    padding: clamp(8px, 2.45vw, 18px);
+  }
+  .kino .liczniki :is(dd, strong) {
+    margin: 0;
+    font-size: clamp(21px, 4.5vw, 32px);
+    overflow-wrap: anywhere;
+  }
+  .kino .liczniki dt {
+    min-height: 3em;
+    overflow-wrap: anywhere;
+  }
+  .kino .liczniki svg {
+    width: 20px;
+    height: 20px;
+  }
+  .kino .poziomy {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kino .poziomy > :is(:first-child, :last-child) {
+    grid-column: 1 / -1;
+  }
+  .miara-modeli {
+    gap: 10px;
+  }
+}

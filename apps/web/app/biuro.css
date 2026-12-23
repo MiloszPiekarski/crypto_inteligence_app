@@ -25,9 +25,8 @@
 }
 [data-sala],
 .plan-tlo,
-[data-lot],
 [data-plan],
-:is([data-sala], [data-plan], [data-lot]) canvas {
+:is([data-sala], [data-plan]) canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -68,63 +67,6 @@
 .sala-podpis b {
   color: #ebf7ff;
   font-weight: 600;
-}
-.przelot {
-  position: fixed;
-  inset: 0;
-  background: radial-gradient(ellipse, #292725, #070706);
-  z-index: 120;
-  overflow: hidden;
-  pointer-events: none;
-}
-.szlak {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 3px;
-  background: #fff;
-  box-shadow: 0 0 12px 3px #ff953c;
-  transform-origin: 0 50%;
-}
-.szlak::after,
-.szlak::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 0;
-  translate: 50% -50%;
-  border: 3px solid #ffe0c2;
-  background: white;
-  width: 14px;
-  height: 14px;
-  border-radius: 99px;
-  box-shadow: 0 0 22px 6px #ff8845;
-}
-.szlak::before {
-  left: 0;
-  right: auto;
-  translate: -50% -50%;
-}
-.trasa {
-  position: absolute;
-  bottom: 6%;
-  left: 50%;
-  translate: -50%;
-  padding: 12px 24px;
-  background: #050a10ec;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #d4dfe9;
-  width: max-content;
-  max-width: 94%;
-  border-radius: 60px;
-  border: 1px solid #ffffff44;
-  font-size: clamp(14px, 1.5vw, 24px);
-  box-shadow: 0 8px 48px #0009;
-}
-.trasa strong {
-  color: #ffcca6;
 }
 #plan-biura {
   margin: auto;
@@ -274,7 +216,7 @@ body:has(#plan-biura[open]) {
   letter-spacing: -0.052em;
 }
 .kino [data-widok] .kino-tytul .sala {
-  order: 8;
+  order: -1;
   justify-self: start;
 }
 .kino [data-widok] .kino-tytul .mapa-zmian {
@@ -314,42 +256,8 @@ body:has(#plan-biura[open]) {
   max-width: 64ch;
 }
 @media (min-width: 861px) {
-  .kino [data-widok] .kino-tytul:has(.sala) {
-    grid-template-columns: minmax(0, 1fr) minmax(224px, 25%);
-    gap: 12px 4%;
-  }
-  .kino [data-widok] .kino-tytul .sala {
-    grid-column: 2;
-    grid-row: 1 / span 6;
-    justify-self: end;
-  }
-  .kino [data-widok] .kino-tytul:has(.sala) > :not(.sala, .mapa-zmian) {
-    grid-column: 1;
-  }
-  .kino [data-widok] .kino-tytul .mapa-zmian {
-    grid-row: 7;
-  }
   .kino [data-widok] .mapa-zmian__pola {
     grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
-  }
-}
-@media (min-width: 1120px) {
-  .kino
-    :is([data-widok="konto"], [data-widok="skaner"], [data-widok="zapytaj"]):not(
-      :has([data-stan="zalogowany"])
-    )
-    > .kino-tytul:has(.sala) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .kino
-    :is([data-widok="konto"], [data-widok="skaner"], [data-widok="zapytaj"]):not(
-      :has([data-stan="zalogowany"])
-    )
-    > .kino-tytul
-    .sala {
-    grid-column: 1;
-    grid-row: auto;
-    justify-self: start;
   }
 }
 .kino:not(:has(.kino-start)) .kino-naglowek > nav {
@@ -436,12 +344,11 @@ body:has(#plan-biura[open]) {
   }
 }
 
-[data-sala]:has(canvas),
-.plan-siatka:has(canvas) .plan-tlo {
+[data-sala]:has(canvas:not([hidden])),
+.plan-siatka:has(canvas:not([hidden])) .plan-tlo {
   background-image: none !important;
 }
-.plan-siatka:before,
-[data-lot]:before {
+.plan-siatka:before {
   content: "";
   position: absolute;
   inset: 0;

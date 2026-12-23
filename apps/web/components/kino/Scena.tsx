@@ -1,14 +1,11 @@
 "use client";
 /**
  * Wspólny układ utrzymuje nawigację, cząstki i kamerę między zmianami adresu.
- * Router pobiera dane w czasie odlotu. Kamera pokazuje plan podczas oczekiwania
- * i osiada w nagłówku po zarejestrowaniu nowej zakładki. W obrębie tego samego
- * pokoju nie uruchamiamy lotu po planie.
- *
+ * Pokój jest częścią nagłówka. Plan otwiera się wyłącznie na żądanie.
  * Jeden zegar steruje całą sceną, także w trybie nagrania (?nagranie=1).
  * Bez WebGL2 zostają nieruchome wnętrza i nawigacja HTML. Systemowe ograniczenie
- * ruchu i przełącznik „Animacje” zatrzymują agentów i wyłączają przelot.
- * Szczegóły w docs/produkt/stan/codex-redesign.md.
+ * ruchu i przełącznik „Animacje” zatrzymują agentów i zatrzymują scenę.
+ * Szczegóły w docs/produkt/stan/codex-orbita.md.
  */
 import Image from "next/image";
 import Link from "next/link";
@@ -126,20 +123,14 @@ const INTRO_ZLOZ_CZAS = 0.65;
 const INTRO_NAPIS_OD = 0.34;
 const INTRO_ROZWIEJ_OD = 1.15;
 const INTRO_ROZWIEJ_CZAS = 0.55;
-// Przejście między zakładkami (s): rozpad w chmurę, złożenie nowego widoku; przy
-// ograniczonym ruchu samo przenikanie. Cząstki paneli gasną po złożeniu widoku.
-const ODLOT_CZAS = 0.6;
-const PRZYLOT_CZAS = 0.95;
-/** Przejście z wiatrem (fala 3, 11.12.2026): rozwianie widoku w znak zakładki docelowej,
- * znak trwa co najmniej `PRZEDMIOT_TRZYMA`, potem rozwianie znaku w nowy widok (s). */
-const ODLOT_WIATR_CZAS = 0.62;
-const PRZEDMIOT_TRZYMA = 0.21;
-const PRZYLOT_WIATR_CZAS = 0.72;
+// Nawigacja bez lotu. Znak ładowania pokazujemy tylko przy wolnej odpowiedzi.
+const ODLOT_CZAS = 0.07;
+const PRZYLOT_CZAS = 0.16;
 /** Część cząstek, która składa się w znak zakładki (reszta to pył rozwiany po ekranie). */
 const UDZIAL_PRZEDMIOTU = 0.36;
 /** Najwięcej cząstek z obrazu tła w kształcie zakładki (ułamek wszystkich). */
 const UDZIAL_TLA = 0.3;
-const SPOKOJNE_CZAS = 0.2;
+const SPOKOJNE_CZAS = 0.05;
 const PANELE_GASNA = 0.45;
 /** Nowy wynik na tej samej zakładce (test na Stole reliefowym): stary relief przelewa się
  * w nowy, treść zostaje na miejscu. */
@@ -599,9 +590,7 @@ export function Scena({
               : INTRO_ROZWIEJ_CZAS
             : spokojnie
               ? SPOKOJNE_CZAS
-              : zrodlo.startsWith("przedmiot:") && lotWiatru()
-                ? PRZYLOT_WIATR_CZAS
-                : PRZYLOT_CZAS,
+              : PRZYLOT_CZAS,
       };
     };
 
@@ -647,15 +636,7 @@ export function Scena({
       // nie tylko go zwalnia); czas sceny zamarza w chwili przełączenia
       if (!spokojnie) czasRuchu = t;
       const czasSceny = czasRuchu;
-      const fazaLotu =
-        etap.rodzaj === "odlot"
-          ? 0.43 * Math.min(1, (t - etap.start) / etap.czas)
-          : etap.rodzaj === "czekanie"
-            ? 0.43 + 0.14 * Math.min(1, (t - etap.od) / PRZEDMIOT_TRZYMA)
-            : etap.rodzaj === "przylot"
-              ? 0.57 + 0.43 * Math.min(1, (t - etap.start) / etap.czas)
-              : null;
-      biuro?.klatka(t, fazaLotu, spokojnie, mysz.gx);
+      biuro?.klatka(t, spokojnie, mysz.gx);
       let postep = 1;
       let srodek: [number, number] = [szer * 0.5, wys * 0.46];
       let promien = Math.min(szer, wys) * 0.2;
@@ -720,10 +701,7 @@ export function Scena({
         wgraj(docelowy, docelowy);
         postep = 1;
         ustawTresc(0);
-        // znak trwa, aż przyjdzie nowa strona, i co najmniej chwilę, żeby było go widać
-        const trzyma = lotWiatru() ? PRZEDMIOT_TRZYMA : 0;
-        if (biezaca && biezaca.klucz !== e.zrodlo && t - e.od >= trzyma)
-          rozpocznijPrzylot(docelowy, e.miejsce, t);
+        if (biezaca && biezaca.klucz !== e.zrodlo) rozpocznijPrzylot(docelowy, e.miejsce, t);
         else krycieCzekania = gladko(CZEKANIE_NAPIS, CZEKANIE_NAPIS + 0.4, t - e.od);
       }
 
@@ -750,7 +728,7 @@ export function Scena({
           if (intro.current) intro.current.style.opacity = String(zrodloZnika);
           if (napis.current) napis.current.style.opacity = String(zrodloZnika);
         }
-        ustawTresc(gladko(zeZnaku && silnik ? 0.8 : 0.78, 1, p));
+        ustawTresc(zIntro ? gladko(0.78, 1, p) : spokojnie ? 1 : gladko(0, 0.85, p));
         if (zIntro) ustawTlo(cel, gladko(0.3, 0.75, p), 1.2 - 0.14 * p, 0);
         else if (zeZnaku) {
           // nowe tło składa się z pyłu: CSS pojawia się pod cząstkami tła, które potem gasną
@@ -765,7 +743,7 @@ export function Scena({
           ustawTlo(e.miejsceZ, 1 - gladko(0.05, 0.45, p), 1.06, 0);
           ustawTlo(cel, gladko(0.45, 0.95, p), 1.06, 0);
         }
-        if (p >= 0.5 && window.scrollY !== 0 && !window.location.hash)
+        if ((!zIntro || p >= 0.5) && window.scrollY !== 0 && !window.location.hash)
           window.scrollTo({ top: 0, behavior: "instant" });
         if (p >= 1) {
           etap = { rodzaj: "spoczynek", od: e.start + e.czas };
@@ -948,7 +926,6 @@ export function Scena({
         const z = wgraneB && ksztalty.has(wgraneB) ? wgraneB : "pyl";
         rozpocznijPrzylot(z, etap.miejsceZ, t);
       } else if (etap.rodzaj === "spoczynek") {
-        if (poprzednia) biuro?.ustaw(poprzednia.klucz, r.klucz);
         // wejście bez kliknięcia w scenie (przycisk „wstecz”, wyszukiwarka): lot od starego
         // kształtu, jeśli jest jeszcze w pamięci
         const z = poprzednia && ksztalty.has(poprzednia.klucz) ? poprzednia.klucz : "pyl";
@@ -969,7 +946,6 @@ export function Scena({
         routerRef.current.push(docel, { scroll: false });
         return;
       }
-      biuro?.ustaw(biezaca?.klucz ?? window.location.pathname, sciezka);
       fokusPoPrzylocie = true;
       if (
         etap.rodzaj === "spoczynek" ||
@@ -989,7 +965,7 @@ export function Scena({
           miejsce: od?.miejsce ?? "start",
           cel: miejsceCelu,
           start: ostatniCzas,
-          czas: spokojnie ? SPOKOJNE_CZAS : lotWiatru() ? ODLOT_WIATR_CZAS : ODLOT_CZAS,
+          czas: spokojnie ? SPOKOJNE_CZAS : ODLOT_CZAS,
         };
       }
       routerRef.current.push(docel, { scroll: false });
@@ -1006,8 +982,6 @@ export function Scena({
         etap.rodzaj === "przebudowa"
       ) {
         etap = { ...etap, start: t - etap.czas };
-      } else if (etap.rodzaj === "czekanie") {
-        etap = { ...etap, od: Math.min(etap.od, t - PRZEDMIOT_TRZYMA) };
       }
     };
     sterowanie.current = { rejestruj: naRejestracje, idz, pomin };
