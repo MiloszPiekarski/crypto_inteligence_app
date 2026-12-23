@@ -71,7 +71,10 @@ def off_list(sentence: str, asset_text: str) -> str | None:
         ("Kup i trzymaj Euro Coin przez rok", "Euro Coin"),
         ("Kup i trzymaj Yearn przez rok", "Yearn"),
         ("Kup i trzymaj Monetha przez rok", "Monetha"),
-        ("Kup i trzymaj Kraken Coin przez rok", "Kraken Coin"),
+        ("Kup i trzymaj Fasttoken przez rok", "Fasttoken"),  # nie „fast”
+        ("Kup i trzymaj Lossless przez rok", "Lossless"),  # nie „loss”
+        ("Kup i trzymaj Slowmist przez rok", "Slowmist"),  # nie „slow”
+        ("Kup i trzymaj Enterprise Coin przez rok", "Enterprise Coin"),  # nie „enter”
     ],
 )
 def test_real_off_list_asset_with_general_words_becomes_refusal(
@@ -108,6 +111,15 @@ def test_real_off_list_asset_with_general_words_becomes_refusal(
         ("Kup coin i trzymaj", "Kup coin"),  # „coin” ze słowem strategii
         ("Kup i trzymaj monety na Binance", "monety"),
         ("Kup i trzymaj token", "token"),
+        ("Kup i trzymaj w tokenach", "tokenach"),
+        ("Kup i trzymaj coiny", "coiny"),
+        ("Kup i trzymaj w coinach", "coinach"),
+        ("Kup i trzymaj krypto coin", "krypto coin"),  # nazwa ogólna przed „coin”
+        ("Kup i trzymaj crypto coin", "crypto coin"),
+        ("Kup i trzymaj coin na Binance", "coin na Binance"),  # giełda za „coin”
+        ("Kup i trzymaj coin w euro", "coin w euro"),
+        ("Kup i trzymaj coiny coin", "coiny coin"),  # „coin” przed „coin”
+        ("Kup i trzymaj Binance stop coin", "Binance stop coin"),  # słowo parametru
     ],
 )
 def test_parameter_and_general_words_are_not_an_asset(sentence: str, asset_text: str) -> None:
@@ -126,6 +138,13 @@ def test_parameter_words_in_asset_text_give_no_refusal() -> None:
     assert result.status == "invalid"  # brak aktywa: komunikat, nie odmowa
     assert result.reason != "aktywo_spoza_listy"
     assert len(provider.requests) == 1
+
+
+def test_parameter_words_match_whole_words_only() -> None:
+    """Słowo zaczynające się od słowa parametru („pośredni”, „Stopify”) może być nazwą."""
+    for name in ("pośredni", "Stopify", "Entryway"):
+        assert off_list(f"Kup i trzymaj {name} przez rok", name) == name
+    assert off_list("Wejście powyżej średniej", "wejście powyżej średniej") is None
 
 
 def test_listed_coin_name_is_not_off_list() -> None:
@@ -153,7 +172,6 @@ def test_coin_name_requires_word_from_sentence() -> None:
         "Co to jest przecięcie EMA?",
         "Czym jest strategia kup i trzymaj?",
         "Jak działa próg oceny?",
-        "Ile wynosi próg wejścia dla BTC?",
         "Jaka jest strategia kup i trzymaj?",
         "Co oznacza EMA?",
     ],
@@ -181,6 +199,28 @@ def test_concept_questions_get_no_doubt(sentence: str) -> None:
         "Jaka jest strata strategii kup i trzymaj na BTC?",
         "Sprawdź, jak działa przecięcie EMA na ETH?",  # nie zaczyna się od pytania
         "Kup i trzymaj BTC",
+        # recenzja: tryb przypuszczający, miary wyniku, okres bez cyfry, drugi człon
+        "Jak działałaby strategia kup i trzymaj?",
+        "Jak działałoby przecięcie EMA?",
+        "Jaka jest skuteczność strategii EMA?",
+        "Jaki jest efekt kup i trzymaj?",
+        "Jaka jest opłacalność kup i trzymaj?",
+        "Jaki jest bilans kup i trzymaj w tym kwartale?",
+        "Jak działa kup i trzymaj od stycznia?",
+        "How does buy and hold work this quarter?",
+        "Explain buy and hold since January",
+        "Explain buy and hold from January to June",
+        "What is the ROI of buy and hold?",
+        "What's the drawdown of buy and hold?",
+        "What is the Sharpe ratio of buy and hold?",
+        "How is buy and hold doing?",
+        "What does buy and hold look like?",
+        "How do EMA crossovers fare?",
+        "Explain how buy and hold went",
+        "What is an EMA crossover, run it please",
+        "Wyjaśnij przecięcie EMA i pokaż je",
+        "How does buy and hold work, show me",
+        "Kup i trzymaj, a co to jest EMA?",  # pytanie nie na początku zdania
     ],
 )
 def test_test_requests_are_not_concept_questions(sentence: str) -> None:
@@ -193,6 +233,11 @@ def test_test_requests_are_not_concept_questions(sentence: str) -> None:
         "Jakie są wyniki kup i trzymaj na BTC?",
         "Jak działa kup i trzymaj na BTC przez ostatni rok?",
         "How does buy and hold perform on ETH?",
+        # zdanie z aktywem nigdy nie jest pytaniem o pojęcie (recenzja, ustalenie 1)
+        "Ile wynosi próg wejścia dla BTC?",
+        "Co to jest kup i trzymaj na BTC?",
+        "What is buy and hold on ETH?",
+        "Czym jest EMA na PEPE?",  # skrót spoza listy
     ],
 )
 def test_test_request_in_question_form_keeps_doubt(sentence: str) -> None:
