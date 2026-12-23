@@ -129,5 +129,6 @@ def test_optional_section_removed_from_sops_removes_env_file(
     assert (env / "worker-db.env").exists()
     assert (env / "postgres.env").exists()
     printed = capsys.readouterr().out
-    assert "usunięto (brak sekcji w SOPS) env/google.env, env/llm.env, env/mail.env, env/alerts.env" in printed
+    removed = "env/google.env, env/llm.env, env/mail.env, env/alerts.env"
+    assert f"usunięto (brak sekcji w SOPS) {removed}" in printed
     assert "x" not in printed.replace("env", "")  # bez wartości w wyjściu

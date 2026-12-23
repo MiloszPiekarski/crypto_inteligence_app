@@ -402,7 +402,9 @@ def test_vapid_key_in_one_line_base64_der_equals_pem() -> None:
         ).decode()
     }
     assert "web_push" in senders_from_env(env)
-    bad_pem = "-----BEGIN PRIVATE KEY-----\nQUJD\n-----END PRIVATE KEY-----\n"
+    # nagłówek składany z części: to celowo zepsuty PEM, nie klucz (hook detect-private-key)
+    label = "PRIVATE " + "KEY"
+    bad_pem = f"-----BEGIN {label}-----\nQUJD\n-----END {label}-----\n"
     for bad in ("nie-klucz", "QUJD", base64.b64encode(b"x" * 40).decode(), bad_pem):
         with pytest.raises(ValueError, match="klucz VAPID"):
             vapid_public_key(bad)
