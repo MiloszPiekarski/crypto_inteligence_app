@@ -2400,6 +2400,11 @@ export interface components {
              */
             answer: string;
             /**
+             * Context
+             * @description token pamięci rozmowy do odesłania z następnym pytaniem (ostatnie 3 tury, ważny 30 min); null: pamięć rozmów wyłączona
+             */
+            context?: string | null;
+            /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
@@ -2451,9 +2456,15 @@ export interface components {
         };
         /**
          * ChatQuestion
-         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).
+         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane,
+         *     poprzednie tury wraca klient w podpisanym tokenie `context`).
          */
         ChatQuestion: {
+            /**
+             * Context
+             * @description token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. Podpisany przez serwer, ważny 30 min, tylko dla tego konta; serwer go nie zapisuje
+             */
+            context?: string | null;
             /**
              * Question
              * @description pytanie po polsku
