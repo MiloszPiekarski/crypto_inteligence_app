@@ -1129,6 +1129,11 @@ export function Scena({
     const ustaw = () => {
       const t = widok.current?.querySelector<HTMLElement>(".kino-tytul--scena");
       if (!t) return;
+      if (naglowek.current)
+        etykiety.current?.style.setProperty(
+          "--dane-y",
+          naglowek.current.offsetTop + naglowek.current.offsetHeight + 12 + "px",
+        );
       if (!window.matchMedia(PION).matches) {
         t.style.removeProperty("--tytul-odstep");
         return;
@@ -1187,8 +1192,8 @@ export function Scena({
           skala: 1.06,
           naglowekDol: naglowekDol + 4,
           proporcja: PROPORCJA_PASA,
-          // Na starcie pas jest tłem orbity. W panelach mieści się przy ilustracji.
-          powiekszenie: m === "start" ? (pion ? 0.39 : 0.38) : pion ? POWIEKSZENIE_PASA_PION : 0.28,
+          // Na telefonie pas cząstek sięga łuku orbity nad tytułem.
+          powiekszenie: m === "start" ? (pion ? 2.35 : 0.38) : pion ? POWIEKSZENIE_PASA_PION : 0.28,
           gora: pas.gora,
           dol: pas.dol,
         });

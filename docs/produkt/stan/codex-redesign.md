@@ -1,5 +1,7 @@
 # E12 · Przebudowa interfejsu GoatCash
 
+> [Wersja 5 · Orbita i nowe biuro](./codex-orbita.md) zawiera aktualne zrzuty i status widoków. Poniżej znajduje się inwentaryzacja i historia wcześniejszych wersji.
+
 Pracę rozpoczęto 23.12.2026 na f3ff4c67 w gałęzi codex/E12d-redesign.
 Zakres zlecony przez właściciela obejmuje cały interfejs w apps/web, testy oraz ten dokument.
 W trakcie pracy dołączono main f2743893 z widokiem Alerty z PR #481.

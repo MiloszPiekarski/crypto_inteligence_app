@@ -306,7 +306,6 @@ export default async function StronaGlowna({
       <div className="kino-tresc kino-start">
         <header className="kino-tytul kino-start__hero">
           <PoleGwiazd />
-          <Pokoj typ="" />
           <p className="kino-kicker">GoatCash · darmowa analiza rynku kryptowalut</p>
           <h1 className="kino-h1">
             Zrozum rynek kryptowalut, <span>zanim podejmiesz decyzję</span>
@@ -324,21 +323,29 @@ export default async function StronaGlowna({
               Zapytaj rynek
             </Link>
           </p>
-          {p ? (
-            <div className="notowania">
-              {paryKarty(w, 2).map((x) => (
-                <Link key={x.id} href={`/aktywa/${x.id}`}>
-                  <strong>{x.symbol}</strong>
-                  <span className="liczby">{cena(x.cena)} USDT</span>
-                  {x.zmiana !== null && !x.wyszarzony ? (
-                    <span className={`kierunek-${zmiana(x.zmiana).kierunek}`}>
-                      {zmiana(x.zmiana).tekst} <span className="tylko-czytnik">w 24 h</span>
-                    </span>
-                  ) : null}
-                </Link>
-              ))}
-            </div>
-          ) : null}
+          <div className="pasek-rynku">
+            {p ? (
+              <div className="notowania">
+                {paryKarty(w, 4).map((x) => (
+                  <Link key={x.id} href={`/aktywa/${x.id}`}>
+                    <strong>
+                      <span aria-hidden="true" className="znak-pary" data-symbol={x.symbol}>
+                        {x.symbol === "BTC" ? "₿" : x.symbol === "ETH" ? "♦" : x.symbol[0]}
+                      </span>
+                      {x.symbol}
+                    </strong>
+                    <span className="liczby">{cena(x.cena)} USDT</span>
+                    {x.zmiana !== null && !x.wyszarzony ? (
+                      <span className={`kierunek-${zmiana(x.zmiana).kierunek}`}>
+                        {zmiana(x.zmiana).tekst} <span className="tylko-czytnik">w 24 h</span>
+                      </span>
+                    ) : null}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+            <Pokoj typ="" />
+          </div>
         </header>
 
         <ul className="kino-start__fakty" aria-label="GoatCash w skrócie">

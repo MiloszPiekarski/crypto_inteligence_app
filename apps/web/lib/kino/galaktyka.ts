@@ -16,47 +16,39 @@ void main(){
   float lot=exp(-t*3.3);
   float k=szczyt((t-.27)*12.)+.78*szczyt((t-.53)*12.)+.6*szczyt((t-.8)*12.);
   float x,y,size;
+  // Dysk cząstek w płaszczyźnie nachylonej do osi obserwatora.
+  // Znormalizowane wymiary odpowiadają proporcjom nieruchomego tła.
+  float aspect=v.x;
+  float scale=max(1.,aspect/2.345);
+  float cx=v.w<200.?1.-1.327/aspect:.434;
   if(i<v.w*v.w*.52){
-    float q=mod(i,v.w)/v.w;
-    float d=floor(i/v.w)/(v.w*.52);
-    // Swobodny pył pomiędzy pasmami na siatce.
-    float pyl=step(.58,a);
-    d=fract(d+(c-.5)*pyl*.09+lot*.18+u.w*.085);
-    float z=1./(.25+.75*d);
-    x=(q-.5)*2.55+(b-.5)*pyl*.055;
-    x+=(hash(i+7.)-.5)*.006;
-    float X=x*z+mx*.29+t*.11;
-    float Z=z*3.4+t*.46;
-    float f=sin(X*3.4+Z*1.5)+.53*sin(X*5.-Z*2.2)+.26*sin(X*13.+Z*2.1+t*.9)+.09*sin(X*28.-Z*4.);
-    float h=.21*f+.08*sin(X*2.+t);
-    h+=pyl*(b-.5)*(.11+c*c*c*.34);
-    float r=length(vec2(x-mx*1.5,(d-.62+my*.67)*.86));
-    float l=szczyt((r-v.z*1.3)*12.)*exp(-v.z*1.5);
-    h+=l*.29+.15*szczyt(r*4.);
-    y=-.11+(.13+h-.96*d+abs(x)*.42)/z-.24+my*.1+u.w*.23;
-    y+=.055*k*sin(d*12.-t*5.);
-    x+=.035*mx*d;
-    float crest=pow(max(0.,1.-abs(sin(8.*Z+f*.55))),5.);
-    float energy=.21+crest*1.05+pow(b,14.)*1.28+.55*l+.3*k+.55*szczyt((d-.63)*36.);
-    vec3 cold=mix(vec3(.20,.34,.92),vec3(.78,.45,1.),smoothstep(-1.,.3,x));
-    vec3 warm=mix(vec3(1.,.28,.23),vec3(1.,.76,.39),b);
-    kolor=mix(cold,warm,smoothstep(-.52,.74,x+.32*sin(Z+f*.5)))*energy;
-    kolor+=vec3(.38,.62,1.)*(2.3*szczyt(x*3.8)*pow(1.-d,5.)+l*.45);
-    kolor*=smoothstep(.0,.09,d)*(1.-smoothstep(.82,1.,d));
-    size=(.8+2.4*pow(b,5.)+crest*1.3)*(.63+d*.75);
-    blask=step(.989,b)*step(.59,c);
+    float angle=a*6.283+t*(.45+.11*c)/(.6+b)+lot*1.6;
+    float r=.71+pow(b,1.65)*1.08+.025*sin(4.*angle);
+    float z=sin(angle);
+    float s=(.48+.52*z);
+    vec2 pos=r*vec2(cos(angle),.205*cos(angle)-.201*z);
+    float mist=pow(c,6.)*.22+.021;
+    pos.y+=mist*(hash(i+237.)-.5)+.022*sin(5.*angle-7.*r+t);
+    pos*=scale*(1.+lot);
+    vec2 pt=vec2(pos.x/aspect+cx,pos.y);
+    vec2 delta=pt-vec2(2.*mx,-2.*my);
+    float dist=length(delta*vec2(aspect,1.));
+    float force=szczyt((dist-v.z*1.2)*10.)*exp(-v.z*1.5)+szczyt(dist*3.5);
+    pt+=delta*force*.53;
+    x=pt.x+mx*.04*s;
+    y=pt.y+my*.05*s+.028*k*s;
+    float vis=smoothstep(.69,.78,length(pos)/scale)+step(0.,z);
+    kolor=mix(vec3(1.,.24,.025),vec3(1.,.8,.55),c)*(.15+force+pow(c,5.)*.92)*min(1.,vis);
+    size=(.42+pow(c,6.)*1.24)*(.84+.22*z);
+    blask=step(.997,c);
   }else{
-    float depth=fract(c+t*.035+lot*.6);
-    x=(a-.5)*2.7+mx*depth*.32;
-    y=(b-.5)*2.6+my*depth*.32+u.w*depth*.9;
-    float r=length(vec2((x-2.*mx)*v.x,y+2.*my));
-    float hover=szczyt(r*4.);
-    vec2 p=vec2(x,y)*(1.+lot*1.6+depth*.12);
-    x=p.x;y=p.y;
-    blask=step(.978,depth);
-    size=(.7+pow(depth,6.)*2.6+hover*3.2);
-    kolor=mix(vec3(.5,.72,1.),vec3(1.,.68,.37),step(.76,hash(i+6.)))
-        *(.28+.3*sin(9.*c+t*1.7)+.7*hover+.42*depth);
+    float depth=fract(c+t*.016+lot*.6);
+    x=(a-.5)*2.56+mx*depth*.19;
+    y=(b-.5)*2.52+my*depth*.18+u.w*depth*.5;
+    float hover=szczyt(length(vec2((x-2.*mx)*aspect,y+2.*my))*4.)*smoothstep(.0,.05,abs(mx)+abs(my));
+    blask=step(.987,depth);
+    size=.53+pow(depth,9.)*1.7+hover*2.4;
+    kolor=mix(vec3(.77,.87,1.),vec3(1.,.65,.37),a)*(.18+.13*sin(t*1.7+i)+.85*hover+.35*depth);
   }
   gl_Position=vec4(x,y,0.,1.);
   gl_PointSize=max(1.,size*v.y)*(2.+blask*9.);

@@ -2,6 +2,7 @@
  * Paleta chłodna (grafit, granat, lód), złoto tylko jako akcent. Tekst zawsze na szkle
  * o kryciu ≥ 0,74, żeby kontrast nie zależał od tła sceny (scripts/kino_tokens.py). */
 @import "@fontsource-variable/fraunces/wght.css";
+@import "@fontsource-variable/fraunces/wght-italic.css";
 
 /* Strony mają nagłówek i stopkę w scenie; z chromu głównego układu zostaje tylko baner
  * porady (jeden na stronie, nad <main>, w stylu sceny).
@@ -1829,32 +1830,11 @@ body:has(> main .kino) > .baner-porady {
     transform: none;
   }
 }
-@keyframes puls {
-  0%,
-  100% {
-    scale: 1;
-    opacity: 0.77;
-  }
-  40% {
-    scale: 1.65;
-    opacity: 1;
-  }
-}
-@keyframes iskra {
-  from {
-    scale: 0.48;
-    opacity: 0.55;
-  }
-  to {
-    scale: 1.32;
-    opacity: 1;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-animacje="wyl"])
     .kino[data-kino-etap="spoczynek"]
     .kino-start__hero:not([data-powtorka])
-    > :is(.kino-h1, .kino-lead, .kino-start__przyciski, .notowania) {
+    > :is(.kino-h1, .kino-lead, .kino-start__przyciski, .pasek-rynku) {
     animation: osadzenie 0.57s cubic-bezier(0.28, 0.05, 0.27, 1) var(--wejscie, 0s) backwards;
   }
   .kino-start__hero > .kino-lead {
@@ -1863,16 +1843,8 @@ body:has(> main .kino) > .baner-porady {
   .kino-start__hero > .kino-start__przyciski {
     --wejscie: 510ms;
   }
-  .kino-start__hero > .notowania {
+  .kino-start__hero > .pasek-rynku {
     --wejscie: 635ms;
-  }
-  html:not([data-animacje="wyl"])
-    .kino[data-kino-etap="spoczynek"]
-    .kino-start__hero:not([data-powtorka])
-    .rozblysk {
-    animation:
-      puls 0.26s ease-out 0.16s 3,
-      iskra 3.6s ease-in-out 1s infinite alternate;
   }
   html:not([data-animacje="wyl"]) .kino-start [data-wejscie]:not(.pokaz) {
     animation: rozdzial 0.67s cubic-bezier(0.23, 0.7, 0.22, 1) backwards;
@@ -1911,5 +1883,30 @@ body:has(> main .kino) > .baner-porady {
     .gwiazdy:not([data-gpu])
     .dysk {
     animation: osadzenie 0.8s ease-out backwards;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"])
+    .kino[data-kino-etap="spoczynek"]
+    .kino-start__hero:not([data-powtorka])
+    .gwiazdy {
+    animation: rozruch 0.92s cubic-bezier(0.12, 0.65, 0.21, 1) both;
+  }
+}
+@keyframes rozruch {
+  from {
+    opacity: 0.23;
+    scale: 1.38;
+  }
+  50% {
+    opacity: 1;
+    scale: 0.97;
+  }
+  77% {
+    scale: 1.03;
+  }
+  to {
+    scale: 1;
   }
 }

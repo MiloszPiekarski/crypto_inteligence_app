@@ -15,7 +15,7 @@ const adresy = [
   "/prywatnosc",
 ];
 test.beforeEach(async () => scenariusz("dane"));
-for (const width of [390, 1440]) {
+for (const width of [390, 768, 1440]) {
   test("Plan biura prowadzi do wszystkich pomieszczeń przy " + width + " px", async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });

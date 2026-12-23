@@ -58,7 +58,6 @@ export function kamera(kino: HTMLElement) {
     }
     if (zrodlo) zrodlo.textContent = pokoje[skad]?.[1] + "  →";
     if (opis) opis.textContent = pokoje[dokad]?.[1] ?? "";
-    for (let i = 0; i < 3; i++) gpu?.load(i);
   }
   return {
     ustaw,
@@ -76,10 +75,7 @@ export function kamera(kino: HTMLElement) {
         h = el.clientHeight;
       if (!w || !h) return;
       const nr = Number(el.dataset.sala ?? 0);
-      const zestaw = mapa || leci ? [0, 1, 2] : [Math.floor(nr / 4)];
-      for (const i of zestaw) gpu.load(i);
-      const gotowe = zestaw.every(gpu.ready);
-      const klucz = [w, h, nr, spokoj, gotowe].join("/");
+      const klucz = [w, h, nr, spokoj].join("/");
       if (!leci && klucz === ostatnio && (spokoj || t - czas < (w < 510 || mapa ? 0.032 : 0.016)))
         return;
       ostatnio = klucz;
@@ -91,7 +87,7 @@ export function kamera(kino: HTMLElement) {
       }
       const kolumny = matchMedia("(max-width: 650px)").matches ? 2 : 4;
       const rows = 12 / kolumny;
-      const rozstaw = Math.min(w / kolumny, (h * (leci ? 1.22 : 1.5)) / rows);
+      const rozstaw = Math.min(w / kolumny, (h * (leci ? 1.18 : 1.5)) / rows);
       const osX = (i: number) => (i % kolumny) + 0.5 - kolumny / 2;
       const osY = (i: number) => (Math.floor(i / kolumny) + 0.5 - rows / 2) / 1.5;
       const progress = p ?? 0.5;
@@ -107,17 +103,17 @@ export function kamera(kino: HTMLElement) {
       // Wyjście z kadru i łagodne osadzenie w nagłówku po przelocie.
       const zblizenie = faza(progress, 0, 0.11) * (1 - faza(progress, 0.88, 1));
       const detal = mix(lokalny, Math.min(w * 0.84, h * 1.14), zblizenie);
-      const krok = leci ? mix(detal / 0.934, rozstaw * 0.85, dystans) : rozstaw;
+      const krok = leci ? mix(detal / 0.934, rozstaw * 1.05, dystans) : rozstaw;
       const x = leci
         ? mix(bx, w / 2, zblizenie) -
-          mix(osX(skad), osX(dokad), lotPoPlanie) * krok * (1 - 0.89 * dystans)
+          mix(osX(skad), osX(dokad), lotPoPlanie) * krok * (1 - 0.72 * dystans)
         : w / 2;
       const y = leci
         ? mix(by, h / 2, zblizenie) -
-          mix(osY(skad), osY(dokad), lotPoPlanie) * krok * (1 - 0.89 * dystans)
+          mix(osY(skad), osY(dokad), lotPoPlanie) * krok * (1 - 0.72 * dystans)
         : h / 2;
       const rooms = pokoje.map((_, i) => [i, x + osX(i) * krok, y + osY(i) * krok, krok * 0.934]);
-      gpu.draw(w, h, sekundy, leci ? dystans : 0, 0, rooms);
+      gpu.draw(w, h, sekundy, leci ? dystans : 0.16, 0, rooms);
       if (leci) {
         lot.style.opacity = String(faza(progress, 0, 0.12) * (1 - faza(progress, 0.84, 1)));
         const [a, b] = [rooms[skad], rooms[dokad]];

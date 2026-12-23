@@ -98,7 +98,7 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     const w = ekran.clientWidth,
       h = ekran.clientHeight;
     if (!w || !h) return;
-    const telefon = w < 800;
+    const telefon = w <= 860;
     const dt = Math.min((ms - ostatni) * 0.001, 0.066);
     if (!spokoj && (gotowy || Math.abs(mx - x) + Math.abs(my - y) > 0.001))
       raf = requestAnimationFrame(kadr);
@@ -137,7 +137,7 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     gl.viewport(0, 0, szer, wys);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform4f(u, czas, x, y, scroll);
-    const n = oszczednie && !spokoj ? (telefon ? 152 : 252) : telefon ? 208 : 416;
+    const n = oszczednie && !spokoj ? (telefon ? 152 : 252) : telefon ? 166 : 310;
     gl.uniform4f(v, w / h, skala, spokoj ? 10 : Math.max(0, czas - impuls), biuro ? aktywny : n);
     if (biuro) {
       const a = spokoj ? 1 : krok;

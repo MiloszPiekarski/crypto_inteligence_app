@@ -35,7 +35,6 @@ export function PoleGwiazd() {
       <div className="gwiazdy" aria-hidden="true">
         <div className="dysk" />
         <canvas ref={ref} className="horyzont" />
-        <div className="rozblysk" />
       </div>
       <button
         className="ponow-lot"

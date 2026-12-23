@@ -2,7 +2,7 @@ import type { Dekoracja } from "./teatr";
 
 // Pomieszczenia mają własne układy współrzędnych. Kamera może zbliżyć się do
 // każdego z nich. Ruch kończyn, ekranów i świateł nie wymaga przesyłania siatki.
-const vertex = `#version 300 es
+export const vertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 pozycja;
 layout(location=1) in vec3 normalna;
@@ -12,6 +12,8 @@ layout(location=4) in vec3 dane;
 uniform vec4 u;
 uniform vec4 v;
 uniform vec3 kamera;
+uniform vec4 rzut;
+uniform vec3 pigment;
 out vec3 barwa;
 out vec2 tex;
 out vec3 lokalnie;
@@ -30,31 +32,56 @@ void main(){
   vec3 p=pozycja;
   n=normalna;
   akcent=id==0.?vec3(.18,.68,1.):id==1.?vec3(1.,.31,.12):id==2.?vec3(.15,1.,.69):id==3.?vec3(.66,.37,1.):id==4.?vec3(1.,.69,.12):vec3(.34,.63,1.);
-  float part=dane.z;
-  float f=t*1.12+id*1.7;
-  float marsz=smoothstep(.07,.67,abs(cos(f)));
-  float ruch=1.22*clamp(sin(f)*1.24,-1.,1.);
+  bool plan=rzut.z>0.;
+  if(plan)akcent=pigment;
+  float part=mod(dane.z,10.);
+  float agent=floor(dane.z/10.);
+  float f=t*.78+id*1.7;
+  float marsz=smoothstep(.06,.5,abs(cos(f)));
+  float ruch=1.49*clamp(sin(f)*1.07,-1.,1.);
   if(part>0.){
+    bool wDrodze=agent==0.;
     float krok=sin(10.*f)*marsz;
+    float strona=part==2.||part==4.?1.:-1.;
     if(part==2.||part==3.){
-      float stopa=krok*(part==2.?1.:-1.);
-      p.x+=.14*stopa;
-      p.y+=.12*max(stopa,0.);
-    }else if(part==4.||part==5.)p.z+=.15*krok*(part==4.?1.:-1.);
-    else if(part==6.)p.y=1.015+(p.y-1.015)*smoothstep(.0,.14,abs(sin(1.9*f)));
-    if(part!=7.){
-      float kat=-.58*cos(f)+.22*sin(f*3.);
-      p.xz=obrot(p.xz,kat);
-      n.xz=obrot(n.xz,kat);
-      p.y+=.047*abs(krok)+.025*sin(4.*f);
-    }
-    p.xz+=vec2(ruch,.78+.36*cos(f));
+      float a=wDrodze?.53*krok*strona:0.;
+      p.yz=obrot(p.yz-vec2(.48,0.),a)+vec2(.48,0.);
+      n.yz=obrot(n.yz,a);
+    }else if(part==4.||part==5.){
+      float a=wDrodze?-.45*krok*strona: -1.24+.22*sin(t*3.4+id+agent*5.+strona);
+      p.yz=obrot(p.yz-vec2(.85,0.),a)+vec2(.85,0.);
+      n.yz=obrot(n.yz,a);
+    }else if(part==6.)p.xz=obrot(p.xz,.34*sin(f*2.+agent));
+    float kat=wDrodze?1.52*clamp(cos(f)*3.,-1.,1.):3.14+.16*cos(f*2.+agent*2.);
+    p.xz=obrot(p.xz,kat);
+    n.xz=obrot(n.xz,kat);
+    p.y+=wDrodze?.019*abs(krok):.009*sin(t*4.+agent);
+    p.xz+=wDrodze?vec2(ruch,1.25+.15*cos(f)):vec2(agent==1.?-1.02:1.02,-.21);
   }
   if(mat==8.){
     p.xz=obrot(p.xz,t*.76);
     p.y+=sin(t*2.)*.12;
   }
   lokalnie=p;
+  tex=uv;
+  barwa=farba;
+  if(plan){
+    // Pochylenie i obrót kamery zmieniają się na czas lotu nad piętrem.
+    if(mat==10.){
+      // Pas komunikacyjny łączy kolejne pomieszczenia podczas oddalenia.
+      if(u.w<=.05 || (dane.z<0. && mod(id+1.,v.x)<.5) || (dane.z==0. && id+v.x>=12.)){
+        gl_Position=vec4(3.,3.,3.,1.);
+      }else{
+        gl_Position=vec4(rzut.xy+vec2(p.x,p.y-.8)*rzut.zw,.92,1.);
+      }
+      return;
+    }
+    p.y-=.97;
+    p.xz=obrot(p.xz,.46*(1.-u.w)+u.y*.26+.038*sin(t*.58)*(1.-u.w));
+    p.yz=obrot(p.yz,.53+.51*u.w);
+    gl_Position=vec4(rzut.xy+p.xy*rzut.zw,-p.z*.105,1.);
+    return;
+  }
   p.xz+=pokoj(id);
   if(id<0.)p.y-=.25;
   if(id>=0.&&id<3.)p.y+=2.4;
@@ -73,7 +100,7 @@ void main(){
   tex=uv;
   barwa=farba;
 }`;
-const fragment = `#version 300 es
+export const fragment = `#version 300 es
 precision highp float;
 uniform vec4 u;
 uniform vec4 v;
@@ -93,7 +120,8 @@ void main(){
   float brzeg=1.-smoothstep(.0,1.1,min(ramka.x,ramka.y));
   float swiatlo=.55+.54*max(dot(n,normalize(vec3(-.4,.8,.26))),0.);
   vec3 c=barwa*swiatlo;
-  c+=vec3(.10,.17,.32)*brzeg*.75;
+  c+=vec3(.22,.21,.195)*brzeg*.47;
+  c+=vec3(.58,.29,.12)*exp(-3.*abs(2.91-p.y))*exp(-1.2*abs(p.z+2.1));
   c+=akcent*.13*exp(-length(p-vec3(0.,1.5,-1.8)));
   c+=vec3(.80,.42,.16)*.55/(1.+6.*dot(p-vec3(0.,3.,-2.1),p-vec3(0.,3.,-2.1)));
   if(mat==1.){
@@ -105,14 +133,21 @@ void main(){
     float x=tex.x*11.-t;
     float sygnal=.24*sin(x*.69)+.092*cos(x*2.2)+.038*sin(x*6.);
     float kreska=abs(q.y-sygnal);
-    if(id==1.||id==4.){
+    if(id==2.||id==8.||id==9.){
       float r=length(q*vec2(1.85,1.));
       float radar=mod(atan(q.y,q.x*1.85)+t*1.4,6.283);
       c+=akcent*(.6*exp(-radar*1.6)+.45*step(.88,fract(r*7.)))*step(r,.46);
       kreska=abs(r-.44);
-    }else if(id==2.){
+    }else if(id==1.||id==4.||id==10.){
       float slup=.48+.32*sin(floor(tex.x*16.)+t*1.6);
       c+=akcent*step(tex.y,slup)*step(.23,fract(tex.x*16.))*.67;
+    }
+    else if(id==0.||id==6.||id==11.){
+      vec2 r=q*vec2(2.,1.);
+      float d=length(r);
+      float phi=atan(r.x,sqrt(max(0.,.18-d*d)))+t*.7;
+      c+=akcent*step(d,.425)*(.15+.62*grid(vec2(phi*2.,r.y*11.))+.4*d);
+      kreska=abs(d-.42);
     }
     c+=akcent*(exp(-kreska*19.)+.6*exp(-kreska*66.));
     c+=.27*akcent*exp(-abs(tex.x-fract(t*.23+id*.33))*20.);
@@ -123,10 +158,12 @@ void main(){
     c+=akcent*.11*exp(-abs(p.z-2.35)*6.);
     c+=akcent*.26*exp(-abs(abs(p.x)-2.7)*3.);
     if(id>=0.){
-      float phase=1.12*t+id*1.7;
-      vec2 robot=vec2(1.22*clamp(sin(phase)*1.24,-1.,1.),.78+.36*cos(phase));
-      c*=1.-.92*exp(-length((p.xz-robot)*vec2(2.,3.)));
-      c+=.24*akcent*exp(-length((p.xz-robot-vec2(0.,.51))*vec2(5.,2.)));
+      float phase=.78*t+id*1.7;
+      vec2 pos=vec2(1.49*clamp(sin(phase)*1.07,-1.,1.),1.25+.15*cos(phase));
+      vec2 st=vec2(abs(p.x)-1.02,p.z+.21);
+      c*=1.-.91*exp(-length((p.xz-pos)*vec2(2.,3.)));
+      c*=1.-.83*exp(-length(st*vec2(2.3,2.)));
+      c+=.21*akcent*exp(-abs(p.z-.5))*exp(-abs(st.x)*2.);
     }else c+=akcent*.48*exp(-abs(length(p.xz)-1.67)*3.);
 
   }else if(mat==4.){
@@ -136,11 +173,16 @@ void main(){
   }else if(mat==6.){
     c=vec3(.018,.025,.052);
   }
+  if(mat==10.){
+   vec2 q=abs(tex-.5);
+   float rail=max(q.x,q.y);
+   c=vec3(.12,.115,.11)+akcent*.26*step(.38,rail)+vec3(1.,.63,.36)*.71*exp(-abs(fract(tex.x+tex.y-t*.47)-.5)*24.);
+  }
   if(v.w>=0.&&id!=v.w)c*=.53;
   pixel=vec4(c,1.);
 }`;
 
-function geometria(gl: WebGL2RenderingContext) {
+export function geometria(gl: WebGL2RenderingContext, nr?: number) {
   const punkty: number[] = [];
   let id = 0;
   // Sześć ścian znormalizowanych dla materiału i lokalnego układu ekranu.
@@ -185,10 +227,10 @@ function geometria(gl: WebGL2RenderingContext) {
       }
     }
   }
-  const stal = 0x364666,
-    metal = 0x1e2945,
-    noc = 0x0b1021,
-    lampa = 0xffad55;
+  const stal = 0x605d56,
+    metal = 0x2e2e32,
+    noc = 0x131319,
+    lampa = 0xffba72;
   function ekran(x: number, y: number, z: number, w: number, h: number) {
     bryla(x, y, z, w + 0.12, h + 0.12, 0.115, noc);
     bryla(x, y, z + 0.065, w, h, 0.025, 0, 2);
@@ -210,14 +252,18 @@ function geometria(gl: WebGL2RenderingContext) {
       );
     }
   }
-  for (id = 0; id < 5; id++) {
+  for (id = nr ?? 0; id < (nr === undefined ? 5 : nr + 1); id++) {
+    if (nr !== undefined) {
+      bryla(5.65, 0, 0, 6.2, 0.45, 0.01, metal, 10, -10);
+      bryla(0, -3.76, 0, 0.5, 4.9, 0.01, metal, 10, 0);
+    }
     bryla(0, -0.38, 0, 5.86, 0.71, 4.84, metal);
     bryla(0, -0.22, 0, 5.91, 0.055, 4.88, 0, 5);
     bryla(0, -0.055, 0, 5.98, 0.13, 4.93, stal, 3);
     bryla(0, 1.56, -2.34, 5.98, 3.12, 0.23, metal);
     bryla(0, 3.17, -2.31, 6.02, 0.17, 0.43, stal);
     bryla(0, 3.06, -2.05, 3.16, 0.07, 0.08, lampa, 1);
-    if (id < 3) bryla(0, -1.55, 0, 5.77, 1.95, 4.72, metal, 9);
+    if (nr === undefined && id < 3) bryla(0, -1.55, 0, 5.77, 1.95, 4.72, metal, 9);
     // Segmenty nadproża, szafki i stosy dokumentów.
     for (const j of [-2, -1, 0, 1, 2]) bryla(j * 1.16, 3.27, -2.31, 1.13, 0.06, 0.39, metal);
     const sx = id % 2 ? 1 : -1;
@@ -238,12 +284,51 @@ function geometria(gl: WebGL2RenderingContext) {
     for (const s of [-1, 1]) {
       bryla(s * 2.85, 1.55, -2.13, 0.28, 3.19, 0.38, stal);
       bryla(s * 2.88, 1.54, -1.91, 0.08, 2.68, 0.04, lampa, 1);
+      if (s < 0 && (id === 2 || id === 6 || id === 8 || id === 9)) {
+        for (const k of [-1, 0, 1]) {
+          bryla(-2.75, 1.32, k * 0.84 - 0.45, 0.35, 2.64, 0.8, noc);
+          for (let j = 0; j < 9; j++) {
+            bryla(-2.57, 0.25 + j * 0.26, k * 0.84 - 0.45, 0.02, 0.17, 0.63, metal);
+            bryla(-2.54, 0.25 + j * 0.26, k * 0.84 - 0.58, 0.03, 0.038, 0.25, 0, 5);
+          }
+        }
+      } else if (s < 0 && id !== 0 && id !== 7) {
+        bryla(-2.88, 1.39, -0.78, 0.14, 2.78, 2.98, metal);
+        for (let k = 0; k < 7; k++) bryla(-2.78, 1.52, -2 + k * 0.4, 0.07, 2.5, 0.09, 0x9a704b);
+        bryla(-2.88, 2.83, -0.78, 0.18, 0.04, 3, lampa, 1);
+      }
       bryla(s * 2.88, 0.38, 0.08, 0.14, 0.76, 4.59, metal);
       bryla(s * 2.88, 0.8, 0.13, 0.17, 0.035, 4.48, 0, 5);
       bryla(s * 1.29, 0.45, -1.19, 0.17, 0.9, 0.89, metal);
       bryla(s * 1.3, 0.15, -1.19, 0.18, 0.08, 0.9, 0, 5);
+      if (id === 5 || id === 7 || id === 11) {
+        // Regały w archiwum, czytelni i sali rozmów.
+        for (let j = 0; j < 5; j++) {
+          bryla(s * 2.13, 0.23 + j * 0.53, -1.95, 0.87, 0.055, 0.6, 0xb38c5e);
+          for (let k = 0; k < 6; k++)
+            bryla(
+              s * 2.13 - 0.32 + k * 0.127,
+              0.44 + j * 0.53,
+              -1.91,
+              0.099,
+              0.31 + 0.055 * ((j + k) % 3),
+              0.36,
+              [0x735644, 0xded1b9, 0xb98663, 0x707f84][(k + j) % 4] ?? metal,
+            );
+        }
+        continue;
+      }
+      if (id === 0 || id === 3 || id === 4) {
+        for (let j = 0; j < 3; j++) ekran(s * 2.19, 0.7 + j * 0.79, -1.99, 0.79, 0.62);
+        continue;
+      }
       bryla(s * 2.12, 1.33, -1.79, 0.73, 2.66, 0.75, noc);
       for (let j = 0; j < 8; j++) {
+        if (id === 10) {
+          bryla(s * 2.12, 0.23 + j * 0.315, -1.39, 0.66, 0.295, 0.07, stal);
+          bryla(s * 2.12, 0.23 + j * 0.315, -1.32, 0.16, 0.06, 0.05, lampa, 1);
+          continue;
+        }
         bryla(s * 2.12, 0.23 + j * 0.315, -1.39, 0.64, 0.25, 0.07, metal);
         bryla(
           s * 2.12 - 0.14,
@@ -258,7 +343,16 @@ function geometria(gl: WebGL2RenderingContext) {
         bryla(s * 2.12 + 0.22, 0.24 + j * 0.315, -1.34, 0.052, 0.05, 0.03, 0, 5);
       }
     }
-    ekran(0, 2.13, -2.13, 3.22, 1.42);
+    if (id % 3 === 0) ekran(0, 2.13, -2.13, 3.22, 1.48);
+    else if (id % 3 === 1) for (const i of [-1, 1]) ekran(i * 0.83, 2.13, -2.13, 1.49, 1.38);
+    else {
+      ekran(-0.55, 2.13, -2.13, 2.07, 1.46);
+      for (const i of [-1, 1]) ekran(1.12, 2.13 + i * 0.4, -2.13, 0.92, 0.65);
+    }
+    for (const x of [-1, 1]) {
+      bryla(x * 0.97, 0.9, -0.76, 0.18, 0.22, 0.19, 0xfadeba);
+      bryla(x * 1.56, 1.1, -0.98, 0.12, 0.19, 0.13, 0xf3e8d5);
+    }
     bryla(0, 0.93, -1.1, 3.42, 0.16, 1.16, 0xa87347);
     bryla(0, 0.82, -0.54, 3.38, 0.037, 0.05, lampa, 1);
     for (const s of [-1, 0, 1]) {
@@ -267,34 +361,44 @@ function geometria(gl: WebGL2RenderingContext) {
       bryla(s * 1.04, 1.03, -0.72, 0.55, 0.04, 0.18, noc);
     }
     kwiat(id % 2 ? -2.31 : 2.31, 0.47);
-    // Robot, stopy i ręce mają oddzielne fazy chodu.
-
-    bryla(0, 0.52, 0, 0.5, 0.49, 0.39, 0, 4, 1);
-    bryla(0, 1, 0, 0.77, 0.62, 0.61, 0, 4, 1);
-    bryla(0, 1, 0.31, 0.65, 0.38, 0.05, noc, 6, 1);
-    bryla(0, 0.53, 0.2, 0.33, 0.15, 0.04, noc, 6, 1);
-    bryla(0, 1.42, 0, 0.045, 0.23, 0.045, stal, 0, 1);
-    bryla(0, 1.56, 0, 0.105, 0.105, 0.105, 0, 5, 1);
-    for (const s of [-1, 1]) {
-      bryla(s * 0.137, 1.015, 0.346, 0.085, 0.17, 0.025, 0, 5, 6);
-      bryla(s * 0.159, 0.19, 0.026, 0.19, 0.28, 0.33, metal, 0, s === 1 ? 2 : 3);
-      bryla(s * 0.36, 0.51, 0, 0.16, 0.36, 0.26, 0, 4, s === 1 ? 4 : 5);
+    // Sylwetki w skali makiety. Kanał dziesiątek oznacza stanowisko,
+    // jednostki opisują korpus, nogi, ręce i głowę.
+    for (let a = 0; a < 3; a++) {
+      const part = a * 10,
+        kurtka = [0xe48a43, 0xcac8bf, 0x5a8b93][(id + a) % 3] ?? stal;
+      const twarz = a === 2 ? 0x9f6348 : 0xe9ad87;
+      const wlosy = a === 1 ? 0x915634 : 0x281d19;
+      bryla(0, 0.68, 0, 0.32, 0.46, 0.21, kurtka, 0, part + 1);
+      bryla(0, 0.88, 0, 0.35, 0.09, 0.23, kurtka, 0, part + 1);
+      bryla(0, 1.055, 0.01, 0.25, 0.27, 0.236, twarz, 0, part + 6);
+      bryla(0, 1.18, 0, 0.283, 0.105, 0.263, wlosy, 0, part + 6);
+      bryla(0, 1.073, -0.094, 0.268, 0.19, 0.093, wlosy, 0, part + 6);
+      if (a === 1) bryla(0, 1.128, -0.17, 0.17, 0.15, 0.11, wlosy, 0, part + 6);
+      for (const dir of [-1, 1]) {
+        const j = dir === 1 ? 0 : 1;
+        bryla(dir * 0.084, 0.28, 0, 0.134, 0.45, 0.158, metal, 0, part + 2 + j);
+        bryla(dir * 0.084, 0.058, 0.018, 0.139, 0.095, 0.205, noc, 0, part + 2 + j);
+        bryla(dir * 0.212, 0.72, 0, 0.099, 0.33, 0.142, kurtka, 0, part + 4 + j);
+        bryla(dir * 0.212, 0.51, 0.026, 0.088, 0.11, 0.107, twarz, 0, part + 4 + j);
+      }
     }
     for (let j = 0; j <= id; j++) bryla((j - id * 0.5) * 0.24, -0.48, 2.44, 0.13, 0.15, 0.05, 0, 5);
   }
-  id = -1;
-  bryla(0, -0.32, 0, 5.91, 0.56, 4.87, metal);
-  bryla(0, -0.02, 0, 5.95, 0.09, 4.9, stal, 3);
-  for (let i = 0; i < 32; i++) {
-    const a = (i * Math.PI) / 16;
-    bryla(Math.cos(a) * 1.67, 0.12, Math.sin(a) * 1.67, 0.24, 0.2, 0.24, metal);
-    bryla(Math.cos(a) * 1.67, 0.24, Math.sin(a) * 1.67, 0.14, 0.04, 0.14, 0, 5);
-  }
-  for (let i = 0; i < 210; i++) {
-    const a = i * 2.4,
-      h = 1 - (2 * i) / 210,
-      r = Math.sqrt(1 - h * h);
-    bryla(Math.cos(a) * r, 1.68 + h, Math.sin(a) * r, 0.055, 0.055, 0.055, 0, 8);
+  if (nr === undefined) {
+    id = -1;
+    bryla(0, -0.32, 0, 5.91, 0.56, 4.87, metal);
+    bryla(0, -0.02, 0, 5.95, 0.09, 4.9, stal, 3);
+    for (let i = 0; i < 32; i++) {
+      const a = (i * Math.PI) / 16;
+      bryla(Math.cos(a) * 1.67, 0.12, Math.sin(a) * 1.67, 0.24, 0.2, 0.24, metal);
+      bryla(Math.cos(a) * 1.67, 0.24, Math.sin(a) * 1.67, 0.14, 0.04, 0.14, 0, 5);
+    }
+    for (let i = 0; i < 210; i++) {
+      const a = i * 2.4,
+        h = 1 - (2 * i) / 210,
+        r = Math.sqrt(1 - h * h);
+      bryla(Math.cos(a) * r, 1.68 + h, Math.sin(a) * r, 0.055, 0.055, 0.055, 0, 8);
+    }
   }
   const bufor = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, bufor);
