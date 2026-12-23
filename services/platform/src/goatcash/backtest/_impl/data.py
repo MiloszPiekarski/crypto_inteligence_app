@@ -26,7 +26,10 @@ dostaje `statement_timeout` = pozostały czas (najwyżej 5 s); po przekroczeniu
 
 from __future__ import annotations
 
+import contextlib
 import math
+import os
+import socket
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -45,6 +48,7 @@ from goatcash.features.api import InMemoryRefSource, Pair, RefBar, RefCandleSour
 from goatcash.marketdata.api import HOUR_MS
 
 STATEMENT_TIMEOUT_MS = 5000
+CLIENT_MARGIN_S = 1.0  # zapas strażnika ponad limit zapytania (zgłoszenie #464)
 
 CANDLES_SQL: LiteralString = """
 SELECT r.ts, r.open, r.high, r.low, r.close, r.volume, r.ingested_at
@@ -172,12 +176,38 @@ class _Bounded:
         ]
 
 
+def _shutdown_socket(conn: psycopg.Connection[Any]) -> None:
+    """Zamyka gniazdo połączenia z innego wątku: oczekiwanie na odpowiedź serwera kończy się
+    `OperationalError` (zgłoszenie #464)."""
+    try:
+        sock = socket.socket(fileno=os.dup(conn.pgconn.socket))
+    except (OSError, psycopg.Error):
+        return
+    with contextlib.suppress(OSError), sock:
+        sock.shutdown(socket.SHUT_RDWR)
+
+
 class _Session:
     """Jedno połączenie (autocommit, tylko do odczytu, limit zapytania 5 s), zapytania
-    szeregowane blokadą, połączenie odtwarzane po zerwaniu."""
+    szeregowane blokadą, połączenie odtwarzane po zerwaniu.
 
-    def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
+    Limit po stronie klienta (zgłoszenie #464, test degradacji E15-6): `statement_timeout`
+    liczy serwer, więc przy wiszącym połączeniu (proces bazy zamrożony, TCP potwierdzane)
+    zapytanie czekałoby bez końca, trzymając blokadę i miejsce backtestu. Strażnik
+    (`threading.Timer`) po limicie zapytania + `CLIENT_MARGIN_S` zamyka gniazdo; zapytanie
+    kończy się `BacktestTimeoutError` (503), połączenie jest odtwarzane przy następnym."""
+
+    def __init__(
+        self,
+        connect: Callable[[], psycopg.Connection[Any]],
+        abort: Callable[[psycopg.Connection[Any]], None] = _shutdown_socket,
+        connect_timed: Callable[[int], psycopg.Connection[Any]] | None = None,
+    ) -> None:
         self.connect = connect
+        self.abort = abort
+        # połączenie z `connect_timeout` = pozostały czas backtestu (uwaga rozmowy 03, #465:
+        # po przerwaniu zawieszonego połączenia nowe łączyłoby się z serwerem jeszcze 5 s)
+        self.connect_timed = connect_timed
         self.conn: psycopg.Connection[Any] | None = None
         self.lock = threading.Lock()
 
@@ -193,6 +223,15 @@ class _Session:
         elif not self.lock.acquire(timeout=max(0.0, deadline - clock())):
             raise BacktestTimeoutError("backtest przekroczył limit czasu (czekanie na bazę)")
         try:
+            if self.conn is None or self.conn.closed or self.conn.broken:
+                left_s = None if deadline is None else deadline - clock()
+                if left_s is not None and left_s <= 0:
+                    raise BacktestTimeoutError("backtest przekroczył limit czasu")
+                if left_s is not None and self.connect_timed is not None:
+                    # libpq przyjmuje najmniej 2 s; całość i tak pilnuje limit poniżej
+                    self.conn = self.connect_timed(max(2, min(5, math.ceil(left_s))))
+                else:
+                    self.conn = self.connect()
             timeout_ms = STATEMENT_TIMEOUT_MS
             if deadline is not None:
                 left_ms = math.floor((deadline - clock()) * 1000)
@@ -210,6 +249,15 @@ class _Session:
             self.conn = self.connect()
         conn = self.conn
         shorter = timeout_ms < STATEMENT_TIMEOUT_MS
+        fired = threading.Event()
+
+        def watchdog() -> None:
+            fired.set()
+            self.abort(conn)
+
+        timer = threading.Timer(timeout_ms / 1000 + CLIENT_MARGIN_S, watchdog)
+        timer.daemon = True
+        timer.start()
         try:
             if shorter:
                 conn.execute(SET_TIMEOUT_SQL, (str(timeout_ms),))
@@ -224,7 +272,15 @@ class _Session:
             raise  # limit czasu zapytania: bez ponowienia
         except psycopg.OperationalError:
             self.conn = None
+            if fired.is_set():  # wiszące połączenie zamknięte przez strażnika
+                with contextlib.suppress(psycopg.Error):
+                    conn.close()
+                raise BacktestTimeoutError(
+                    "baza nie odpowiada (limit po stronie klienta)"
+                ) from None
             raise
+        finally:
+            timer.cancel()
 
     def close(self) -> None:
         with self.lock:
@@ -253,11 +309,11 @@ class PostgresBacktestData:
     def from_url(cls, url: str) -> PostgresBacktestData:
         dsn = url.replace("postgresql+psycopg://", "postgresql://", 1)
 
-        def connect() -> psycopg.Connection[Any]:
+        def connect_timed(timeout_s: int) -> psycopg.Connection[Any]:
             return psycopg.connect(
                 dsn,
                 autocommit=True,
-                connect_timeout=5,
+                connect_timeout=timeout_s,
                 # bez przygotowanych zapytań: plan zawsze dla konkretnych granic czasu, więc
                 # Timescale pomija fragmenty spoza zakresu (plan ogólny skanuje wszystkie;
                 # psycopg przygotowuje zapytanie po 5 wykonaniach; drugi audyt E11, U11)
@@ -266,7 +322,10 @@ class PostgresBacktestData:
                 f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
 
-        return cls(connect)
+        return cls(
+            lambda: connect_timed(5),
+            session=_Session(lambda: connect_timed(5), connect_timed=connect_timed),
+        )
 
     def until(self, deadline: float) -> PostgresBacktestData:
         return PostgresBacktestData(

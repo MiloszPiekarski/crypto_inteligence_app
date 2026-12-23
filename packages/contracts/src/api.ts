@@ -146,6 +146,233 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/alerts/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kanały powiadomień
+         * @description Kanały użytkownika (adresy zamaskowane), z informacją o wyłączeniu i jego powodzie.
+         */
+        get: operations["listAlertChannels"];
+        put?: never;
+        /**
+         * Nowy kanał powiadomień: e-mail konta albo Web Push
+         * @description E-mail: adres konta (nie z zapytania), zweryfikowany tylko wtedy, gdy adres konta jest
+         *     potwierdzony. Web Push: adres subskrypcji tylko HTTPS do znanej usługi push (inaczej 422).
+         *     Ponowne dodanie tego samego adresu nie tworzy drugiego kanału (zmienia tylko język).
+         */
+        post: operations["createAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/channels/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Usunięcie kanału powiadomień
+         * @description Usuwa kanał razem z oczekującymi wysyłkami.
+         */
+        delete: operations["deleteAlertChannel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/channels/{channel_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ponowne włączenie wyłączonego kanału
+         * @description Zeruje wyłączenie, jego powód i licznik kolejnych błędów kanału.
+         */
+        post: operations["enableAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Skrzynka alertów w aplikacji
+         * @description Alerty użytkownika od najnowszego, treść w języku profilu.
+         */
+        get: operations["getAlertInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/inbox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oznaczenie alertów jako przeczytane
+         * @description Oznacza podane alerty (albo wszystkie) jako przeczytane; cudze identyfikatory nic nie
+         *     zmieniają.
+         */
+        post: operations["markAlertsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reguły alertów
+         * @description Reguły alertów zalogowanego użytkownika.
+         */
+        get: operations["listAlertRules"];
+        put?: never;
+        /**
+         * Nowa reguła alertu (najwyżej 100 na konto)
+         * @description Zapisuje regułę po walidacji warunku (typy: cena, poziom, reżim, odwrócenie oceny,
+         *     Indeks Gotowości, niezgoda agentów, anomalia, news, depeg); `Location` wskazuje regułę.
+         */
+        post: operations["createAlertRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Usunięcie reguły alertu
+         * @description Usuwa regułę razem z jej stanem i zdarzeniami.
+         */
+        delete: operations["deleteAlertRule"];
+        options?: never;
+        head?: never;
+        /**
+         * Zmiana reguły alertu (aktywna, warunek, wyciszenie)
+         * @description Zmienia podane pola reguły; zmiana warunku zeruje jej stan (histereza, ostatni reżim).
+         */
+        patch: operations["patchAlertRule"];
+        trace?: never;
+    };
+    "/v1/alerts/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ustawienia powiadomień
+         * @description Ciche godziny, limit na godzinę i podsumowanie dzienne (domyślne, gdy brak zapisu).
+         */
+        get: operations["getAlertSettings"];
+        /**
+         * Zapis ustawień powiadomień
+         * @description Zastępuje ustawienia powiadomień użytkownika.
+         */
+        put: operations["putAlertSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/telegram/link-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Jednorazowy kod powiązania czatu Telegrama (10 min)
+         * @description Kod do komendy `/start <kod>` w bocie GoatCash (w bazie tylko jego skrót); najwyżej
+         *     5 aktywnych kodów naraz.
+         */
+        post: operations["createTelegramLinkCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sprawdzenie linku wypisania z e-maili (bez zmian)
+         * @description Sprawdza token i mówi, czy kanał jest już wypisany; niczego nie zmienia (skanery linków
+         *     w poczcie otwierają adresy z e-maili).
+         */
+        get: operations["checkUnsubscribe"];
+        put?: never;
+        /**
+         * Wypisanie z alertów e-mail jednym kliknięciem (RFC 8058)
+         * @description Wyłącza kanał e-mail wskazany tokenem (powód „wypisany”); ponowne włączenie tylko
+         *     z konta (`POST /v1/alerts/channels/{id}/enable`).
+         */
+        post: operations["unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assets": {
         parameters: {
             query?: never;
@@ -420,14 +647,36 @@ export interface paths {
         put?: never;
         /**
          * Backtest strategii
-         * @description Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny
-         *     łącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
+         * @description Backtest strategii DSL (kup i trzymaj, przecięcie EMA, RSI, próg oceny łącznej E9,
+         *     rebalans; wyjścia SL, TP, trailing stop, limit czasu; wielkość pozycji; limity; pozycje
+         *     krótkie) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
          *     następnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503
          *     z `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)
          *     per użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik
          *     historyczny w formie informacyjnej; to nie jest porada inwestycyjna.
          */
         post: operations["runBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backtests/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest strategii: eksport CSV
+         * @description Ten sam backtest co `POST /v1/backtests` (te same limity), wynik jako CSV (UTF-8,
+         *     separator przecinek, liczby w zapisie Pythona). To nie jest porada inwestycyjna.
+         */
+        post: operations["exportBacktestCsv"];
         delete?: never;
         options?: never;
         head?: never;
@@ -784,6 +1033,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/strategies/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Szablony strategii
+         * @description Szablony strategii DSL do `POST /v1/backtests`: 5 strategii referencyjnych i przykłady
+         *     łączenia bloków. Parametry to punkt startu do prób, nie rekomendacja.
+         */
+        get: operations["listStrategyTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/strategy-drafts": {
         parameters: {
             query?: never;
@@ -981,6 +1251,76 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** AlertRule */
+        AlertRule: {
+            /** Active */
+            active: boolean;
+            /** Asset */
+            asset: string | null;
+            /** Condition */
+            condition: {
+                [key: string]: unknown;
+            };
+            /** Cooldown S */
+            cooldown_s: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Description
+             * @description opis reguły po polsku
+             */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AlertRuleList */
+        AlertRuleList: {
+            /** Items */
+            items: components["schemas"]["AlertRule"][];
+        };
+        /**
+         * AlertSettingsBody
+         * @description Ustawienia powiadomień: ciche godziny (pełne godziny w strefie użytkownika, obie albo
+         *     żadna), limit alertów na godzinę i podsumowanie dzienne.
+         */
+        AlertSettingsBody: {
+            /**
+             * Digest
+             * @default false
+             */
+            digest: boolean;
+            /**
+             * Digest Hour
+             * @default 7
+             */
+            digest_hour: number;
+            /**
+             * Hourly Limit
+             * @default 10
+             */
+            hourly_limit: number;
+            /** Quiet From */
+            quiet_from?: number | null;
+            /** Quiet To */
+            quiet_to?: number | null;
+            /**
+             * Timezone
+             * @description strefa IANA
+             * @default Europe/Warsaw
+             */
+            timezone: string;
+        };
         /**
          * Assessment
          * @description Ocena aktywa po fuzji dowodów agentów (E9): kierunek, scenariusze, ryzyko, komunikaty.
@@ -1066,6 +1406,13 @@ export interface components {
          *     zamknięta przy `p_up ≤ exit_below` albo przy braku aktualnej oceny.
          */
         AssessmentThreshold: {
+            /**
+             * Direction
+             * @description kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)
+             * @default long
+             * @enum {string}
+             */
+            direction: "long" | "short" | "long_short";
             /**
              * Enter Above
              * @description próg wejścia na `p_up` oceny
@@ -1253,8 +1600,10 @@ export interface components {
              * @enum {string}
              */
             equity_resolution: "1h" | "1d";
+            exits: components["schemas"]["Exits"];
             /** Initial Capital */
             initial_capital: number;
+            limits: components["schemas"]["Limits"];
             /**
              * Notes
              * @description uwagi do wyniku (język opisowy)
@@ -1265,14 +1614,21 @@ export interface components {
              * @example BTC
              */
             quote: string;
+            /**
+             * Regimes
+             * @description wyniki per reżim rynku (E11-8)
+             */
+            regimes: components["schemas"]["BacktestRegime"][];
             result: components["schemas"]["BacktestRun"];
+            /** Sizing */
+            sizing: (components["schemas"]["FixedFraction"] | components["schemas"]["VolatilityTarget"] | components["schemas"]["FixedRisk"]) | null;
             /**
              * Start
              * Format: date-time
              */
             start: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /** BacktestCoverage */
         BacktestCoverage: {
@@ -1300,6 +1656,16 @@ export interface components {
              * @description decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną bez `p_up` (tylko strategia oceny E9)
              */
             decisions_without_assessment: number | null;
+            /**
+             * Entries Without Size
+             * @description sygnały wejścia pominięte: za krótka historia zmienności (sizing)
+             */
+            entries_without_size: number;
+            /**
+             * Halted At
+             * @description chwila wyłącznika obsunięcia albo likwidacji (potem bez transakcji)
+             */
+            halted_at: string | null;
             /**
              * History Bars
              * @description świece przed startem (rozgrzewka wskaźników)
@@ -1354,6 +1720,43 @@ export interface components {
             win_rate: number | null;
         };
         /**
+         * BacktestRegime
+         * @description Wynik w reżimie rynku (reguła: średnia 200 h i jej zmiana w 24 h, z danych sprzed
+         *     decyzji; opis w dokumentacji API).
+         */
+        BacktestRegime: {
+            /**
+             * Benchmark Return
+             * @description zwrot złożony kup-i-trzymaj w tych godzinach
+             */
+            benchmark_return: number;
+            /**
+             * Hours
+             * @description godziny testu w tym reżimie
+             */
+            hours: number;
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "wzrostowy" | "spadkowy" | "boczny" | "brak_historii";
+            /**
+             * Strategy Return
+             * @description zwrot złożony strategii w tych godzinach
+             */
+            strategy_return: number;
+            /**
+             * Trades
+             * @description transakcje otwarte w tym reżimie
+             */
+            trades: number;
+            /**
+             * Win Rate
+             * @description trafność tych transakcji; null bez transakcji
+             */
+            win_rate: number | null;
+        };
+        /**
          * BacktestRequest
          * @description Backtest jednej strategii na świecach 1 h aktywa w zakresie [start, end).
          */
@@ -1372,12 +1775,21 @@ export interface components {
              * @example 2025-07-01T00:00:00Z
              */
             end: string;
+            /** @description wyjścia: SL, TP, trailing stop, limit czasu (E11, pełny DSL) */
+            exits?: components["schemas"]["Exits"] | null;
             /**
              * Initial Capital
              * @description kapitał początkowy (w walucie kwotowania)
              * @default 10000
              */
             initial_capital: number;
+            /** @description limity: maks. ekspozycja, wyłącznik obsunięcia */
+            limits?: components["schemas"]["Limits"] | null;
+            /**
+             * Sizing
+             * @description wielkość pozycji (domyślnie cały kapitał)
+             */
+            sizing?: (components["schemas"]["FixedFraction"] | components["schemas"]["VolatilityTarget"] | components["schemas"]["FixedRisk"]) | null;
             /**
              * Start
              * Format: date-time
@@ -1386,7 +1798,7 @@ export interface components {
              */
             start: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /** BacktestRun */
         BacktestRun: {
@@ -1433,7 +1845,7 @@ export interface components {
              * Exit Reason
              * @enum {string}
              */
-            exit_reason: "signal" | "stop_loss" | "take_profit" | "end_of_test";
+            exit_reason: "signal" | "stop_loss" | "take_profit" | "trailing_stop" | "time_limit" | "drawdown_stop" | "liquidation" | "end_of_test";
             /**
              * Exit Ts
              * Format: date-time
@@ -1445,11 +1857,20 @@ export interface components {
              * @description zysk netto transakcji po kosztach
              */
             pnl: number;
-            /** Quantity */
+            /**
+             * Quantity
+             * @description ilość przy otwarciu (dodatnia także dla krótkiej)
+             */
             quantity: number;
             /**
+             * Side
+             * @description pozycja długa albo krótka
+             * @enum {string}
+             */
+            side: "long" | "short";
+            /**
              * Trade Return
-             * @description zwrot netto transakcji (ułamek)
+             * @description zwrot netto transakcji (ułamek): zysk / gotówka zaangażowana (suma kupn pozycji długiej, suma sprzedaży krótkiej; bez rebalansu = wartość otwarcia)
              */
             trade_return: number;
         };
@@ -1946,6 +2367,29 @@ export interface components {
             p: number;
         };
         /**
+         * ChannelInput
+         * @description Nowy kanał: `email` (adres konta, nie z zapytania) albo `web_push` (adres subskrypcji
+         *     przeglądarki w `endpoint`). Telegram: kod powiązania (`/v1/alerts/telegram/link-code`).
+         */
+        ChannelInput: {
+            /**
+             * Endpoint
+             * @description tylko `web_push`: `PushSubscription.endpoint` (znane usługi push, HTTPS)
+             */
+            endpoint?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "email" | "web_push";
+            /**
+             * Language
+             * @default pl
+             * @enum {string}
+             */
+            language: "pl" | "en";
+        };
+        /**
          * ChatAnswer
          * @description Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7).
          */
@@ -1955,6 +2399,11 @@ export interface components {
              * @description tekst odpowiedzi, odmowy albo komunikatu
              */
             answer: string;
+            /**
+             * Context
+             * @description token pamięci rozmowy do odesłania z następnym pytaniem (ostatnie 3 tury, ważny 30 min); null: pamięć rozmów wyłączona
+             */
+            context?: string | null;
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
@@ -2007,9 +2456,15 @@ export interface components {
         };
         /**
          * ChatQuestion
-         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).
+         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane,
+         *     poprzednie tury wraca klient w podpisanym tokenie `context`).
          */
         ChatQuestion: {
+            /**
+             * Context
+             * @description token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. Podpisany przez serwer, ważny 30 min, tylko dla tego konta; serwer go nie zapisuje
+             */
+            context?: string | null;
             /**
              * Question
              * @description pytanie po polsku
@@ -2363,6 +2818,13 @@ export interface components {
          */
         EmaCross: {
             /**
+             * Direction
+             * @description kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)
+             * @default long
+             * @enum {string}
+             */
+            direction: "long" | "short" | "long_short";
+            /**
              * Fast
              * @description okres szybkiej EMA (świece 1 h)
              * @default 12
@@ -2460,6 +2922,68 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "invalidated" | "expired" | "settled";
+        };
+        /**
+         * Exits
+         * @description Wyjścia z pozycji (poza sygnałem strategii): poziomy od ceny otwarcia świecy wejścia,
+         *     sprawdzane na high/low od świecy wejścia, najpierw strata (konserwatywnie).
+         */
+        Exits: {
+            /**
+             * Max Hold Hours
+             * @description limit czasu trzymania: wyjście na otwarciu świecy po tylu godzinach
+             */
+            max_hold_hours?: number | null;
+            /**
+             * Stop Loss
+             * @description stały SL: ułamek ceny wejścia (0,05 = 5%)
+             */
+            stop_loss?: number | null;
+            /**
+             * Take Profit
+             * @description stały TP: ułamek ceny wejścia (0,1 = 10%)
+             */
+            take_profit?: number | null;
+            /**
+             * Trailing Stop
+             * @description trailing stop: ułamek od najkorzystniejszej ceny od wejścia
+             */
+            trailing_stop?: number | null;
+        };
+        /**
+         * FixedFraction
+         * @description Stały ułamek kapitału na pozycję (1 = cały kapitał, jak w ścieżce pracy).
+         */
+        FixedFraction: {
+            /**
+             * Fraction
+             * @description ułamek kapitału na pozycję
+             * @default 1
+             */
+            fraction: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fixed_fraction";
+        };
+        /**
+         * FixedRisk
+         * @description Stałe ryzyko: ułamek = `risk` / SL (przy SL traci się ok. `risk` kapitału); wymaga
+         *     stałego SL w `exits`.
+         */
+        FixedRisk: {
+            /**
+             * Risk
+             * @description ułamek kapitału tracony przy SL (0,01 = 1%)
+             * @default 0.01
+             */
+            risk: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fixed_risk";
         };
         /**
          * ForecastExplanation
@@ -2764,6 +3288,57 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** Inbox */
+        Inbox: {
+            /** Items */
+            items: components["schemas"]["InboxEntry"][];
+            /**
+             * Next Before
+             * @description `before` następnej strony (najwyżej 100 na stronę)
+             */
+            next_before: number | null;
+        };
+        /** InboxEntry */
+        InboxEntry: {
+            /** Body */
+            body: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rule" | "group" | "digest" | "system";
+            /** Link */
+            link: string | null;
+            /** Read At */
+            read_at: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Triggered At
+             * Format: date-time
+             */
+            triggered_at: string;
+        };
+        /**
+         * InboxReadInput
+         * @description Oznaczenie jako przeczytane: lista identyfikatorów albo `all: true`.
+         */
+        InboxReadInput: {
+            /**
+             * All
+             * @default false
+             */
+            all: boolean;
+            /** Ids */
+            ids?: number[] | null;
+        };
+        /** InboxReadResult */
+        InboxReadResult: {
+            /** Updated */
+            updated: number;
+        };
         /**
          * IndicatorPoint
          * @description Wskaźniki jednej świecy; null = brak wartości (rozgrzewka albo świeca po luce).
@@ -2823,6 +3398,25 @@ export interface components {
              * @description liczba świec przed pierwszą zwróconą, użytych do rozgrzewki
              */
             warmup: number;
+        };
+        /**
+         * Limits
+         * @description Limity ryzyka: maks. ekspozycja (|wartość pozycji| / kapitał przy wejściu, bez dźwigni)
+         *     i wyłącznik: po obsunięciu kapitału o `max_drawdown_stop` pozycja jest zamykana i backtest
+         *     nie otwiera nowych.
+         */
+        Limits: {
+            /**
+             * Max Drawdown Stop
+             * @description wyłącznik przy obsunięciu kapitału (ułamek)
+             */
+            max_drawdown_stop?: number | null;
+            /**
+             * Max Exposure
+             * @description maks. ekspozycja (ułamek)
+             * @default 1
+             */
+            max_exposure: number;
         };
         /**
          * MacroEventOut
@@ -3014,6 +3608,45 @@ export interface components {
             evidence: string[];
             /** Text */
             text: string;
+        };
+        /** NotificationChannel */
+        NotificationChannel: {
+            /**
+             * Address
+             * @description adres zamaskowany (e-mail, Telegram) albo host usługi push
+             */
+            address: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Disabled */
+            disabled: boolean;
+            /** Disabled Reason */
+            disabled_reason: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "email" | "telegram" | "web_push";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "pl" | "en";
+            /** Verified */
+            verified: boolean;
+        };
+        /** NotificationChannelList */
+        NotificationChannelList: {
+            /** Items */
+            items: components["schemas"]["NotificationChannel"][];
         };
         /** OnchainHolder */
         OnchainHolder: {
@@ -3548,6 +4181,36 @@ export interface components {
              */
             threshold_annual: number;
         };
+        /**
+         * Rebalance
+         * @description Rebalans do stałego udziału aktywa w kapitale (reszta w walucie kwotowania) co
+         *     `every_hours` godzin, tylko gdy udział odbiega od celu o więcej niż `band`.
+         */
+        Rebalance: {
+            /**
+             * Band
+             * @description tolerancja: rebalans przy |udział − cel| > band
+             * @default 0
+             */
+            band: number;
+            /**
+             * Every Hours
+             * @description odstęp rebalansu (godziny)
+             * @default 168
+             */
+            every_hours: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rebalance";
+            /**
+             * Weight
+             * @description docelowy udział aktywa w kapitale (ułamek)
+             * @default 0.5
+             */
+            weight: number;
+        };
         /** RegimeMetrics */
         RegimeMetrics: {
             /** Brier */
@@ -3604,6 +4267,91 @@ export interface components {
              */
             role: "user" | "pro_tester";
         };
+        /**
+         * Rsi
+         * @description RSI Wildera (jak cecha `rsi` w `fs-1p`, TA-Lib): RSI ≤ `oversold` → pozycja długa,
+         *     RSI ≥ `overbought` → wyjście (przy `short` i `long_short` pozycja krótka); pomiędzy
+         *     progami bez zmiany.
+         */
+        Rsi: {
+            /**
+             * Direction
+             * @description kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)
+             * @default long
+             * @enum {string}
+             */
+            direction: "long" | "short" | "long_short";
+            /**
+             * Overbought
+             * @description próg wykupienia (RSI)
+             * @default 70
+             */
+            overbought: number;
+            /**
+             * Oversold
+             * @description próg wyprzedania (RSI)
+             * @default 30
+             */
+            oversold: number;
+            /**
+             * Period
+             * @description okres RSI
+             * @default 14
+             */
+            period: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rsi";
+        };
+        /** RuleInput */
+        RuleInput: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Asset
+             * @description symbol aktywa (np. BTC); null tylko dla reguły `news` (cała watchlista)
+             */
+            asset?: string | null;
+            /**
+             * Condition
+             * @description warunek reguły: obiekt z polem `type` (price, level, regime, flip, index, disagreement, anomaly, news, depeg) i polami typu, np. {"type": "price", "op": "above", "value": 100000}
+             */
+            condition: {
+                [key: string]: unknown;
+            };
+            /**
+             * Cooldown S
+             * @description okres wyciszenia po odpaleniu w sekundach (60 s – 7 dni)
+             * @default 3600
+             */
+            cooldown_s: number;
+        };
+        /**
+         * RulePatch
+         * @description Zmiana reguły: tylko podane pola (`null` niedozwolone). Zmiana warunku zeruje stan
+         *     reguły (histereza zaczyna od nowa).
+         */
+        RulePatch: {
+            /** Active */
+            active?: boolean | null;
+            /**
+             * Condition
+             * @description warunek reguły: obiekt z polem `type` (price, level, regime, flip, index, disagreement, anomaly, news, depeg) i polami typu, np. {"type": "price", "op": "above", "value": 100000}
+             */
+            condition?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Cooldown S
+             * @description sekundy
+             */
+            cooldown_s?: number | null;
+        };
         /** SavedStrategy */
         SavedStrategy: {
             costs: components["schemas"]["Costs"];
@@ -3624,7 +4372,7 @@ export interface components {
              */
             name: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /**
          * SavedStrategyInput
@@ -3639,7 +4387,7 @@ export interface components {
              */
             name: string;
             /** Strategy */
-            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
         /** SavedStrategyList */
         SavedStrategyList: {
@@ -4106,6 +4854,60 @@ export interface components {
              */
             sentence: string;
         };
+        /**
+         * StrategyTemplate
+         * @description Szablon strategii DSL do `POST /v1/backtests` (E11-9).
+         */
+        StrategyTemplate: {
+            /**
+             * Description
+             * @description opis zasad strategii (język opisowy)
+             */
+            description: string;
+            exits: components["schemas"]["Exits"] | null;
+            /**
+             * Id
+             * @description stały identyfikator szablonu
+             */
+            id: string;
+            limits: components["schemas"]["Limits"] | null;
+            /** Name */
+            name: string;
+            /**
+             * Reference
+             * @description jedna z 5 strategii referencyjnych bramki G11
+             */
+            reference: boolean;
+            /** Sizing */
+            sizing: (components["schemas"]["FixedFraction"] | components["schemas"]["VolatilityTarget"] | components["schemas"]["FixedRisk"]) | null;
+            /** Strategy */
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
+        };
+        /** StrategyTemplates */
+        StrategyTemplates: {
+            /** Disclaimer */
+            disclaimer: string;
+            /** Templates */
+            templates: components["schemas"]["StrategyTemplate"][];
+        };
+        /** TelegramLinkCode */
+        TelegramLinkCode: {
+            /**
+             * Code
+             * @description jednorazowy kod do komendy `/start <kod>` w bocie
+             */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Link
+             * @description link do bota z kodem; null: bot nieskonfigurowany
+             */
+            link: string | null;
+        };
         /** TouchChance */
         TouchChance: {
             /**
@@ -4229,6 +5031,14 @@ export interface components {
              */
             type_status: "testowy" | "potwierdzony";
         };
+        /** UnsubscribeResult */
+        UnsubscribeResult: {
+            /**
+             * Unsubscribed
+             * @description kanał e-mail wyłączony (wypisany)
+             */
+            unsubscribed: boolean;
+        };
         /**
          * VolatilityForecast
          * @description Prognoza wahań na dzień UTC (S27b, decyzja S47): czy zakres ceny (najwyższa do
@@ -4307,6 +5117,37 @@ export interface components {
              * @enum {string}
              */
             status: "testowy" | "potwierdzony" | "wyłączony";
+        };
+        /**
+         * VolatilityTarget
+         * @description Targetowanie zmienności: ułamek = cel / zmienność zrealizowana (log-zwroty 1 h z okna
+         *     `lookback` świec przed wejściem, annualizacja √8760), najwyżej `max_fraction`; liczony
+         *     przy wejściu i stały do wyjścia.
+         */
+        VolatilityTarget: {
+            /**
+             * Lookback
+             * @description okno zmienności (świece 1 h)
+             * @default 720
+             */
+            lookback: number;
+            /**
+             * Max Fraction
+             * @description maks. ułamek kapitału
+             * @default 1
+             */
+            max_fraction: number;
+            /**
+             * Target Volatility
+             * @description docelowa zmienność roczna (0,5 = 50%)
+             * @default 0.5
+             */
+            target_volatility: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "volatility_target";
         };
         /**
          * VolatilityTest
@@ -4860,6 +5701,1150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentMetrics"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAlertChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannelList"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannel"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    enableAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannel"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAlertInbox: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description `next_before` z poprzedniej strony */
+                before?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    markAlertsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxReadInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxReadResult"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAlertRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleList"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createAlertRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteAlertRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patchAlertRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertSettingsBody"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertSettingsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertSettingsBody"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createTelegramLinkCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramLinkCode"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    checkUnsubscribe: {
+        parameters: {
+            query: {
+                /** @description token z linku wypisania w e-mailu */
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeResult"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unsubscribe: {
+        parameters: {
+            query: {
+                /** @description token z linku wypisania w e-mailu */
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeResult"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Nie znaleziono */
@@ -5673,6 +7658,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Backtest"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportBacktestCsv: {
+        parameters: {
+            query?: {
+                /** @description trades: wszystkie transakcje z reżimem wejścia; equity: krzywa kapitału co godzinę (strategia i kup-i-trzymaj) z reżimem */
+                table?: "trades" | "equity";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestRequest"];
+            };
+        };
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             /** @description Niepoprawne zapytanie */
@@ -7049,6 +9133,35 @@ export interface operations {
             };
             /** @description Usługa chwilowo niedostępna */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStrategyTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyTemplates"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -64,11 +64,13 @@ APP = create_app(
     generator_agent=new_generator(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
     # Mózg AI (M39): pliki stanu zbierania jak z procesów stream i stream-history
     brain_status_dir=write_sample(Path(tempfile.mkdtemp(prefix="goatcash-brain-"))),
+    alert_users=ad.alert_store(ACCOUNTS),
 )
+APP.state.alerts_unsubscribe_secret = "s" * 40  # wypisanie skonfigurowane (inaczej 503)
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
-E11_OPERATIONS = {"runBacktest"}
+E11_OPERATIONS = {"runBacktest", "exportBacktestCsv", "listStrategyTemplates"}
 E12_OPERATIONS = {"listIndicators"}
 # Poprawki interfejsu 10.12.2026 (E12d): perspektywa ceny na 24 h liczona w API (decyzja D5).
 E12D_OPERATIONS = {"getOutlook"}
@@ -109,10 +111,29 @@ E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAss
 E19_SHADOW = {"getShadowMode", "getAssetVolatility", "getQuarterlyLedger"}
 # Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo
 E20_BRAIN = {"getBrainDataStatus"}
+# E13 (rozmowa 08): alerty użytkowników (reguły, kanały, kod Telegrama, ustawienia, skrzynka)
+# i wypisanie z e-maili bez logowania (losowy token: 400 albo 403, wyjątki w `api_data.validate`)
+E13_ALERTS = {
+    "listAlertRules",
+    "createAlertRule",
+    "patchAlertRule",
+    "deleteAlertRule",
+    "listAlertChannels",
+    "createAlertChannel",
+    "enableAlertChannel",
+    "deleteAlertChannel",
+    "createTelegramLinkCode",
+    "getAlertSettings",
+    "putAlertSettings",
+    "getAlertInbox",
+    "markAlertsRead",
+    "checkUnsubscribe",
+    "unsubscribe",
+}
 # E18 (rozmowa 11): skaner tokenów Solana, tylko dla zalogowanych (atrapa skanera)
 E18_ONCHAIN = {"getOnchainToken"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
-AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/onchain")
+AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/alerts", "/v1/onchain")
 ALL = (
     E6_OPERATIONS
     | E7_OPERATIONS
@@ -127,6 +148,7 @@ ALL = (
     | E19A_OPERATIONS
     | E19_SHADOW
     | E20_BRAIN
+    | E13_ALERTS
     | E18_ONCHAIN
 )
 APP.state.onchain = fake_service()
@@ -143,12 +165,15 @@ def test_api_conforms_to_openapi(case: Any) -> None:
     validate(with_token(case))
 
 
+UNSUBSCRIBE = "/v1/alerts/unsubscribe"
+
+
 def with_token(case: Any) -> Any:
     """Konto, czat i generator: ważny token świeżego użytkownika z magazynu w pamięci;
     panel administratora: token administratora."""
     if str(case.path).startswith("/v1/admin"):
         case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, ADMIN_USER))}
-    elif str(case.path).startswith(AUTH_PATHS):
+    elif str(case.path).startswith(AUTH_PATHS) and not str(case.path).startswith(UNSUBSCRIBE):
         user = f"u-st-{uuid4().hex[:12]}"
         ACCOUNTS.users.add(user)
         case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, user))}

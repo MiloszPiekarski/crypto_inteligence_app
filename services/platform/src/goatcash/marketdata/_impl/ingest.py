@@ -316,7 +316,9 @@ def instrument_report(
     end = cp.cursor_ms if cp else 0
     if first is None or cp is None:
         return InstrumentReport(exchange, symbol, None, end, 0, 0, 0, (), 0, 0.0, True)
-    start = first if since_ms is None else max(first, since_ms)
+    # początek okna wyrównany w górę do pełnej godziny (oczekiwane chwile = chwile świec)
+    aligned = None if since_ms is None else -(-since_ms // HOUR_MS) * HOUR_MS
+    start = first if aligned is None else max(first, aligned)
     span = TimeRange(start, max(start, end))
     expected = range(start, end, HOUR_MS)
     present = store.present_ts(exchange, symbol, span)

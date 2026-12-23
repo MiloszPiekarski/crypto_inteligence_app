@@ -17,6 +17,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, ClassVar, Protocol, cast
 
 import ccxt
@@ -301,4 +302,100 @@ class BybitSource(_CcxtSpotSource):
         return cast(list[object], result.get("list") or [])
 
 
-SOURCES: dict[str, type[_CcxtSpotSource]] = {"okx": OkxSource, "bybit": BybitSource}
+class BinanceSource(_CcxtSpotSource):
+    """Binance: GET /api/v3/klines (do 1000 świec, `startTime`/`endTime` włącznie; E4-1).
+
+    Wiersz `[openTime, open, high, low, close, volume, closeTime, …]` (ceny jako tekst, ta sama
+    kolejność pól co OKX i Bybit). Świeca zamknięta: `closeTime` < teraz (sprawdza też filtr
+    wspólny `ts + interval ≤ teraz`).
+    """
+
+    exchange_id = "binance"
+    page_limit = 1000
+    interval_param: ClassVar[Mapping[str, str]] = {"1h": "1h", "4h": "4h"}
+
+    def _default_client(self) -> ccxt.Exchange:
+        return ccxt.binance(
+            {"enableRateLimit": True, "options": {"fetchMarkets": {"types": ["spot"]}}}
+        )
+
+    def _fetch_page(
+        self, exchange_symbol: str, interval: str, start_ms: int, interval_ms: int
+    ) -> list[object]:
+        response = _implicit(self._client, "publicGetKlines")(
+            {
+                "symbol": exchange_symbol,
+                "interval": interval,
+                "startTime": str(start_ms),
+                "endTime": str(start_ms + self.page_limit * interval_ms - 1),
+                "limit": str(self.page_limit),
+            }
+        )
+        if not isinstance(response, list):
+            raise NormalizationError(f"binance: odpowiedź klines nie jest listą: {response!r:.200}")
+        return cast(list[object], response)
+
+
+def _decimal_text(value: object) -> object:
+    """Liczba z JSON (float albo int z ccxt) jako tekst dziesiętny bez wykładnika i bez szumu
+    binarnego (`repr` → `Decimal` → zapis stałoprzecinkowy); inne typy bez zmian (błąd
+    normalizacji zgłosi `parse_decimal`)."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, float):
+        return format(Decimal(repr(value)), "f")
+    if isinstance(value, int):
+        return str(value)
+    return value
+
+
+class CoinbaseSource(_CcxtSpotSource):
+    """Coinbase Exchange: GET /products/{id}/candles (do 300 świec; E4-1).
+
+    Wiersz `[czas s, low, high, open, close, volume]` (liczby, od najnowszej) przestawiany do
+    wspólnej kolejności `[ts ms, open, high, low, close, volume]`. Okno `start`/`end` w ISO 8601.
+    """
+
+    exchange_id = "coinbase"
+    page_limit = 300
+    interval_param: ClassVar[Mapping[str, str]] = {"1h": "3600", "4h": "14400"}
+
+    def _default_client(self) -> ccxt.Exchange:
+        return ccxt.coinbaseexchange({"enableRateLimit": True})
+
+    def _fetch_page(
+        self, exchange_symbol: str, interval: str, start_ms: int, interval_ms: int
+    ) -> list[object]:
+        from datetime import UTC, datetime  # noqa: PLC0415
+
+        def iso(ms: int) -> str:
+            return datetime.fromtimestamp(ms / 1000, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        response = _implicit(self._client, "publicGetProductsIdCandles")(
+            {
+                "id": exchange_symbol,
+                "granularity": interval,
+                "start": iso(start_ms),
+                "end": iso(start_ms + (self.page_limit - 1) * interval_ms),
+            }
+        )
+        if not isinstance(response, list):
+            raise NormalizationError(f"coinbase: odpowiedź nie jest listą: {response!r:.200}")
+        rows: list[object] = []
+        for raw in cast(list[object], response):
+            r = cast(Sequence[object], raw)
+            if len(r) < 6:  # noqa: PLR2004
+                raise NormalizationError(f"coinbase: wiersz świecy ma {len(r)} pól")
+            seconds = r[0]
+            if not isinstance(seconds, int):
+                raise NormalizationError(f"coinbase: czas świecy {seconds!r}")
+            rows.append([seconds * 1000, *(_decimal_text(r[i]) for i in (3, 2, 1, 4, 5))])
+        return rows
+
+
+SOURCES: dict[str, type[_CcxtSpotSource]] = {
+    "okx": OkxSource,
+    "bybit": BybitSource,
+    "binance": BinanceSource,
+    "coinbase": CoinbaseSource,
+}

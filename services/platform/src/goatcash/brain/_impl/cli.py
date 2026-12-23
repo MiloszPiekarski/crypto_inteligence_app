@@ -35,7 +35,7 @@ import polars as pl
 
 from goatcash.backtest.api import Trial, TrialRegistry, code_hash, module_sources, run_trial
 from goatcash.brain._impl.evidence import holm_decisions
-from goatcash.brain._impl.scanners import FAMILIES, ScanParams, scan
+from goatcash.brain._impl.scanners import FAMILIES, ScanParams, scan_all
 from goatcash.brain._impl.study import (
     StudyConfig,
     decision_dict,
@@ -163,7 +163,7 @@ def study_pair(  # noqa: PLR0913, PLR0917
                 }
                 continue
         if cands is None:
-            cands = scan(frame, perp=perp, funding=funding, params=params)
+            cands = scan_all(frame, perp=perp, funding=funding, params=params)
         cfg = StudyConfig(
             family=family,
             t_calib=t_calib,
@@ -241,6 +241,7 @@ def render(report: dict[str, Any]) -> str:
                     f"{_fmt(g['level'])} | {'tak' if g['rejected'] else 'nie'} | "
                     f"{_fmt(g['lower_r'])} |"
                 )
+    lines += cost_floor_lines(report)
     lines += [
         "",
         "Brak przewagi raportujemy tak samo jak przewagę; karty A/B tylko dla rodziny, która "
@@ -248,6 +249,31 @@ def render(report: dict[str, Any]) -> str:
         "zmienności z pokryciem warunkowym: wersja JSON (`--json`) i plik w `--out-dir`.",
     ]
     return "\n".join(lines)
+
+
+def cost_floor_lines(report: dict[str, Any]) -> list[str]:
+    """Ilu kandydatów każdej rodziny odrzucił próg kosztu M57 (suma par przebiegu)."""
+    raw: dict[str, int] = {}
+    kept: dict[str, int] = {}
+    for data in report["pairs"].values():
+        for fam, r in data.get("families", {}).items():
+            if "candidates_raw" in r:
+                raw[fam] = raw.get(fam, 0) + int(r["candidates_raw"])
+                kept[fam] = kept.get(fam, 0) + int(r["candidates"])
+    if not raw:
+        return []
+    lines = [
+        "",
+        "Próg kosztu (M57: koszt wejścia i wyjścia ≤ 0,25 R), kandydaci wszystkich par:",
+        "",
+        "| Rodzina | Przed progiem | Po progu | Odrzucone |",
+        "| ------- | ------------- | -------- | --------- |",
+    ]
+    for fam in sorted(raw):
+        dropped = raw[fam] - kept[fam]
+        share = f"{dropped / raw[fam]:.1%}" if raw[fam] else "—"
+        lines.append(f"| {fam} | {raw[fam]} | {kept[fam]} | {dropped} ({share}) |")
+    return lines
 
 
 def _write_atomic(path: Path, data: dict[str, Any]) -> None:

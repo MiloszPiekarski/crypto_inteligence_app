@@ -290,7 +290,7 @@ def test_run_rules_records_events_with_messages_once() -> None:
     again, _ = run_rules(store, [r], {}, snaps)
     assert again.recorded == 0
     # od zapisanego stanu nie ma nowego odpalenia
-    third, _ = run_rules(store, [r], store.states, [Snapshot("BTC", T0 + 2 * MIN, price=102)])
+    third, _ = run_rules(store, [r], store.rule_states, [Snapshot("BTC", T0 + 2 * MIN, price=102)])
     assert third.fired == 0
 
 

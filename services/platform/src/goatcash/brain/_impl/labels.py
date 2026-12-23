@@ -14,6 +14,10 @@ czasu w minutach, koszty w R. Te same zasady co silnik minutowy M2 (`backtest`):
 - koszty: prowizja taker na wejściu i na wyjściu stopem albo czasem, maker na celu, plus
   poślizg `slippage` (ułamek ceny) na stronach taker; w R = koszt / ryzyko na jednostkę.
 
+Funding (decyzja M57): rozliczenia w chwilach `ts` z przedziału (początek minuty wejścia,
+początek minuty wyjścia] trafiają do wyniku po cenie otwarcia minuty rozliczenia; long płaci
+dodatnią stawkę, short ją dostaje (`funding_r`, wchodzi do `r_net`).
+
 Etykieta jest znana po poznaniu minuty wyjścia (`known_ms` = jej początek + 65 s): trening
 może jej użyć tylko, gdy `known_ms` ≤ początek okna walidacji (decyzja M17).
 """
@@ -67,10 +71,25 @@ class RLabel:
     r_gross: float
     cost_r: float
     known_ms: int
+    funding_r: float = 0.0  # funding w R (dodatni = przychód pozycji), M57
 
     @property
     def r_net(self) -> float:
-        return self.r_gross - self.cost_r
+        return self.r_gross - self.cost_r + self.funding_r
+
+
+@dataclass(frozen=True, slots=True)
+class FundingRates:
+    """Rozliczenia fundingu jednej pary: chwila rozliczenia (ms) i stawka (ułamek), rosnąco."""
+
+    ts: IntArray
+    rate: FloatArray
+
+    def __post_init__(self) -> None:
+        if len(self.ts) != len(self.rate):
+            raise ValueError("chwile i stawki fundingu różnej długości")
+        if len(self.ts) > 1 and not bool(np.all(np.diff(self.ts) > 0)):
+            raise ValueError("rozliczenia fundingu nieposortowane albo z powtórzeniem")
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,8 +124,28 @@ def _none(reason: Reason, cand: Candidate) -> RLabel:
     return RLabel(reason, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, cand.decided_ms)
 
 
+def _funding_pnl(
+    bars: MinuteBars, funding: FundingRates | None, start: int, exit_i: int, long: bool
+) -> float:
+    """Funding na jednostkę za rozliczenia w (ts[start], ts[exit_i]] (M57)."""
+    if funding is None or not len(funding.ts):
+        return 0.0
+    lo = int(np.searchsorted(funding.ts, int(bars.ts[start]), side="right"))
+    hi = int(np.searchsorted(funding.ts, int(bars.ts[exit_i]), side="right"))
+    total = 0.0
+    for j in range(lo, hi):
+        t, rate = int(funding.ts[j]), float(funding.rate[j])
+        k = min(int(np.searchsorted(bars.ts, t, side="left")), len(bars.ts) - 1)
+        total += (-rate if long else rate) * float(bars.open[k])
+    return total
+
+
 def label_r(
-    bars: MinuteBars, cand: Candidate, costs: Costs = Costs(), latency_ms: int = 500
+    bars: MinuteBars,
+    cand: Candidate,
+    costs: Costs = Costs(),
+    latency_ms: int = 500,
+    funding: FundingRates | None = None,
 ) -> RLabel:
     long = cand.side == "long"
     start = int(np.searchsorted(bars.ts, cand.decided_ms + latency_ms, side="left"))
@@ -167,11 +206,15 @@ def label_r(
         move / risk,
         cost / risk,
         exit_ms + KNOWN_AFTER_MS,
+        _funding_pnl(bars, funding, start, exit_i, long) / risk,
     )
 
 
 def label_episodes(
-    bars: MinuteBars, candidates: Sequence[Candidate], costs: Costs = Costs()
+    bars: MinuteBars,
+    candidates: Sequence[Candidate],
+    costs: Costs = Costs(),
+    funding: FundingRates | None = None,
 ) -> list[tuple[Candidate, RLabel]]:
     """Epizody (M18) z etykietami, liczone kolejno: kandydat rodziny w trakcie trwającego
     epizodu tej rodziny jest pomijany bez etykietowania (lata minut: etykietujemy tylko
@@ -181,7 +224,7 @@ def label_episodes(
     for cand in sorted(candidates, key=lambda c: c.decided_ms):
         if cand.decided_ms < busy_until.get(cand.family, -1):
             continue
-        lab = label_r(bars, cand, costs)
+        lab = label_r(bars, cand, costs, funding=funding)
         if lab.reason in {"invalid", "unknown"}:
             continue
         kept.append((cand, lab))

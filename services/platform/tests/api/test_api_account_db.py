@@ -2,9 +2,10 @@
 
 - konto `goatcash_users` zakłada prawdziwy `ensure-writer-role.sh users`; API łączy się nim
   (`PostgresAccountStore`): ten sam zestaw testów co na magazynie w pamięci (CRUD, 0 IDOR);
-- konto nie czyta nazw, sesji, kont OAuth (e-mail tylko dla listy administratora), danych
-  rynkowych poza identyfikatorami aktywów ani tabel bota, nie usuwa sesji wprost, nie zmienia
-  ani nie usuwa wpisów audytu i zgód, nie przepina profilu i nie eskaluje;
+- konto nie czyta nazw, sesji, kont OAuth (e-mail tylko dla listy administratora, od E13
+  także potwierdzenie e-maila dla kanału alertów), danych rynkowych poza identyfikatorami
+  i symbolami aktywów, treści zdarzeń alertów spoza skrzynki ani tabel bota, nie usuwa sesji
+  wprost, nie zmienia ani nie usuwa wpisów audytu i zgód, nie przepina profilu i nie eskaluje;
 - **każdy** klucz obcy do `"user"` (w każdym schemacie, lista z katalogu) ma `ON DELETE
   CASCADE`; po `DELETE /v1/me` w żadnej tabeli z takim kluczem nie zostaje wiersz
   użytkownika (sesje, konta OAuth, profil, obserwowane, strategie, backtesty strategii,
@@ -137,7 +138,6 @@ def test_token_of_unknown_user_cannot_write(pg_client: ad.Api) -> None:
     "sql",
     [
         'SELECT name FROM "user"',
-        'SELECT "emailVerified" FROM "user"',
         "SELECT token FROM session",
         'SELECT "accessToken" FROM account',
         'SELECT "privateKey" FROM jwks',
@@ -153,10 +153,26 @@ def test_token_of_unknown_user_cannot_write(pg_client: ad.Api) -> None:
         "UPDATE consents SET granted = true",
         "DELETE FROM consents",
         'UPDATE "user" SET "emailVerified" = true',
-        "SELECT symbol FROM assets",
+        "SELECT name FROM assets",
         "SELECT * FROM candles_ref",
         "SELECT * FROM evidence",
-        "SELECT address FROM notification_channels",
+        # alerty E13: odczyt i zmiany tylko tam, gdzie zapisuje API (`test_api_alerts_db.py`)
+        "SELECT payload FROM alert_events",
+        "SELECT dedup_key FROM alert_events",
+        "SELECT * FROM deliveries",
+        "SELECT state FROM alert_rule_state",
+        "UPDATE alert_events SET messages = '{}'",
+        "DELETE FROM alert_events",
+        "UPDATE alert_rules SET user_id = 'u-bob-0002'",
+        "UPDATE alert_rules SET asset_id = 1",
+        "UPDATE notification_channels SET address = 'x'",
+        "UPDATE notification_channels SET user_id = 'u-bob-0002'",
+        "INSERT INTO alert_rule_state (alert_rule_id, state) VALUES (1, '{}')",
+        "UPDATE telegram_link_codes SET user_id = 'u-bob-0002'",
+        "UPDATE telegram_link_codes SET used_at = NULL",  # kod zużywa tylko worker (W4)
+        "DELETE FROM telegram_link_codes",
+        "DELETE FROM alert_settings",
+        "UPDATE deliveries SET status = 'sent'",
         "SELECT api_key_enc FROM bot.exchange_connections",
         "TRUNCATE strategies",
         "DELETE FROM watchlists",
