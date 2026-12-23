@@ -383,3 +383,19 @@ body:has(> main .kino) > .baner-porady {
     padding: 20px 14px;
   }
 }
+
+.kino .kino-tresc .kino-panel .pole-formularza :is(textarea, label) {
+  color: var(--papier);
+  font-family: inherit;
+}
+.kino .kino-okruszki {
+  align-items: center;
+  margin: 0;
+}
+.kino .kino-okruszki a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 6px;
+  scroll-margin-top: 220px;
+}

@@ -63,6 +63,13 @@ Wspólne rysunki SVG i paski w `components/kino/Wskazniki.tsx` korzystają z dan
 - Wykonano 28 zrzutów dla 12 tras, planu i przewiniętego widoku Sygnałów. Dwa rozmiary Chromium to 1440 × 900 i 390 × 844. Nagranie z lokalnej aplikacji powstało z użyciem kontrolowanego zegara i atrapy danych, nie służy do pomiaru FPS.
 - Testy w `e2e/kino-telefon.spec.ts` mierzą teraz faktycznie widoczne panoramy i odległość tytułu od sali, także po zmianie wysokości nawigacji. Wcześniejsza wersja mierzyła jasność i położenie niewidocznego już pasma tła.
 
+### Wyniki lokalne Studio
+
+- Dwa przebiegi Chromium na macOS objęły 73 i 27 testów. Przeszły wszystkie, m.in. weryfikacja dotyku, szerokości strony, danych, powtórki animacji i ograniczenia ruchu. Test zasobów zmierzył 577 839 B JavaScriptu po dekompresji na Rynku przy limicie 580 000 B.
+- W kontenerze Playwright z logowaniem testowym przeszło 27 testów, w tym 12 porównań wizualnych, TOTP, obsługa administratora i zadania wykonywane klawiaturą.
+- Po zgłoszeniach G12p2 link do Rynku w ścieżce nawigacyjnej aktywa ma co najmniej 44 px wysokości. Etykiety pól tekstowych oraz wpisywana treść w czacie i generatorze mają wspólny kolor i rodzinę pisma. Ponownie wykonano oba zrzuty aktywa.
+- Weryfikacja dotyczy danych testowych i rozmiarów okna w Chromium. Nie potwierdza wydajności na konkretnym fizycznym telefonie ani kompletności wszystkich wariantów odpowiedzi serwera.
+
 ### Wcześniejsze przebiegi i ograniczenia
 
 - Na macOS 113 z 115 wybranych testów Chromium przeszło w lokalnym podglądzie. Dwie ścieżki wymagające zalogowania zatrzymały się na logowaniu, które podgląd ma wyłączone. Obie przeszły w kontenerze z atrapą logowania. Obejmują test strategii, odpowiedź czatu, generator, sekcje konta i podpowiedzi wyszukiwarki.

@@ -122,9 +122,24 @@ test("klawiatura: pominięcie nawigacji, fokus widoczny, wiersz tabeli dostępny
  * `focus()` i myszy). Do nagłówka sceny wstecz: Firefox po końcu strony oddaje fokus
  * interfejsowi przeglądarki i nie wraca na początek (G12, E12-8). */
 async function tabDo(page: Page, cel: Locator, maks = 250, wstecz = false): Promise<void> {
-  for (let i = 0; i < maks; i++) {
-    if (await cel.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press(wstecz ? "Shift+Tab" : "Tab");
+  // Przy każdym Tab kontrolujemy rzeczywisty fokus. Przeszukiwanie całego
+  // drzewa dostępności powtarzamy tylko po wymianie celu przez React.
+  let element = await cel.evaluateHandle((el) => el);
+  try {
+    for (let i = 0; i <= maks; i++) {
+      const stan = await element.evaluate((el) =>
+        el.isConnected ? el === document.activeElement : null,
+      );
+      if (stan) return;
+      if (stan === null) {
+        await element.dispose();
+        element = await cel.evaluateHandle((el) => el);
+        if (await element.evaluate((el) => el === document.activeElement)) return;
+      }
+      if (i < maks) await page.keyboard.press(wstecz ? "Shift+Tab" : "Tab");
+    }
+  } finally {
+    await element.dispose();
   }
   const fokus = await page.evaluate(() => {
     const e = document.activeElement;
