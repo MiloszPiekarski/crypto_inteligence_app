@@ -338,6 +338,10 @@ def test_single_average_in_long_unit_is_a_violation(sentence: str, length: int) 
         ("EMA 5, okres testu 12 miesięcy na BTC", {"ema_fast": 5}, "1y"),
         ("EMA 12/26 w ciągu 3 miesięcy na BTC", {"ema_fast": 12, "ema_slow": 26}, "3m"),
         ("EMA 12/26 przez 3 miesiące na BTC", {"ema_fast": 12, "ema_slow": 26}, "3m"),
+        # zdania angielskie z dniami (#291): okres testu jak „przez 30 dni” (#284)
+        ("EMA 12/26 over 30 days on BTC", {"ema_fast": 12, "ema_slow": 26}, "1m"),
+        ("EMA 12/26 on BTC for the last 30 days", {"ema_fast": 12, "ema_slow": 26}, "1m"),
+        ("EMA 12/26 on BTC over the past 90 days", {"ema_fast": 12, "ema_slow": 26}, "3m"),
         # jedna średnia, a za nią obsługiwany okres bez słowa okresu (recenzja rundy 4, Z1)
         ("EMA 50 na BTC z 6 miesięcy", {"ema_fast": 50}, "6m"),
         ("EMA 50 na BTC 6 miesięcy", {"ema_fast": 50}, "6m"),

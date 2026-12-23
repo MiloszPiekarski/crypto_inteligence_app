@@ -12,6 +12,7 @@ import hmac
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
@@ -24,6 +25,8 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from jwt.algorithms import OKPAlgorithm
 
+from goatcash.alerts.api import InMemoryAlertUserStore
+from goatcash.http_api.admin_dq import DqRow, InMemoryDqReader
 from goatcash.http_api.app import create_app
 from goatcash.marketdata.api import asset_public_id
 from goatcash.users.api import InMemoryAccountStore, Jwks, RateLimitStore, Verifier
@@ -140,13 +143,56 @@ def app(
     accounts: InMemoryAccountStore | None = None,
     ratelimit: RateLimitStore | None = None,
 ) -> FastAPI:
+    accounts = accounts if accounts is not None else store()
     return create_app(
         reader(),
         backtest_data=backtest_data(),
         clock=clock,
         verifier=verifier(source) if source is not None else None,
-        accounts=accounts if accounts is not None else store(),
+        accounts=accounts,
         ratelimit=ratelimit,
+        alert_users=alert_store(accounts),
+        dq_reader=dq_reader(),
+    )
+
+
+ASSET_SYMBOLS = frozenset({"BTC", "ETH", "SOL", "DOGE"})
+
+
+def alert_store(accounts: InMemoryAccountStore) -> InMemoryAlertUserStore:
+    """Magazyn alertów (E13) na tych samych kontach i e-mailach co magazyn kont testu."""
+    return InMemoryAlertUserStore(
+        users=accounts.users, assets=set(ASSET_SYMBOLS), emails=accounts.emails
+    )
+
+
+DQ_AT = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+
+
+def dq_reader() -> InMemoryDqReader:
+    """Stan DQ jak z `dq_status`: dwie giełdy, różne statusy (podgląd w panelu administratora)."""
+
+    def row(exchange: str, symbol: str, status: str, completeness: float | None) -> DqRow:
+        return DqRow(
+            exchange,
+            symbol,
+            "spot",
+            symbol[:3],
+            "USDT",
+            "candles_1h",
+            status,
+            completeness,
+            DQ_AT,
+            DQ_AT,
+        )
+
+    return InMemoryDqReader(
+        [
+            row("okx", "BTC-USDT", "ok", 1.0),
+            row("bybit", "BTCUSDT", "degraded", 0.97),
+            row("okx", "ETH-USDT", "stale", 0.5),
+            row("bybit", "ETHUSDT", "down", None),
+        ]
     )
 
 

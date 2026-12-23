@@ -8,6 +8,11 @@ Endpoint `POST /v1/backtests` (E11, PR 2) czyta dane przez `BacktestData`:
 - `assessment_points` daje oceny 24 h (`horizon = 1d`) pary z `as_of` w [since, until]
   i zapisane (`created_at`) najpóźniej w `known_until_ms`.
 
+Odtworzenie z `known_at` czyta wersje świec `candles_ref_versions` (`CANDLES_KNOWN_SQL`).
+Endpoint API nie przekazuje dziś `known_at`, więc konto `goatcash_api` nie ma SELECT na tej
+tabeli (najmniejsze uprawnienia; recenzja `docs/recenzje/produkt-06-replay-recenzja.md`):
+nadanie wraca razem z pierwszą ścieżką API, która odtwarza z `known_at`.
+
 Konto procesu api (`goatcash_api`) ma SELECT na `candles_ref` i `assessments`
 (`infra/compose/staging/ensure-api-role.sh`); sesja działa w trybie tylko do odczytu
 z limitem zapytania 5 s jak czytniki E6, E7 i E9 (lekcja E9: każdy czytnik API ma limit).
@@ -48,8 +53,23 @@ JOIN assets b ON b.asset_id = r.asset_id
 JOIN assets q ON q.asset_id = r.quote_asset_id
 WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND r.timeframe = '1h'
   AND r.ts >= %(since)s AND r.ts <= %(last_ts)s
-  AND (%(known_at)s::timestamptz IS NULL OR r.ingested_at <= %(known_at)s::timestamptz)
 ORDER BY r.ts
+"""
+
+# Odtworzenie „jak wiedzieliśmy wtedy” (`known_at`): dla każdej świecy wersja z największą
+# chwilą zapisu ≤ `known_at` z historii `candles_ref_versions` (migracja 0024, E4-16), jak
+# w cechach (`features/_impl/pgstore.py`, `_REF_BARS_KNOWN`), plus dolna granica `since`.
+# Bieżące `candles_ref` z filtrem `ingested_at ≤ known_at` gubiło świece poprawione po
+# `known_at` (luka zamiast starej wersji) i rozjeżdżało backtest z cechami
+# (uwaga rozmowy 03, #407; rozmowa 06).
+CANDLES_KNOWN_SQL: LiteralString = """
+SELECT DISTINCT ON (v.ts) v.ts, v.open, v.high, v.low, v.close, v.volume, v.version_at
+FROM candles_ref_versions v
+JOIN assets b ON b.asset_id = v.asset_id
+JOIN assets q ON q.asset_id = v.quote_asset_id
+WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND v.timeframe = '1h'
+  AND v.ts >= %(since)s AND v.ts <= %(last_ts)s AND v.version_at <= %(known_at)s
+ORDER BY v.ts, v.version_at DESC
 """
 
 ASSESSMENTS_SQL: LiteralString = """
@@ -127,16 +147,17 @@ class _Bounded:
     def ref_bars(
         self, pair: Pair, *, close_until_ms: int, known_at_ms: int | None
     ) -> Sequence[RefBar]:
-        rows = self._data.rows(
-            CANDLES_SQL,
-            {
-                "base": pair.base,
-                "quote": pair.quote,
-                "since": _dt(self._since_ms),
-                "last_ts": _dt(close_until_ms - HOUR_MS),
-                "known_at": None if known_at_ms is None else _dt(known_at_ms),
-            },
-        )
+        params: dict[str, object] = {
+            "base": pair.base,
+            "quote": pair.quote,
+            "since": _dt(self._since_ms),
+            "last_ts": _dt(close_until_ms - HOUR_MS),
+        }
+        if known_at_ms is None:
+            rows = self._data.rows(CANDLES_SQL, params)
+        else:
+            params["known_at"] = _dt(known_at_ms)
+            rows = self._data.rows(CANDLES_KNOWN_SQL, params)
         return [
             RefBar(
                 ts_ms=_ms(r[0]),

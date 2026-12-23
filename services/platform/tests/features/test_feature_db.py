@@ -297,3 +297,31 @@ def test_readonly_role_reads_but_cannot_write(loaded: str) -> None:
         conn.execute("SELECT * FROM feature_values LIMIT 1")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("DELETE FROM feature_values")
+
+
+def test_monthly_export_matches_database(
+    loaded: str, refs: list[RefCandle], tmp_path: Path
+) -> None:
+    """E5-2/E5-6: miesiąc z `feature_values` do Parquet, odczyt w DuckDB = baza (wiersze i suma)."""
+    import duckdb  # noqa: PLC0415
+
+    from goatcash.features._impl.export import check_export, export_month, month_range  # noqa: PLC0415
+
+    store = PostgresFeatureStore(_app(loaded))
+    job = FeatureJob(store, PostgresRefSource(_app(loaded)), code_version="t")
+    job.recompute(_until(refs))
+    first_month = datetime.fromtimestamp(min(r.ts_ms for r in refs) / 1000, tz=UTC)
+    month = f"{first_month.year:04d}-{first_month.month:02d}"
+    start, end = month_range(month)
+    in_db = store.values_between(job.feature_set_id, start, end)
+    manifest = export_month(
+        in_db, feature_set="fs-1p", version=job.version, month=month, out_dir=tmp_path
+    )
+    assert manifest.rows == in_db.height > 0
+    count = (
+        duckdb.connect()
+        .execute("SELECT count(*) FROM read_parquet(?)", [str(tmp_path / manifest.file)])
+        .fetchone()
+    )
+    assert count == (manifest.rows,)
+    assert check_export(tmp_path / manifest.file, manifest, store.values(job.feature_set_id)) == []

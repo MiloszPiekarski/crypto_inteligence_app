@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Any, cast
@@ -48,9 +49,11 @@ from goatcash.llm.api import (
     MemoryGuard,
     NarrationInput,
     ValkeyGuard,
+    backups_from_env,
     load_config,
     provider_from_env,
     universe_validator,
+    valkey_client,
 )
 from goatcash.llm.api import ChatAnswer as LlmChatAnswer
 from goatcash.marketdata.api import MarketReader, asset_public_id, load_universe
@@ -75,18 +78,17 @@ def gateway_from_env() -> Gateway:
     provider = provider_from_env()
     url = os.environ.get("GOATCASH_VALKEY_URL")
     if provider is not None and url:
-        import redis  # noqa: PLC0415
-
-        client = redis.Redis.from_url(  # pyright: ignore[reportUnknownMemberType]
-            url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5
-        )
-        return Gateway(provider, load_config(), ValkeyGuard(client))  # pyright: ignore[reportArgumentType]
+        client = valkey_client(url, timeout_s=0.5)  # bez ponowień redis-py (#461)
+        return Gateway(provider, load_config(), ValkeyGuard(client), backups=backups_from_env())
     return Gateway(None, load_config(), MemoryGuard())
 
 
 def chat_from_env() -> Chat:
-    """Czat procesu api (brama z `gateway_from_env`)."""
-    return new_chat(gateway_from_env())
+    """Czat procesu api (brama z `gateway_from_env`) z kontrolą świeżości historii ceny
+    (zegar systemowy, #267)."""
+    chat = new_chat(gateway_from_env())
+    chat.now_ms = lambda: time.time_ns() // 1_000_000
+    return chat
 
 
 def new_chat(gateway: Gateway) -> Chat:
