@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import math
-import socket
 import threading
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -28,6 +27,7 @@ from uuid import UUID
 
 import psycopg
 
+from goatcash.common.api import SocketWatchdog
 from goatcash.marketdata._impl.dq import DATASET as DQ_DATASET
 from goatcash.marketdata._impl.refprice import RefCandle
 from goatcash.marketdata._impl.types import HOUR_MS, datetime_to_ms, ms_to_datetime
@@ -348,35 +348,6 @@ LOCK_WAIT_S = CALL_LIMIT_S
 MIN_CONNECT_S = 2  # najkrótszy `connect_timeout`, jaki libpq przyjmuje (sekundy, całkowite)
 
 
-class _Watchdog:
-    """Zamyka gniazdo połączenia, jeśli praca na nim trwa dłużej niż `seconds`."""
-
-    def __init__(self, conn: psycopg.Connection[Any], seconds: float) -> None:
-        self.fired = False
-        self._conn = conn
-        self._timer = threading.Timer(seconds, self._fire)
-        self._timer.daemon = True
-
-    def _fire(self) -> None:
-        self.fired = True
-        try:
-            fd = self._conn.pgconn.socket
-            dup = socket.fromfd(fd, socket.AF_INET, socket.SOCK_STREAM)
-            try:
-                dup.shutdown(socket.SHUT_RDWR)
-            finally:
-                dup.close()
-        except (OSError, psycopg.Error):
-            pass  # połączenie już zamknięte: nie ma czego przerywać
-
-    def __enter__(self) -> _Watchdog:
-        self._timer.start()
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self._timer.cancel()
-
-
 def _overview_timeout() -> psycopg.errors.QueryCanceled:
     """Przekroczony termin przeglądu: ten sam błąd co limit zapytania (503 w API)."""
     return psycopg.errors.QueryCanceled("przegląd rynku przekroczył limit czasu całego wywołania")
@@ -452,7 +423,7 @@ class PostgresReader:
                 self._conn = self._connect(left_s)
             conn = self._conn
             shorter = timeout_ms < STATEMENT_TIMEOUT_MS
-            watchdog = _Watchdog(
+            watchdog = SocketWatchdog(
                 conn,
                 max(0.0, min(timeout_ms / 1000 + CLIENT_MARGIN_S, call_end - time.monotonic())),
             )
