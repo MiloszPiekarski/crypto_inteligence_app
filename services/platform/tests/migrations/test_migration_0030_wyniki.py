@@ -1,4 +1,4 @@
-"""Migracja 0026 (E11a-1, E11a-6; rozmowa 06): `trade_outcomes` i rola `goatcash_learning`
+"""Migracja 0030 (E11a-1, E11a-6; rozmowa 06): `trade_outcomes` i rola `goatcash_learning`
 (Docker; cel `make learning-db-test`, bramka G11a, wymaganie F-24).
 
 - wynik transakcji zapisuje się z kontrolą pól i tylko do dopisywania (UPDATE, DELETE: błąd);
@@ -63,7 +63,7 @@ def row(**over: Any) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def migrated(db_url: str) -> str:
-    alembic(db_url, "0026")
+    alembic(db_url, "0030")
     return db_url
 
 
@@ -155,11 +155,11 @@ def test_risk_limit_write_refused_by_database(migrated: str) -> None:
 
 def test_down_and_up(migrated: str) -> None:
     execute(migrated, "CREATE ROLE learning_login_probe LOGIN IN ROLE goatcash_learning")
-    execute(migrated, "GRANT SELECT ON risk_limits_probe TO goatcash_learning")  # spoza 0026
-    alembic(migrated, "0025", down=True)
+    execute(migrated, "GRANT SELECT ON risk_limits_probe TO goatcash_learning")  # spoza 0030
+    alembic(migrated, "0029", down=True)
     assert execute(migrated, "SELECT to_regclass('trade_outcomes')") == [(None,)]
     assert execute(migrated, "SELECT count(*) FROM pg_roles WHERE rolname = "
                              "'goatcash_learning'") == [(0,)]  # fmt: skip
-    alembic(migrated, "0026")
+    alembic(migrated, "0030")
     assert execute(migrated, "SELECT to_regclass('trade_outcomes') IS NOT NULL") == [(True,)]
     execute(migrated, "DROP ROLE learning_login_probe")

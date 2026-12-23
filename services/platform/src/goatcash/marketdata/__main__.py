@@ -24,6 +24,9 @@ from goatcash.marketdata._impl.record import record
 from goatcash.marketdata._impl.sources import SOURCES
 from goatcash.marketdata._impl.universe import load_universe
 
+G4_MIN_PAIRS = 150  # testy.md, G4 (próg zmienia tylko właściciel)
+G4_MIN_EXCHANGES = 4
+
 _LIMITERS: list[Callable[[str], SourceLimiter]] = []
 
 
@@ -77,9 +80,12 @@ def ingest_main() -> int:
         store,
         outbox_publisher(store, env("GOATCASH_VALKEY_URL"), producer),
         paused=paused,
+        # E4-6: historia wstecz od 2019 tylko po jawnym włączeniu (obciąża zapytania do giełd)
+        history=os.environ.get("GOATCASH_HISTORY_BACKFILL", "0") == "1",
         derivatives=derivatives_job(universe),
         quarterly=quarterly_job(universe),
         external=external_job(universe),
+        macro=macro_job() if os.environ.get("GOATCASH_MACRO", "0") == "1" else None,
     )
     return 0
 
@@ -140,6 +146,15 @@ def quarterly_job(universe: object) -> object:
     )
 
 
+def macro_job() -> object:
+    """TVL DefiLlama i makro FRED (E4-7) do `ext_daily` tym samym kontem ingest."""
+    from goatcash.marketdata._impl.external import PostgresExternalStore  # noqa: PLC0415
+    from goatcash.marketdata._impl.macro import MacroJob  # noqa: PLC0415
+    from goatcash.marketdata._impl.runtime import connect, env  # noqa: PLC0415
+
+    return MacroJob(PostgresExternalStore(connect(env("GOATCASH_DATABASE_URL"))))
+
+
 def external_job(universe: object) -> object:
     """Nowe darmowe źródła (S17, decyzja S35) tym samym kontem ingest: świece Binance
     z wolumenem agresorów, Coinbase, Coin Metrics, DefiLlama, strach i chciwość."""
@@ -162,7 +177,7 @@ def external_job(universe: object) -> object:
     )
 
 
-def report_main(*, verify: bool = False) -> int:
+def report_main(*, verify: bool = False, g4: bool = False) -> int:
     import time  # noqa: PLC0415
 
     from goatcash.marketdata._impl.pgstore import PostgresStore  # noqa: PLC0415
@@ -173,6 +188,15 @@ def report_main(*, verify: bool = False) -> int:
     now = int(time.time() * 1000)
     rows = report_rows(store, universe, now)
     code = print_report(rows, universe)
+    if g4:  # dowód G4: uniwersum z kryterium i wersja obrazu (niezależna recenzja G4, pkt 6)
+        from goatcash.common.api import package_version  # noqa: PLC0415
+
+        pairs, exchanges = len(set(universe.symbols)), sorted(set(universe.exchanges))
+        enough = pairs >= G4_MIN_PAIRS and len(exchanges) >= G4_MIN_EXCHANGES
+        print(f"G4 UNIWERSUM: {pairs} par, giełdy {exchanges}, obraz {package_version()}")
+        if not enough:
+            print(f"G4 UNIWERSUM: NIE SPEŁNIA (wymagane ≥ {G4_MIN_PAIRS} par i 4 giełdy)")
+            code = 1
     if verify:  # E4-10 i E4-11: 500 świec i agregaty 4 h wobec giełdy (publiczne API)
         from goatcash.marketdata._impl.verify import print_verify, run_verify  # noqa: PLC0415
 
@@ -194,13 +218,22 @@ def main(argv: list[str] | None = None) -> int:
     rep.add_argument(
         "--verify", action="store_true", help="też 500 świec i agregaty 4 h wobec giełdy (E4-10/11)"
     )
+    rep.add_argument("--g4", action="store_true", help="też uniwersum z kryterium G4 (dowód G4)")
+    con = sub.add_parser("contract", help="test kontraktowy API giełd (E4-14; kod 1 przy zmianie)")
+    con.add_argument(
+        "--require-all", action="store_true", help="każda giełda musi odpowiedzieć ok (dowód G4)"
+    )
     args = parser.parse_args(argv)
+    if args.command == "contract":
+        from goatcash.marketdata._impl.contract import contract_main  # noqa: PLC0415
+
+        return contract_main(require_all=bool(args.require_all))
     if args.command == "probe":
         return run_probe(load_universe(), record_exchange=args.record)
     if args.command == "ingest":
         return ingest_main()
     if args.command == "report":
-        return report_main(verify=bool(args.verify))
+        return report_main(verify=bool(args.verify), g4=bool(args.g4))
     files = record(str(args.exchange), load_universe(), Path(args.out))
     print(f"zapisano {len(files)} kaset w {args.out}")
     return 0

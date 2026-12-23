@@ -148,7 +148,7 @@ def test_breaker_open_on_retry_keeps_first_refusal() -> None:
     class OneShot(MemoryGuard):
         calls = 0
 
-        def allow(self) -> bool:
+        def allow(self, provider: str = "") -> bool:
             self.calls += 1
             return self.calls == 1
 

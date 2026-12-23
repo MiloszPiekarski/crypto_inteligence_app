@@ -118,6 +118,25 @@ class AuditItem(Model):
     )
 
 
+class AdminDqItem(Model):
+    exchange: str = Field(description="giełda")
+    symbol: str = Field(description="symbol instrumentu na giełdzie")
+    kind: Literal["spot", "perp"]
+    pair: str = Field(description="para w postaci BAZA/KWOTOWANIE")
+    dataset: str = Field(description="zbiór danych (np. świece 1 h)")
+    status: Literal["ok", "degraded", "stale", "down"]
+    completeness: float | None = Field(description="kompletność 0–1; null, gdy brak oceny")
+    last_ts: Timestamp | None = Field(description="ostatnia świeca w zbiorze")
+    updated_at: Timestamp = Field(description="czas ostatniej oceny DQ")
+
+
+class AdminDq(Model):
+    """Status jakości danych każdego instrumentu i zbioru (najgorsze najpierw)."""
+
+    items: list[AdminDqItem]
+    counts: dict[str, int] = Field(description="liczba wpisów według statusu")
+
+
 class AuditList(Model):
     items: list[AuditItem]
     next_cursor: int | None = Field(description="kursor następnej strony (`before`)")

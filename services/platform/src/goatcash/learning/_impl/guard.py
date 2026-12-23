@@ -13,7 +13,7 @@ Trzy warstwy (karta E11a, pkt 6; wymaganie F-24):
 2. **importy:** kontrakt import-linter „learning: bez zapisu ryzyka i zleceń” (lista
    dozwolonych pakietów: `backtest`, `features`, `marketdata`, `common`) i test zakazu importu
    dynamicznego (`importlib`, `__import__`) w module;
-3. **baza:** rola `goatcash_learning` (migracja 0026) pisze wyłącznie do `trade_outcomes`.
+3. **baza:** rola `goatcash_learning` (migracja 0030) pisze wyłącznie do `trade_outcomes`.
    Wymaganie wdrożenia: proces uczenia łączy się kontem z tą rolą, nie wspólnym kontem
    aplikacji (`goatcash_app` ma zapis do `bot.bot_configs` i `bot.kill_switches`).
 """

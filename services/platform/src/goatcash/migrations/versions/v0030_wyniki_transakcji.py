@@ -1,7 +1,7 @@
 """Wspólna tabela wyników transakcji `trade_outcomes` (E11a-1, rozmowa 06) i konto uczenia.
 
-Revision ID: 0026
-Poprzednia: 0025
+Revision ID: 0030
+Poprzednia: 0029
 Utworzono: 2026-12-21 (numer do przenumerowania przy scaleniu, docs/produkt/koordynacja.md)
 
 `trade_outcomes`: zbiór uczący decyzji z backtestów (E11), paper tradingu (M6) i Ledgera
@@ -21,8 +21,8 @@ W dół: tabela, funkcja i rola usunięte.
 
 from alembic import op
 
-revision = "0026"
-down_revision = "0025"
+revision = "0030"
+down_revision = "0029"
 branch_labels = None
 depends_on = None
 

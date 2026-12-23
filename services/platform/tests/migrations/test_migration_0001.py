@@ -54,8 +54,9 @@ PUBLIC_TABLES = {
     "shadow_models",
     # Dziennik prognoz wahań (0025, S27b)
     "volatility_ledger",
-    # Wspólna tabela wyników transakcji (0026, E11a-1, rozmowa 06)
+    # Wspólna tabela wyników transakcji (0030, E11a-1, rozmowa 06)
     "trade_outcomes",
+    "quarterly_ledger",
     # Nowe źródła danych dla H2 (0017, S17)
     "ext_klines", "ext_daily", "ext_daily_values",
     # Teksty
@@ -67,6 +68,8 @@ PUBLIC_TABLES = {
     "consents",
     # Alerty, backtesty
     "alert_rules", "alert_events", "notification_channels", "deliveries",
+    # Alerty użytkowników (0026, E13): stan reguł, ustawienia, kody Telegrama, kursor
+    "alert_rule_state", "alert_settings", "telegram_link_codes", "alert_cursor",
     "strategies", "backtests", "backtest_results",
     # Zdarzenia (ADR-0003), audyt
     "event_outbox", "audit_log",
