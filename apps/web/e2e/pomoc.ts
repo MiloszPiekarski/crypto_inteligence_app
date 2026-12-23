@@ -147,16 +147,6 @@ export const WIDOKI: Record<string, Widok> = {
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
   "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
-  // E13 (rozmowa 08): Alerty na tle Konta; stan bez sesji (zalogowany w e2e/alerty.spec.ts)
-  "alerty/page.tsx": { adres: "/alerty", scenariusze: ["dane"] },
-  "alerty/loading.tsx": {
-    adres: "/alerty",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/rynek",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Alerty$/ }),
-    },
-  },
   // E18 (rozmowa 11): skaner Solana; bez sesji strona nie woła API, więc dane, pusto i błąd
   // dają stan „zaloguj się” (stany po zalogowaniu: wynik, niepełny, bez klucza, limit,
   // awaria API, z axe i telefonem 390 px w e2e/kino-skaner.spec.ts)
@@ -220,6 +210,16 @@ export const WIDOKI: Record<string, Widok> = {
     ladowanieZ: {
       start: "/rynek",
       odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Mózg AI$/ }),
+    },
+  },
+  // E13 (rozmowa 08): Alerty na tle Konta; stan bez sesji (zalogowany w e2e/alerty.spec.ts)
+  "alerty/page.tsx": { adres: "/alerty", scenariusze: ["dane"] },
+  "alerty/loading.tsx": {
+    adres: "/alerty",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/rynek",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Alerty$/ }),
     },
   },
   "aktywa/[id]/loading.tsx": {
