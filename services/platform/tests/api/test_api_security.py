@@ -162,7 +162,8 @@ def test_cors_preflight_rejects_writes(method: str) -> None:
 AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/admin", "/v1/alerts")
 # Zapis bez logowania poza backtestem: wypisanie z e-maili jednym kliknięciem (E13, RFC 8058;
 # klient poczty wysyła POST z serwera, bez CORS; token z linku, test_api_alerts.py).
-ANONYMOUS_WRITES = ["/v1/alerts/unsubscribe", "/v1/backtests"]
+# `/v1/backtests/csv` (rozmowa 06): to samo obliczenie co `/v1/backtests`, bez zapisu
+ANONYMOUS_WRITES = ["/v1/alerts/unsubscribe", "/v1/backtests", "/v1/backtests/csv"]
 
 
 def test_cors_post_allowed_but_only_backtests_has_post() -> None:
@@ -181,6 +182,7 @@ def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     anonymous = [p for p in posts if not p.startswith(AUTH_ONLY_WRITES) or p in ANONYMOUS_WRITES]
     assert anonymous == ANONYMOUS_WRITES
     assert set(spec["paths"]["/v1/backtests"]) == {"post"}
+    assert set(spec["paths"]["/v1/backtests/csv"]) == {"post"}
     assert request("POST", "/v1/assets").status_code == 405
     # Authorization nie przechodzi przez CORS, więc przeglądarka nie wyśle tokena do tych ścieżek
     response = request(
