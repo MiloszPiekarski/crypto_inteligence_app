@@ -1,5 +1,6 @@
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { KrzywaKapitalu } from "@/components/KrzywaKapitalu";
+import { Tabela } from "@/components/kino/Tabela";
 import { powodWyjscia } from "@/lib/etykiety";
 import { cenaZLiczby, czas, czasTrwania, dzienDanych, liczba, procent } from "@/lib/format";
 import { NAZWA_STRATEGII } from "@/lib/laboratorium";
@@ -140,7 +141,7 @@ export function WynikiTestu({ wynik, strefa }: { wynik: Backtest; strefa?: strin
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
         <section className="przewijanie" tabIndex={0} aria-label="Lista transakcji, przewijana">
-          <table data-testid="tabela-transakcji">
+          <Tabela data-testid="tabela-transakcji">
             <caption className="tylko-czytnik">Lista transakcji strategii</caption>
             <thead>
               <tr>
@@ -167,7 +168,7 @@ export function WynikiTestu({ wynik, strefa }: { wynik: Backtest; strefa?: strin
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       )}
       <section className="stos-maly" aria-label="Uwagi do wyniku">

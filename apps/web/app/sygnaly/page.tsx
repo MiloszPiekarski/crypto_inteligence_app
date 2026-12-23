@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
+import { Spis } from "@/components/kino/Spis";
+import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu } from "@/components/Stany";
 import {
   pobierzAktywa,
@@ -52,6 +55,7 @@ export const metadata: Metadata = { title: "Sygnały" };
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
+      <Pokoj typ="sygnaly" />
       <p className="kino-kicker">Kup albo sprzedaj tylko z przewagą</p>
       <h1 className="kino-h1">Sygnały</h1>
       {children}
@@ -120,7 +124,7 @@ function TabelaTypow({ t }: { t: SignalsNow }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Tabela typów sygnałów, przewijana">
-      <table data-testid="tabela-typow">
+      <Tabela data-testid="tabela-typow">
         <caption>
           Typ: horyzont i odległość celu i stopu (H24_k1 = 24 h, cel i stop o jedną typową zmianę
           ceny). Test: wynik poza próbą od {dataDnia(t.walk_forward_from)} do{" "}
@@ -167,7 +171,7 @@ function TabelaTypow({ t }: { t: SignalsNow }) {
             );
           })}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -235,7 +239,7 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
             {h.recent.length > 0 ? (
               // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
               <section className="przewijanie" tabIndex={0} aria-label="Decyzje w cieniu">
-                <table data-testid="tabela-cienia">
+                <Tabela data-testid="tabela-cienia">
                   <caption>
                     Rozliczone decyzje od najnowszej; wynik po kosztach. To nie były sygnały.
                   </caption>
@@ -270,7 +274,7 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Tabela>
               </section>
             ) : null}
           </li>
@@ -297,7 +301,7 @@ function DziennikKwartalny({ d, strefa }: { d: QuarterlyLedger; strefa: string }
       {d.entries.length > 0 ? (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
         <section className="przewijanie" tabIndex={0} aria-label="Wpisy dziennika kontraktów">
-          <table data-testid="tabela-kwartalna">
+          <Tabela data-testid="tabela-kwartalna">
             <caption>Wpisy od najnowszego; wynik po kosztach na nominał jednej nogi.</caption>
             <thead>
               <tr>
@@ -331,7 +335,7 @@ function DziennikKwartalny({ d, strefa }: { d: QuarterlyLedger; strefa: string }
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       ) : null}
     </>
@@ -357,7 +361,7 @@ export default async function Sygnaly() {
   if (!teraz.ok) {
     return (
       <>
-        <div className="kino-tresc">
+        <div data-widok="sygnaly" className="kino-tresc">
           <Naglowek />
           <div className="kino-panel" data-kino-panel>
             <StanBledu blad={teraz.blad} sekcja="Sygnały" />
@@ -372,7 +376,7 @@ export default async function Sygnaly() {
   const d = dziennik.ok ? dziennik.data : null;
   return (
     <>
-      <div className="kino-tresc">
+      <div data-widok="sygnaly" className="kino-tresc">
         <Naglowek>
           <p className="kino-lead" data-testid="sygnaly-wniosek">
             {wniosekSygnalow(t)}
@@ -381,6 +385,18 @@ export default async function Sygnaly() {
             Następne sprawdzenie: {czas(t.next_check, strefa)}. {t.note}
           </p>
         </Naglowek>
+        <Spis
+          sekcje={[
+            ["teraz-tytul", "Teraz"],
+            ["kwartalne-tytul", "Kontrakty"],
+            ["carry-tytul", "Carry"],
+            ["dziennik-tytul", "Dziennik"],
+            ["kwartalny-tytul", "Rozliczenia"],
+            ["cien-tytul", "Tryb cienia"],
+            ["badania-tytul", "Badania"],
+            ["typy-tytul", "Typy"],
+          ]}
+        />
 
         <section className="kino-panel stos" data-kino-panel aria-labelledby="teraz-tytul">
           <h2 id="teraz-tytul" className="kino-h3">
@@ -403,13 +419,17 @@ export default async function Sygnaly() {
           <h2 id="kwartalne-tytul" className="kino-h3">
             Kontrakty z datą wygaśnięcia
           </h2>
-          <p className="drugorzedny">
-            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość
-            (Binance) albo tę samą wartość w USD (Deribit). Ruch ceny się znosi, a w dniu
-            wygaśnięcia kontrakt rozlicza się po średniej indeksu z ostatnich 30 minut; w tym oknie
-            sprzedajesz spot (na Deribit 95%, resztę po rozliczeniu), więc zysk z premii jest znany
-            przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali roku.
-          </p>
+          <details className="objasnienia">
+            <summary>Jak działa kontrakt z datą wygaśnięcia?</summary>
+            <p className="drugorzedny">
+              Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość
+              (Binance) albo tę samą wartość w USD (Deribit). Ruch ceny się znosi, a w dniu
+              wygaśnięcia kontrakt rozlicza się po średniej indeksu z ostatnich 30 minut; w tym
+              oknie sprzedajesz spot (na Deribit 95%, resztę po rozliczeniu), więc zysk z premii
+              jest znany przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali
+              roku.
+            </p>
+          </details>
           {t.quarterly.length === 0 ? (
             <p className="drugorzedny" data-testid="kwartalne-brak-danych">
               Brak świeżych cen kontraktów z datą wygaśnięcia z Binance i Deribit.
@@ -447,12 +467,15 @@ export default async function Sygnaly() {
           <h2 id="carry-tytul" className="kino-h3">
             Carry teraz
           </h2>
-          <p className="drugorzedny">
-            Carry nie zgaduje kierunku ceny: kupujesz walutę na spot i sprzedajesz kontrakt
-            wieczysty na tę samą ilość, więc ruch ceny się znosi, a zarabiasz funding, gdy jest
-            dodatni (płacą go wtedy kupujący kontrakt). Model wskazuje chwile, gdy po kosztach
-            wychodzi na plus.
-          </p>
+          <details className="objasnienia">
+            <summary>Na czym polega carry?</summary>
+            <p className="drugorzedny">
+              Carry nie zgaduje kierunku ceny: kupujesz walutę na spot i sprzedajesz kontrakt
+              wieczysty na tę samą ilość, więc ruch ceny się znosi, a zarabiasz funding, gdy jest
+              dodatni (płacą go wtedy kupujący kontrakt). Model wskazuje chwile, gdy po kosztach
+              wychodzi na plus.
+            </p>
+          </details>
           {t.carry_type ? (
             <>
               <p data-testid="carry-typ">
@@ -462,13 +485,16 @@ export default async function Sygnaly() {
                   : ""}
                 . {carryTypSlowami(t.carry_type, t.min_signals)}
               </p>
-              <p className="drugorzedny" data-testid="carry-lata">
-                {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
-                {carryNaZywo(t.carry_type, t.min_signals)}
-              </p>
-              <p className="drugorzedny" data-testid="carry-trening">
-                {carryTreningSlowami(t.carry_type, t.min_signals)}
-              </p>
+              <details className="objasnienia">
+                <summary>Historia i trening modelu</summary>
+                <p className="drugorzedny" data-testid="carry-lata">
+                  {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
+                  {carryNaZywo(t.carry_type, t.min_signals)}
+                </p>
+                <p className="drugorzedny" data-testid="carry-trening">
+                  {carryTreningSlowami(t.carry_type, t.min_signals)}
+                </p>
+              </details>
             </>
           ) : null}
           {t.carry.length > 0 ? (
@@ -511,11 +537,29 @@ export default async function Sygnaly() {
           {!dziennik.ok ? (
             <StanBledu blad={dziennik.blad} sekcja="Dziennik sygnałów" />
           ) : d && d.settled >= d.min_signals ? (
-            <p data-testid="sygnaly-wynik">
-              Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>, trafione (cel
-              przed stopem): <span className="liczby">{procent(d.hit_rate ?? 0, 0)}</span>. Średni
-              wynik jednej transakcji po kosztach (prowizja i poślizg): <Wynik net={d.mean_net} />.
-            </p>
+            <div data-testid="sygnaly-wynik" className="wynik-dziennika">
+              <p>
+                Rozliczonych sygnałów:{" "}
+                <span className="liczby">
+                  {d.settled}
+                  <span className="tylko-czytnik">, </span>
+                </span>
+              </p>
+              <p>
+                trafione (cel przed stopem):{" "}
+                <span className="liczby">
+                  {procent(d.hit_rate ?? 0, 0)}
+                  <span className="tylko-czytnik">. </span>
+                </span>
+              </p>
+              <p>
+                Średni wynik jednej transakcji po kosztach (prowizja i poślizg):{" "}
+                <span>
+                  <Wynik net={d.mean_net} />
+                  <span className="tylko-czytnik">.</span>
+                </span>
+              </p>
+            </div>
           ) : d && d.settled > 0 ? (
             <p data-testid="sygnaly-wynik">
               Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>. Trafność i średni
@@ -531,7 +575,7 @@ export default async function Sygnaly() {
           {d && d.signals.length > 0 ? (
             // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
             <section className="przewijanie" tabIndex={0} aria-label="Dziennik, przewijany">
-              <table data-testid="tabela-dziennika">
+              <Tabela data-testid="tabela-dziennika">
                 <caption>Sygnały od najnowszego; wynik po prowizji i poślizgu.</caption>
                 <thead>
                   <tr>
@@ -557,13 +601,13 @@ export default async function Sygnaly() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Tabela>
             </section>
           ) : null}
           {d && d.carry.length > 0 ? (
             // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
             <section className="przewijanie" tabIndex={0} aria-label="Dziennik carry, przewijany">
-              <table data-testid="tabela-carry">
+              <Tabela data-testid="tabela-carry">
                 <caption>
                   Sygnały carry od najnowszego; wynik po kosztach zleceń z limitem, na nominał
                   jednej nogi.
@@ -590,7 +634,7 @@ export default async function Sygnaly() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Tabela>
             </section>
           ) : null}
         </section>

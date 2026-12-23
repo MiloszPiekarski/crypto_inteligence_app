@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ustawZgode, zapiszProfil, zmienBlokade, zmienRole } from "@/app/konto/profil-akcje";
 import { FormularzKonta } from "@/components/FormularzKonta";
+import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import {
   pobierzAudyt,
@@ -102,7 +103,7 @@ function JakoscDanych({
           </p>
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
           <section className="przewijanie" tabIndex={0} aria-label="Jakość danych, przewijana">
-            <table data-testid="dq">
+            <Tabela data-testid="dq">
               <thead>
                 <tr>
                   <th scope="col">Giełda</th>
@@ -131,7 +132,7 @@ function JakoscDanych({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Tabela>
           </section>
         </>
       )}
@@ -473,7 +474,7 @@ export async function SekcjaAdmin({
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
         <section className="przewijanie" tabIndex={0} aria-label="Dziennik audytu, przewijany">
-          <table data-testid="audyt">
+          <Tabela data-testid="audyt">
             <thead>
               <tr>
                 <th scope="col">Kiedy</th>
@@ -495,7 +496,7 @@ export async function SekcjaAdmin({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       )}
       {przed || (audyt.ok && audyt.data.next_cursor) ? (

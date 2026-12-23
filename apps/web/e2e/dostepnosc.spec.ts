@@ -165,11 +165,16 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeVisible();
   // Z4: Laboratorium z nawigacji, strategia strzałką, test klawiszem Enter
   // zakładka w nawigacji sceny: „Laboratorium strategii” (poprawki interfejsu 10.12.2026)
+  const menu = naglowekKina(page).getByRole("button", { name: "Menu", exact: true });
+  if (await menu.isVisible()) {
+    await tabDo(page, menu, 250, true);
+    await page.keyboard.press("Enter");
+  }
   await tabDo(
     page,
     naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }),
     250,
-    true,
+    !(await menu.isVisible()),
   );
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");

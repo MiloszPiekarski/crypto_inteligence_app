@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
+import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzSkanTokenu } from "@/lib/api";
 import { logowanieDostepne } from "@/lib/auth";
@@ -78,7 +80,7 @@ function Posiadacze({ s }: { s: OnchainScan }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Najwięksi posiadacze, przewijane">
-      <table data-testid="tabela-posiadaczy">
+      <Tabela data-testid="tabela-posiadaczy">
         <thead>
           <tr>
             <th scope="col">Portfel</th>
@@ -104,7 +106,7 @@ function Posiadacze({ s }: { s: OnchainScan }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -356,8 +358,9 @@ export default async function Skaner({ searchParams }: Parametry) {
   const czasDanych = await czasDanychSceny(strefa);
   const tresc = await Tresc({ mint, strefa });
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="skaner" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Pokoj typ="skaner" />
         <p className="kino-kicker">Tokeny Solana · Ocena ryzyka</p>
         <h1 className="kino-h1" id="tytul-skanera">
           Skaner tokenów Solana

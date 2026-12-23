@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GeneratorStrategii } from "@/components/GeneratorStrategii";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { StolReliefowy, type TerenStartowy } from "@/components/kino/StolReliefowy";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzAktywa, pobierzPrzeglad, pobierzSwiece } from "@/lib/api";
@@ -45,8 +46,9 @@ export default async function StolReliefowyStrona() {
   const uzytkownik = dostepne ? await pobierzUzytkownika() : null;
 
   return (
-    <div className="kino-tresc">
+    <div data-widok="laboratorium" className="kino-tresc">
       <header className="kino-tytul">
+        <Pokoj typ="laboratorium" />
         <p className="kino-kicker">Test strategii na historii cen</p>
         <h1 className="kino-h1">Laboratorium strategii</h1>
         <p className="kino-lead">

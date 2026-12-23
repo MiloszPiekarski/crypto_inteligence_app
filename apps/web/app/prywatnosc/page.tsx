@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
+import { Spis } from "@/components/kino/Spis";
+import { Tabela } from "@/components/kino/Tabela";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { strefaZadania } from "@/lib/strefa-serwer";
 
@@ -16,8 +19,9 @@ const AKTUALIZACJA = "12 grudnia 2026";
 export default async function Prywatnosc() {
   const czasDanych = await czasDanychSceny(await strefaZadania());
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="prywatnosc" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Pokoj typ="prywatnosc" />
         <p className="kino-kicker">Konto · Prywatność</p>
         <h1 className="kino-h1">Polityka prywatności</h1>
         <p className="kino-drugorzedny">
@@ -25,6 +29,17 @@ export default async function Prywatnosc() {
           i usunąć. Stan na {AKTUALIZACJA}.
         </p>
       </header>
+      <Spis
+        sekcje={[
+          ["pr-skrot", "W skrócie"],
+          ["pr-administrator", "Administrator"],
+          ["pr-dane", "Dane"],
+          ["pr-ai", "AI"],
+          ["pr-odbiorcy", "Odbiorcy"],
+          ["pr-przegladarka", "Przeglądarka"],
+          ["pr-prawa", "Prawa"],
+        ]}
+      />
 
       <section
         className="kino-panel kino-panel--czytanie stos"
@@ -82,7 +97,7 @@ export default async function Prywatnosc() {
       >
         {/* biome-ignore-end lint/a11y/noNoninteractiveTabindex: przewijany obszar */}
         <h2 id="pr-dane">Jakie dane, po co i jak długo</h2>
-        <table data-testid="tabela-danych">
+        <Tabela data-testid="tabela-danych">
           <caption className="drugorzedny">Dane osobowe w GoatCash</caption>
           <thead>
             <tr>
@@ -136,7 +151,7 @@ export default async function Prywatnosc() {
               <td>30 dni, także dla danych usuniętego konta</td>
             </tr>
           </tbody>
-        </table>
+        </Tabela>
         <p className="drugorzedny">
           Podstawą przetwarzania jest umowa o świadczenie usługi konta (art. 6 ust. 1 lit. b RODO),
           a dla limitów, logów i kopii prawnie uzasadniony interes w bezpieczeństwie usługi (art. 6

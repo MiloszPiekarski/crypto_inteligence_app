@@ -13,6 +13,7 @@ import {
 } from "@/app/konto/konto-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { LogowaniePasskey } from "@/components/konto/DrugiSkladnik";
 import { SekcjaBezpieczenstwo, SekcjaDane, SekcjaProfil } from "@/components/konto/Sekcje";
 import {
@@ -136,8 +137,9 @@ export default async function Konto({ searchParams }: Props) {
       : "logowanie";
 
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="konto" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Pokoj typ="konto" />
         <p className="kino-kicker">Logowanie · Konto</p>
         <h1 className="kino-h1" id="tytul-konta">
           Moje konto
@@ -147,41 +149,7 @@ export default async function Konto({ searchParams }: Props) {
           Przegląd rynku, strony aktywów, laboratorium i metody działają bez logowania.
         </p>
       </header>
-      <section
-        className="kino-panel kino-panel--czytanie stos"
-        data-kino-panel
-        aria-labelledby="kapital-tytul"
-        data-testid="kapital"
-      >
-        <h2 id="kapital-tytul" className="kino-h3">
-          Kapitał i ryzyko na transakcję
-        </h2>
-        <p className="drugorzedny">
-          Z tych liczb plan transakcji na stronie waluty liczy, ile waluty kupić albo sprzedać:
-          strata na stopie to ryzyko razy kapitał (bez dźwigni). Zapis tylko w tej przeglądarce, bez
-          konta.
-          {kapital
-            ? ` Teraz: ${cenaZLiczby(kapital.kapital)} USDT, ryzyko ${procent(kapital.ryzyko)}.`
-            : ""}
-        </p>
-        <FormularzKonta akcja={ustawKapital} etykieta="Kapitał i ryzyko" przycisk="Zapisz">
-          <Pole
-            formularz="kapital"
-            nazwa="kapital"
-            etykieta="Kapitał (USDT)"
-            autouzupelnianie="off"
-            wartosc={kapital ? String(kapital.kapital) : "1000"}
-          />
-          <Pole
-            formularz="kapital"
-            nazwa="ryzyko"
-            etykieta="Ryzyko na transakcję (%)"
-            autouzupelnianie="off"
-            wartosc={kapital ? String(kapital.ryzyko * 100) : "1"}
-            opis="Typowo 0,5–2%; najwyżej 5%."
-          />
-        </FormularzKonta>
-      </section>
+
       {jeden(p.usuniete) ? (
         <p className="stan stan--pusty" role="status" data-stan="usuniete">
           Konto zostało usunięte razem z danymi.
@@ -489,6 +457,41 @@ export default async function Konto({ searchParams }: Props) {
           </section>
         </div>
       )}
+      <section
+        className="kino-panel kino-panel--czytanie stos"
+        data-kino-panel
+        aria-labelledby="kapital-tytul"
+        data-testid="kapital"
+      >
+        <h2 id="kapital-tytul" className="kino-h3">
+          Kapitał i ryzyko na transakcję
+        </h2>
+        <p className="drugorzedny">
+          Z tych liczb plan transakcji na stronie waluty liczy, ile waluty kupić albo sprzedać:
+          strata na stopie to ryzyko razy kapitał (bez dźwigni). Zapis tylko w tej przeglądarce, bez
+          konta.
+          {kapital
+            ? ` Teraz: ${cenaZLiczby(kapital.kapital)} USDT, ryzyko ${procent(kapital.ryzyko)}.`
+            : ""}
+        </p>
+        <FormularzKonta akcja={ustawKapital} etykieta="Kapitał i ryzyko" przycisk="Zapisz">
+          <Pole
+            formularz="kapital"
+            nazwa="kapital"
+            etykieta="Kapitał (USDT)"
+            autouzupelnianie="off"
+            wartosc={kapital ? String(kapital.kapital) : "1000"}
+          />
+          <Pole
+            formularz="kapital"
+            nazwa="ryzyko"
+            etykieta="Ryzyko na transakcję (%)"
+            autouzupelnianie="off"
+            wartosc={kapital ? String(kapital.ryzyko * 100) : "1"}
+            opis="Typowo 0,5–2%; najwyżej 5%."
+          />
+        </FormularzKonta>
+      </section>
       <MiejsceSceny miejsce="konto" dane={{ ryzyko: null, stozek: null, czasDanych }} />
     </div>
   );

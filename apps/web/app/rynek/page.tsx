@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { GranZmian } from "@/components/kino/GranZmian";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { pobierzOcene, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
 import { rezim } from "@/lib/etykiety";
-import { czas, godzina, koniecSwiecy } from "@/lib/format";
+import { czas, godzina, koniecSwiecy, zmiana } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { kolejnoscGrani } from "@/lib/kino/uklad";
 import { czyAktualna } from "@/lib/ocena";
@@ -53,15 +55,19 @@ export default async function PrzegladRynku({
   const ryzykoBtc = aktualna?.risk.level ?? null;
   // grań rynku: pary z danymi o zmianie 24 h, od największego wzrostu (jak „Grań rynku”)
   const gran = kolejnoscGrani(w);
+  const mapa = gran.flatMap(({ id, symbol, zmiana: ruch, wyszarzony }) =>
+    ruch === null || wyszarzony ? [] : [{ id, symbol, ...zmiana(ruch) }],
+  );
   const zOcena = p ? p.pary - p.bezOceny : 0;
   // światło tła = stan rynku BTC z aktualnej oceny (scena bez opisu słowami, ADR-0010 „Zmiany”)
   const rezimBtc = p?.rezimBtc ?? null;
 
   const panorama = (
-    <div className="kino-tresc">
+    <div data-widok="rynek" className="kino-tresc">
       <header className="kino-tytul kino-tytul--scena">
         <p className="kino-kicker">Kryptowaluty w parach z USDT</p>
         <h1 className="kino-h1">Przegląd rynku</h1>
+        <Pokoj typ="rynek" />
         {p ? (
           <>
             <p className="kino-lead" data-testid="zdanie-odpowiedz">
@@ -74,6 +80,25 @@ export default async function PrzegladRynku({
                 : "czas nieznany"}
             </p>
           </>
+        ) : null}
+        {mapa.length > 0 ? (
+          <div className="mapa-zmian">
+            <p>Zmiana ceny w 24 h</p>
+            <div className="mapa-zmian__pola">
+              {mapa.map((para) => (
+                <Link
+                  key={para.id}
+                  aria-label={`Zmiana ${para.symbol} ${para.tekst}`}
+                  href={`/aktywa/${para.id}`}
+                  prefetch={false}
+                  className={`pole-zmiany pole-zmiany--${para.kierunek}`}
+                >
+                  <strong>{para.symbol}</strong>
+                  <span>{para.tekst}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
         ) : null}
       </header>
       {!przeglad.ok ? (
