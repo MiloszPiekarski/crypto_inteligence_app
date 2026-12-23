@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import socket
 import threading
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -334,6 +335,46 @@ STATEMENT_TIMEOUT_MS = 5000  # limit jednego zapytania (opcja połączenia; rola
 # bez wspólnego terminu wywołanie mogło trwać ok. 60 s (pomiar właściciela 04.12.2026).
 OVERVIEW_BUDGET_S = 10.0
 SET_TIMEOUT_SQL: LiteralString = "SELECT set_config('statement_timeout', %s, false)"
+# Limit po stronie klienta (#464, test degradacji E15-6): `statement_timeout` liczy serwer, więc
+# gdy proces bazy albo pośrednik przestaje odpowiadać na otwartym połączeniu (TCP potwierdzane),
+# odczyt czekał bez końca, a z nim wszystkie wywołania czekające na blokadę. Strażnik zamyka
+# gniazdo po limicie zapytania plus zapas, co kończy oczekiwanie `OperationalError` (503 w API);
+# czytnik odtwarza połączenie przy następnym wywołaniu. Czekanie na blokadę ma ten sam limit,
+# więc równoległe wywołanie dostaje 503, zamiast stać za zawieszonym zapytaniem.
+CLIENT_MARGIN_S = 1.0
+# Wspólny limit jednego wywołania: czekanie na blokadę, nawiązanie połączenia i zapytanie.
+CALL_LIMIT_S = STATEMENT_TIMEOUT_MS / 1000 + CLIENT_MARGIN_S
+LOCK_WAIT_S = CALL_LIMIT_S
+MIN_CONNECT_S = 2  # najkrótszy `connect_timeout`, jaki libpq przyjmuje (sekundy, całkowite)
+
+
+class _Watchdog:
+    """Zamyka gniazdo połączenia, jeśli praca na nim trwa dłużej niż `seconds`."""
+
+    def __init__(self, conn: psycopg.Connection[Any], seconds: float) -> None:
+        self.fired = False
+        self._conn = conn
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+
+    def _fire(self) -> None:
+        self.fired = True
+        try:
+            fd = self._conn.pgconn.socket
+            dup = socket.fromfd(fd, socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                dup.shutdown(socket.SHUT_RDWR)
+            finally:
+                dup.close()
+        except (OSError, psycopg.Error):
+            pass  # połączenie już zamknięte: nie ma czego przerywać
+
+    def __enter__(self) -> _Watchdog:
+        self._timer.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._timer.cancel()
 
 
 def _overview_timeout() -> psycopg.errors.QueryCanceled:
@@ -354,9 +395,14 @@ class PostgresReader:
     a po terminie przegląd kończy się `QueryCanceled` (503 w API, jak przy limicie zapytania).
     Zmiana limitu, zapytanie i powrót do 5 s idą pod blokadą czytnika, więc inne wywołania na
     tym samym połączeniu nie dostają skróconego limitu.
+
+    Limit po stronie klienta (#464): strażnik zamyka gniazdo, gdy serwer nie odpowiada dłużej
+    niż limit zapytania plus `CLIENT_MARGIN_S`; całe wywołanie (blokada, nowe połączenie,
+    zapytanie) mieści się w `CALL_LIMIT_S`. Przekroczenie kończy się `OperationalError` (503).
     """
 
-    def __init__(self, connect: Callable[[], psycopg.Connection[Any]], quote: str) -> None:
+    def __init__(self, connect: Callable[[int], psycopg.Connection[Any]], quote: str) -> None:
+        """`connect(timeout_s)`: nowe połączenie z `connect_timeout` = `timeout_s` sekund."""
         self._connect = connect
         self._quote = quote
         self._conn: psycopg.Connection[Any] | None = None
@@ -366,26 +412,32 @@ class PostgresReader:
     def from_url(cls, url: str, quote: str) -> PostgresReader:
         dsn = url.replace("postgresql+psycopg://", "postgresql://", 1)
 
-        def connect() -> psycopg.Connection[Any]:
+        def connect(timeout_s: int) -> psycopg.Connection[Any]:
             return psycopg.connect(
                 dsn,
                 autocommit=True,
-                connect_timeout=5,
+                connect_timeout=timeout_s,
                 options="-c default_transaction_read_only=on"
                 f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
 
         return cls(connect, quote)
 
+    def _acquire(self, deadline: float | None, call_end: float) -> None:
+        """Blokada czytnika do końca limitu wywołania (z `deadline` przeglądu krócej)."""
+        if deadline is None:
+            if not self._lock.acquire(timeout=max(0.0, call_end - time.monotonic())):
+                raise psycopg.OperationalError("czytnik danych rynkowych zajęty (limit czasu)")
+        elif not self._lock.acquire(timeout=max(0.0, min(deadline, call_end) - time.monotonic())):
+            raise _overview_timeout()
+
     def _rows(
         self, sql: LiteralString, params: dict[str, object], deadline: float | None = None
     ) -> list[tuple[Any, ...]]:
         """Zapytanie na wspólnym połączeniu; z `deadline` (`time.monotonic()`) limit zapytania
         = pozostały czas (najwyżej 5 s), a po terminie `QueryCanceled` bez zapytania."""
-        if deadline is None:
-            self._lock.acquire()
-        elif not self._lock.acquire(timeout=max(0.0, deadline - time.monotonic())):
-            raise _overview_timeout()
+        call_end = time.monotonic() + CALL_LIMIT_S
+        self._acquire(deadline, call_end)
         try:
             timeout_ms = STATEMENT_TIMEOUT_MS
             if deadline is not None:
@@ -394,20 +446,33 @@ class PostgresReader:
                     raise _overview_timeout()
                 timeout_ms = min(left_ms, STATEMENT_TIMEOUT_MS)
             if self._conn is None or self._conn.closed or self._conn.broken:
-                self._conn = self._connect()
+                left_s = math.floor(call_end - time.monotonic())
+                if left_s < MIN_CONNECT_S:
+                    raise psycopg.OperationalError("za mało czasu na nowe połączenie z bazą")
+                self._conn = self._connect(left_s)
             conn = self._conn
             shorter = timeout_ms < STATEMENT_TIMEOUT_MS
+            watchdog = _Watchdog(
+                conn,
+                max(0.0, min(timeout_ms / 1000 + CLIENT_MARGIN_S, call_end - time.monotonic())),
+            )
             try:
-                if shorter:
-                    conn.execute(SET_TIMEOUT_SQL, (str(timeout_ms),))
-                try:
-                    return conn.execute(sql, params).fetchall()
-                finally:
-                    if shorter and not conn.broken:
-                        conn.execute(SET_TIMEOUT_SQL, (str(STATEMENT_TIMEOUT_MS),))
-            except psycopg.OperationalError:
+                with watchdog:
+                    if shorter:
+                        conn.execute(SET_TIMEOUT_SQL, (str(timeout_ms),))
+                    try:
+                        return conn.execute(sql, params).fetchall()
+                    finally:
+                        if shorter and not conn.broken:
+                            conn.execute(SET_TIMEOUT_SQL, (str(STATEMENT_TIMEOUT_MS),))
+            except psycopg.OperationalError as err:
                 if self._conn is conn:
                     self._conn = None
+                    conn.close()
+                if watchdog.fired:
+                    raise psycopg.OperationalError(
+                        "baza nie odpowiedziała w limicie czasu klienta"
+                    ) from err
                 raise
         finally:
             self._lock.release()

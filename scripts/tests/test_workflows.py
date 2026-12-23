@@ -50,6 +50,8 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G4p:data-report",
         "G10p:llm-eval",
         "G20a:stream-report",
+        "G20b:lab-report",
+        "G20c:brain-frozen",
     } <= set(evidence_rules())
 
 
@@ -104,6 +106,22 @@ def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     timeout = int(cast(int, job["timeout-minutes"]))
     assert wait_min >= 110, wait_min
     assert wait_min + 10 <= timeout, (wait_min, timeout)
+
+
+def test_deploy_waits_out_g20a_window_before_restart() -> None:
+    """Tydzień pomiaru G20a (koordynacja.md, 22.12.2026): restart kontenerów poza minutami
+    :55–:09 do 24.12.2026 16:00 UTC; krok tuż przed wdrożeniem, bez wyciszania błędów."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("deploy-staging.yml"), "deploy")["steps"]
+    )
+    names = [str(s.get("name", "")) for s in steps]
+    i = next(i for i, n in enumerate(names) if n.startswith("okno tygodnia pomiaru G20a"))
+    assert names[i + 1] == "wdrożenie (migracje, test dymny, automatyczny rollback)"
+    run = str(steps[i]["run"])
+    assert "date -u -d '2026-12-24T16:00:00Z' +%s" in run
+    assert '[ "$m" -ge 10 ] && [ "$m" -lt 55 ]' in run
+    assert "continue-on-error" not in steps[i]
+    assert "||" not in run
 
 
 def test_ci_signs_images_by_digest_on_main_only() -> None:
@@ -180,13 +198,47 @@ def test_alert_reader_counts_only_active() -> None:
     assert wfa.active_names(body) == {"A"}
 
 
-def test_otel_reads_container_logs_from_docker_data_root() -> None:
-    """Kolektor OTel musi czytać logi z katalogu, w którym Docker je zapisuje (data-root
-    z Ansible); inaczej logi nie trafiają do Grafany (rozliczenie E3)."""
-    daemon = (ROOT / "infra/ansible/roles/docker/templates/daemon.json.j2").read_text("utf-8")
-    data_root = json.loads(daemon)["data-root"]
-    compose = (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
-    assert f":-{data_root}/containers}}:/var/lib/docker/containers:ro" in compose
+def test_container_logs_reach_collector_without_root_or_docker_secrets() -> None:
+    """#139: kolektor OTel jako root montował katalog kontenerów Dockera, a w nim
+    `config.v2.json` z sekretami w `Env`. Teraz każda usługa loguje sterownikiem `fluentd`
+    (asynchronicznie, tylko na pętlę zwrotną serwera), kolektor przyjmuje logi odbiornikiem
+    `fluentforward`, działa jako użytkownik obrazu i nie montuje nic poza swoją konfiguracją;
+    sam loguje lokalnie (`json-file`), nie przez siebie."""
+    raw = (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
+    compose = yaml.safe_load(raw)
+    logging = compose["x-logging"]
+    assert logging["driver"] == "fluentd"
+    assert logging["options"]["fluentd-address"].startswith("tcp://127.0.0.1:")
+    assert logging["options"]["fluentd-async"] == "true"
+    # bez `env`, `labels`, `env-regex`, `labels-regex`: te opcje dopisują zmienne środowiska
+    # i etykiety kontenera (sekrety) do każdego rekordu logu (recenzja #139, F4)
+    assert set(logging["options"]) == {
+        "fluentd-address",
+        "fluentd-async",
+        "fluentd-buffer-limit",
+        "fluentd-sub-second-precision",
+        "tag",
+    }
+    # bufor ograniczony (domyślnie ponad milion zdarzeń na kontener w pamięci dockerd; F2)
+    assert 0 < int(logging["options"]["fluentd-buffer-limit"]) <= 65536
+    services = compose["services"]
+    for name, svc in services.items():
+        expected = compose["x-logging-local"] if name == "otel-collector" else logging
+        assert svc.get("logging") == expected, name
+    otel = services["otel-collector"]
+    assert "user" not in otel  # użytkownik obrazu, nie root
+    assert otel["cap_drop"] == ["ALL"]
+    assert otel["read_only"] is True
+    assert "no-new-privileges:true" in otel["security_opt"]
+    assert otel["volumes"] == ["./otel/collector.yaml:/etc/otelcol/collector.yaml:ro"]
+    (port,) = otel["ports"]
+    assert port.startswith("127.0.0.1:")
+    assert port.endswith(":24224")
+    assert "docker/containers" not in raw.split("otel-collector:")[1].split("node-exporter:")[0]
+    config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
+    assert config["receivers"]["fluentforward"]["endpoint"] == "0.0.0.0:24224"
+    assert not any(r.startswith("filelog") for r in config["receivers"])
+    assert config["service"]["pipelines"]["logs"]["receivers"] == ["fluentforward", "otlp"]
 
 
 def test_marketdata_probe_is_manual_fixed_and_leaves_nothing() -> None:
@@ -1364,19 +1416,13 @@ def test_gate_macos_step_runs_all_gates_and_fails_on_any(tmp_path: Path) -> None
     assert done == []
 
 
-def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> None:
+def test_otel_collector_respects_grafana_burst_limit() -> None:
     """Alert „Kontener bazy lub Valkey niedostępny” od 10.12.2026: Grafana Cloud (Free)
-    odrzucała paczki 42 808 próbek przy limicie 15 000, a filelog bez `include_file_path`
-    zgłaszał błąd przy każdej linii logu (staging-logs 17.12.2026)."""
+    odrzucała paczki 42 808 próbek przy limicie 15 000 (staging-logs 17.12.2026)."""
     config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
     batch = config["processors"]["batch"]
     assert 0 < batch["send_batch_max_size"] <= 5000
     assert batch["send_batch_size"] <= batch["send_batch_max_size"]
-    filelog = config["receivers"]["filelog/containers"]
-    assert filelog["include_file_path"] is True
-    (container,) = [op for op in filelog["operators"] if op.get("type") == "container"]
-    # ścieżki Dockera, nie Kubernetesa: bez metadanych ze ścieżki (staging-logs po #361)
-    assert container["add_metadata_from_filepath"] is False
 
 
 def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_more() -> None:
@@ -1418,3 +1464,99 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
         ("valkey", "redis_commands_duration_seconds_total"),
     ):
         assert not keep[job].fullmatch(metric)
+
+
+def test_api_websocket_frames_are_small() -> None:
+    """WebSocket /v1/stream jest jednokierunkowy: uvicorn api przyjmuje od klienta ramki
+    najwyżej 4 KiB i kolejkę 1 (domyślne 16 MiB × 200 połączeń to ok. 3 GB; recenzja W3)."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    command = compose["services"]["api"]["command"]
+    assert command[command.index("--ws-max-size") + 1] == "4096"
+    assert command[command.index("--ws-max-queue") + 1] == "1"
+    assert "--workers" not in command  # limity połączeń strumienia w pamięci jednego procesu
+
+
+def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
+    """Laboratorium M2 (decyzja M48): jak stream-report, ale z jednym wolumenem do zapisu
+    (rejestr prób labdata); historia tylko do odczytu, bez sieci, niska waga CPU, stała
+    konfiguracja bez wejść ręcznych (dowód G20b)."""
+    text = (WF / "lab-report.yml").read_text(encoding="utf-8")
+    wf = load_wf("lab-report.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--cpus 1",
+        "--cpu-shares 128",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+        "--network none",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "-v goatcash_labdata:/data/lab ",
+        "--name goatcash-lab",
+        "--pids-limit 64",
+        "--pull never",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == 2
+    assert "for exchange in okx bybit; do" in runs
+    assert "set -o pipefail" in runs  # błąd ssh nie znika za `tee` (recenzja G20b, uwaga 1)
+    assert "--market perp" in runs
+    assert "${{" not in runs
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+    dockerfile = (ROOT / "services" / "platform" / "Dockerfile").read_text(encoding="utf-8")
+    assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
+
+
+@pytest.mark.parametrize("name", ["brain-study.yml", "brain-frozen.yml"])
+def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
+    """Badanie M3 (krok M3 c) i jedna próba na zamrożonym okresie (dowód G20c): ten sam
+    kontener co lab-report, polecenie brain study, pipefail (błąd ssh nie znika za `tee`)."""
+    text = (WF / name).read_text(encoding="utf-8")
+    wf = load_wf(name)
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--network none",
+        "--read-only",
+        "--cap-drop ALL",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "-v goatcash_labdata:/data/lab ",
+        "set -o pipefail",
+        "python -m goatcash.brain study",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == 2
+    assert "${{" not in runs
+    assert steps[-1].get("if") == "always()"
+    assert ("--frozen" in runs) == (name == "brain-frozen.yml")
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+
+
+@pytest.mark.parametrize("name", ["lab-report.yml", "brain-study.yml", "brain-frozen.yml"])
+def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
+    """Recenzja G20c (Ś10, P1): jeden przebieg naraz pisze do rejestru prób (wspólna grupa,
+    plus `flock` w rejestrze), a raport trafia do artefaktu także przy błędzie."""
+    wf = load_wf(name)
+    assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
+    steps = cast(list[dict[str, object]], job_by_name(wf, "report")["steps"])
+    upload = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert len(upload) == 1
+    assert upload[0].get("if") == "always()"

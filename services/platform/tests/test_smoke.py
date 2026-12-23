@@ -22,6 +22,8 @@ MODULES = [
     "users",
     "bot_core",
     "common",
+    "brain",
+    "stream",
 ]
 
 

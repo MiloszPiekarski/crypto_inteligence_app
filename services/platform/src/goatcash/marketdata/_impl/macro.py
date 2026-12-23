@@ -3,7 +3,7 @@
 Roadmapa E4, zakres 10: „DefiLlama (dziennie), Fear & Greed (dziennie), RSS, FRED (dziennie)”.
 Strach i chciwość oraz podaż stablecoinów pobiera już krok S17 (`external.py`), RSS Mózg AI
 (M5); tu tylko brakujące serie, zapisywane przez ten sam magazyn punktowy w czasie
-(`ExternalStore.write_daily` → `ext_daily` z historią poprawek, migracje 0017 i 0026):
+(`ExternalStore.write_daily` → `ext_daily` z historią poprawek, migracje 0017 i 0029):
 
 - DefiLlama `historicalChainTvl` (bez klucza): TVL całego rynku DeFi i łańcuchów Ethereum
   i Solana, w USD (`defillama`, serie `tvl_total`, `tvl_ethereum`, `tvl_solana`);

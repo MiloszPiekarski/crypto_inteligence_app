@@ -1,7 +1,7 @@
 """Źródło `fred` w `ext_daily` (E4-7, rozmowa 03 ścieżki produktu).
 
-Revision ID: 0026
-Poprzednia: 0025
+Revision ID: 0029
+Poprzednia: 0028
 Utworzono: 2026-12-20
 
 Dane makro z FRED (rentowność obligacji USA, stopa Fed, indeks dolara, VIX, spread 10Y–2Y)
@@ -14,8 +14,8 @@ usunięte (z historią poprawek, `ON DELETE CASCADE`), ograniczenie z 0017 wraca
 
 from alembic import op
 
-revision = "0026"
-down_revision = "0025"
+revision = "0029"
+down_revision = "0028"
 branch_labels = None
 depends_on = None
 

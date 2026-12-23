@@ -71,11 +71,16 @@ export default async function Prywatnosc() {
         </p>
       </section>
 
+      {/* na wąskim ekranie (iPhone) tabela przewija panel w poziomie: obszar przyjmuje fokus
+          z klawiatury (axe scrollable-region-focusable, WebKit w G12, E12-8) */}
+      {/* biome-ignore-start lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
       <section
         className="kino-panel kino-panel--czytanie kino-panel--tabela stos"
         data-kino-panel
         aria-labelledby="pr-dane"
+        tabIndex={0}
       >
+        {/* biome-ignore-end lint/a11y/noNoninteractiveTabindex: przewijany obszar */}
         <h2 id="pr-dane">Jakie dane, po co i jak długo</h2>
         <table data-testid="tabela-danych">
           <caption className="drugorzedny">Dane osobowe w GoatCash</caption>

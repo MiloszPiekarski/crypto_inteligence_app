@@ -231,4 +231,4 @@ class Pipeline:
             return
         self._last_sample[key] = msg.exchange_ts_ms
         sampler = self._samplers.setdefault(key, BookMinuteSampler(*key))
-        self.out.book_minutes.extend(sampler.sample(metrics))
+        self.out.book_minutes.extend(sampler.sample(metrics, msg.received_at_ms))

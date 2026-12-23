@@ -741,6 +741,30 @@ function trasaAdmina(metoda, url, cialo, sub, amr) {
     const dalej = strona.length === limit ? (strona.at(-1)?.id ?? null) : null;
     return { status: 200, cialo: { items: strona, next_cursor: dalej } };
   }
+  // podgląd DQ (karta E6 pkt 9): jak API, najgorsze najpierw, z liczbą wpisów według stanu
+  if (s === "/v1/admin/dq" && metoda === "GET") {
+    const wpis = (exchange, symbol, pair, status, completeness) => ({
+      exchange,
+      symbol,
+      kind: "spot",
+      pair,
+      dataset: "candles_1h",
+      status,
+      completeness,
+      last_ts: "2026-12-21T11:00:00Z",
+      updated_at: "2026-12-21T11:05:00Z",
+    });
+    const items = [
+      wpis("bybit", "ETHUSDT", "ETH/USDT", "down", null),
+      wpis("okx", "SOL-USDT", "SOL/USDT", "stale", 0.5),
+      wpis("bybit", "BTCUSDT", "BTC/USDT", "degraded", 0.97),
+      wpis("okx", "BTC-USDT", "BTC/USDT", "ok", 1),
+    ];
+    return {
+      status: 200,
+      cialo: { items, counts: { down: 1, stale: 1, degraded: 1, ok: 1 } },
+    };
+  }
   if (s === "/v1/admin/audit" && metoda === "GET") {
     if (typeof limit === "string") return problem(422, limit);
     const przed = url.searchParams.get("before");
@@ -868,6 +892,9 @@ async function trasa(metoda, url, cialo, naglowki) {
   if (s === "/v1/signals") return { status: 200, cialo: sygnaly("signals") };
   if (s === "/v1/signals/history") return { status: 200, cialo: sygnaly("signals-history") };
   if (s === "/v1/signals/shadow") return { status: 200, cialo: sygnaly("shadow") };
+  // S26b: dziennik kontraktów z datą wygaśnięcia (pliki = wynik API z test_api_quarterly_ledger.py)
+  if (s === "/v1/signals/quarterly-ledger")
+    return { status: 200, cialo: sygnaly("quarterly-ledger") };
   // Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo; „pusto” = proces jeszcze
   // nie zapisał stanu. Pliki z prawdziwej aplikacji API na danych z test_api_brain.py.
   if (s === "/v1/brain/data-status")

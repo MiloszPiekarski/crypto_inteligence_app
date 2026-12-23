@@ -17,6 +17,13 @@ Ciągłość (decyzja M25; OKX oznaczył `checksum` jako przestarzały, zawsze 0
 Naruszenie ciągłości albo skrzyżowany arkusz (najlepszy bid ≥ najlepszy ask) unieważnia
 arkusz: `BookGapError` (raz), a `Pipeline` prosi o ponowną subskrypcję kanału arkusza tej pary;
 do nowej migawki kolejne zmiany są odrzucane (`BookNotReadyError`, osobny licznik).
+
+Przepływ arkusza (decyzja M43, `book_flow`): z dwóch kolejnych migawek 20 poziomów liczymy,
+ile głębokości (cena × ilość, w walucie kwotowania) zniknęło i ile przybyło w paśmie ±1% od
+ceny środkowej poprzedniej migawki. Ubytek to anulowania razem z wypełnieniami (migawka nie
+rozróżnia przyczyny; cecha „znikające zlecenia” odejmuje wolumen transakcji minuty). Poziom,
+który wypadł poza widoczne 20 poziomów (bo przed nim pojawiły się nowe), nie jest ubytkiem:
+liczymy tylko ceny w zakresie widocznym w obu migawkach.
 """
 
 from __future__ import annotations
@@ -27,6 +34,7 @@ from decimal import Decimal
 from goatcash.stream._impl.types import BookMessage
 
 TOP_LEVELS = 20
+FLOW_BAND = Decimal("0.01")  # pasmo przepływu: ±1% od ceny środkowej poprzedniej migawki
 
 
 class BookGapError(RuntimeError):
@@ -178,3 +186,55 @@ def book_metrics(
         levels_bid=len(bids),
         levels_ask=len(asks),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class BookFlow:
+    """Zmiany głębokości ±1% między dwiema migawkami (waluta kwotowania)."""
+
+    bid_removed: Decimal
+    ask_removed: Decimal
+    bid_added: Decimal
+    ask_added: Decimal
+
+
+def _side_flow(
+    prev: list[tuple[Decimal, Decimal]],
+    curr: list[tuple[Decimal, Decimal]],
+    limit: Decimal,
+    is_bid: bool,
+) -> tuple[Decimal, Decimal]:
+    """(ubytek, przyrost) jednej strony; poziomy uporządkowane od najlepszego."""
+
+    def inside(price: Decimal, edge: Decimal | None) -> bool:
+        if (price < limit) if is_bid else (price > limit):
+            return False
+        if edge is None:  # migawka ma mniej niż `TOP_LEVELS` poziomów: widać całą stronę
+            return True
+        return price >= edge if is_bid else price <= edge
+
+    prev_edge = prev[-1][0] if len(prev) >= TOP_LEVELS else None
+    curr_edge = curr[-1][0] if len(curr) >= TOP_LEVELS else None
+    before, after = dict(prev), dict(curr)
+    removed = Decimal(0)
+    for price, size in before.items():
+        if inside(price, curr_edge):
+            removed += max(size - after.get(price, Decimal(0)), Decimal(0)) * price
+    added = Decimal(0)
+    for price, size in after.items():
+        if inside(price, prev_edge):
+            added += max(size - before.get(price, Decimal(0)), Decimal(0)) * price
+    return removed, added
+
+
+def book_flow(
+    prev_bids: list[tuple[Decimal, Decimal]],
+    prev_asks: list[tuple[Decimal, Decimal]],
+    bids: list[tuple[Decimal, Decimal]],
+    asks: list[tuple[Decimal, Decimal]],
+) -> BookFlow:
+    """Przepływ między migawkami (bidy malejąco, aski rosnąco, obie niepuste po obu stronach)."""
+    mid = (prev_bids[0][0] + prev_asks[0][0]) / 2
+    bid_removed, bid_added = _side_flow(prev_bids, bids, mid * (1 - FLOW_BAND), True)
+    ask_removed, ask_added = _side_flow(prev_asks, asks, mid * (1 + FLOW_BAND), False)
+    return BookFlow(bid_removed, ask_removed, bid_added, ask_added)
