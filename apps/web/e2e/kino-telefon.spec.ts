@@ -460,3 +460,49 @@ test("orbita reaguje na dotyk i zatrzymuje się po zmianie preferencji", async (
   expect(await polozenie()).toBe("0px");
   await expect(page.locator(".notowania a").first()).toBeVisible();
 });
+
+test("biuro modeli: wybór i odnośniki na telefonie z ograniczeniem ruchu", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  const menu = page.locator(".biuro-wybor");
+  await expect(page.locator(".ponow-lot")).toBeHidden();
+  const przyciski = menu.getByRole("button");
+  await expect(przyciski).toHaveCount(6);
+  for (const [i, nazwa] of ["trend", "risk", "regime", "historical", "ml_forecaster"].entries()) {
+    const przycisk = przyciski.nth(i + 1);
+    await przycisk.tap();
+    await expect(przycisk).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".biuro-opis a")).toHaveAttribute(
+      "href",
+      `/aktywa/${BTC}#agent-${nazwa}`,
+    );
+    const ramka = await przycisk.boundingBox();
+    expect((ramka?.x ?? 0) + (ramka?.width ?? 0)).toBeLessThanOrEqual(390);
+    expect(ramka?.height).toBeGreaterThanOrEqual(44);
+  }
+  await przyciski.first().tap();
+  await expect(page.locator(".biuro-opis a")).toHaveAttribute(
+    "href",
+    `/aktywa/${BTC}#agenci-tytul`,
+  );
+  await przyciski.nth(2).tap();
+  await page.locator(".biuro-opis a").tap();
+  const karta = page.locator("#agent-risk");
+  await expect(karta).toBeInViewport({ timeout: 10000 });
+  await expect(karta).toBeFocused();
+});
+
+test("ponowne wejście uruchamia trzy kolejne akcenty", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?intro=0");
+  await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek");
+  const akcenty = await page.locator(".ponow-lot").evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    return Array.from(
+      document.querySelectorAll(".kino-start__hero > :is(h1,.kino-lead,.kino-start__przyciski)"),
+    ).map((e) => getComputedStyle(e).animationDelay);
+  });
+  expect(akcenty).toEqual(["0s", "0.255s", "0.51s"]);
+});

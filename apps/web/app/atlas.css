@@ -1571,22 +1571,22 @@ body:has(> main .kino) > .baner-porady {
   background: linear-gradient(140deg, #06050bf7, #0b0812ef);
 }
 .kino-start .kino-start__hero {
-  min-height: clamp(605px, 76svh, 860px);
-  padding-bottom: 48px;
+  min-height: clamp(715px, 86svh, 1040px);
+  padding: clamp(36px, 6svh, 95px) 0 300px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  justify-content: center;
-  gap: 23px;
+  align-items: center;
+  text-align: center;
+  justify-content: start;
+  gap: 19px;
 }
 .kino-start .kino-start__hero .kino-h1 {
-  max-width: 10.7em;
-  font-size: clamp(56px, 5.48vw, 104px);
+  max-width: 100%;
+  font-size: clamp(44px, 5.75vw, 110px);
   font-weight: 620;
-  line-height: 1.015;
-  letter-spacing: -0.072em;
-  text-wrap: initial;
+  line-height: 1.025;
+  letter-spacing: -0.071em;
+  text-wrap: balance;
 }
 .kino-start .kino-start__hero .kino-h1 span {
   display: block;
@@ -1606,8 +1606,9 @@ body:has(> main .kino) > .baner-porady {
 .kino-start__hero .kino-lead {
   font-size: clamp(16px, 1.26vw, 21px);
   line-height: 1.55;
-  max-width: min(45%, 52ch);
-  text-align: left;
+  max-width: min(90%, 67ch);
+  text-align: center;
+  text-wrap: balance;
   margin: 0;
   color: #cec7d9;
 }
@@ -1635,11 +1636,16 @@ body:has(> main .kino) > .baner-porady {
 }
 .gwiazdy {
   z-index: -1;
-  top: 49%;
-  left: 78%;
-  width: 84%;
-  aspect-ratio: 1880 / 1340;
-  transform: translate(-50%, -50%);
+  inset: 0 auto 0 50%;
+  width: 100vw;
+  transform: translateX(-50%);
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 8%, #000 93%, transparent);
+  background:
+    radial-gradient(ellipse 62% 22% at 50% 80%, #222246, transparent),
+    radial-gradient(ellipse 55% 26% at 14% 83%, #361b56, transparent),
+    radial-gradient(ellipse 60% 23% at 95% 80%, #703119, transparent),
+    linear-gradient(#08060e, #090918);
 }
 .dysk,
 .horyzont {
@@ -1648,16 +1654,77 @@ body:has(> main .kino) > .baner-porady {
   height: 100%;
 }
 .dysk {
-  background: center / 100% 100% no-repeat url("/kino/orbita.webp");
+  background: center 82% / auto 43% no-repeat url("/kino/orbita.webp");
   transform: translate3d(var(--ox, 0), var(--oy, 0), 0);
-  mask-image: radial-gradient(ellipse, #000 48%, transparent 74%);
+  mask-image: radial-gradient(ellipse 44% 23% at 50% 76%, #000 30%, transparent);
+}
+.gwiazdy[data-gpu] .dysk {
+  display: none;
+}
+.horyzont {
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse 47% 37% at 50% 26%, #0002 40%, #000);
+}
+.rozblysk {
+  position: absolute;
+  top: 67%;
+  left: 50%;
+  width: 42%;
+  height: 42%;
+  translate: -50% -50%;
+  background:
+    radial-gradient(ellipse 50% 1% at center, #fff, #aaceff50 20%, transparent),
+    radial-gradient(ellipse 1% 45%, #fff, #badaff55 25%, transparent),
+    radial-gradient(
+      circle closest-side,
+      #fff 1%,
+      #defaff 3%,
+      #489fff77 12%,
+      #6794fe22 44%,
+      transparent
+    );
+  transform: translate3d(var(--ox, 0), var(--oy, 0), 0);
+  mix-blend-mode: screen;
+}
+.gwiazdy:not([data-gpu]) .rozblysk {
+  display: none;
+}
+.ponow-lot {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f1ebff;
+  background: #0b0b1bc9;
+  border: 1px solid #ffffff50;
+  border-radius: 32px;
+  font: inherit;
+  font-size: 13px;
+  padding: 0 17px;
+  min-height: 44px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ponow-lot:hover {
+  background: #2c2343;
+}
+html[data-animacje="wyl"] .ponow-lot {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ponow-lot {
+    display: none;
+  }
 }
 .kino-start__hero .notowania {
   position: absolute;
-  left: 52%;
-  width: 49%;
-  height: 82%;
-  top: 9%;
+  left: 2%;
+  width: 96%;
+  height: 24%;
+  bottom: 8%;
   margin: 0;
   pointer-events: none;
   display: block;
@@ -1757,17 +1824,17 @@ body:has(> main .kino) > .baner-porady {
 @media (max-width: 860px) {
   .kino-start .kino-start__hero {
     justify-content: start;
-    min-height: auto;
+    min-height: 610px;
     gap: 11px;
-    padding-bottom: 25px;
-    padding-top: max(var(--pas-odstep, 0px), min(47vw, 228px));
+    padding-bottom: 220px;
+    padding-top: 24px;
     align-items: center;
     text-align: center;
   }
   .gwiazdy {
-    left: 50%;
-    top: min(23vw, 112px);
-    width: min(138vw, 700px);
+    top: auto;
+    height: 66%;
+    bottom: 0;
   }
   .kino-start .kino-start__hero .kino-h1 {
     font-size: clamp(35px, 7.9vw, 55px);
@@ -1789,8 +1856,8 @@ body:has(> main .kino) > .baner-porady {
     justify-content: center;
   }
   .kino-start__hero .notowania {
-    position: relative;
-    inset: auto;
+    position: absolute;
+    inset: auto auto 65px;
     height: auto;
     width: 100%;
     display: grid;
@@ -2390,5 +2457,150 @@ body:has(> main .kino) > .baner-porady {
   }
   .kino [data-widok="alerty"] .lista-kart .karta {
     padding: 14px;
+  }
+}
+
+.kino-start__biuro {
+  text-align: center;
+  padding-block: clamp(12px, 4vw, 60px);
+}
+.kino-start__biuro .kino-kicker {
+  justify-content: center;
+  color: var(--swit);
+}
+.kino-start__biuro .kino-h3 {
+  font-size: clamp(31px, 4.3vw, 74px);
+  letter-spacing: -0.055em;
+  margin: 14px auto;
+  text-wrap: balance;
+}
+.biuro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  min-width: 0;
+}
+.biuro-kadr {
+  position: relative;
+  width: 100%;
+  max-width: 1190px;
+  aspect-ratio: 1.8;
+  background: radial-gradient(ellipse, #242445, transparent 70%);
+}
+.biuro-kadr[data-gpu] canvas {
+  cursor: zoom-in;
+}
+.biuro:has(.biuro-wybor button[value="-1"][aria-pressed="false"]) .biuro-kadr canvas {
+  cursor: zoom-out;
+}
+.biuro-kadr canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.biuro-kadr:not([data-gpu]) {
+  background: center / contain no-repeat url("/kino/biuro.webp");
+}
+.biuro-wybor {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.biuro-wybor button {
+  font: inherit;
+  font-weight: 560;
+  font-size: 14px;
+  color: #e2e3f6;
+  background: #141322;
+  cursor: pointer;
+  min-height: 46px;
+  border-radius: 26px;
+  border: 1px solid var(--linia);
+  padding: 8px 15px;
+}
+.biuro-wybor i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: currentColor;
+  color: #4db3ff;
+  box-shadow: 0 0 11px currentColor;
+}
+.biuro-wybor button:nth-child(3) i {
+  color: #ff744d;
+}
+.biuro-wybor button:nth-child(4) i {
+  color: #54ffc1;
+}
+.biuro-wybor button:nth-child(5) i {
+  color: #b37bff;
+}
+.biuro-wybor button:nth-child(6) i {
+  color: #ffbf45;
+}
+.biuro-wybor button:hover {
+  border-color: #bcaff8;
+}
+.biuro-wybor button[aria-pressed="true"] {
+  background: #35294b;
+  border-color: #c1abff;
+  color: white;
+}
+.biuro-opis {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+}
+.biuro-opis p {
+  max-width: 65ch;
+  line-height: 1.55;
+  color: #e3dff3;
+  text-wrap: balance;
+  min-height: 3.1em;
+  margin: 0;
+  align-content: center;
+}
+.biuro small {
+  color: #bcb8cf;
+  font-size: 13px;
+}
+.biuro:has([data-gpu]) + .pracownia svg {
+  display: none;
+}
+.kino .biuro:has([data-gpu]) + .pracownia a {
+  display: flex;
+  justify-content: center;
+  min-height: 48px;
+}
+@media (max-width: 740px) {
+  .biuro-kadr {
+    aspect-ratio: 1.36;
+    width: calc(100% + 24px);
+  }
+  .biuro-wybor {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+  }
+  .biuro-wybor button {
+    font-size: 13px;
+    padding: 6px 5px;
+    border-radius: 13px;
+  }
+  .biuro-opis p {
+    font-size: 15px;
+    min-height: 4.65em;
   }
 }

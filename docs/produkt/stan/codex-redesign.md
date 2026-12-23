@@ -36,14 +36,29 @@ były niedostępne w podglądzie. Punktem odniesienia dla sterowania był załą
 Na ekranach roboczych pierwszeństwo mają dane i czytelność. Wirtualne stanowiska
 służą do odnalezienia wyników modeli przy konkretnym aktywie.
 
-## Druga wersja po przeglądzie z właścicielem
+## Jak zobaczyć ruch w trzeciej wersji
+
+1. Otwórz stronę główną. Intro z logo można pominąć. Adres `/?intro=0` otwiera bezpośrednio falę.
+2. W trybie pełnego ruchu po zakończeniu intro nagłówek, opis i przyciski wchodzą w odstępach 255 ms.
+   „Powtórz wejście” odtwarza ten fragment ponownie. Poruszaj kursorem lub dotknij fali.
+3. Przewiń do „Jak agenci czytają rynek?”. Dotknij pokoju albo wybierz model przyciskiem.
+   Ponowne dotknięcie obrazu lub „Całe biuro” oddala kamerę. Klawiaturą wybierz te same opcje
+   w grupie „Wybierz stanowisko”.
+4. „Zobacz analizę” prowadzi do aktualnego aktywa przykładowego (BTC, a przy jego braku pierwsza
+   dostępna para). Jeśli API nie zwróciło żadnej pary, zostają ilustracja i opisy.
+   Na stronie aktywa biuro jest w sekcji „Co mówią agenci”, gdy dostępne są dowody.
+5. Przy wyłączonych animacjach lub systemowym ograniczeniu ruchu pozostaje statyczny kadr,
+   przyciski i opisy. W przeglądarce bez WebGL2 są ilustracje zastępcze, wybór i linki.
+   Pełny ruch kamery wymaga WebGL2. Sceny nie odtwarzają dźwięku.
+
+## Układ po przeglądzie z właścicielem
 
 Pierwsza wersja z c62fade4 zachowała poziomy układ nawigacji i centralne hasło.
-Właściciel poprosił o głębszą zmianę kompozycji. Poniższe podglądy pokazują drugą wersję.
+Właściciel poprosił o głębszą zmianę kompozycji. Poniżej opisano układ po dodaniu scen 3D w trzeciej wersji.
 
 | Obszar                               | Układ na dużym ekranie                                                                               | Układ dotykowy                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Start                                | Hasło po lewej, interaktywny dysk po prawej, dwa odnośniki z cenami i pokazy przy przewijaniu        | Orbita nad tytułem, dwa odnośniki z cenami pod przyciskami               |
+| Start                                | Wyśrodkowany nagłówek, lot nad falą punktów, notowania i biuro                                       | Niższa fala, dwa notowania, powtórka i wybór modelu dotykiem             |
 | Aplikacja                            | Boczna nawigacja, wyszukiwarka i konto w górnym pasku                                                | Cztery skróty przy dolnej krawędzi, pozostałe widoki i ustawienia w Menu |
 | Rynek                                | Podsumowanie obok klikalnej mapy, pięć kolumn zmian cen                                              | Cztery kolumny pod podsumowaniem, krótszy kadr panoramy                  |
 | Aktywo                               | Skróty do rozdziałów i pięć połączonych stanowisk przy wynikach modeli                               | Stanowiska w dwóch kolumnach z linkami do kart                           |
@@ -63,20 +78,25 @@ Właściciel poprosił o głębszą zmianę kompozycji. Poniższe podglądy poka
 - `Scena.tsx` i `Ikona.tsx` tworzą ramę widoku. Do 860 px Menu otwiera dwukolumnową
   listę zakładek oraz ustawienia języka i ruchu. Escape zamyka ją i przywraca fokus.
   Wyszukiwanie, czas danych i konto pozostają na wierzchu. Zawartość stopki układa się pionowo.
-- `scripts/orbita.mjs` tworzy ilustrację 1880 × 1340 za pomocą szumu i projekcji
-  dysku. Ponowne wygenerowanie poleceniem `node scripts/orbita.mjs` w apps/web
-  korzysta z kodera Sharp dostarczanego z Next.js. Przeglądarka dostaje gotowy
-  plik `public/kino/orbita.webp` i dwie warstwy cząstek z `PoleGwiazd.tsx`.
-  Położenie wskaźnika i dotyk zmieniają paralaksę oraz blask gwiazd. Rysowanie ustaje
-  poza kadrem i na ukrytej karcie. Poniżej 750 px szerokości płótna odświeżanie
-  następuje najwyżej raz na 46 ms. Przy ograniczeniu ruchu obraz pozostaje statyczny.
+- `lib/kino/galaktyka.ts` wyznacza głębokość, położenia punktów i barwy w shaderach
+  WebGL2. `PoleGwiazd.tsx` osadza płótno i przycisk powtórki. Dawny dysk
+  z `scripts/orbita.mjs` pozostał jako tło zapasowe.
+- `lib/kino/parkiet.ts` generuje jedną siatkę dla pięciu stanowisk i centralnego
+  podestu. Shader porusza robotami i kamerą, rysuje na monitorach umowne wykresy.
+  Są ilustracją metod analizy, bez powiązania z aktywnością serwera lub notowaniami.
+  `public/kino/biuro.webp` jest statycznym renderem tej samej sceny.
+- `lib/kino/teatr.ts` obsługuje WebGL2, dotyk i wskaźnik, odtwarzanie po utracie
+  kontekstu oraz zatrzymanie po ukryciu karty lub wyjściu z kadru. Na telefonie
+  ogranicza częstotliwość rysowania i liczbę punktów. Przy długotrwałym spadku
+  płynności obniża rozdzielczość i liczbę punktów na czas życia danego widoku.
+  Nie ma nowej zależności. Geometria biura jest pobierana przy zbliżaniu do sekcji.
 - `Bryla.tsx` składa ryciny działów z elips SVG na serwerze. Ryciny są dekoracyjne.
   Mapa w `rynek/page.tsx` wykorzystuje tę samą posortowaną serię zmian z 24 godzin
   co istniejący wykres. Każde pole zawiera symbol, znak zmiany, procent i odnośnik.
   Na mapie pomijane są pary z nieaktualnymi danymi lub bez odczytu. Mapa nie pobiera osobnej listy z API.
 - Sekwencja intro w `Scena.tsx` trwa nominalnie 1,7 s zamiast 5,5 s, a animacja
   zmiany zakładki z wiatrem około 1,37 s przy gotowych danych. Można pominąć intro.
-  Nagłówek, opis, przyciski i notowania wchodzą w odstępach do 240 ms.
+  Po trzech wejściach widoczne są również oba odnośniki z cenami, jeśli dostępne są dane.
   `IntersectionObserver` uruchamia wejście kolejnych rozdziałów tylko raz.
   Style ruchu w `kino.css` i `atlas.css` uwzględniają ustawienie systemu
   oraz przełącznik w aplikacji. Bez ruchu pokaz i dane pozostają czytelne.
@@ -85,8 +105,9 @@ Właściciel poprosił o głębszą zmianę kompozycji. Poniższe podglądy poka
   gdzie szukać danych. Opisy strategii przeniesiono bez zmian do `components/strategie.ts`.
   Są wspólne z formularzem. Podglądy nie wywołują AI ani symulacji na koncie.
 - `Spis.tsx` prowadzi do konkretnych rozdziałów. `Pracownia.tsx` na stronie aktywa
-  pokazuje pięć izometrycznych stanowisk SVG. Każde prowadzi do karty z dowodami
-  danego agenta. Ruch robota wskazuje wybór. Nie sygnalizuje aktywności serwera.
+  łączy `Biuro.tsx` i odnośniki do pięciu kart z dowodami. Wersja zastępcza zachowuje
+  ikony SVG. Po przejściu między trasami `Scena.tsx` odszukuje kartę agenta
+  po zakończeniu animacji, aby skok do kotwicy nie wypadł podczas ładowania danych.
 - `Tabela.tsx` zachowuje elementy tabeli i sortowanie. Na telefonie wiersze zamieniają
   się w karty. Podpis bierze się z nagłówka kolumny bez strzałek i podpowiedzi.
   Po zmianie filtra lub zawartości `MutationObserver` odświeża podpisy.
@@ -132,15 +153,31 @@ Sprawdzenie stanów z danymi testowymi nie obejmuje operacji na kontach produkcy
 
 ## Zrzuty i kontrola jakości
 
-Dane na zrzutach pochodzą z atrapy API w repo. Zrzuty pokazują stan po wejściu na stronę,
-przy systemowym ograniczeniu ruchu. Nie są odczytem aktualnego rynku.
+Dane na zrzutach pochodzą z atrapy API w repo. Start, biuro i zbliżenia pokazano z ruchem włączonym. Pozostałe kadry wykonano przy ograniczeniu ruchu. Liczby są testowe.
 
-| Fragment           | Chromium 1440 × 900                                        | Chromium 390 × 844                                       |
-| ------------------ | ---------------------------------------------------------- | -------------------------------------------------------- |
-| Start              | [Komputer](../../praca/gui/codex-redesign/start-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/start-390.jpg)  |
-| Rynek              | [Komputer](../../praca/gui/codex-redesign/rynek-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/rynek-390.jpg)  |
-| Skrzynka alertów   | [Komputer](../../praca/gui/codex-redesign/alerty-1440.jpg) | [Telefon](../../praca/gui/codex-redesign/alerty-390.jpg) |
-| Stanowiska agentów | [Komputer](../../praca/gui/codex-redesign/agenci-1440.jpg) | [Telefon](../../praca/gui/codex-redesign/agenci-390.jpg) |
+| Fragment            | Chromium 1440 × 900                                        | Chromium 390 × 844                                       |
+| ------------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
+| Start               | [Komputer](../../praca/gui/codex-redesign/start-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/start-390.jpg)  |
+| Rynek               | [Komputer](../../praca/gui/codex-redesign/rynek-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/rynek-390.jpg)  |
+| Skrzynka alertów    | [Komputer](../../praca/gui/codex-redesign/alerty-1440.jpg) | [Telefon](../../praca/gui/codex-redesign/alerty-390.jpg) |
+| Stanowiska agentów  | [Komputer](../../praca/gui/codex-redesign/agenci-1440.jpg) | [Telefon](../../praca/gui/codex-redesign/agenci-390.jpg) |
+| Zbliżenie na ryzyko | [Komputer](../../praca/gui/codex-redesign/model-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/model-390.jpg)  |
+
+### Kontrole trzeciej wersji
+
+- 19 testów Playwright w Chromium przeszło po korekcie kadru i nawigacji.
+  Zakres obejmował wejście, preferencje ruchu, dotyk, wybór modelu, axe dla startu i aktywa,
+  budżet zasobów i odnośniki. Dodatkowo w Chromium i WebKit sprawdzono dotknięcie
+  pokoju ryzyka i przejście do karty `#agent-risk` przy 390 i 1440 px.
+  W WebKit sprawdzono zarówno pełny ruch, jak i ruch ograniczony.
+
+- Na starcie, w biurze i po zbliżeniu sprawdzono szerokości 320, 390 i 1440 px w Chromium.
+- W `kino-telefon.spec.ts` dodano powtórkę trzech wejść i obsługę pięciu modeli,
+  w tym ich powiązanie z kartami analiz, rozmiary przycisków i ograniczenie ruchu.
+- W pierwszej próbie nagrania przed dodaniem automatycznej redukcji obciążenia
+  przeglądarka testowa podczas rejestracji uzyskała około 11 klatek/s. Lokalny film
+  demonstracyjny jest renderem klatka po klatce, nie pomiarem wydajności.
+- Weryfikacja wcześniejszych widoków i porównanie treści opisane niżej dotyczą poprzednich etapów.
 
 ### Kontrole drugiej wersji
 
@@ -182,7 +219,7 @@ przy systemowym ograniczeniu ruchu. Nie są odczytem aktualnego rynku.
   na macOS i Linuksie przeszły bez zmiany limitu.
 - Dwanaście wzorców w `apps/web/e2e/wizualne.spec.ts-snapshots` pochodzi z Linuksa
   i Playwright 1.65.2. Ponowna kontrola z niezmienioną tolerancją przeszła.
-  Skrypty rynku zajęły 554 320 B z 580 000 B. Ilustracje w public/kino zajęły 1 019 504 B z 1 MiB.
+  Skrypty rynku zajęły 554 593 B z 580 000 B. Ilustracje w public/kino zajęły 1 044 140 B z 1 MiB.
 - Tekst przeglądarki porównano dla 19 wariantów po dwie szerokości, z rozwiniętym
   menu na telefonie. Porównanie liczności słów bez liczb, interpunkcji i kolejności
   nie wykryło braków. Pozwala to zmienić układ i ignorować ruchome daty.

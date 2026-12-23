@@ -809,10 +809,16 @@ export function Scena({
           }
           if (fokusPoPrzylocie) {
             fokusPoPrzylocie = false;
-            const h1 = tresc()?.querySelector<HTMLElement>("h1");
-            if (h1) {
-              h1.tabIndex = -1;
-              h1.focus({ preventScroll: true });
+            // Przy zmianie trasy Next może szukać kotwicy, gdy w DOM jest
+            // jeszcze szkielet. Po przylocie karta modelu ma już własne miejsce.
+            const id = window.location.hash.slice(1);
+            const karta =
+              id.startsWith("agent-") || id === "agenci-tytul" ? document.getElementById(id) : null;
+            const celFokusu = karta ?? tresc()?.querySelector<HTMLElement>("h1");
+            if (celFokusu) {
+              celFokusu.tabIndex = -1;
+              celFokusu.focus({ preventScroll: true });
+              karta?.scrollIntoView({ block: "start", behavior: "instant" });
             }
           }
         }

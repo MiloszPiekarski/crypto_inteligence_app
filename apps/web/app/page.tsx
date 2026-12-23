@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Biuro } from "@/components/kino/Biuro";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokaz } from "@/components/kino/Pokaz";
 import { PoleGwiazd } from "@/components/kino/PoleGwiazd";
@@ -297,6 +298,7 @@ export default async function StronaGlowna({
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
   const zakladka = zakladkaRynkow(rynki);
   const tabela = rynkiStrony(w, zakladka, 10);
+  const przyklad = w.find((a) => a.symbol === "BTC") ?? w[0];
 
   return (
     <>
@@ -353,6 +355,14 @@ export default async function StronaGlowna({
             <span className="drugorzedny">bez opłat, licencja AGPL-3.0</span>
           </li>
         </ul>
+
+        <section className="kino-start__biuro" aria-labelledby="tytul-biura">
+          <p className="kino-kicker">GoatCash · modele</p>
+          <h2 className="kino-h3" id="tytul-biura">
+            Jak agenci czytają rynek?
+          </h2>
+          <Biuro aktywo={przyklad ? { id: przyklad.id, symbol: przyklad.symbol } : undefined} />
+        </section>
 
         <SygnalyTeraz
           sygnaly={sygnaly.ok ? sygnaly.data : null}

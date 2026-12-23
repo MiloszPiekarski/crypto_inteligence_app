@@ -389,7 +389,7 @@ body:has(> main .kino) > .baner-porady {
   display: none;
 }
 .kino-intro__logo {
-  width: min(70vw, 900px);
+  width: min(70vw, 69vh, 780px);
   height: auto;
 }
 .kino-intro__napis {
@@ -1827,62 +1827,122 @@ body:has(> main .kino) > .baner-porady {
 
 /* Atlas. Elementy są widoczne także bez obserwatora przewijania. */
 @keyframes osadzenie {
-  from {
-    opacity: 0.05;
-    transform: translate3d(0, 32px, -120px) rotateX(-9deg);
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -80px, 360px) rotateX(26deg);
+    filter: blur(9px);
   }
-  72% {
+  46% {
     opacity: 1;
-    transform: translate3d(0, -3px, 5px);
+    transform: translate3d(0, 7px, -60px) rotateX(-4deg);
+    filter: blur(0);
   }
-  to {
+  67% {
+    transform: translate3d(0, -4px, 20px) rotateX(2deg);
+  }
+  83% {
+    transform: translate3d(0, 1px, -6px);
+  }
+  100% {
     opacity: 1;
     transform: none;
   }
 }
 @keyframes rozdzial {
+  0% {
+    opacity: 0.18;
+    transform: perspective(1100px) translate3d(0, 95px, -380px) rotateX(18deg);
+  }
+  68% {
+    opacity: 1;
+    transform: perspective(1100px) translate3d(0, -6px, 24px) rotateX(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes puls {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 0.77;
+  }
+  40% {
+    scale: 1.65;
+    opacity: 1;
+  }
+}
+@keyframes iskra {
   from {
-    opacity: 0.48;
-    translate: 0 30px;
-    scale: 0.975;
+    scale: 0.48;
+    opacity: 0.55;
   }
   to {
+    scale: 1.32;
     opacity: 1;
-    translate: 0;
-    scale: 1;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-animacje="wyl"])
     .kino[data-kino-etap="spoczynek"]
-    .kino-start__hero
+    .kino-start__hero:not([data-powtorka])
     > :is(.kino-h1, .kino-lead, .kino-start__przyciski, .notowania) {
-    animation: osadzenie 0.56s cubic-bezier(0.22, 0.74, 0.22, 1) var(--wejscie, 0s) backwards;
+    animation: osadzenie 0.57s cubic-bezier(0.28, 0.05, 0.27, 1) var(--wejscie, 0s) backwards;
   }
   .kino-start__hero > .kino-lead {
-    --wejscie: 90ms;
+    --wejscie: 255ms;
   }
   .kino-start__hero > .kino-start__przyciski {
-    --wejscie: 170ms;
+    --wejscie: 510ms;
   }
   .kino-start__hero > .notowania {
-    --wejscie: 240ms;
+    --wejscie: 635ms;
+  }
+  html:not([data-animacje="wyl"])
+    .kino[data-kino-etap="spoczynek"]
+    .kino-start__hero:not([data-powtorka])
+    .rozblysk {
+    animation:
+      puls 0.26s ease-out 0.16s 3,
+      iskra 3.6s ease-in-out 1s infinite alternate;
   }
   html:not([data-animacje="wyl"]) .kino-start [data-wejscie]:not(.pokaz) {
-    animation: rozdzial 0.44s cubic-bezier(0.2, 0.74, 0.22, 1) backwards;
+    animation: rozdzial 0.67s cubic-bezier(0.23, 0.7, 0.22, 1) backwards;
   }
   html:not([data-animacje="wyl"]) .kino-start .pokaz[data-wejscie] > button {
-    animation: osadzenie 0.5s cubic-bezier(0.2, 0.74, 0.22, 1) 0.1s backwards;
+    animation: osadzenie 0.55s ease-out 0.1s backwards;
   }
   .kino .kino-start .pokaz[data-wejscie] > button:nth-child(3) {
-    animation-delay: 0.25s;
+    animation-delay: 0.27s;
   }
   .kino .kino-start .pokaz[data-wejscie] > button:nth-child(4) {
-    animation-delay: 0.4s;
+    animation-delay: 0.44s;
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 860px) {
   .kino .kino-start__hero {
-    perspective: 1600px;
+    perspective: 1900px;
+  }
+  .kino .ponow-lot {
+    bottom: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"]) .kino-intro__marka {
+    animation: osadzenie 0.56s ease-out 0.28s backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino-intro__haslo {
+    animation: osadzenie 0.5s ease-out 0.52s backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino-intro__logo {
+    animation: osadzenie 0.5s ease-out backwards;
+  }
+  html:not([data-animacje="wyl"])
+    .kino-start__hero:not([data-powtorka])
+    .gwiazdy:not([data-gpu])
+    .dysk {
+    animation: osadzenie 0.8s ease-out backwards;
   }
 }
