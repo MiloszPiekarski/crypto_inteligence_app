@@ -40,13 +40,21 @@ from goatcash.brain._impl.labels import (
     KNOWN_AFTER_MS,
     Candidate,
     Costs,
+    FundingRates,
     MinuteBars,
     RLabel,
     label_episodes,
     label_r,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
-from goatcash.brain._impl.scanners import FAMILIES, ScanParams, episodes, scan
+from goatcash.brain._impl.scanners import (
+    FAMILIES,
+    ScanParams,
+    affordable,
+    episodes,
+    scan,
+    scan_all,
+)
 from goatcash.brain._impl.study import StudyConfig, regime_labels, study_family
 from goatcash.brain._impl.windows import Windows, three_windows
 
@@ -69,6 +77,7 @@ __all__ = [
     "EnsembleConfig",
     "EnsemblePrediction",
     "FamilyEvidence",
+    "FundingRates",
     "Isotonic",
     "MetaLabeler",
     "MinuteBars",
@@ -81,6 +90,7 @@ __all__ = [
     "VennAbersCalibrator",
     "Verdict",
     "Windows",
+    "affordable",
     "auc",
     "bootstrap_p_value",
     "classify",
@@ -96,6 +106,7 @@ __all__ = [
     "lower_bound",
     "regime_labels",
     "scan",
+    "scan_all",
     "shrunk_mean",
     "stationary_bootstrap_means",
     "study_family",

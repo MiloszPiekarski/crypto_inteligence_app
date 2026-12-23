@@ -59,6 +59,10 @@ ScanFailure = (
 )
 
 
+class InvalidMintError(ValueError):
+    """Adres nie jest mintem tokena SPL (zły base58, brak konta, inny program): 422 w API."""
+
+
 @dataclass(frozen=True, slots=True)
 class Infra:
     burn: frozenset[str]
@@ -210,14 +214,17 @@ async def scan_token(  # noqa: PLR0912, PLR0913, PLR0915 (jeden przebieg skanu, 
     cfg = config or ScanConfig()
     inf = infra or load_infra()
     budget = ScanBudget(max_credits=cfg.max_credits)
-    pubkey_bytes(mint)  # zły adres = ValueError od razu, bez zapytań
+    try:
+        pubkey_bytes(mint)  # zły adres = błąd od razu, bez zapytań
+    except ValueError as exc:
+        raise InvalidMintError(str(exc)) from None
 
     mint_info = await _account(rpc, mint, budget)
     if mint_info is None:
-        raise ValueError(f"konto mintu {mint} nie istnieje")
+        raise InvalidMintError(f"konto mintu {mint} nie istnieje")
     token_program = str(mint_info.get("owner", acc.TOKEN_PROGRAM))
     if token_program not in (acc.TOKEN_PROGRAM, acc.TOKEN_2022_PROGRAM):
-        raise ValueError(f"{mint} nie jest mintem SPL (właściciel {token_program})")
+        raise InvalidMintError(f"{mint} nie jest mintem SPL (właściciel {token_program})")
     m = acc.decode_mint(acc.account_data(mint_info))
     curve_addr = curve_address or acc.bonding_curve_address(mint)
     result = ScanResult(

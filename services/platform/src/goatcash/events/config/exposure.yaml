@@ -1,0 +1,42 @@
+# Mapa powiązań (E10a-4, roadmapa E10a pkt 4): podmiot albo kategoria podmiotu → aktywa
+# uniwersum z wagą wpływu w [0, 1]. Wagi startowe z ręcznych reguł (decyzja asystenta, zgoda
+# ogólna właściciela 16.12.2026; docs/produkt/stan/05.md); później uczone z historycznych
+# współruchów (pętla samouczenia L2, E11a). Aktywo spoza uniwersum = błąd wczytania (test).
+version: 1
+# Kategorie: zdarzenie dotyczące podmiotu z kategorii działa na te aktywa.
+categories:
+  stablecoin_issuer: # emitent stablecoina (depeg, upadłość): cały rynek
+    "*": 0.6
+  exchange: # giełda (hack, upadłość): cały rynek słabiej
+    "*": 0.3
+  btc_treasury_company: # spółka trzymająca BTC w skarbcu
+    BTC: 0.7
+  etf_issuer: # decyzje w sprawie ETF
+    BTC: 0.8
+    ETH: 0.5
+  regulator_us: # działanie urzędu w USA
+    "*": 0.5
+  defi_protocol: # hack protokołu DeFi: tokeny DeFi i sieci, na których działa
+    AAVE: 0.4
+    UNI: 0.4
+    LINK: 0.3
+    ETH: 0.2
+  layer1_outage: # awaria sieci: tylko jej token (wskazany w zdarzeniu)
+    {}
+# Podmioty o znanej bezpośredniej ekspozycji (token własny, główna sieć).
+entities:
+  Ethereum Foundation: { ETH: 1.0 }
+  Solana Labs: { SOL: 1.0 }
+  Ripple: { XRP: 1.0 }
+  Chainlink Labs: { LINK: 1.0 }
+  Uniswap Labs: { UNI: 1.0 }
+  Aave Labs: { AAVE: 1.0 }
+  Polkadot Web3 Foundation: { DOT: 1.0 }
+  Avalanche Foundation: { AVAX: 1.0 }
+  Cardano Foundation: { ADA: 1.0 }
+  NEAR Foundation: { NEAR: 1.0 }
+  Aptos Labs: { APT: 1.0 }
+  Interchain Foundation: { ATOM: 1.0 }
+  Stellar Development Foundation: { XLM: 1.0 }
+  Protocol Labs: { FIL: 1.0 }
+  TRON DAO: { TRX: 1.0 }

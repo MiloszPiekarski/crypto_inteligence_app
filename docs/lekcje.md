@@ -1440,6 +1440,21 @@ rozmowa dopisuje na końcu pliku).
   po `gotowyWidok` daje od razu pas 161 px, po przeliczeniu sceny 33 px. Test czeka teraz
   (`expect.poll`, 10 s) na ustalony układ, a próg i komunikat z liczbami zostają.
 
+## Kolejka scaleń (21–22.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- **Wiadomości między sesjami docierają z opóźnieniem do ok. 1,5 h** (07 dostało wiadomość
+  z 20:30 o 22:12). Nowa zasada obowiązuje rozmowę dopiero od potwierdzenia odbioru; do tego
+  czasu 01 nie robi wyjątków „na słowo” (wyjątek dla #455 o 21:39 unieważnił zielone CI PR-a,
+  który trzymał kolejkę, stąd zasada (0) w `koordynacja.md`).
+- **Kolejka bez pierwszeństwa głodzi:** przy blokadzie „kto pierwszy sprawdzi” #459 czekał
+  ponad 4 h, bo przy każdym sprawdzeniu kolejkę zdążył zająć inny PR. Pierwszeństwo ma
+  najniższy numer z etykietą `czeka-scalanie` (zasada (6)).
+- **Wymóg aktualnej gałęzi (strict) + 70 min CI = ok. jedno scalenie na 75 min.** Przy ok.
+  30 otwartych PR-ach to ponad 1,5 doby kolejki; szybsza droga (kolejka scaleń GitHuba albo
+  wyłączenie strict) to decyzja właściciela.
+- **Pętla scalania liczy tylko wymagane checki** (`ci-ok`, `gate-guard`, CodeQL); czerwony
+  job `gate-next` (G12, G20a) zatrzymał pętlę 01 bez powodu.
+
 ## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
 
 - **Darmowy dostęp do danych też ma limit, i to na transfer, nie na liczbę zapytań.** Tardis.dev bez klucza wpuścił 3 pliki `options_chain` (setki MB każdy), potem zwrócił HTTP 429 z kodem 277 „data transfer limit” i `retryAfterSeconds` ≈ 30 dni. Nagłówki `x-ratelimit-*` pokazywały wolne zapytania, więc nie ostrzegły. Skrypt, który honorował `Retry-After`, zasnął na 30 dni bez śladu w logu.

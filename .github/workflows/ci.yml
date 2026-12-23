@@ -142,7 +142,7 @@ jobs:
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
       - name: pytest + pokrycie
-        run: uv run pytest --cov --cov-report=xml --cov-report=term
+        run: uv run pytest -n auto --cov --cov-report=xml --cov-report=term
       - name: vitest
         run: pnpm test
       - name: next build
@@ -493,6 +493,8 @@ jobs:
           - "15"
           # 10: rozmowa 05 ścieżki produktu (E10 warstwa LLM, docs/produkt/stan/05.md)
           - "10"
+          # 10a: rozmowa 05 ścieżki produktu (E10a Agent Zdarzeń, docs/produkt/stan/05.md)
+          - "10a"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

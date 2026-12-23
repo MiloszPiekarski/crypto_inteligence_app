@@ -22,7 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: pageTitle(), template: `%s · ${BRAND.name}` },
     description: BRAND.tagline,
-    icons: { icon: "/logo.png", apple: "/apple-touch-icon.png" },
+    // mały favicon (48 px): pełne logo (177 KB) schodziło na każdej zakładce (Lighthouse, E12-10)
+    icons: {
+      icon: { url: "/ikona-48.png", sizes: "48x48", type: "image/png" },
+      apple: "/apple-touch-icon.png",
+    },
     // PWA (E12-7): manifest z app/manifest.ts, tryb pełnoekranowy na iOS
     appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: "black-translucent" },
     // Audyt 19.12.2026 (decyzja S46): app.goatcash.app to środowisko testowe z sygnałami tylko
