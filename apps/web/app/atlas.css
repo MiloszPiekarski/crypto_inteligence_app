@@ -1596,6 +1596,9 @@ body:has(> main .kino) > .baner-porady {
   font-size: 0.83em;
   line-height: 1.04;
   margin-top: 0.08em;
+  /* Tło liter musi objąć dolne wydłużenia Fraunces, także w „decyzję”. */
+  padding-bottom: 0.18em;
+  margin-bottom: -0.18em;
   background: linear-gradient(105deg, #ffd3a3, #f2aea9 36%, #c0a4ff 79%);
   background-clip: text;
   color: transparent;
