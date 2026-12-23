@@ -1,5 +1,5 @@
 import { agent, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
-import { Biuro } from "./Biuro";
+import { WirtualneBiuro } from "./WirtualneBiuro";
 
 // Rzut aksonometryczny stanowiska. Każdy pokój prowadzi do odpowiedniej karty.
 function Pokoj({ nr }: { nr: number }) {
@@ -122,7 +122,7 @@ function Pokoj({ nr }: { nr: number }) {
 export function Pracownia() {
   return (
     <>
-      <Biuro />
+      <WirtualneBiuro />
       <nav className="pracownia" aria-label="Stanowiska agentów">
         {KOLEJNOSC_AGENTOW.map((nazwa, i) => (
           <a key={nazwa} href={`#agent-${nazwa}`}>

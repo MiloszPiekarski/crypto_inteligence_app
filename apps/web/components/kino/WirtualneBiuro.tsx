@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AGENCI, agent, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
 import { uruchom } from "@/lib/kino/teatr";
 
-export function Biuro({ aktywo }: { aktywo?: { id: string; symbol: string } }) {
+export function WirtualneBiuro({ aktywo }: { aktywo?: { id: string; symbol: string } }) {
   const ekran = useRef<HTMLCanvasElement>(null);
   const scena = useRef<ReturnType<typeof uruchom>>(undefined);
   const [wybor, ustaw] = useState(-1);

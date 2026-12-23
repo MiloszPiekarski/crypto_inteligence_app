@@ -105,7 +105,7 @@ Właściciel poprosił o głębszą zmianę kompozycji. Poniżej opisano układ 
   gdzie szukać danych. Opisy strategii przeniesiono bez zmian do `components/strategie.ts`.
   Są wspólne z formularzem. Podglądy nie wywołują AI ani symulacji na koncie.
 - `Spis.tsx` prowadzi do konkretnych rozdziałów. `Pracownia.tsx` na stronie aktywa
-  łączy `Biuro.tsx` i odnośniki do pięciu kart z dowodami. Wersja zastępcza zachowuje
+  łączy `WirtualneBiuro.tsx` i odnośniki do pięciu kart z dowodami. Wersja zastępcza zachowuje
   ikony SVG. Po przejściu między trasami `Scena.tsx` odszukuje kartę agenta
   po zakończeniu animacji, aby skok do kotwicy nie wypadł podczas ładowania danych.
 - `Tabela.tsx` zachowuje elementy tabeli i sortowanie. Na telefonie wiersze zamieniają

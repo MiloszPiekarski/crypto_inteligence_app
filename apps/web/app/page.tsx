@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Biuro } from "@/components/kino/Biuro";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokaz } from "@/components/kino/Pokaz";
 import { PoleGwiazd } from "@/components/kino/PoleGwiazd";
 import { Tabela } from "@/components/kino/Tabela";
+import { WirtualneBiuro } from "@/components/kino/WirtualneBiuro";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
@@ -361,7 +361,9 @@ export default async function StronaGlowna({
           <h2 className="kino-h3" id="tytul-biura">
             Jak agenci czytają rynek?
           </h2>
-          <Biuro aktywo={przyklad ? { id: przyklad.id, symbol: przyklad.symbol } : undefined} />
+          <WirtualneBiuro
+            aktywo={przyklad ? { id: przyklad.id, symbol: przyklad.symbol } : undefined}
+          />
         </section>
 
         <SygnalyTeraz
