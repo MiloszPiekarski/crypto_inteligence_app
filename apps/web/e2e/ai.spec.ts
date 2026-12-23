@@ -292,6 +292,17 @@ test.describe("generator strategii (laboratorium)", () => {
     await stan(page, "generator-wynik", ["sekcja-generatora"]);
   });
 
+  test("okres spoza listy: podgląd mówi, że test liczy okres domyślny", async ({ page }) => {
+    await zaloguj(page);
+    await page.goto("/laboratorium");
+    await opisz(page, "EMA 20 i 50 na ETH przez 45 dni, stop loss 5%");
+    const podglad = page.getByTestId("podglad-szkicu");
+    await expect(podglad).toBeVisible();
+    await expect(page.getByTestId("okres-pominiety")).toContainText("„45 dni”");
+    await expect(page.getByTestId("okres-pominiety")).toContainText("okres domyślny");
+    await expect(page.getByTestId("wartosci-domyslne")).toContainText(/okres/i);
+  });
+
   test("zalogowany: parametry poza zakresem i odmowa bez podglądu", async ({ page }) => {
     await zaloguj(page);
     await page.goto("/laboratorium");
