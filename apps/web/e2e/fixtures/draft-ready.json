@@ -10,13 +10,17 @@
       "fast": 20,
       "slow": 50,
       "stop_loss": 0.05,
-      "take_profit": null
+      "take_profit": null,
+      "direction": "long"
     },
     "costs": {
       "taker_fee": 0.001,
       "slippage": 0.0005
     },
-    "initial_capital": 10000.0
+    "initial_capital": 10000.0,
+    "exits": null,
+    "sizing": null,
+    "limits": null
   },
   "defaults": [
     "initial_capital",

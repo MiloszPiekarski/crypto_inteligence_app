@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TEKST_PORADY } from "@/lib/porada";
+import { useTranslations } from "next-intl";
 
 /** Stopka z informacją o braku porady inwestycyjnej (F-37: zostaje na każdym widoku także po
  * zamknięciu baneru na górze, prośba właściciela 11.12.2026) i ze źródłami danych. Świece i wolumen pochodzą z OKX i Bybit; nazwy aktywów
@@ -21,28 +21,30 @@ export const ZRODLA_SYGNALOW = [
 export const COINGECKO = "https://www.coingecko.com/";
 
 export function Stopka() {
+  const t = useTranslations("stopka");
+  const porada = useTranslations("porada");
+  const rama = useTranslations("rama");
   return (
     <footer className="stopka">
       <div className="ramka stopka__tresc drugorzedny">
         <div data-testid="porada-stopka" data-porada>
           <p>
-            {TEKST_PORADY} <Link href="/metody">Trafność modeli</Link>
+            {porada("tekst")} <Link href="/metody">{rama("metody")}</Link>
           </p>
         </div>
         <p>
-          Źródła danych rynkowych: {ZRODLA_DANYCH.join(" i ")} (publiczne API giełd). Nazwy aktywów:{" "}
+          {t("zrodla", { gieldy: ZRODLA_DANYCH.join(t("i")) })}{" "}
           <a href={COINGECKO} rel="noreferrer">
             Data by CoinGecko
           </a>
-          . Sygnały i tryb cienia korzystają także z: {ZRODLA_SYGNALOW.join(", ")}. Czasy w strefie
-          czasu przeglądarki; dni danych dziennych w UTC.
+          {t("sygnaly", { zrodla: ZRODLA_SYGNALOW.join(", ") })}
         </p>
         <p>
-          Wykres ceny: Lightweight Charts™,{" "}
+          {t("wykres")}{" "}
           <a href="https://www.tradingview.com/" rel="noreferrer">
             TradingView
           </a>
-          . Kod na licencji AGPL-3.0.
+          {t("licencja")}
         </p>
       </div>
     </footer>

@@ -165,6 +165,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     derivatives: object | None = None,
     quarterly: object | None = None,
     external: object | None = None,
+    macro: object | None = None,
 ) -> None:
     """Pętla procesu ingest (`cycles` tylko w testach).
 
@@ -178,23 +179,25 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     while cycles is None or done < cycles:
         if not paused:
             run_cycle(ing, store, publish, log=log, on_progress=beat, history=history)
-            if derivatives is not None:  # E19c: funding i open interest po świecach
+            # Zadania dodatkowe po świecach, każde z własną obsługą błędu (błąd nie zatrzymuje
+            # świec ani pozostałych zadań): E19c funding i OI, S12a kontrakty kwartalne,
+            # S17 nowe źródła, E4-7 TVL i makro (GOATCASH_MACRO=1).
+            jobs = (
+                ("derywaty", derivatives, True),
+                ("kontrakty kwartalne", quarterly, False),
+                ("nowe źródła", external, True),
+                ("dane makro", macro, False),
+            )
+            for label, job, progress in jobs:
+                if job is None:
+                    continue
                 try:
-                    cast(Any, derivatives).run(ing.now_ms(), log=log, on_progress=beat)
-                except Exception as exc:  # derywaty nie zatrzymują świec
-                    log(f"ingest: derywaty BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
-                beat()
-            if quarterly is not None:  # S12a: premia kontraktów kwartalnych po derywatach
-                try:
-                    cast(Any, quarterly).run(ing.now_ms(), log=log)
-                except Exception as exc:  # kontrakty kwartalne nie zatrzymują świec
-                    log(f"ingest: kontrakty kwartalne BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
-                beat()
-            if external is not None:  # S17: nowe źródła (Binance, Coinbase, dane dzienne)
-                try:
-                    cast(Any, external).run(ing.now_ms(), log=log, on_progress=beat)
-                except Exception as exc:  # nowe źródła nie zatrzymują świec
-                    log(f"ingest: nowe źródła BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
+                    if progress:
+                        cast(Any, job).run(ing.now_ms(), log=log, on_progress=beat)
+                    else:
+                        cast(Any, job).run(ing.now_ms(), log=log)
+                except Exception as exc:
+                    log(f"ingest: {label} BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
                 beat()
         done += 1
         if cycles is not None and done >= cycles:

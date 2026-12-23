@@ -132,6 +132,13 @@ class TelegramLinkCode(Model):
     link: str | None = Field(description="link do bota z kodem; null: bot nieskonfigurowany")
 
 
+class PushKey(Model):
+    key: str = Field(
+        description="klucz publiczny VAPID (punkt P-256 bez kompresji, base64url) do "
+        "`applicationServerKey`"
+    )
+
+
 class AlertSettingsBody(Model):
     """Ustawienia powiadomień: ciche godziny (pełne godziny w strefie użytkownika, obie albo
     żadna), limit alertów na godzinę i podsumowanie dzienne."""

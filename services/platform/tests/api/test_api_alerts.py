@@ -11,6 +11,7 @@ w `http_api.alerts`) muszą zostać wykryte tym samym sprawdzeniem. Testy z baz�
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from collections.abc import Callable, Iterator
@@ -21,9 +22,12 @@ from uuid import UUID, uuid4
 import auth_data as ad
 import pytest
 from api_data import clock
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
 
+from goatcash.alerts._impl.channels import VAPID_KEY_ENV
 from goatcash.alerts.api import (
     LINK_CODE_ALPHABET,
     LINK_CODE_LENGTH,
@@ -35,6 +39,7 @@ from goatcash.alerts.api import (
     InMemoryAlertUserStore,
     link_code_hash,
     unsubscribe_token,
+    vapid_public_key,
 )
 from goatcash.http_api import alerts, auth
 from goatcash.users.api import Identity
@@ -397,6 +402,54 @@ def test_relinking_disabled_telegram_enables_it(client: ad.Api) -> None:
     assert [(c["id"], c["disabled"]) for c in items] == [(channel["id"], False)]
 
 
+# --- klucz Web Push --------------------------------------------------------------------------
+
+
+def _pem(curve: ec.EllipticCurve) -> str:
+    key = ec.generate_private_key(curve)
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+
+
+def test_push_key_is_public_part_of_vapid_key(
+    client: ad.Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pem = _pem(ec.SECP256R1())
+    monkeypatch.setenv(alerts.VAPID_ENV, pem)
+    r = client.get("/v1/alerts/push-key", headers=A)
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert r.json() == {"key": vapid_public_key(pem)}
+    raw = base64.urlsafe_b64decode(r.json()["key"] + "==")
+    assert len(raw) == 65
+    assert raw[0] == 4  # punkt bez kompresji (applicationServerKey)
+    assert "PRIVATE" not in r.text
+
+
+@pytest.mark.parametrize("value", ["", "   ", "nie-pem", "P384"])
+def test_push_key_without_valid_key_is_503(
+    client: ad.Api, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv(alerts.VAPID_ENV, _pem(ec.SECP384R1()) if value == "P384" else value)
+    r = client.get("/v1/alerts/push-key", headers=A)
+    assert r.status_code == 503
+    assert r.json()["detail"] == alerts.PUSH_OFF
+
+
+def test_push_key_from_app_state_before_env(
+    client: ad.Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pem = _pem(ec.SECP256R1())
+    monkeypatch.setenv(alerts.VAPID_ENV, _pem(ec.SECP256R1()))
+    client.app.state.vapid_private_key = pem
+    assert client.get("/v1/alerts/push-key", headers=A).json() == {"key": vapid_public_key(pem)}
+
+
+def test_push_key_name_matches_worker_env() -> None:
+    assert alerts.VAPID_ENV == VAPID_KEY_ENV
+
+
 # --- ustawienia -----------------------------------------------------------------------------
 
 
@@ -722,3 +775,15 @@ def test_huge_ids_are_422_not_500(client: ad.Api) -> None:
     assert r.status_code == 422
     r = client.post("/v1/alerts/inbox/read", json={"ids": [2**64]}, headers=A)
     assert r.status_code == 422
+
+
+def test_email_channel_follows_account_address(client: ad.Api) -> None:
+    """Recenzja PR 2, U6: po zmianie e-maila konta „Odśwież adres” zastępuje stary kanał."""
+    store = bot_of(client)
+    first = email_channel(client, A)
+    store.emails[ad.ALICE] = "nowy@example.test"
+    second = email_channel(client, A)
+    items = client.get("/v1/alerts/channels", headers=A).json()["items"]
+    emails = [c for c in items if c["kind"] == "email"]
+    assert len(emails) == 1
+    assert emails[0]["id"] == second["id"] != first["id"]

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -27,13 +28,18 @@ def short_frozen(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "FROZEN_TO_MS", T0 + 110 * DAY)
 
 
-def write_history(
-    root: Path, symbol: str, days: int, seed: int, bump_after: int | None = None
+def write_history(  # noqa: PLR0913, PLR0917
+    root: Path,
+    symbol: str,
+    days: int,
+    seed: int,
+    bump_after: int | None = None,
+    start_day: int = 0,
 ) -> None:
     rng = np.random.default_rng(seed)
-    n = days * 1440
+    n = (days - start_day) * 1440
     close = 100 * np.exp(np.cumsum(rng.normal(0, 0.0015, n)))
-    ts = T0 + np.arange(n, dtype=np.int64) * M
+    ts = T0 + start_day * DAY + np.arange(n, dtype=np.int64) * M
     if bump_after is not None:  # zmiana cen od dnia `bump_after` (zamrożony okres)
         close = np.where(ts >= T0 + bump_after * DAY, close * 1.5, close)
     open_ = np.concatenate([[100.0], close[:-1]])
@@ -53,11 +59,11 @@ def write_history(
     frame.write_parquet(d / "all.parquet")
 
 
-def run(tmp: Path, *extra: str) -> tuple[int, dict[str, object]]:
+def run(tmp: Path, *extra: str) -> tuple[int, dict[str, Any]]:
     out = tmp / "out"
     args = ["--history-root", str(tmp), "--registry", str(tmp / "r.jsonl"), "--out-dir", str(out)]
     code = study_from_args([*args, *extra])
-    files = sorted(out.glob("*.json"))
+    files = sorted(out.glob("*.json"), key=lambda f: f.stat().st_mtime_ns)  # najnowszy raport
     return code, json.loads(files[-1].read_text()) if files else {}
 
 
@@ -102,6 +108,94 @@ def test_frozen_requires_walk_forward_and_is_single_trial(tmp_path: Path) -> Non
     assert again["first_result"]["status"] == first["status"]  # type: ignore[index]
     assert len(reg.family("m3-frozen-breakout")) == 1
     assert rep["registry_head"] == reg.head()
+
+
+def _subsets(rep: dict[str, Any]) -> int:
+    groups = [*rep["pairs"].values(), rep.get("pooled", {})]
+    return sum(len(f.get("subsets", [])) for g in groups for f in g.get("families", {}).values())
+
+
+def test_pooled_study_uses_common_calendar_and_never_reads_frozen_period(tmp_path: Path) -> None:
+    """Badanie łączne (M59): jeden zespół na rodzinę z epizodów wszystkich par, okna od
+    najwcześniejszej świecy par (para B zaczyna się później), zamrożony okres nieczytany,
+    jedyne próby w rejestrze to `okx-perp-pooled` (pary bez własnych prób), Holm na
+    podzbiorach łącznych."""
+    a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
+    for root, bump in ((a, None), (b, 80), (c, None)):
+        write_history(root, "AAA-USDT", 120, 1, bump_after=bump)
+        write_history(root, "BBB-USDT", 120, 2, bump_after=bump, start_day=20)
+    code_a, rep_a = run(a, "--families", "mean_reversion", "--pooled")
+    code_b, rep_b = run(b, "--families", "mean_reversion", "--pooled")
+    assert code_a == code_b == 0
+    pa, pb = rep_a["pooled"], rep_b["pooled"]
+    assert pa["families"] == pb["families"]
+    assert pa["data_hash"] == pb["data_hash"]
+    assert pa["symbols"] == ["AAA-USDT", "BBB-USDT"]
+    assert pa["first_ms"] == T0
+    assert pa["t_calib"] == T0 + int(0.6 * (cli.FROZEN_FROM_MS - T0))
+    assert pa["t_proof"] == T0 + int(0.8 * (cli.FROZEN_FROM_MS - T0))
+    assert all(p["families"] == {} for p in rep_a["pairs"].values())
+    fam = pa["families"]["mean_reversion"]
+    _, rep_c = run(c, "--families", "mean_reversion")  # badanie par na tych samych danych
+    per_pair = [rep_c["pairs"][s]["families"]["mean_reversion"] for s in pa["symbols"]]
+    assert fam["pairs"] == 2
+    assert fam["episodes"] == sum(p["episodes"] for p in per_pair)
+    assert fam["candidates_raw"] == sum(p["candidates_raw"] for p in per_pair)
+    entries = TrialRegistry(a / "r.jsonl").entries()
+    assert [(e["family"], e["name"]) for e in entries] == [("m3-mean_reversion", "okx-perp-pooled")]
+    assert entries[0]["period"] == [T0, cli.FROZEN_FROM_MS]
+    assert rep_a["subsets"] == _subsets(rep_a) == len(fam.get("subsets", []))
+    assert "badanie łączne" in cli.render(rep_a)
+    assert "| mean_reversion |" in "\n".join(cli.cost_floor_lines(rep_a))
+
+
+def test_hourly_horizon_is_a_separate_trial_family(tmp_path: Path) -> None:
+    """M60: `--bar-minutes 60` to osobne rodziny prób `…-1h` (walk-forward minutowy nie
+    otwiera zamrożonego okresu godzinowego) i oznaczony raport."""
+    write_history(tmp_path, "AAA-USDT", 120, 5)
+    write_history(tmp_path, "BBB-USDT", 120, 6)
+    code, rep = run(tmp_path, "--families", "breakout", "--pooled", "--bar-minutes", "60")
+    assert code == 0
+    assert rep["bar_minutes"] == 60
+    entries = TrialRegistry(tmp_path / "r.jsonl").entries()
+    assert [(e["family"], e["name"]) for e in entries] == [("m3-breakout-1h", "okx-perp-pooled")]
+    assert "świecach 1 h" in cli.render(rep)
+    reg = TrialRegistry(tmp_path / "r.jsonl")
+    reg.record(
+        Trial("m3-breakout", "okx-perp-pooled", {}, (0, 1), "c", "d"), "ok", {"episodes": 300}
+    )
+    code, rep = run(
+        tmp_path, "--frozen", "--pooled", "--bar-minutes", "60", "--families", "breakout"
+    )
+    assert code == 1
+    assert rep["pooled"]["families"]["breakout"]["status"].startswith("odmowa")
+    assert reg.family("m3-frozen-breakout-1h") == []
+
+
+def test_pooled_frozen_requires_pooled_walk_forward_and_is_single_trial(tmp_path: Path) -> None:
+    write_history(tmp_path, "AAA-USDT", 120, 3)
+    write_history(tmp_path, "BBB-USDT", 120, 4)
+    reg = TrialRegistry(tmp_path / "r.jsonl")
+    # walk-forward pary nie otwiera próby łącznej: potrzebny wpis łączny z ≥ 300 epizodami
+    reg.record(
+        Trial("m3-breakout", "okx-perp-AAA-USDT", {}, (0, 1), "c", "d"), "ok", {"episodes": 300}
+    )
+    code, rep = run(tmp_path, "--frozen", "--pooled", "--families", "breakout")
+    assert code == 1
+    assert rep["pooled"]["families"]["breakout"]["status"].startswith("odmowa")
+    assert [e for e in reg.family("m3-frozen-breakout") if e["name"] == "okx-perp-pooled"] == []
+    reg.record(
+        Trial("m3-breakout", "okx-perp-pooled", {}, (0, 1), "c", "d"), "ok", {"episodes": 300}
+    )
+    run(tmp_path, "--frozen", "--pooled", "--families", "breakout")
+    used = [e for e in reg.family("m3-frozen-breakout") if e["name"] == "okx-perp-pooled"]
+    assert len(used) == 1
+    assert used[0]["period"] == [T0, cli.FROZEN_TO_MS]
+    code, rep = run(tmp_path, "--frozen", "--pooled", "--families", "breakout")
+    assert code == 1
+    assert rep["pooled"]["families"]["breakout"]["status"].startswith("odrzucone")
+    used = [e for e in reg.family("m3-frozen-breakout") if e["name"] == "okx-perp-pooled"]
+    assert len(used) == 1
 
 
 def test_cli_fails_without_history(tmp_path: Path) -> None:
@@ -169,3 +263,22 @@ def test_report_shows_cost_floor_per_family() -> None:
     assert "| carry | 16 | 4 | 12 (75.0%) |" in lines
     assert not any("squeeze" in line for line in lines)
     assert cli.cost_floor_lines({"pairs": {}}) == []
+
+
+def test_limit_entry_is_a_separate_trial_family_with_maker_cost_floor(tmp_path: Path) -> None:
+    """M61: `--entry limit` to osobne rodziny prób `…-limit` (także z `-1h`), próg kosztu M57
+    z kosztem maker + taker + poślizg wyjścia (0,10%), raport oznaczony."""
+    params, entry = cli.setup(60, "limit")
+    assert entry == "limit"
+    assert params.bar_minutes == 60
+    assert params.round_trip_cost == pytest.approx(0.0010)
+    assert cli.setup(1, "market")[0].round_trip_cost == pytest.approx(0.0016)
+    write_history(tmp_path, "AAA-USDT", 120, 5)
+    write_history(tmp_path, "BBB-USDT", 120, 6)
+    code, rep = run(tmp_path, "--families", "breakout", "--pooled", "--entry", "limit")
+    assert code == 0
+    assert rep["entry"] == "limit"
+    assert "zleceniem z limitem" in cli.render(rep)
+    run(tmp_path, "--families", "breakout", "--pooled", "--entry", "limit", "--bar-minutes", "60")
+    entries = TrialRegistry(tmp_path / "r.jsonl").entries()
+    assert [e["family"] for e in entries] == ["m3-breakout-limit", "m3-breakout-1h-limit"]

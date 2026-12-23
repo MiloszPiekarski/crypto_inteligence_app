@@ -493,8 +493,13 @@ jobs:
           - "15"
           # 10: rozmowa 05 ścieżki produktu (E10 warstwa LLM, docs/produkt/stan/05.md)
           - "10"
+          # 11: rozmowa 06 ścieżki produktu (E11, pełny DSL); F-36 czeka na M3 (gates/G11.yaml)
+          - "11"
           # 10a: rozmowa 05 ścieżki produktu (E10a Agent Zdarzeń, docs/produkt/stan/05.md)
           - "10a"
+          # 4: rozmowa 03 ścieżki produktu (pełna bramka E4; czerwona do uniwersum 150 par
+          # na 4 giełdach i raportu 72 h ze stagingu, docs/produkt/stan/03.md)
+          - "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

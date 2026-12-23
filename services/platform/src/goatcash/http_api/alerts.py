@@ -52,6 +52,7 @@ from goatcash.alerts.api import (
     new_link_code,
     parse_condition,
     push_endpoint_ok,
+    vapid_public_key,
     verify_unsubscribe_token,
 )
 from goatcash.http_api.alerts_schemas import (
@@ -66,6 +67,7 @@ from goatcash.http_api.alerts_schemas import (
     InboxReadResult,
     NotificationChannel,
     NotificationChannelList,
+    PushKey,
     RuleInput,
     RulePatch,
     TelegramLinkCode,
@@ -83,6 +85,8 @@ UNSUBSCRIBE_OFF = "Wypisanie z powiadomień jest chwilowo niedostępne."
 BAD_TOKEN = "Niepoprawny link wypisania."  # noqa: S105 (komunikat, nie sekret)
 FORGED_TOKEN = "Link wypisania jest nieważny."  # noqa: S105 (komunikat, nie sekret)
 BOT_ENV = "GOATCASH_TELEGRAM_BOT_USERNAME"
+VAPID_ENV = "GOATCASH_VAPID_PRIVATE_KEY"  # ten sam klucz co nadawca Web Push w workerze
+PUSH_OFF = "Powiadomienia Web Push nie są skonfigurowane."
 WRITE_LIMIT = [Depends(limited("account", login=True))]
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 AUTH = responses(401, 403, 503)
@@ -320,6 +324,30 @@ def telegram_link_code(request: Request, user: CurrentUser, alerts: Store) -> Te
     ok_bot = bot.replace("_", "").isalnum() and bot.isascii()
     link = f"https://t.me/{bot}?start={code}" if bot and ok_bot else None
     return TelegramLinkCode(code=code, expires_at=expires, link=link)
+
+
+@router.get(
+    "/push-key",
+    summary="Klucz publiczny VAPID do subskrypcji Web Push",
+    operation_id="getAlertPushKey",
+    responses=AUTH,
+)
+def push_key(request: Request, _user: CurrentUser, _alerts: Store) -> PushKey:
+    """`applicationServerKey` dla `PushManager.subscribe` w przeglądarce: klucz publiczny
+    wyliczony z `GOATCASH_VAPID_PRIVATE_KEY` (ten sam, którym worker podpisuje wysyłki), więc
+    pary nie da się rozjechać. Bez klucza (albo z kluczem innym niż EC P-256): 503."""
+    pem: str | None = getattr(request.app.state, "vapid_private_key", None)
+    if pem is None:
+        pem = os.environ.get(VAPID_ENV, "")
+    pem = pem.strip()
+    if not pem:
+        raise HTTPException(503, PUSH_OFF)
+    try:
+        key = vapid_public_key(pem)
+    except (ValueError, TypeError) as exc:
+        log.warning("klucz VAPID niepoprawny; Web Push wyłączony")
+        raise HTTPException(503, PUSH_OFF) from exc
+    return PushKey(key=key)
 
 
 # --- ustawienia -----------------------------------------------------------------------------
