@@ -25,10 +25,20 @@ def other(sentence: str) -> tuple[str, ...]:
         ("EMA 12/26 na ETH przez 50 dni", ("50 dni",)),
         ("Kup i trzymaj ETH przez 5 lat", ("5 lat",)),
         ("EMA 12/26 on ETH over 45 days", ("45 days",)),
-        ("Kup i trzymaj ETH od 2024 roku", ("2024 roku",)),
         ("EMA 12/26 na ETH przez 6 miesięcy", ()),  # okres z listy
         ("EMA 50 dni na ETH", ()),  # długość średniej, nie okres testu
         ("EMA 12/26 na ETH z ostatnich dni", ()),  # bez liczby
+        # recenzja `E10-generator-okres.md`
+        ("EMA 12/26 na ETH przez 1,5 roku", ("1,5 roku",)),  # pełna liczba (ustalenie 1)
+        ("EMA 12/26 na ETH przez 1 000 dni", ("1 000 dni",)),
+        ("EMA 12/26 na ETH przez tydzień", ("tydzień",)),  # bez liczby (ustalenie 2)
+        ("Kup i trzymaj ETH przez dwa tygodnie", ("dwa tygodnie",)),
+        ("EMA 12/26 na ETH przez 26 dni", ("26 dni",)),  # równe długości EMA
+        ("EMA 30/90 na ETH przez 30 dni", ()),  # 30 dni = 1 miesiąc z listy
+        ("EMA 12/26 na ETH, trzymaj pozycję 5 dni", ()),  # nie okres testu (ustalenie 3)
+        ("Kup i trzymaj ETH od 2024 roku", ()),  # data, nie długość (ustalenie 4)
+        ("EMA 12/26 na ETH przez 50 dni albo przez 5 lat", ("50 dni", "5 lat")),
+        ("EMA 12/26 na ETH przez 50 dni albo 5 lat", ("50 dni",)),  # „5 lat” bez słowa okresu
     ],
 )
 def test_other_period_texts(sentence: str, texts: tuple[str, ...]) -> None:
@@ -60,3 +70,20 @@ def test_no_preview_has_no_skipped_period() -> None:
     declined = dict(draft("ema_cross"), declined=True, refusal="porada", strategy=None)
     result, _ = run("Czy kupić ETH przez 50 dni?", [declined])
     assert (result.status, result.period_skipped) == ("declined", None)
+
+
+def test_skipped_text_is_short_and_canonical() -> None:
+    """Tekst w stałej postaci i najwyżej `MAX_SKIPPED` znaków, z jednostką (ustalenie 5)."""
+    from goatcash.llm._impl.generator import MAX_SKIPPED  # noqa: PLC0415
+
+    (long,) = other("Kup i trzymaj ETH przez " + "9" * 300 + " dni")
+    assert len(long) <= MAX_SKIPPED
+    assert long.endswith("… dni")
+    assert other("Kup i trzymaj ETH przez 45\t dni") == ("45 dni",)
+    assert other("Kup i trzymaj ETH przez ٤٥ dni") == ("45 dni",)
+
+
+def test_first_skipped_period_is_reported() -> None:
+    """Kilka okresów spoza listy: pole podaje pierwszy ze zdania (ustalenie 6)."""
+    result, _ = run("EMA 12/26 na ETH przez 50 dni lub przez 45 dni", [draft("ema_cross", **EMA)])
+    assert (result.status, result.period_skipped) == ("ready", "50 dni")

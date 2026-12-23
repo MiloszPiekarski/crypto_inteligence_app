@@ -783,20 +783,59 @@ def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> Sente
         elif unit.startswith(("rok", "lat")):
             if n is not None and _MIN_YEAR <= n <= _MAX_YEAR:
                 other = True  # data („od 2024 roku”), nie długość okresu
-                other_texts.append(m.group(0).strip())
                 continue
             p = "1y" if n is None else _YEARS.get(n)
         elif unit in ("dni", "dzień", "day", "days"):
             if n is not None and Decimal(n) in ema_days:
-                continue  # „EMA 50 dni”: okres średniej, nie testu
+                # „EMA 50 dni”: okres średniej, nie testu; „EMA 12/26 przez 26 dni” ze słowem
+                # okresu: tylko tekst pominiętego okresu (#291, recenzja, ustalenie 2)
+                if _DAYS.get(n) is None and (t := _skipped_text(norm, m, n)) is not None:
+                    other_texts.append(t)
+                continue
             p = None if n is None else _DAYS.get(n)
         if p is None:
             other = True
-            if n is not None:
-                other_texts.append(m.group(0).strip())
+            if (t := _skipped_text(norm, m, n)) is not None:
+                other_texts.append(t)
         else:
             found.add(p)
     return SentencePeriod(frozenset(found), other, tuple(other_texts))
+
+
+# Tekst pominiętego okresu dla `period_skipped` (#291, recenzja `E10-generator-okres.md`): tylko
+# okres ze słowem okresu przed nim („przez 45 dni”, „over 45 days”, „przez tydzień”), bo „trzymaj
+# 5 dni” albo „RSI 14 dni” to nie okres testu; pełna liczba („1,5 roku”, „1 000 dni”), tekst
+# w stałej postaci (pojedyncze spacje, cyfry ASCII) i najwyżej `MAX_SKIPPED` znaków.
+MAX_SKIPPED = 32
+_NUMBER_BACK = re.compile(r"\d[\d.,\u00a0\u202f ]*$")
+_PERIOD_WORD = re.compile(
+    r"(?:\bprzez|\bw\s+ci[aą]gu|\bostatni\w*|\bover(?:\s+the\s+(?:last|past))?"
+    r"|\b(?:for|in|during)\s+the\s+(?:last|past)|\bfor|\blast|\bpast)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _skipped_text(norm: str, m: re.Match[str], n: int | None) -> str | None:
+    unit = m.group("u")
+    if n is None and unit.lower() in ("dni", "days"):
+        return None  # samo „dni” bez liczby („z ostatnich dni”) zostaje bez tekstu
+    if m.group("n"):
+        start = m.start("n")
+        if (back := _NUMBER_BACK.search(norm, 0, start)) is not None:
+            start = back.start()  # „1,5 roku”: liczba od pierwszej cyfry, nie od „5”
+        number = re.sub(r"[\u00a0\u202f ]+", " ", norm[start : m.start("u")]).strip()
+        number = "".join(str(int(c)) if c.isdigit() else c for c in number)
+    elif m.group("w"):
+        start, number = m.start("w"), m.group("w")
+    else:
+        start, number = m.start("u"), ""
+    if not _PERIOD_WORD.search(norm, 0, start):
+        return None
+    text = re.sub(r"\s+", " ", f"{number} {unit}").strip()
+    if len(text) > MAX_SKIPPED:  # bardzo długa liczba: skrót, ale z jednostką
+        head = text[: MAX_SKIPPED - len(unit) - 2].rstrip()
+        text = f"{head}… {unit}"[:MAX_SKIPPED]
+    return text
 
 
 # Nazwy strategii, także po angielsku (ADR-0009 (43): „assessment threshold … on ETH” nie
