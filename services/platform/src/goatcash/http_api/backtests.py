@@ -1,7 +1,11 @@
-"""Router backtestu: `POST /v1/backtests` (roadmapa E11, ścieżka pracy; karta E11, D10).
+"""Router backtestu: `POST /v1/backtests` (roadmapa E11, ścieżka pracy; karta E11, D10),
+od ścieżki produktu (rozmowa 06) także pełny DSL (wyjścia, wielkość pozycji, limity, short,
+RSI, rebalans), wyniki per reżim, eksport CSV (`POST /v1/backtests/csv`), szablony
+(`GET /v1/strategies/templates`) i cache wyników identycznych konfiguracji w procesie.
 
 Synchroniczny: wynik w odpowiedzi, bez kolejki i bez zapisu (kolejka arq, limity na konto
-i `GET /v1/backtests/{id}` są w ścieżce produktu). Ochrona przed zalaniem API
+i `GET /v1/backtests/{id}` czekają na koniec tygodnia pomiaru G20a: nowa usługa na stagingu;
+decyzja w `docs/produkt/stan/06.md`). Ochrona przed zalaniem API
 (`docs/architektura/stride.md`, D): zakres od 1 h do 1096 dni na pełnych godzinach, koniec
 nie później niż ostatnia pełna godzina, najwyżej `MAX_CONCURRENT` backtesty naraz w procesie
 (kolejne od razu 503 z `Retry-After`), limit czasu `TIME_LIMIT_S` na wywołanie razem
@@ -21,19 +25,27 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from functools import cache
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 
 from goatcash.backtest.api import (
+    TEMPLATES,
     AssessmentThreshold,
     BacktestData,
     BacktestResult,
     BacktestTimeoutError,
     NoDataError,
+    ResultCache,
     Run,
+    data_start_ms,
     drawdowns,
-    history_start_ms,
+    equity_csv,
+    regime_report,
     run_backtest,
+    strategy_direction,
+    trades_csv,
 )
 from goatcash.features.api import Pair
 from goatcash.http_api.assessment import DISCLAIMER
@@ -46,10 +58,13 @@ from goatcash.http_api.schemas import (
     Backtest,
     BacktestCoverage,
     BacktestMetrics,
+    BacktestRegime,
     BacktestRequest,
     BacktestRun,
     BacktestTrade,
     EquityPoint,
+    StrategyTemplate,
+    StrategyTemplates,
 )
 from goatcash.marketdata.api import HOUR_MS, AssetInfo, load_universe
 
@@ -59,6 +74,9 @@ TIME_LIMIT_S = 10.0
 RETRY_AFTER_S = "10"
 DAY_MS = 24 * HOUR_MS
 router = APIRouter(tags=["backtest"])
+RESULTS = ResultCache()
+# Mniej transakcji = wynik niepewny (uczciwość wyników: liczba niezależnych zdarzeń obok wyniku)
+FEW_TRADES = 30  # wyniki identycznych konfiguracji i danych (E11-7)
 
 
 @cache
@@ -126,6 +144,7 @@ def run_model(run: Run, *, daily: bool) -> BacktestRun:
                 exit_fill=t.exit_fill,
                 exit_reason=t.exit_reason,
                 quantity=t.quantity,
+                side=t.side,
                 pnl=t.pnl,
                 trade_return=t.ret,
             )
@@ -189,6 +208,29 @@ def notes(res: BacktestResult, *, daily: bool) -> list[str]:
     if res.missing_bars:
         out.append(_missing_note(res))
     run = res.run
+    if len(run.trades) < FEW_TRADES:
+        out.append(
+            f"Wynik opiera się na {len(run.trades)} transakcjach; przy mniej niż {FEW_TRADES} "
+            "niezależnych transakcjach metryki (trafność, profit factor, Sharpe) są bardzo "
+            "niepewne i łatwo o przypadek (docs/produkt/jakosc-wynikow.md)."
+        )
+    if strategy_direction(res.strategy) != "long":
+        out.append(
+            "Pozycje krótkie są liczone bez fundingu i kosztu pożyczki aktywa (tylko prowizja "
+            "i poślizg), więc wynik pozycji krótkich może być lepszy niż w rzeczywistości."
+        )
+    if run.entries_without_size:
+        out.append(
+            f"{run.entries_without_size} sygnałów wejścia pominięto: przed nimi było za mało "
+            "historii do policzenia zmienności (wielkość pozycji według zmienności)."
+        )
+    if run.halted_ms is not None:
+        why = (
+            "likwidacja pozycji krótkiej (kapitał spadłby do zera)"
+            if run.trades and run.trades[-1].exit_reason == "liquidation"
+            else "wyłącznik obsunięcia kapitału"
+        )
+        out.append(f"Od {_utc(run.halted_ms)} strategia nie handluje: {why}.")
     if run.decisions_without_assessment:
         out.append(
             f"Przy {run.decisions_without_assessment} z {run.decisions} decyzji nie było "
@@ -219,6 +261,9 @@ def backtest_model(res: BacktestResult, body: BacktestRequest, asset: AssetInfo)
         strategy=res.strategy,
         costs=res.costs,
         initial_capital=res.initial_capital,
+        exits=res.exits,
+        sizing=res.sizing,
+        limits=res.limits,
         equity_resolution="1d" if daily else "1h",
         coverage=BacktestCoverage(
             bars=res.bars,
@@ -229,9 +274,22 @@ def backtest_model(res: BacktestResult, body: BacktestRequest, asset: AssetInfo)
             data_end=from_ms(res.data_end_ms),
             decisions=res.run.decisions,
             decisions_without_assessment=res.run.decisions_without_assessment,
+            entries_without_size=res.run.entries_without_size,
+            halted_at=None if res.run.halted_ms is None else from_ms(res.run.halted_ms),
         ),
         result=run_model(res.run, daily=daily),
         benchmark=run_model(res.benchmark, daily=daily),
+        regimes=[
+            BacktestRegime(
+                regime=r.regime,
+                hours=r.hours,
+                strategy_return=r.strategy_return,
+                benchmark_return=r.benchmark_return,
+                trades=r.trades,
+                win_rate=r.win_rate,
+            )
+            for r in regime_report(res)
+        ],
         notes=notes(res, daily=daily),
         disclaimer=DISCLAIMER,
     )
@@ -245,12 +303,80 @@ def backtest_model(res: BacktestResult, body: BacktestRequest, asset: AssetInfo)
     dependencies=[Depends(limited("backtest", login=False))],
 )
 def run_backtest_endpoint(body: BacktestRequest, store: Reader, request: Request) -> Backtest:
-    """Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny
-    łącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
+    """Backtest strategii DSL (kup i trzymaj, przecięcie EMA, RSI, próg oceny łącznej E9,
+    rebalans; wyjścia SL, TP, trailing stop, limit czasu; wielkość pozycji; limity; pozycje
+    krótkie) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
     następnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503
     z `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)
     per użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik
     historyczny w formie informacyjnej; to nie jest porada inwestycyjna."""
+    res, asset = _execute(body, store, request)
+    return backtest_model(res, body, asset)
+
+
+@router.post(
+    "/backtests/csv",
+    summary="Backtest strategii: eksport CSV",
+    operation_id="exportBacktestCsv",
+    responses={
+        **responses(400, 401, 403, 404, 413, 422, 429, 503),
+        200: {"content": {"text/csv": {"schema": {"type": "string"}}}, "description": "CSV"},
+    },
+    response_class=Response,
+    dependencies=[Depends(limited("backtest", login=False))],
+)
+def export_backtest_csv(
+    body: BacktestRequest,
+    store: Reader,
+    request: Request,
+    table: Literal["trades", "equity"] = Query(
+        default="trades",
+        description="trades: wszystkie transakcje z reżimem wejścia; equity: krzywa kapitału "
+        "co godzinę (strategia i kup-i-trzymaj) z reżimem",
+    ),
+) -> Response:
+    """Ten sam backtest co `POST /v1/backtests` (te same limity), wynik jako CSV (UTF-8,
+    separator przecinek, liczby w zapisie Pythona). To nie jest porada inwestycyjna."""
+    res, asset = _execute(body, store, request)
+    text = trades_csv(res) if table == "trades" else equity_csv(res)
+    name = f"backtest-{asset.symbol.lower()}-{table}.csv"
+    return Response(
+        content=text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@router.get(
+    "/strategies/templates",
+    summary="Szablony strategii",
+    operation_id="listStrategyTemplates",
+    responses=responses(429),
+)
+def strategy_templates() -> StrategyTemplates:
+    """Szablony strategii DSL do `POST /v1/backtests`: 5 strategii referencyjnych i przykłady
+    łączenia bloków. Parametry to punkt startu do prób, nie rekomendacja."""
+    return StrategyTemplates(
+        templates=[
+            StrategyTemplate(
+                id=t.id,
+                name=t.name,
+                description=t.description,
+                strategy=t.strategy,
+                exits=t.exits,
+                sizing=t.sizing,
+                limits=t.limits,
+                reference=t.reference,
+            )
+            for t in TEMPLATES
+        ],
+        disclaimer=DISCLAIMER,
+    )
+
+
+def _execute(
+    body: BacktestRequest, store: Reader, request: Request
+) -> tuple[BacktestResult, AssetInfo]:
     deadline = time.monotonic() + TIME_LIMIT_S  # także czekanie na miejsce w bazie
     source = data(request).until(deadline)
     limit = last_full_hour(request.app.state.clock())
@@ -275,7 +401,7 @@ def run_backtest_endpoint(body: BacktestRequest, store: Reader, request: Request
     try:
         start_ms, end_ms = _ms(body.start), _ms(body.end)
         res = run_backtest(
-            source.candles(since_ms=history_start_ms(body.strategy, start_ms)),
+            source.candles(since_ms=data_start_ms(body.strategy, start_ms, body.sizing)),
             Pair(asset.symbol, quote_symbol()),
             start_ms=start_ms,
             end_ms=end_ms,
@@ -284,8 +410,12 @@ def run_backtest_endpoint(body: BacktestRequest, store: Reader, request: Request
             initial_capital=body.initial_capital,
             assessments=source if isinstance(body.strategy, AssessmentThreshold) else None,
             deadline=deadline,
+            exits=body.exits,
+            sizing=body.sizing,
+            limits=body.limits,
+            cache=RESULTS,
         )
-        return backtest_model(res, body, asset)
+        return res, asset
     except NoDataError:
         raise HTTPException(
             status_code=422, detail="Brak świec referencyjnych aktywa w zakresie testu."

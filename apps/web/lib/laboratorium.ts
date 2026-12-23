@@ -12,6 +12,8 @@ export const NAZWA_STRATEGII: Record<BacktestRequest["strategy"]["type"], string
   buy_and_hold: "Kup i trzymaj",
   ema_cross: "Przecięcie EMA",
   assessment_threshold: "Sygnał oceny łącznej",
+  rsi: "RSI",
+  rebalance: "Rebalans",
 };
 export type Pola = {
   aktywo: string;
@@ -124,6 +126,7 @@ export function sprawdz(
       slow: wolna ?? 0,
       stop_loss: opcjonalny("sl", 100),
       take_profit: opcjonalny("tp", 1000),
+      direction: "long",
     };
   } else if (p.strategia === "assessment_threshold") {
     const start = liczbaZPola(p.progStart);
@@ -138,6 +141,7 @@ export function sprawdz(
       type: "assessment_threshold",
       enter_above: (start ?? 0) / 100,
       exit_below: (stop ?? 0) / 100,
+      direction: "long",
     };
   } else if (p.strategia !== "buy_and_hold") {
     bledy.strategia = "Wybór strategii jest wymagany.";

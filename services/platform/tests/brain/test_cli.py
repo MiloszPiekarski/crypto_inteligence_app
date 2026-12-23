@@ -150,3 +150,22 @@ def test_global_holm_covers_all_subsets() -> None:
     assert subsets[0]["global"]["rejected"] is True  # type: ignore[index]
     assert subsets[1]["global"]["rejected"] is False  # type: ignore[index]
     assert subsets[1]["global"]["lower_r"] <= 0  # type: ignore[index]
+
+
+def test_report_shows_cost_floor_per_family() -> None:
+    report = {
+        "pairs": {
+            "A": {"families": {"carry": {"candidates_raw": 10, "candidates": 4}}},
+            "B": {
+                "families": {
+                    "carry": {"candidates_raw": 6, "candidates": 0},
+                    "squeeze": {"status": "odmowa"},
+                }
+            },
+            "C": {"error": "brak historii"},
+        }
+    }
+    lines = cli.cost_floor_lines(report)
+    assert "| carry | 16 | 4 | 12 (75.0%) |" in lines
+    assert not any("squeeze" in line for line in lines)
+    assert cli.cost_floor_lines({"pairs": {}}) == []

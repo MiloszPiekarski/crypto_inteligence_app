@@ -1,0 +1,44 @@
+{
+  "rama": {
+    "pomin": "Skip to content",
+    "nawigacja": "Main",
+    "start": "Home",
+    "rynek": "Market overview",
+    "aktywo": "Asset",
+    "aktywoZNazwa": "Asset: {nazwa}",
+    "laboratorium": "Strategy lab",
+    "sygnaly": "Signals",
+    "metody": "Model accuracy",
+    "mozg": "AI Brain",
+    "zapytaj": "Ask the market",
+    "alerty": "Alerts",
+    "konto": "My account",
+    "prywatnosc": "Privacy policy",
+    "wczytywanie": "Loading…",
+    "daneDo": "Data up to {czas}",
+    "daneDoBrak": "Data up to —",
+    "daneBrak": "Data: none"
+  },
+  "animacje": {
+    "wlaczone": "Animations: on",
+    "wylaczone": "Animations: off"
+  },
+  "jezyk": {
+    "etykieta": "Language",
+    "przelacz": "Polski",
+    "opis": "Przełącz na polski"
+  },
+  "porada": {
+    "tekst": "This is not investment advice. GoatCash shows analysis results for information only; investment decisions are yours.",
+    "obszar": "Information that this is not investment advice",
+    "zamknij": "Close this notice (it stays in the page footer)",
+    "zamknijPodpowiedz": "Close (the notice stays in the page footer)"
+  },
+  "stopka": {
+    "zrodla": "Market data sources: {gieldy} (public exchange APIs). Asset names:",
+    "sygnaly": ". Signals and shadow mode also use: {zrodla}. Times in your browser's time zone; daily data days in UTC.",
+    "wykres": "Price chart: Lightweight Charts™,",
+    "licencja": ". Code licensed under AGPL-3.0.",
+    "i": " and "
+  }
+}

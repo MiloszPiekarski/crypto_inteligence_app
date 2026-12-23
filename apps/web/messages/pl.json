@@ -1,0 +1,44 @@
+{
+  "rama": {
+    "pomin": "Przejdź do treści",
+    "nawigacja": "Główna",
+    "start": "Strona główna",
+    "rynek": "Przegląd rynku",
+    "aktywo": "Aktywo",
+    "aktywoZNazwa": "Aktywo: {nazwa}",
+    "laboratorium": "Laboratorium strategii",
+    "sygnaly": "Sygnały",
+    "metody": "Trafność modeli",
+    "mozg": "Mózg AI",
+    "zapytaj": "Zapytaj rynek",
+    "alerty": "Alerty",
+    "konto": "Moje konto",
+    "prywatnosc": "Polityka prywatności",
+    "wczytywanie": "Wczytywanie…",
+    "daneDo": "Dane do {czas}",
+    "daneDoBrak": "Dane do —",
+    "daneBrak": "Dane: brak"
+  },
+  "animacje": {
+    "wlaczone": "Animacje: włączone",
+    "wylaczone": "Animacje: wyłączone"
+  },
+  "jezyk": {
+    "etykieta": "Język",
+    "przelacz": "English",
+    "opis": "Switch to English"
+  },
+  "porada": {
+    "tekst": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.",
+    "obszar": "Informacja o braku porady inwestycyjnej",
+    "zamknij": "Zamknij informację (zostaje w stopce strony)",
+    "zamknijPodpowiedz": "Zamknij (informacja zostaje w stopce strony)"
+  },
+  "stopka": {
+    "zrodla": "Źródła danych rynkowych: {gieldy} (publiczne API giełd). Nazwy aktywów:",
+    "sygnaly": ". Sygnały i tryb cienia korzystają także z: {zrodla}. Czasy w strefie czasu przeglądarki; dni danych dziennych w UTC.",
+    "wykres": "Wykres ceny: Lightweight Charts™,",
+    "licencja": ". Kod na licencji AGPL-3.0.",
+    "i": " i "
+  }
+}
