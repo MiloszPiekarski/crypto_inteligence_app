@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ensure-writer-role.sh KONTO TAG: konta logowania procesów, które zapisują w bazie
-# (KONTO: ingest, worker albo users). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
+# (KONTO: ingest, worker, users, panel albo alerts). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
 # grupowych (zgłoszenie #155, decyzja właściciela 1.12.2026, E7): goatcash_app i goatcash_readonly
 # widzą dane użytkowników (public."user", profiles, notification_channels) i tabele bota
 # (INSERT do bot.order_intents, UPDATE bot.kill_switches), a ingest parsuje odpowiedzi giełd
@@ -28,6 +28,11 @@
 #     danych rynkowych): wstrzyknięcie SQL w zapytaniach rynkowych (połączenie goatcash_api)
 #     nie daje dostępu do danych kont. Nie chroni przed przejęciem całego procesu api, który
 #     ma hasła obu kont (recenzja wdrożenia logowania, R11).
+#   goatcash_alerts (zadanie alertów E13 w procesie worker za flagą GOATCASH_ALERTS_ENABLED,
+#     rozmowa 08): reguły i ustawienia do odczytu, zapis stanu reguł, zdarzeń i dostarczeń,
+#     adresy kanałów (konieczne do wysyłki: chat id, e-mail, adres push), język, rola
+#     i blokada z profili; bez e-maili kont i bez DELETE. Konto na stagingu zakłada deploy.sh
+#     dopiero przy włączeniu alertów (po G20a); limit 10 połączeń (proces trzyma 2).
 #   goatcash_panel (proces web, logowanie Google przez Better Auth, rozszerzenie 07.12.2026,
 #     G6p2): tylko tabele Better Auth (`user`, `session`, `account`, `verification`, `jwks`,
 #     od pełnego E6 `two_factor` i `passkey`) i dopisywanie do `audit_log` (E6-7, bez odczytu),
@@ -68,7 +73,8 @@
 # modelu sygnałów przy włączonym typie), a obok niego
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
-# (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel po 10, worker 20) jest
+# (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel i od E13 alerts po 10,
+# worker 20) jest
 # mniejsza niż max_connections obrazu Postgresa minus połączenia zastrzeżone dla superużytkownika
 # (test bazy test_worker_narrates_within_role_connection_limit, ten sam obraz co staging).
 #
@@ -78,8 +84,8 @@
 # serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
-TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts sha-<commit>}"
 CONNLIMIT=10
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
@@ -160,6 +166,11 @@ case "$KIND" in
     # z bazy, CHECK przed 00:15 UTC dnia prognozy; bez r_next i settled_at), UPDATE tylko wyniku
     # rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
     GRANTS+=";volatility_ledger=SELECT,INSERT(config_version|asset|target_day|made_at|r_today|xhat|side|status|late),UPDATE(status|r_next)"
+    # Dziennik kwartalny (S26b): odczyt cen kontraktów (`futures_basis`, zapis ma konto ingest),
+    # wpis zapisany raz (bez created_at: chwila zapisu z bazy, CHECK do 2 h po cenach i przed
+    # wygaśnięciem; bez cen wyjścia i settled_at), UPDATE tylko rozliczenia (raz; wyzwalacz)
+    GRANTS+=";futures_basis=SELECT"
+    GRANTS+=";quarterly_ledger=SELECT,INSERT(exchange|contract|base|contract_type|expiry_at|as_of|spot|future|days|locked|annual|cost|status),UPDATE(status|spot_exit|future_exit|realized)"
     GRANTS+=";$OUTBOX"
     ;;
   users)
@@ -171,15 +182,32 @@ case "$KIND" in
     GRANTS="profiles=SELECT,INSERT(user_id|public_id),UPDATE(display_name|language|timezone|risk_profile|role|blocked_at|updated_at)"
     GRANTS+=";watchlists=SELECT,INSERT(public_id|user_id|name|asset_ids),UPDATE(asset_ids)"
     GRANTS+=";strategies=SELECT,INSERT(public_id|user_id|name|definition),UPDATE(name|definition),DELETE"
-    # e-mail: lista kont w panelu administratora (pełny E6)
-    GRANTS+=";user=SELECT(id|email),DELETE"
-    GRANTS+=";assets=SELECT(asset_id|public_id)"
+    # e-mail: lista kont w panelu administratora (pełny E6); od E13 także `emailVerified`
+    # (kanał e-mail alertów zweryfikowany tylko przy potwierdzonym adresie konta)
+    GRANTS+=";user=SELECT(id|email|emailVerified),DELETE"
+    # symbol: aktywo reguły alertu (E13)
+    GRANTS+=";assets=SELECT(asset_id|public_id|symbol)"
     # zgody (historia, bez UPDATE i DELETE; kasuje je tylko kaskada usunięcia konta) i dziennik
     # audytu (tylko dopisywanie i odczyt w panelu administratora; UPDATE i DELETE odrzuca też
     # wyzwalacz z v0001); blokada konta nie usuwa sesji (bez praw do `session`), API odpowiada
     # zablokowanemu kontu 403
     GRANTS+=";consents=SELECT,INSERT(user_id|kind|version|granted)"
     GRANTS+=";audit_log=SELECT,INSERT(actor|action|target|details)"
+    # Alerty E13 (rozmowa 08, `goatcash/alerts/_impl/userstore.py`, router `/v1/alerts`):
+    # reguły (bez UPDATE user_id, public_id i asset_id: reguły nie da się przepiąć na innego
+    # użytkownika ani aktywo), stan reguły tylko usuwany przy zmianie warunku (zapisuje go
+    # worker; recenzja PR 1, U4), kanały (UPDATE wyłączenia i licznika tylko przy ponownym
+    # włączeniu, powiązaniu Telegrama i wypisaniu; adres bez UPDATE), ustawienia, kody
+    # powiązania Telegrama (skrót kodu; UPDATE tylko used_at, bez DELETE: kasuje je kaskada
+    # usunięcia konta), skrzynka (odczyt bez `payload` i `dedup_key`, UPDATE tylko read_at;
+    # zdarzenia zapisuje worker). ON CONFLICT … DO UPDATE wymaga UPDATE kolumn celu; WHERE
+    # i RETURNING: SELECT
+    GRANTS+=";alert_rules=SELECT,INSERT(public_id|user_id|asset_id|condition|cooldown|active),UPDATE(condition|cooldown|active|updated_at),DELETE"
+    GRANTS+=";alert_rule_state=SELECT(alert_rule_id),DELETE"
+    GRANTS+=";notification_channels=SELECT,INSERT(public_id|user_id|kind|address|verified|language),UPDATE(verified|language|disabled_at|disabled_reason|failures),DELETE"
+    GRANTS+=";alert_settings=SELECT,INSERT(user_id|timezone|quiet_from|quiet_to|hourly_limit|digest|digest_hour),UPDATE(timezone|quiet_from|quiet_to|hourly_limit|digest|digest_hour|updated_at)"
+    GRANTS+=";telegram_link_codes=SELECT,INSERT(code_hash|user_id|expires_at|created_at)"
+    GRANTS+=";alert_events=SELECT(alert_event_id|user_id|kind|triggered_at|read_at|messages),UPDATE(read_at)"
     ;;
   panel)
     # UPDATE tylko kolumn, które Better Auth zmienia (#230, recenzja wdrożenia logowania R10;
@@ -202,7 +230,24 @@ case "$KIND" in
     # administrator przez API kontem goatcash_users), bez UPDATE i DELETE
     GRANTS+=";audit_log=INSERT(actor|action|target|details)"
     ;;
-  *) echo "nieznane konto: $KIND (ingest, worker, users albo panel)"; exit 1 ;;
+  alerts)
+    # Alerty użytkowników (E13, rozmowa 08 ścieżki produktu; `goatcash.alerts`, zadanie w procesie
+    # worker za flagą GOATCASH_ALERTS_ENABLED): osobne konto, bo goatcash_worker celowo nie widzi
+    # danych użytkowników (#155: adresy kanałów, e-maile, profile). Odczyt ocen i cen do migawek;
+    # reguły tylko do odczytu (zapisuje je API kontem goatcash_users); stan reguły, zdarzenie
+    # i wiersz dostarczenia zapisane raz, UPDATE tylko kolumn wyniku wysyłki i stanu; kanał:
+    # licznik błędów i wyłączenie, a przy powiązaniu Telegrama kodem nowy kanał (INSERT) i zużycie
+    # kodu (UPDATE used_at). Bez DELETE. Uprawnienia sprawdza tests/alerts/test_alerts_role_db.py.
+    GRANTS="assets=SELECT(asset_id|symbol);candles_ref=SELECT;assessments=SELECT"
+    GRANTS+=";user=SELECT(id);profiles=SELECT(user_id|language|role|blocked_at);watchlists=SELECT(user_id|asset_ids)"
+    GRANTS+=";alert_rules=SELECT;alert_settings=SELECT"
+    GRANTS+=";alert_rule_state=SELECT,INSERT(alert_rule_id|state|updated_at),UPDATE(state|updated_at)"
+    GRANTS+=";alert_events=SELECT,INSERT(alert_rule_id|user_id|kind|triggered_at|dedup_key|payload|messages)"
+    GRANTS+=";deliveries=SELECT,INSERT(alert_event_id|channel_id|status|next_attempt_at),UPDATE(status|attempts|last_error|sent_at|lease_until|next_attempt_at)"
+    GRANTS+=";notification_channels=SELECT,INSERT(public_id|user_id|kind|address|verified|language),UPDATE(failures|disabled_at|disabled_reason)"
+    GRANTS+=";telegram_link_codes=SELECT,UPDATE(used_at);alert_cursor=SELECT,INSERT(name|value),UPDATE(value)"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest, worker, users, panel albo alerts)"; exit 1 ;;
 esac
 ENV_FILE="./env/$KIND-db.env"
 PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"

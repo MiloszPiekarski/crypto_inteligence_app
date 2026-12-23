@@ -74,6 +74,16 @@ ORDER BY b.symbol, q.symbol, fv.feature, fv.as_of
 """
 
 
+_VALUES_BETWEEN = """
+SELECT b.symbol, q.symbol, fv.feature, fv.as_of, fv.data_cutoff, fv.value, fv.status
+FROM feature_values fv
+JOIN assets b ON b.asset_id = fv.asset_id
+JOIN assets q ON q.asset_id = fv.quote_asset_id
+WHERE fv.feature_set_id = %s AND fv.as_of >= %s AND fv.as_of < %s
+ORDER BY b.symbol, q.symbol, fv.feature, fv.as_of
+"""
+
+
 def _dt(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, tz=UTC)
 
@@ -166,6 +176,14 @@ class PostgresFeatureStore:
             raise FeatureSetMismatchError(f"{name} {version}: inna definicja niż zapisana")
         return int(row[0])
 
+    def feature_set_id(self, name: str, version: str) -> int | None:
+        """Identyfikator istniejącego zbioru (bez zapisu; eksport tylko do odczytu)."""
+        row = self._conn.execute(
+            "SELECT feature_set_id FROM feature_sets WHERE name = %s AND version = %s",
+            (name, version),
+        ).fetchone()
+        return None if row is None else int(row[0])
+
     def _load_assets(self) -> None:
         for aid, sym in self._conn.execute("SELECT asset_id, symbol FROM assets").fetchall():
             self._assets[str(sym)] = int(aid)
@@ -220,6 +238,20 @@ class PostgresFeatureStore:
                     for e in events
                 ],
             )
+
+    def values_between(self, feature_set_id: int, start_ms: int, end_ms: int) -> pl.DataFrame:
+        """Wartości zbioru z `as_of` w [start, end) (eksport miesięczny E5-2)."""
+        rows = self._conn.execute(
+            _VALUES_BETWEEN, (feature_set_id, _dt(start_ms), _dt(end_ms))
+        ).fetchall()
+        return pl.DataFrame(
+            [
+                (str(b), str(q), str(f), _ms(t), _ms(c), float(v), str(s))
+                for b, q, f, t, c, v, s in rows
+            ],
+            schema=LONG_SCHEMA,
+            orient="row",
+        )
 
     def values(self, feature_set_id: int) -> pl.DataFrame:
         rows = self._conn.execute(_VALUES, (feature_set_id,)).fetchall()

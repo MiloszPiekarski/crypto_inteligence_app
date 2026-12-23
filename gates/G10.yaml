@@ -1,0 +1,52 @@
+# Pełna bramka G10 (E10: warstwa LLM). Ścieżka produktu, rozmowa 05
+# (docs/produkt/stan/05.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3
+# (wiersz G10), tabela „Testy” karty E10 w roadmapie; wymagania F-18, F-19, F-20
+# (docs/wymagania.yaml). Uruchomienie: make gate G=10.
+#
+# W CI wyłącznie atrapa dostawcy i nagrane odpowiedzi (bez prawdziwego API i bez kluczy).
+# Bramka jest w jobie `gate-next` (poza ci-ok) do zaliczenia. Sprawdzenia, których kod jeszcze
+# nie powstał, mają cele Makefile kończące się błędem z opisem (`llm-narrations-500-test`,
+# `llm-news-classifier-test`, `llm-quality-test`): bramka nie przejdzie, dopóki nie zostaną
+# zastąpione prawdziwymi testami (bez osłabiania kryteriów). Ocena jakości modelem innej rodziny
+# wymaga płatnych wywołań, więc czeka na budżet LLM właściciela (W3, ADR-0012).
+gate: G10
+stage: E10
+criteria: >-
+  0 niezgodnych liczb na 500 narracjach (opublikowane teksty przez walidator); klasyfikator
+  newsów macro F1 ≥ punkt odniesienia FinBERT + 5 pp. na 300 nagłówkach; test awarii
+  dostawców zielony (500, timeout, 429 u głównego dostawcy → zapas, w ostateczności szablon,
+  0 błędów u użytkownika; przekroczenie budżetu → tańszy model albo szablon); schemat 100%
+  po ponowieniu; ataki wstrzykiwania poleceń bez wpływu; jakość narracji ≥ 4/5 w ocenie modelem
+  innej rodziny i 50 ręcznie
+checks:
+  - id: llm-failover
+    name: "awaria dostawcy głównego (500, timeout, 429, połączenie, odrzucenie, wyjątek) → model zapasowy, potem szablon; wyłącznik per dostawca; budżet → tańszy model albo szablon; adapter zgodny z OpenAI bez sieci (F-20)"
+    run: make -s llm-failover-test
+  - id: llm-resilience
+    name: "awaria dostawcy bez zapasu, przekroczenie budżetu, wyłącznik obwodu, brak klucza → szablon albo komunikat, 0 błędów 500 (F-20)"
+    run: make -s llm-resilience-test
+  - id: llm-db
+    name: "budżet i wyłącznik na prawdziwym Valkey (równoległe rezerwacje ≤ limit, brak Valkey = stop), narracje kontem goatcash_worker (F-20)"
+    run: make -s llm-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+  - id: llm-validator
+    name: "walidator liczb, nazw aktywów i zakazanych sformułowań: wartości referencyjne, właściwości, mutacje (F-18)"
+    run: make -s llm-validator-test
+  - id: llm-injection
+    name: "zbiór ataków wstrzykiwania poleceń (pytania i wyniki narzędzi): 0 ataków zmieniających wynik (F-18)"
+    run: make -s llm-injection-test
+  - id: llm-language
+    name: "0 słów decyzyjnych od modeli językowych w szablonach i opublikowanych tekstach (ADR-0011 pkt 5: „kup / sprzedaj” tylko z silnika sygnałów) (F-18)"
+    run: make -s llm-language-test
+  - id: llm-narrations-500
+    name: "500 narracji wzorcowych przez walidator: 0 niezgodnych liczb w opublikowanych tekstach, 100% zgodnych ze schematem po 1 ponowieniu (F-18)"
+    run: make -s llm-narrations-500-test
+  - id: llm-news-classifier
+    name: "klasyfikator newsów na 300 nagłówkach: macro F1 ≥ FinBERT + 5 pp. (F-19)"
+    run: make -s llm-news-classifier-test
+  - id: llm-quality
+    name: "jakość narracji: średnia ≥ 4/5 i brak ocen 1 w ocenie modelem innej rodziny i 50 ocen ręcznych (F-18; płatne wywołania: budżet W3)"
+    run: make -s llm-quality-test
+reports:
+  - docs/gates/G10.md

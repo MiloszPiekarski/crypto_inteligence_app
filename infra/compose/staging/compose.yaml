@@ -9,7 +9,26 @@
 # Z internetu dostępny jest tylko port 443 Caddy (i tylko z Cloudflare: NSG + ufw).
 name: goatcash
 
+# Logi kontenerów (#139, rozmowa 02 ścieżki produktu, 20.12.2026): sterownik `fluentd` Dockera
+# wysyła je do odbiornika `fluentforward` kolektora OTel na 127.0.0.1 (port publikowany przez
+# kolektor), więc kolektor nie montuje katalogu kontenerów Dockera (tam leżą `config.v2.json`
+# z sekretami w `Env`) i działa bez roota. `fluentd-async`: kontener startuje i pisze także,
+# gdy kolektora jeszcze nie ma (bufor do połączenia). `docker logs` działa dalej przez
+# podwójne logowanie Dockera (pamięć podręczna `local`, domyślnie 5 plików po 20 MB, jak
+# wcześniej `json-file`).
 x-logging: &logging
+  driver: fluentd
+  options:
+    fluentd-address: "tcp://127.0.0.1:${GOATCASH_FLUENT_PORT:-24224}"
+    fluentd-async: "true"
+    # bufor przy niedziałającym kolektorze: 8192 zdarzenia na kontener zamiast domyślnych
+    # 1 048 576 (pamięć dockerd na serwerze A1; nadmiar przepada w Grafanie, zostaje
+    # w `docker logs`; audyt końcowy rozmowy 02, F2)
+    fluentd-buffer-limit: "8192"
+    fluentd-sub-second-precision: "true"
+    tag: "goatcash.{{.Name}}"
+# Kolektor sam loguje lokalnie (nie przez siebie).
+x-logging-local: &logging-local
   driver: json-file
   options:
     max-size: "20m"
@@ -67,8 +86,7 @@ services:
   api:
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
-    command:
-      [
+    command: [
         "uvicorn",
         "--factory",
         "goatcash.http_api.app:create_app",
@@ -79,6 +97,13 @@ services:
         "--proxy-headers",
         "--forwarded-allow-ips",
         "*",
+        # WebSocket /v1/stream (E6-8) jest jednokierunkowy: ramka od klienta najwyżej 4 KiB
+        # i kolejka 1 (domyślnie 16 MiB i 32; recenzja W3). Jeden proces (bez --workers):
+        # limity połączeń strumienia są w pamięci procesu (recenzja N3).
+        "--ws-max-size",
+        "4096",
+        "--ws-max-queue",
+        "1",
       ]
     # E6: proces wystawiony do internetu łączy się z bazą własnym kontem logowania tylko do
     # odczytu `goatcash_api` (SELECT tylko na 4 tabelach rynkowych, ensure-api-role.sh), nie kontem
@@ -449,20 +474,25 @@ services:
     # Skrót konfiguracji z deploy.sh: zmiana pliku odtwarza kontener (jak Caddyfile wyżej).
     labels:
       goatcash.otel-config-sha256: ${GOATCASH_OTEL_SHA:-brak}
-    user: "0:0" # odczyt logów kontenerów Dockera (tylko do odczytu)
+    # Użytkownik obrazu (bez roota) i bez katalogu kontenerów Dockera (#139): logi przychodzą
+    # sterownikiem `fluentd` (x-logging), port tylko na pętli zwrotnej serwera.
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
-      # Katalog logów kontenerów = data-root Dockera z Ansible (/srv/goatcash/docker) + /containers.
-      # Domyślne /var/lib/docker/containers było na serwerze puste: logi nie docierały do Grafany
-      # (rozliczenie E3). Zgodność pilnuje scripts/tests/test_workflows.py.
-      - ${GOATCASH_DOCKER_CONTAINERS_DIR:-/srv/goatcash/docker/containers}:/var/lib/docker/containers:ro
+    ports:
+      - "127.0.0.1:${GOATCASH_FLUENT_PORT:-24224}:24224"
+    # Odbiorniki OTLP i fluentforward przyjmują dane z sieci backend: kolektor bez uprawnień
+    # jądra i z systemem plików tylko do odczytu (recenzja #139, F2).
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     networks: [backend, egress]
     healthcheck:
       test: ["CMD", "/otelcol-contrib", "validate", "--config=/etc/otelcol/collector.yaml"]
       interval: 30s
       timeout: 10s
       retries: 3
-    logging: *logging
+    logging: *logging-local
 
   node-exporter:
     image: prom/node-exporter:v1.12.1@sha256:1b4e4438faca4dd7e001dd445d161a4a2091b0fededa84093b3a8dfeae1f1be0

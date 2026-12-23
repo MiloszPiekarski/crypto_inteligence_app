@@ -347,3 +347,31 @@ def test_exo_source_in_database_matches_memory(loaded: str) -> None:
     ts = int(datetime(2024, 3, 1, 8, tzinfo=UTC).timestamp() * 1000)
     assert [(p.available_ms, p.value) for p in src.funding(eth)["okx"]] == [(ts, 0.0001)]
     assert [(p.available_ms, p.value) for p in src.open_interest(eth)["okx"]] == [(ts + H, 5e6)]
+
+
+def test_monthly_export_matches_database(
+    loaded: str, refs: list[RefCandle], tmp_path: Path
+) -> None:
+    """E5-2/E5-6: miesiąc z `feature_values` do Parquet, odczyt w DuckDB = baza (wiersze i suma)."""
+    import duckdb  # noqa: PLC0415
+
+    from goatcash.features._impl.export import check_export, export_month, month_range  # noqa: PLC0415
+
+    store = PostgresFeatureStore(_app(loaded))
+    job = FeatureJob(store, PostgresRefSource(_app(loaded)), code_version="t")
+    job.recompute(_until(refs))
+    first_month = datetime.fromtimestamp(min(r.ts_ms for r in refs) / 1000, tz=UTC)
+    month = f"{first_month.year:04d}-{first_month.month:02d}"
+    start, end = month_range(month)
+    in_db = store.values_between(job.feature_set_id, start, end)
+    manifest = export_month(
+        in_db, feature_set="fs-1p", version=job.version, month=month, out_dir=tmp_path
+    )
+    assert manifest.rows == in_db.height > 0
+    count = (
+        duckdb.connect()
+        .execute("SELECT count(*) FROM read_parquet(?)", [str(tmp_path / manifest.file)])
+        .fetchone()
+    )
+    assert count == (manifest.rows,)
+    assert check_export(tmp_path / manifest.file, manifest, store.values(job.feature_set_id)) == []
