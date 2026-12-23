@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bryla } from "@/components/kino/Bryla";
 import type { DaneSceny } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
@@ -56,7 +56,7 @@ function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: n
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
-      <Bryla typ="metody" />
+      <Pokoj typ="metody" />
       <p className="kino-kicker">Jak często modele mają rację</p>
       <h1 className="kino-h1">Trafność modeli</h1>
       {children}
@@ -173,20 +173,23 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
             <h2 id="porownanie-tytul" className="kino-h3">
               Jak wypadają poszczególne modele?
             </h2>
-            <ul className="lista drugorzedny" data-testid="objasnienie-kolumn">
-              <li>
-                Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom
-                rzutu monetą.
-              </li>
-              <li>
-                Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model ma
-                tu blisko 90%.
-              </li>
-              <li>
-                „Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo częstość
-                wzrostów z historii).
-              </li>
-            </ul>
+            <details className="objasnienia">
+              <summary>Jak czytać kolumny tabeli?</summary>
+              <ul className="lista drugorzedny" data-testid="objasnienie-kolumn">
+                <li>
+                  Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom
+                  rzutu monetą.
+                </li>
+                <li>
+                  Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model
+                  ma tu blisko 90%.
+                </li>
+                <li>
+                  „Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo
+                  częstość wzrostów z historii).
+                </li>
+              </ul>
+            </details>
             <Tabela data-testid="tabela-metod">
               <thead>
                 <tr>

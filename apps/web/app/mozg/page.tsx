@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
-import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanPusty } from "@/components/Stany";
@@ -29,7 +29,7 @@ export const metadata: Metadata = { title: "Mózg AI" };
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
-      <Bryla typ="mozg" />
+      <Pokoj typ="mozg" />
       <p className="kino-kicker">Dane, na których uczy się Mózg AI</p>
       <h1 className="kino-h1">Mózg AI: dane na żywo</h1>
       {children}

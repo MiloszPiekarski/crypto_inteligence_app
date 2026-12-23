@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GranZmian } from "@/components/kino/GranZmian";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
@@ -66,6 +67,7 @@ export default async function PrzegladRynku({
       <header className="kino-tytul kino-tytul--scena">
         <p className="kino-kicker">Kryptowaluty w parach z USDT</p>
         <h1 className="kino-h1">Przegląd rynku</h1>
+        <Pokoj typ="rynek" />
         {p ? (
           <>
             <p className="kino-lead" data-testid="zdanie-odpowiedz">

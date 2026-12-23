@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu } from "@/components/Stany";
@@ -55,7 +55,7 @@ export const metadata: Metadata = { title: "Sygnały" };
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
-      <Bryla typ="sygnaly" />
+      <Pokoj typ="sygnaly" />
       <p className="kino-kicker">Kup albo sprzedaj tylko z przewagą</p>
       <h1 className="kino-h1">Sygnały</h1>
       {children}
@@ -419,13 +419,17 @@ export default async function Sygnaly() {
           <h2 id="kwartalne-tytul" className="kino-h3">
             Kontrakty z datą wygaśnięcia
           </h2>
-          <p className="drugorzedny">
-            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość
-            (Binance) albo tę samą wartość w USD (Deribit). Ruch ceny się znosi, a w dniu
-            wygaśnięcia kontrakt rozlicza się po średniej indeksu z ostatnich 30 minut; w tym oknie
-            sprzedajesz spot (na Deribit 95%, resztę po rozliczeniu), więc zysk z premii jest znany
-            przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali roku.
-          </p>
+          <details className="objasnienia">
+            <summary>Jak działa kontrakt z datą wygaśnięcia?</summary>
+            <p className="drugorzedny">
+              Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość
+              (Binance) albo tę samą wartość w USD (Deribit). Ruch ceny się znosi, a w dniu
+              wygaśnięcia kontrakt rozlicza się po średniej indeksu z ostatnich 30 minut; w tym
+              oknie sprzedajesz spot (na Deribit 95%, resztę po rozliczeniu), więc zysk z premii
+              jest znany przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali
+              roku.
+            </p>
+          </details>
           {t.quarterly.length === 0 ? (
             <p className="drugorzedny" data-testid="kwartalne-brak-danych">
               Brak świeżych cen kontraktów z datą wygaśnięcia z Binance i Deribit.
@@ -463,12 +467,15 @@ export default async function Sygnaly() {
           <h2 id="carry-tytul" className="kino-h3">
             Carry teraz
           </h2>
-          <p className="drugorzedny">
-            Carry nie zgaduje kierunku ceny: kupujesz walutę na spot i sprzedajesz kontrakt
-            wieczysty na tę samą ilość, więc ruch ceny się znosi, a zarabiasz funding, gdy jest
-            dodatni (płacą go wtedy kupujący kontrakt). Model wskazuje chwile, gdy po kosztach
-            wychodzi na plus.
-          </p>
+          <details className="objasnienia">
+            <summary>Na czym polega carry?</summary>
+            <p className="drugorzedny">
+              Carry nie zgaduje kierunku ceny: kupujesz walutę na spot i sprzedajesz kontrakt
+              wieczysty na tę samą ilość, więc ruch ceny się znosi, a zarabiasz funding, gdy jest
+              dodatni (płacą go wtedy kupujący kontrakt). Model wskazuje chwile, gdy po kosztach
+              wychodzi na plus.
+            </p>
+          </details>
           {t.carry_type ? (
             <>
               <p data-testid="carry-typ">
@@ -478,13 +485,16 @@ export default async function Sygnaly() {
                   : ""}
                 . {carryTypSlowami(t.carry_type, t.min_signals)}
               </p>
-              <p className="drugorzedny" data-testid="carry-lata">
-                {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
-                {carryNaZywo(t.carry_type, t.min_signals)}
-              </p>
-              <p className="drugorzedny" data-testid="carry-trening">
-                {carryTreningSlowami(t.carry_type, t.min_signals)}
-              </p>
+              <details className="objasnienia">
+                <summary>Historia i trening modelu</summary>
+                <p className="drugorzedny" data-testid="carry-lata">
+                  {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
+                  {carryNaZywo(t.carry_type, t.min_signals)}
+                </p>
+                <p className="drugorzedny" data-testid="carry-trening">
+                  {carryTreningSlowami(t.carry_type, t.min_signals)}
+                </p>
+              </details>
             </>
           ) : null}
           {t.carry.length > 0 ? (
@@ -527,11 +537,29 @@ export default async function Sygnaly() {
           {!dziennik.ok ? (
             <StanBledu blad={dziennik.blad} sekcja="Dziennik sygnałów" />
           ) : d && d.settled >= d.min_signals ? (
-            <p data-testid="sygnaly-wynik">
-              Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>, trafione (cel
-              przed stopem): <span className="liczby">{procent(d.hit_rate ?? 0, 0)}</span>. Średni
-              wynik jednej transakcji po kosztach (prowizja i poślizg): <Wynik net={d.mean_net} />.
-            </p>
+            <div data-testid="sygnaly-wynik" className="wynik-dziennika">
+              <p>
+                Rozliczonych sygnałów:{" "}
+                <span className="liczby">
+                  {d.settled}
+                  <span className="tylko-czytnik">, </span>
+                </span>
+              </p>
+              <p>
+                trafione (cel przed stopem):{" "}
+                <span className="liczby">
+                  {procent(d.hit_rate ?? 0, 0)}
+                  <span className="tylko-czytnik">. </span>
+                </span>
+              </p>
+              <p>
+                Średni wynik jednej transakcji po kosztach (prowizja i poślizg):{" "}
+                <span>
+                  <Wynik net={d.mean_net} />
+                  <span className="tylko-czytnik">.</span>
+                </span>
+              </p>
+            </div>
           ) : d && d.settled > 0 ? (
             <p data-testid="sygnaly-wynik">
               Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>. Trafność i średni

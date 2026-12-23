@@ -61,27 +61,8 @@ body:has(> main .kino) > main.ramka.widok {
   background-size: cover;
   will-change: transform, opacity;
 }
-/* Sceny: fotografie z Higgsfield (public/kino/*.webp); gradient pod spodem, zanim się wczytają.
-   Obraz warstwy tylko dla bieżącej zakładki (znacznik MiejsceSceny), a pozostałe po
-   `data-kino-tla` (scena ustawia go po wczytaniu strony w bezczynności albo przy pierwszym
-   kliknięciu): przeglądarka pobiera tło także warstwy z krycie 0, a 8 teł (ok. 700 KB) na
-   wolnym łączu opóźniało treść (Lighthouse, G12, E12-10) */
-.kino:is([data-kino-tla], :has(.kino-intro)) .kino-tlo--intro {
-  background-image:
-    url("/kino/intro.webp"),
-    radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
-}
-.kino:is([data-kino-tla], :has([data-kino-miejsce="panorama"])) .kino-tlo--panorama {
-  /* Przegląd rynku (strona główna ma własny kadr, niżej); szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
-     w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
-  background-color: #000;
-  background-image: url("/kino/panorama.webp");
-  background-position: center top 21.6vh;
-}
-.kino:is([data-kino-tla], :has([data-kino-miejsce="obserwatorium"])) .kino-tlo--obserwatorium {
-  background-image:
-    url("/kino/obserwatorium.webp"),
-    radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
+.kino .kino-tlo--intro {
+  background-image: radial-gradient(ellipse at center, #0d3643, #030812 70%);
 }
 /* Strona główna, Laboratorium, Trafność modeli, Zapytaj rynek, Konto (fala 4, prośby
    właściciela 12.12.2026: tła ostre jak grań Przeglądu rynku, bez gór, i „odpowiednie odstępy
@@ -113,20 +94,6 @@ body:has(> main .kino) > main.ramka.widok {
 }
 .kino:is([data-kino-tla], :has([data-kino-miejsce="konto"])) .kino-tlo--konto {
   background-image: url("/kino/konto.webp");
-}
-/* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
-@media (max-aspect-ratio: 4 / 5) {
-  .kino:is([data-kino-tla], :has(.kino-intro)) .kino-tlo--intro {
-    background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
-  }
-  .kino:is([data-kino-tla], :has([data-kino-miejsce="panorama"])) .kino-tlo--panorama {
-    /* Pionowy kadr z PLYTY_PANORAMY bez przesunięcia. */
-    background-image: url("/kino/panorama-pion.webp");
-    background-position: center top;
-  }
-  .kino:is([data-kino-tla], :has([data-kino-miejsce="obserwatorium"])) .kino-tlo--obserwatorium {
-    background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);
-  }
 }
 .kino-winieta {
   position: absolute;

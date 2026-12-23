@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
 import { czasDanychSceny } from "@/lib/kino/czas";
@@ -21,7 +21,7 @@ export default async function Prywatnosc() {
   return (
     <div data-widok="prywatnosc" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
-        <Bryla typ="prywatnosc" />
+        <Pokoj typ="prywatnosc" />
         <p className="kino-kicker">Konto · Prywatność</p>
         <h1 className="kino-h1">Polityka prywatności</h1>
         <p className="kino-drugorzedny">

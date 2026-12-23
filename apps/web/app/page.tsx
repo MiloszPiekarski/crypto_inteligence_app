@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokaz } from "@/components/kino/Pokaz";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { PoleGwiazd } from "@/components/kino/PoleGwiazd";
 import { Tabela } from "@/components/kino/Tabela";
 import { WirtualneBiuro } from "@/components/kino/WirtualneBiuro";
@@ -305,6 +306,7 @@ export default async function StronaGlowna({
       <div className="kino-tresc kino-start">
         <header className="kino-tytul kino-start__hero">
           <PoleGwiazd />
+          <Pokoj typ="" />
           <p className="kino-kicker">GoatCash · darmowa analiza rynku kryptowalut</p>
           <h1 className="kino-h1">
             Zrozum rynek kryptowalut, <span>zanim podejmiesz decyzję</span>

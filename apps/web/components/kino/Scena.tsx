@@ -1,46 +1,14 @@
 "use client";
 /**
- * Scena kinowego frontendu (wizja „Grań”, docs/frontend-kinowy/wizja.md): wspólna dla
- * wszystkich zakładek (główny układ `app/layout.tsx`), więc płótno cząstek, tła
- * i nawigacja trwają przy przejściu między stronami. Baner porady jest jeden, z głównego
- * układu (nad `<main>`); scena prowadzi jego odnośnik do swojej zakładki Metod.
+ * Wspólny układ utrzymuje nawigację, cząstki i kamerę między zmianami adresu.
+ * Router pobiera dane w czasie odlotu. Kamera pokazuje plan podczas oczekiwania
+ * i osiada w nagłówku po zarejestrowaniu nowej zakładki. W obrębie tego samego
+ * pokoju nie uruchamiamy lotu po planie.
  *
- * Przejście między zakładkami: kliknięcie linku → widok rozpada się w chmurę („odlot”),
- * w tym czasie router pobiera nową stronę (dane z API), chmura dryfuje, dopóki strona nie
- * przyjdzie („czekanie”), potem cząstki składają się w nowy widok („przylot”). Do pominięcia
- * kliknięciem albo klawiszem Escape. Wewnątrz zakładki spokój: zmiana interwału wykresu
- * czy wyszukiwanie przebudowuje scenę po cichu, bez lotu.
- *
- * Wszystko, co się rusza, jest funkcją czasu `t`: pętla `requestAnimationFrame` podaje czas
- * zegara, a w trybie nagrania (`?nagranie=1`) skrypt nagrania przez `window.__kino`.
- * Bez WebGL2: bez cząstek, przejścia samym przenikaniem. Przy ograniczonym ruchu (ustawienie
- * systemu albo przełącznik „Animacje”): bez lotu cząstek, krótkie przenikanie.
- *
- * Poprawki interfejsu 10.12.2026 (pkt 2): na szczycie grani złota koza z logo (cząstki
- * z `logo.png` i ostry obraz nad nimi, z przesuwającym się połyskiem), grzbiet faluje o kilka
- * px (`lib/kino/fala.ts`), tło przesuwa się przy przewijaniu wolniej niż treść (paralaksa),
- * a przejście między zakładkami to przelot nad mapą: kadr odchyla się do widoku z góry
- * i oddala, chmura cząstek kręci się w wir, nowy kadr przybliża się i prostuje (ok. 1,5 s).
- *
- * Fala 2 (prośba właściciela 11.12.2026: „przy zmianie zakładek ma się robić wir z tych gór,
- * potem oddalamy się i przesuwamy jakby po mapie na inne miejsce, i te góry mają być już
- * inne”): odlot wkręca stare góry w wir razem z chmurą cząstek i odsłania mapę poziomicową
- * świata (`lib/kino/mapa.ts`) widzianą z wysoka; przylot to przelot kamery po mapie nad
- * miejsce nowej zakładki i zejście w dół, aż mapa ustąpi nowym górom, które rozkręcają się
- * z wiru (ok. 2,25 s). Tylko z WebGL i bez ograniczenia ruchu; inaczej jak wyżej.
- *
- * Fala 3 (prośba właściciela 11.12.2026: „to przejście, że to się tak obraca … niech to się
- * rozpada w cząstki, ale nie mają tworzyć żadnych okręgów, mają się rozwiać po ekranie
- * i polecieć ładnie, jakby wiatr wiał na wszystkie strony, i potem utworzyć jakiś
- * przedmiot”): wir i mapa z fali 2 usunięte. Odlot: treść i tło rozsypują się w cząstki
- * (tło z jasnych pikseli obrazu, `lib/kino/tlo.ts`), wiatr rozwiewa je po całym ekranie
- * (`uWiatr` w silniku) i składa w znak zakładki docelowej (`lib/kino/przedmioty.ts`: świece,
- * kolba, waga, dymek, kłódka, kryształ, wachlarz prognozy); znak trwa, aż strona przyjdzie
- * (najmniej 0,35 s), potem wiatr rozwiewa go w nowy widok, a nowe tło składa się z pyłu
- * (ok. 2,5 s). Tylko z WebGL i bez ograniczenia ruchu; inaczej jak wyżej.
- * Znak kozy nad szczytem grani (fala 4, 12.12.2026) usunięty 17.12.2026 na prośbę
- * właściciela („na górze tej jakby góry jest koza - usuń ją”); koza zostaje tylko w intro
- * (z logo) i w nagłówku.
+ * Jeden zegar steruje całą sceną, także w trybie nagrania (?nagranie=1).
+ * Bez WebGL2 zostają nieruchome wnętrza i nawigacja HTML. Systemowe ograniczenie
+ * ruchu i przełącznik „Animacje” zatrzymują agentów i wyłączają przelot.
+ * Szczegóły w docs/produkt/stan/codex-redesign.md.
  */
 import Image from "next/image";
 import Link from "next/link";
@@ -59,7 +27,7 @@ import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { PrzelacznikJezyka } from "@/components/PrzelacznikJezyka";
 import type { Jezyk } from "@/lib/jezyk";
-import { type Fala, utworzFale } from "@/lib/kino/fala";
+import type { kamera } from "@/lib/kino/kamera";
 import { probkujLogo } from "@/lib/kino/logo";
 import { przedmiot } from "@/lib/kino/przedmioty";
 import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
@@ -100,6 +68,7 @@ import {
 } from "@/lib/kino/uklad";
 import { type Napisy, wstaw } from "@/lib/napisy";
 import { Ikona } from "./Ikona";
+import { Plan } from "./Plan";
 
 /**
  * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
@@ -123,8 +92,6 @@ const PLYTY_PANORAMY = {
     przesuniecie: 0,
   },
 } as const;
-/** Kadr tła Przeglądu rynku (grań). */
-const plytaMiejsca = (_m: Miejsce, kadr: "poziom" | "pion") => PLYTY_PANORAMY[kadr];
 /**
  * Pasy tła zakładek z `scripts/tla.mjs` (fala 4, prośby właściciela 12.12.2026: tła ostre jak
  * grań Przeglądu rynku i „odpowiednie odstępy od góry … tak aby ta grafika w tle ładnie się
@@ -143,19 +110,12 @@ const PROPORCJA_PASA = 2200 / 825;
 const POWIEKSZENIE_PASA_PION = 0.9;
 /** Miejsca z górnym kadrem (paralaksa, przygaszanie przy zjeździe w dół strony). */
 const naKadrzeGrani = (m: Miejsce) => m === "panorama";
-/** Dół etykiet OKX i Bybit pod punktem grzbietu (kino.css: `top: … + 18px`, wysokość ok. 30 px). */
-const ETYKIETA_GRANI_DOL = 18 + 30;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
 const PION = "(max-aspect-ratio: 4/5)";
 /** Warstwy tła: każde miejsce ma własną (od drugiej fali także strona główna, `start`). */
 type Warstwa = Miejsce;
 const WARSTWY: readonly Warstwa[] = KOLEJNOSC_MIEJSC;
 const warstwa = (m: Miejsce): Warstwa => m;
-/** Kadr grani w warstwie tła (kino.css): plik i zsunięcie w dół jako ułamek wysokości ekranu. */
-const KADRY_FALI = {
-  poziom: { adres: "/kino/panorama.webp", przesuniecie: 0.216 },
-  pion: { adres: "/kino/panorama-pion.webp", przesuniecie: 0 },
-} as const;
 /** Paralaksa tła: ułamek przewinięcia i górna granica (ułamek wysokości ekranu; pod kadrem
  * jest tyle zapasu obrazu). */
 const PARALAKSA = 0.15;
@@ -172,9 +132,9 @@ const ODLOT_CZAS = 0.6;
 const PRZYLOT_CZAS = 0.95;
 /** Przejście z wiatrem (fala 3, 11.12.2026): rozwianie widoku w znak zakładki docelowej,
  * znak trwa co najmniej `PRZEDMIOT_TRZYMA`, potem rozwianie znaku w nowy widok (s). */
-const ODLOT_WIATR_CZAS = 0.52;
+const ODLOT_WIATR_CZAS = 0.62;
 const PRZEDMIOT_TRZYMA = 0.21;
-const PRZYLOT_WIATR_CZAS = 0.64;
+const PRZYLOT_WIATR_CZAS = 0.72;
 /** Część cząstek, która składa się w znak zakładki (reszta to pył rozwiany po ekranie). */
 const UDZIAL_PRZEDMIOTU = 0.36;
 /** Najwięcej cząstek z obrazu tła w kształcie zakładki (ułamek wszystkich). */
@@ -298,7 +258,6 @@ export function Scena({
     klikniety.current = null;
   }, [laduje]);
   const plotno = useRef<HTMLCanvasElement>(null);
-  const plotnoFali = useRef<HTMLCanvasElement>(null);
   const widok = useRef<HTMLDivElement>(null);
   const tla = useRef<Record<Warstwa, HTMLDivElement | null>>({
     intro: null,
@@ -354,16 +313,14 @@ export function Scena({
     setWebgl(silnik !== null);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     silnik?.rozmiar(szer, wys, dpr);
-    // fala grani tylko na większych ekranach (telefon: lżej, nieruchome tło CSS)
-    let fala: Fala | null = null;
-    const kadrFali = () => KADRY_FALI[window.matchMedia(PION).matches ? "pion" : "poziom"];
-    if (silnik && plotnoFali.current && szer >= 700) {
-      try {
-        fala = utworzFale(plotnoFali.current, kadrFali);
-      } catch {
-        fala = null;
-      }
-    }
+    let biuro: ReturnType<typeof kamera>;
+    void import("@/lib/kino/kamera")
+      .then(({ kamera }) => {
+        if (zyje && korzen.current) biuro = kamera(korzen.current);
+      })
+      .catch(() => {
+        /* Zostaje kadr pokoju i natywny dialog. */
+      });
 
     // przejście z wiatrem: tylko z cząstkami i bez ograniczenia ruchu
     const lotWiatru = () => silnik !== null && !spokojnie;
@@ -690,6 +647,15 @@ export function Scena({
       // nie tylko go zwalnia); czas sceny zamarza w chwili przełączenia
       if (!spokojnie) czasRuchu = t;
       const czasSceny = czasRuchu;
+      const fazaLotu =
+        etap.rodzaj === "odlot"
+          ? 0.43 * Math.min(1, (t - etap.start) / etap.czas)
+          : etap.rodzaj === "czekanie"
+            ? 0.43 + 0.14 * Math.min(1, (t - etap.od) / PRZEDMIOT_TRZYMA)
+            : etap.rodzaj === "przylot"
+              ? 0.57 + 0.43 * Math.min(1, (t - etap.start) / etap.czas)
+              : null;
+      biuro?.klatka(t, fazaLotu, spokojnie, mysz.gx);
       let postep = 1;
       let srodek: [number, number] = [szer * 0.5, wys * 0.46];
       let promien = Math.min(szer, wys) * 0.2;
@@ -912,8 +878,6 @@ export function Scena({
         paralaksa,
         wiatr,
       });
-      const krycieGrani = Number(tla.current.panorama?.style.opacity ?? 0);
-      fala?.rysuj(czasSceny, !spokojnie && krycieGrani > 0);
     };
 
     // pierwsza strona: intro tylko na stronie startowej, i tylko gdy strona o nie prosi; bez
@@ -984,6 +948,7 @@ export function Scena({
         const z = wgraneB && ksztalty.has(wgraneB) ? wgraneB : "pyl";
         rozpocznijPrzylot(z, etap.miejsceZ, t);
       } else if (etap.rodzaj === "spoczynek") {
+        if (poprzednia) biuro?.ustaw(poprzednia.klucz, r.klucz);
         // wejście bez kliknięcia w scenie (przycisk „wstecz”, wyszukiwarka): lot od starego
         // kształtu, jeśli jest jeszcze w pamięci
         const z = poprzednia && ksztalty.has(poprzednia.klucz) ? poprzednia.klucz : "pyl";
@@ -1004,6 +969,7 @@ export function Scena({
         routerRef.current.push(docel, { scroll: false });
         return;
       }
+      biuro?.ustaw(biezaca?.klucz ?? window.location.pathname, sciezka);
       fokusPoPrzylocie = true;
       if (
         etap.rodzaj === "spoczynek" ||
@@ -1062,7 +1028,6 @@ export function Scena({
       szer = ekranSzer();
       wys = ekranWys();
       silnik?.rozmiar(szer, wys, dpr);
-      fala?.rozmiar();
       ksztalty.clear();
       wgraneA = null;
       wgraneB = null;
@@ -1101,6 +1066,11 @@ export function Scena({
       wgraneA = null;
       wgraneB = null;
     });
+    const preferencje = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const zmienRuch = () => {
+      spokojnie = trybSpokojny();
+    };
+    preferencje.addEventListener("change", zmienRuch);
     naTryb.observe(document.documentElement, { attributeFilter: ["data-animacje"] });
 
     let ramka = 0;
@@ -1141,21 +1111,19 @@ export function Scena({
       window.clearTimeout(wczytajTla);
       window.removeEventListener("resize", naRozmiar);
       naUklad.disconnect();
+      preferencje.removeEventListener("change", zmienRuch);
       naTryb.disconnect();
       window.removeEventListener("pointermove", naMysz);
       window.removeEventListener("keydown", naKlawisz);
       window.removeEventListener("pointerdown", naWskazanie);
       sterowanie.current.rejestruj = null;
+      biuro?.koniec();
       silnik?.zniszcz();
-      fala?.zniszcz();
       delete window.__kino;
     };
   }, []);
 
-  // telefon w pionie: tytuł pierwszego ekranu (strona główna, Przegląd rynku) tuż pod granią
-  // (pod etykietami OKX i Bybit), a nie stałe 36vh niżej; kadr grani jest tłem CSS, więc
-  // liczymy z tych samych punktów kadru także bez WebGL. Pozycja przez `offsetTop` (treść
-  // ma `transform` w czasie przejścia).
+  // Na telefonie źródła cen mieszczą się w jednym wierszu tuż pod wyszukiwarką.
   useEffect(() => {
     if (!obecna) return;
     const ustaw = () => {
@@ -1165,16 +1133,22 @@ export function Scena({
         t.style.removeProperty("--tytul-odstep");
         return;
       }
-      const szer = window.innerWidth;
-      const wys = window.innerHeight;
-      const plyta = plytaMiejsca(obecna.miejsce, "pion");
-      const y = (p: readonly [number, number]) =>
-        punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie)[1];
-      const dolGrani = Math.max(y(plyta.okx), y(plyta.bybit)) + ETYKIETA_GRANI_DOL;
+      const n = naglowek.current;
+      if (!n) return;
+      const wiersz = n.offsetTop + n.offsetHeight + 24;
+      etykiety.current?.style.setProperty("--dane-y", wiersz + "px");
+      let dolGrani = wiersz + 52;
+      // Pasek z informacją o ryzyku jest poza korzeniem sceny.
+      for (
+        let el = n.offsetParent as HTMLElement | null;
+        el;
+        el = el.offsetParent as HTMLElement | null
+      )
+        dolGrani += el.offsetTop;
       let gora = 0;
       for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
         gora += e.offsetTop;
-      t.style.setProperty("--tytul-odstep", `${odstepPodGrania(dolGrani, gora)}px`);
+      t.style.setProperty("--tytul-odstep", `${odstepPodGrania(dolGrani, gora, 24, 0)}px`);
     };
     ustaw();
     window.addEventListener("resize", ustaw);
@@ -1214,7 +1188,7 @@ export function Scena({
           naglowekDol: naglowekDol + 4,
           proporcja: PROPORCJA_PASA,
           // Na starcie pas jest tłem orbity. W panelach mieści się przy ilustracji.
-          powiekszenie: m === "start" ? (pion ? 2.65 : 0.38) : pion ? POWIEKSZENIE_PASA_PION : 0.28,
+          powiekszenie: m === "start" ? (pion ? 0.39 : 0.38) : pion ? POWIEKSZENIE_PASA_PION : 0.28,
           gora: pas.gora,
           dol: pas.dol,
         });
@@ -1366,6 +1340,11 @@ export function Scena({
         data-kino-tla={tlaWszystkie ? "" : undefined}
         onClickCapture={naKlik}
       >
+        <Plan
+          adres={klucz ?? "/"}
+          aktywo={(aktywa.find((a) => a.symbol === "BTC") ?? aktywa[0])?.id}
+          idz={(href) => sterowanie.current.idz(href)}
+        />
         <div className="kino-tla" aria-hidden="true">
           {WARSTWY.map((m) => (
             <div
@@ -1374,10 +1353,7 @@ export function Scena({
               ref={(el) => {
                 tla.current[m] = el;
               }}
-            >
-              {/* falowanie grzbietu (lib/kino/fala.ts); bez niego widać to samo tło z CSS */}
-              {m === "panorama" ? <canvas ref={plotnoFali} className="kino-fala" /> : null}
-            </div>
+            ></div>
           ))}
           <div className="kino-winieta" />
         </div>

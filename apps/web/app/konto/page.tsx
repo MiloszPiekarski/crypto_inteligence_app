@@ -12,8 +12,8 @@ import {
   zarejestruj,
 } from "@/app/konto/konto-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
-import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { LogowaniePasskey } from "@/components/konto/DrugiSkladnik";
 import { SekcjaBezpieczenstwo, SekcjaDane, SekcjaProfil } from "@/components/konto/Sekcje";
 import {
@@ -139,7 +139,7 @@ export default async function Konto({ searchParams }: Props) {
   return (
     <div data-widok="konto" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
-        <Bryla typ="konto" />
+        <Pokoj typ="konto" />
         <p className="kino-kicker">Logowanie · Konto</p>
         <h1 className="kino-h1" id="tytul-konta">
           Moje konto

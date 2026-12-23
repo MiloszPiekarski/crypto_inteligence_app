@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzSkanTokenu } from "@/lib/api";
@@ -360,7 +360,7 @@ export default async function Skaner({ searchParams }: Parametry) {
   return (
     <div data-widok="skaner" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
-        <Bryla typ="skaner" />
+        <Pokoj typ="skaner" />
         <p className="kino-kicker">Tokeny Solana · Ocena ryzyka</p>
         <h1 className="kino-h1" id="tytul-skanera">
           Skaner tokenów Solana
