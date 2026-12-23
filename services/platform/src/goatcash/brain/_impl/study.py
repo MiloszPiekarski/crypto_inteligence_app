@@ -30,6 +30,7 @@ import polars as pl
 
 from goatcash.brain._impl.ensemble import EnsembleConfig, QuantileEnsemble
 from goatcash.brain._impl.evidence import (
+    MIN_BLOCKS,
     AdaptiveConformal,
     Decision,
     SubsetStat,
@@ -37,6 +38,7 @@ from goatcash.brain._impl.evidence import (
     holm_decisions,
     selected_stat,
     subset_stat,
+    with_dependence,
 )
 from goatcash.brain._impl.labels import (
     Candidate,
@@ -71,6 +73,9 @@ class StudyConfig:
     fill_minutes: int = 60
     ensemble: EnsembleConfig = field(default_factory=EnsembleConfig)
     scan_params: ScanParams = field(default_factory=ScanParams)
+    # warunek ≥ MIN_BLOCKS bloków 21 dni w oknie dowodu (zasada 12); zamrożony okres (182 dni)
+    # go nie spełni, więc tam 0, a zależność w czasie daje pomiar z okna treningu (M63)
+    min_blocks: int = MIN_BLOCKS
 
 
 def bootstrap_block(n: int, span_days: float) -> float:
@@ -89,6 +94,101 @@ def chosen_periods(decided: IntArray, chosen: npt.NDArray[np.bool_]) -> int:
 
 
 DEPENDENCE_DAYS = (21, 63)  # okresy współczynnika wariancji (M63, diagnostyka)
+# M63: horyzonty korelacji wewnątrz okresów (symulacja: z 63 dniami samymi fałszywe „tak”
+# 2–4× ponad α przy dryfie reżimu ~21 dni; maksimum z 63, 91 i 126 dni trzyma poziom)
+DEPENDENCE_HORIZONS = (63, 91, 126)
+MIN_DEPENDENCE_PERIODS = 10  # okresów najdłuższego horyzontu w oknie treningu
+
+
+@dataclass(frozen=True, slots=True)
+class Dependence:
+    """Korelacja wyników wewnątrz okresów każdego horyzontu, zmierzona na oknie treningu."""
+
+    rho: dict[int, float]
+    periods: int  # okresy najdłuższego horyzontu z epizodami (stopnie swobody = periods − 1)
+
+    @property
+    def df(self) -> int:
+        return self.periods - 1
+
+    def design_effect(self, decided: IntArray) -> float:
+        """Efekt schematu dla epizodów `decided` (okno dowodu): max po horyzontach
+        z 1 + rho_H (Σ_k C_k² / n − 1), C_k = liczba epizodów w k-tym okresie H dni; co najmniej
+        1. Liczności z okna dowodu, więc inna gęstość epizodów niż w treningu (np. rzadkie
+        „z ML”) jest uwzględniona."""
+        n = len(decided)
+        if not n:
+            return 1.0
+        t0 = int(decided.min())
+        best = 1.0
+        for days, rho in self.rho.items():
+            counts = np.bincount((decided - t0) // (days * DAY_MS)).astype(float)
+            best = max(best, 1.0 + rho * (float((counts**2).sum()) / n - 1.0))
+        return best
+
+
+def intra_correlation(decided: IntArray, y: FloatArray, days: int) -> tuple[float, int] | None:
+    """Korelacja wyników wewnątrz okresów `days` dni (estymator momentów z modelu efektu
+    losowego okresu): rho = (Σ_k (S_k − m·C_k)² − Σ_i (y_i − m)²) / (σ² Σ_k C_k (C_k − 1)),
+    σ² = Σ_i (y_i − m)² / n. Zwraca (rho, liczba okresów z epizodami); None przy mniej niż
+    MIN_DEPENDENCE_PERIODS okresach albo stałych wynikach."""
+    if len(y) < 2:  # noqa: PLR2004
+        return None
+    period = (decided - int(decided.min())) // (days * DAY_MS)
+    counts = np.bincount(period).astype(float)
+    sums = np.bincount(period, weights=y)
+    k = int((counts > 0).sum())
+    if k < MIN_DEPENDENCE_PERIODS:
+        return None
+    m = float(y.mean())
+    resid = float(((y - m) ** 2).sum())
+    pairs = float((counts * (counts - 1)).sum())
+    if resid <= 0 or pairs <= 0:
+        return None
+    num = float(((sums - m * counts) ** 2).sum())
+    return (num - resid) / (resid / len(y) * pairs), k
+
+
+def measure_dependence(decided: IntArray, y: FloatArray) -> Dependence | None:
+    """Zależność w czasie z okna treningu (M63); None, gdy któregoś horyzontu nie da się
+    zmierzyć (wtedy żaden podzbiór nie ma „dość danych”)."""
+    rho: dict[int, float] = {}
+    periods = 0
+    for days in DEPENDENCE_HORIZONS:
+        got = intra_correlation(decided, y, days)
+        if got is None:
+            return None
+        rho[days] = got[0]
+        periods = got[1]  # ostatni = najdłuższy horyzont, najmniej okresów
+    return Dependence(rho, periods)
+
+
+def dependence_floors(
+    dep: Dependence | None,
+    decided: IntArray,
+    base: FloatArray,
+    chosen: npt.NDArray[np.bool_],
+) -> tuple[dict[str, float], int]:
+    """Dolne granice odchylenia średniej (M63) dla „bez ML”, „z ML” i różnicy: klasyczne
+    odchylenie razy √(efekt schematu) z liczności okna dowodu; różnica „wybrane − wszystkie”
+    (wybrane ⊂ wszystkie) ma klasyczną wariancję s²_w (1/n_w − 1/n). Bez pomiaru zależności:
+    zera i df = 0 (za mało danych)."""
+    if dep is None or base.size < 2:  # noqa: PLR2004
+        return {"bez ML": 0.0, "z ML": 0.0, "z ML − bez ML": 0.0}, 0
+    n = base.size
+    floors = {
+        "bez ML": float(base.std(ddof=1)) / math.sqrt(n) * math.sqrt(dep.design_effect(decided))
+    }
+    n_c = int(chosen.sum())
+    if n_c > 1:
+        picked = base[chosen]
+        deff = math.sqrt(dep.design_effect(decided[chosen]))
+        s = float(picked.std(ddof=1))
+        floors["z ML"] = s / math.sqrt(n_c) * deff
+        floors["z ML − bez ML"] = s * math.sqrt(max(1.0 / n_c - 1.0 / n, 0.0)) * deff
+    else:
+        floors["z ML"] = floors["z ML − bez ML"] = 0.0
+    return floors, dep.df
 
 
 def variance_ratio(decided: IntArray, y: FloatArray, days: int) -> float | None:
@@ -302,14 +402,21 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
     proof_dec = dec[w.proof]
     span_days = max((int(proof_dec.max()) - int(proof_dec.min())) / DAY_MS, 1.0)
     block = bootstrap_block(base.size, span_days)
-    stats = [subset_stat("bez ML", base.tolist(), block=block)]
+    mb = cfg.min_blocks
+    stats = [subset_stat("bez ML", base.tolist(), block=block, min_blocks=mb)]
     ml_periods = None
     if chosen.any():
         ml_periods = chosen_periods(proof_dec, chosen)
+        values, picks = base.tolist(), chosen.tolist()
         stats.append(
-            selected_stat("z ML", base.tolist(), chosen.tolist(), periods=ml_periods, block=block)
+            selected_stat("z ML", values, picks, periods=ml_periods, block=block, min_blocks=mb)
         )
-        stats.append(difference_stat("z ML − bez ML", base.tolist(), chosen.tolist(), block=block))
+        stats.append(difference_stat("z ML − bez ML", values, picks, block=block, min_blocks=mb))
+    # M63: zależność w czasie z okna treningu (bez zaglądania w dowód) jako dolna granica
+    # odchylenia i rozkład t; bez pomiaru żaden podzbiór nie ma „dość danych”
+    dep = measure_dependence(dec[w.train], y[w.train])
+    floors, df = dependence_floors(dep, proof_dec, base, chosen)
+    stats = [with_dependence(s, floor_sd=floors[s.key], df=df) for s in stats]
     by_year: dict[str, dict[str, float]] = {}
     by_regime: dict[str, dict[str, float]] = {}
     for t, r, c, h, g in zip(dec[w.proof], base, chosen, hit_of, regime, strict=True):
@@ -329,8 +436,19 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
         "block": round(block, 2),
         # zależność w czasie z okna treningu (bez zaglądania w dowód), M63
         "dependence": {
-            f"vr_{d}": _round_or_none(variance_ratio(dec[w.train], y[w.train], d))
-            for d in DEPENDENCE_DAYS
+            **{
+                f"vr_{d}": _round_or_none(variance_ratio(dec[w.train], y[w.train], d))
+                for d in DEPENDENCE_DAYS
+            },
+            **(
+                {
+                    **{f"rho_{d}": round(r, 5) for d, r in dep.rho.items()},
+                    "df": dep.df,
+                    "deff": round(dep.design_effect(proof_dec), 3),
+                }
+                if dep is not None
+                else {}
+            ),
         },
         **({"ml_periods": ml_periods} if ml_periods is not None else {}),
         "coverage_80": round(float(np.mean(hits)), 4),
@@ -368,11 +486,14 @@ def stat_dict(st: SubsetStat) -> dict[str, Any]:
         "sd": st.sd,
         "skew": st.skew,
         "enough": st.enough,
+        "df": st.df,
     }
 
 
 def stat_from_dict(d: dict[str, Any]) -> SubsetStat:
-    return SubsetStat(d["key"], d["n"], d["mean"], d["sd"], d["skew"], d["enough"])
+    return SubsetStat(
+        d["key"], d["n"], d["mean"], d["sd"], d["skew"], d["enough"], int(d.get("df", 0))
+    )
 
 
 def decision_dict(d: Decision) -> dict[str, Any]:

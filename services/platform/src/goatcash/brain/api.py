@@ -36,6 +36,7 @@ from goatcash.brain._impl.evidence import (
     shrunk_mean,
     stationary_bootstrap_means,
     subset_stat,
+    with_dependence,
 )
 from goatcash.brain._impl.labels import (
     KNOWN_AFTER_MS,
@@ -59,12 +60,16 @@ from goatcash.brain._impl.scanners import (
     scan_all,
 )
 from goatcash.brain._impl.study import (
+    Dependence,
     FamilyEpisodes,
     StudyConfig,
     bootstrap_block,
     chosen_periods,
+    dependence_floors,
     evaluate_episodes,
     family_episodes,
+    intra_correlation,
+    measure_dependence,
     pool_episodes,
     regime_labels,
     study_family,
@@ -89,6 +94,7 @@ __all__ = [
     "ClassThresholds",
     "Costs",
     "Decision",
+    "Dependence",
     "EnsembleConfig",
     "EnsemblePrediction",
     "FamilyEpisodes",
@@ -112,6 +118,7 @@ __all__ = [
     "bootstrap_p_value",
     "chosen_periods",
     "classify",
+    "dependence_floors",
     "difference_lower_bound",
     "difference_stat",
     "episodes",
@@ -121,9 +128,11 @@ __all__ = [
     "holm_decisions",
     "holm_levels",
     "holm_reject",
+    "intra_correlation",
     "label_episodes",
     "label_r",
     "lower_bound",
+    "measure_dependence",
     "pool_episodes",
     "regime_labels",
     "resample",
@@ -137,4 +146,5 @@ __all__ = [
     "subset_stat",
     "three_windows",
     "variance_ratio",
+    "with_dependence",
 ]
