@@ -169,7 +169,9 @@ def _mask(text: str, names: frozenset[str], models: frozenset[str] | None) -> st
     for name in sorted(names, key=len, reverse=True):
         if not any(c.isdigit() for c in name):
             continue
-        pattern = r"(?<![\w])" + re.escape(name) + r"(?![\w])"
+        # Nazwa przyklejona do części ułamkowej („var_95,5%”, #270) nie jest maskowana: cały
+        # zapis „95,5%” idzie do kontroli liczb (ostrzej), zamiast samego „5%”.
+        pattern = r"(?<![\w])" + re.escape(name) + r"(?![\w])(?![.,]\d)"
         out = re.sub(pattern, lambda m: " " * len(m.group(0)), out, flags=re.IGNORECASE)
     return out
 

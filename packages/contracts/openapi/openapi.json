@@ -1,6 +1,120 @@
 {
   "components": {
     "schemas": {
+      "AdminDq": {
+        "additionalProperties": false,
+        "description": "Status jakości danych każdego instrumentu i zbioru (najgorsze najpierw).",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "liczba wpisów według statusu",
+            "title": "Counts",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDqItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "title": "AdminDq",
+        "type": "object"
+      },
+      "AdminDqItem": {
+        "additionalProperties": false,
+        "properties": {
+          "completeness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kompletność 0–1; null, gdy brak oceny",
+            "title": "Completeness"
+          },
+          "dataset": {
+            "description": "zbiór danych (np. świece 1 h)",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "exchange": {
+            "description": "giełda",
+            "title": "Exchange",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "spot",
+              "perp"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_ts": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ostatnia świeca w zbiorze",
+            "title": "Last Ts"
+          },
+          "pair": {
+            "description": "para w postaci BAZA/KWOTOWANIE",
+            "title": "Pair",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "stale",
+              "down"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "symbol": {
+            "description": "symbol instrumentu na giełdzie",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "czas ostatniej oceny DQ",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "symbol",
+          "kind",
+          "pair",
+          "dataset",
+          "status",
+          "completeness",
+          "last_ts",
+          "updated_at"
+        ],
+        "title": "AdminDqItem",
+        "type": "object"
+      },
       "AdminUser": {
         "additionalProperties": false,
         "properties": {
@@ -250,6 +364,144 @@
         "title": "AgentRef",
         "type": "object"
       },
+      "AlertRule": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset"
+          },
+          "condition": {
+            "additionalProperties": true,
+            "title": "Condition",
+            "type": "object"
+          },
+          "cooldown_s": {
+            "title": "Cooldown S",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "description": "opis reguły po polsku",
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "asset",
+          "condition",
+          "cooldown_s",
+          "active",
+          "description",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AlertRule",
+        "type": "object"
+      },
+      "AlertRuleList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRule"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AlertRuleList",
+        "type": "object"
+      },
+      "AlertSettingsBody": {
+        "additionalProperties": false,
+        "description": "Ustawienia powiadomień: ciche godziny (pełne godziny w strefie użytkownika, obie albo\nżadna), limit alertów na godzinę i podsumowanie dzienne.",
+        "properties": {
+          "digest": {
+            "default": false,
+            "title": "Digest",
+            "type": "boolean"
+          },
+          "digest_hour": {
+            "default": 7,
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Digest Hour",
+            "type": "integer"
+          },
+          "hourly_limit": {
+            "default": 10,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Hourly Limit",
+            "type": "integer"
+          },
+          "quiet_from": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet From"
+          },
+          "quiet_to": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet To"
+          },
+          "timezone": {
+            "default": "Europe/Warsaw",
+            "description": "strefa IANA",
+            "maxLength": 64,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "title": "AlertSettingsBody",
+        "type": "object"
+      },
       "Assessment": {
         "additionalProperties": false,
         "description": "Ocena aktywa po fuzji dowodów agentów (E9): kierunek, scenariusze, ryzyko, komunikaty.",
@@ -462,6 +714,17 @@
         "additionalProperties": false,
         "description": "Sygnał oceny łącznej E9 z progiem (histereza): pozycja długa od `p_up ≥ enter_above`,\nzamknięta przy `p_up ≤ exit_below` albo przy braku aktualnej oceny.",
         "properties": {
+          "direction": {
+            "default": "long",
+            "description": "kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)",
+            "enum": [
+              "long",
+              "short",
+              "long_short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
           "enter_above": {
             "default": 0.55,
             "description": "próg wejścia na `p_up` oceny",
@@ -843,9 +1106,15 @@
             "title": "Equity Resolution",
             "type": "string"
           },
+          "exits": {
+            "$ref": "#/components/schemas/Exits"
+          },
           "initial_capital": {
             "title": "Initial Capital",
             "type": "number"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
           },
           "notes": {
             "description": "uwagi do wyniku (język opisowy)",
@@ -863,8 +1132,45 @@
             "title": "Quote",
             "type": "string"
           },
+          "regimes": {
+            "description": "wyniki per reżim rynku (E11-8)",
+            "items": {
+              "$ref": "#/components/schemas/BacktestRegime"
+            },
+            "title": "Regimes",
+            "type": "array"
+          },
           "result": {
             "$ref": "#/components/schemas/BacktestRun"
+          },
+          "sizing": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fixed_fraction": "#/components/schemas/FixedFraction",
+                    "fixed_risk": "#/components/schemas/FixedRisk",
+                    "volatility_target": "#/components/schemas/VolatilityTarget"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FixedFraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VolatilityTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FixedRisk"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sizing"
           },
           "start": {
             "format": "date-time",
@@ -876,7 +1182,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -889,6 +1197,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -902,10 +1216,14 @@
           "strategy",
           "costs",
           "initial_capital",
+          "exits",
+          "sizing",
+          "limits",
           "equity_resolution",
           "coverage",
           "result",
           "benchmark",
+          "regimes",
           "notes",
           "disclaimer"
         ],
@@ -950,6 +1268,25 @@
             "description": "decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną bez `p_up` (tylko strategia oceny E9)",
             "title": "Decisions Without Assessment"
           },
+          "entries_without_size": {
+            "description": "sygnały wejścia pominięte: za krótka historia zmienności (sizing)",
+            "minimum": 0.0,
+            "title": "Entries Without Size",
+            "type": "integer"
+          },
+          "halted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "chwila wyłącznika obsunięcia albo likwidacji (potem bez transakcji)",
+            "title": "Halted At"
+          },
           "history_bars": {
             "description": "świece przed startem (rozgrzewka wskaźników)",
             "minimum": 0.0,
@@ -977,7 +1314,9 @@
           "data_start",
           "data_end",
           "decisions",
-          "decisions_without_assessment"
+          "decisions_without_assessment",
+          "entries_without_size",
+          "halted_at"
         ],
         "title": "BacktestCoverage",
         "type": "object"
@@ -1097,6 +1436,66 @@
         "title": "BacktestMetrics",
         "type": "object"
       },
+      "BacktestRegime": {
+        "additionalProperties": false,
+        "description": "Wynik w reżimie rynku (reguła: średnia 200 h i jej zmiana w 24 h, z danych sprzed\ndecyzji; opis w dokumentacji API).",
+        "properties": {
+          "benchmark_return": {
+            "description": "zwrot złożony kup-i-trzymaj w tych godzinach",
+            "title": "Benchmark Return",
+            "type": "number"
+          },
+          "hours": {
+            "description": "godziny testu w tym reżimie",
+            "minimum": 0.0,
+            "title": "Hours",
+            "type": "integer"
+          },
+          "regime": {
+            "enum": [
+              "wzrostowy",
+              "spadkowy",
+              "boczny",
+              "brak_historii"
+            ],
+            "title": "Regime",
+            "type": "string"
+          },
+          "strategy_return": {
+            "description": "zwrot złożony strategii w tych godzinach",
+            "title": "Strategy Return",
+            "type": "number"
+          },
+          "trades": {
+            "description": "transakcje otwarte w tym reżimie",
+            "minimum": 0.0,
+            "title": "Trades",
+            "type": "integer"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trafność tych transakcji; null bez transakcji",
+            "title": "Win Rate"
+          }
+        },
+        "required": [
+          "regime",
+          "hours",
+          "strategy_return",
+          "benchmark_return",
+          "trades",
+          "win_rate"
+        ],
+        "title": "BacktestRegime",
+        "type": "object"
+      },
       "BacktestRequest": {
         "additionalProperties": false,
         "description": "Backtest jednej strategii na świecach 1 h aktywa w zakresie [start, end).",
@@ -1119,6 +1518,17 @@
             "title": "End",
             "type": "string"
           },
+          "exits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wyjścia: SL, TP, trailing stop, limit czasu (E11, pełny DSL)"
+          },
           "initial_capital": {
             "default": 10000.0,
             "description": "kapitał początkowy (w walucie kwotowania)",
@@ -1126,6 +1536,47 @@
             "maximum": 1000000000.0,
             "title": "Initial Capital",
             "type": "number"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Limits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "limity: maks. ekspozycja, wyłącznik obsunięcia"
+          },
+          "sizing": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fixed_fraction": "#/components/schemas/FixedFraction",
+                    "fixed_risk": "#/components/schemas/FixedRisk",
+                    "volatility_target": "#/components/schemas/VolatilityTarget"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FixedFraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VolatilityTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FixedRisk"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wielkość pozycji (domyślnie cały kapitał)",
+            "title": "Sizing"
           },
           "start": {
             "description": "początek testu: pełna godzina",
@@ -1141,7 +1592,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -1154,6 +1607,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -1237,6 +1696,10 @@
               "signal",
               "stop_loss",
               "take_profit",
+              "trailing_stop",
+              "time_limit",
+              "drawdown_stop",
+              "liquidation",
               "end_of_test"
             ],
             "title": "Exit Reason",
@@ -1254,11 +1717,21 @@
             "type": "number"
           },
           "quantity": {
+            "description": "ilość przy otwarciu (dodatnia także dla krótkiej)",
             "title": "Quantity",
             "type": "number"
           },
+          "side": {
+            "description": "pozycja długa albo krótka",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
           "trade_return": {
-            "description": "zwrot netto transakcji (ułamek)",
+            "description": "zwrot netto transakcji (ułamek): zysk / gotówka zaangażowana (suma kupn pozycji długiej, suma sprzedaży krótkiej; bez rebalansu = wartość otwarcia)",
             "title": "Trade Return",
             "type": "number"
           }
@@ -1272,6 +1745,7 @@
           "exit_fill",
           "exit_reason",
           "quantity",
+          "side",
           "pnl",
           "trade_return"
         ],
@@ -2387,6 +2861,48 @@
         "title": "Chance",
         "type": "object"
       },
+      "ChannelInput": {
+        "additionalProperties": false,
+        "description": "Nowy kanał: `email` (adres konta, nie z zapytania) albo `web_push` (adres subskrypcji\nprzeglądarki w `endpoint`). Telegram: kod powiązania (`/v1/alerts/telegram/link-code`).",
+        "properties": {
+          "endpoint": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "tylko `web_push`: `PushSubscription.endpoint` (znane usługi push, HTTPS)",
+            "title": "Endpoint"
+          },
+          "kind": {
+            "enum": [
+              "email",
+              "web_push"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "default": "pl",
+            "enum": [
+              "pl",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ChannelInput",
+        "type": "object"
+      },
       "ChatAnswer": {
         "additionalProperties": false,
         "description": "Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7).",
@@ -2395,6 +2911,18 @@
             "description": "tekst odpowiedzi, odmowy albo komunikatu",
             "title": "Answer",
             "type": "string"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "token pamięci rozmowy do odesłania z następnym pytaniem (ostatnie 3 tury, ważny 30 min); null: pamięć rozmów wyłączona",
+            "title": "Context"
           },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
@@ -2493,8 +3021,22 @@
       },
       "ChatQuestion": {
         "additionalProperties": false,
-        "description": "Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).",
+        "description": "Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane,\npoprzednie tury wraca klient w podpisanym tokenie `context`).",
         "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "maxLength": 1900,
+                "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. Podpisany przez serwer, ważny 30 min, tylko dla tego konta; serwer go nie zapisuje",
+            "title": "Context"
+          },
           "question": {
             "description": "pytanie po polsku",
             "maxLength": 500,
@@ -3148,6 +3690,17 @@
         "additionalProperties": false,
         "description": "Przecięcie EMA: wejście, gdy szybka EMA przetnie wolną od dołu, wyjście, gdy od góry;\nopcjonalnie stały SL i TP liczone od ceny otwarcia świecy wejścia.",
         "properties": {
+          "direction": {
+            "default": "long",
+            "description": "kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)",
+            "enum": [
+              "long",
+              "short",
+              "long_short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
           "fast": {
             "default": 12,
             "description": "okres szybkiej EMA (świece 1 h)",
@@ -3383,6 +3936,120 @@
           "status"
         ],
         "title": "Evidence",
+        "type": "object"
+      },
+      "Exits": {
+        "additionalProperties": false,
+        "description": "Wyjścia z pozycji (poza sygnałem strategii): poziomy od ceny otwarcia świecy wejścia,\nsprawdzane na high/low od świecy wejścia, najpierw strata (konserwatywnie).",
+        "properties": {
+          "max_hold_hours": {
+            "anyOf": [
+              {
+                "maximum": 26304.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "limit czasu trzymania: wyjście na otwarciu świecy po tylu godzinach",
+            "title": "Max Hold Hours"
+          },
+          "stop_loss": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stały SL: ułamek ceny wejścia (0,05 = 5%)",
+            "title": "Stop Loss"
+          },
+          "take_profit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stały TP: ułamek ceny wejścia (0,1 = 10%)",
+            "title": "Take Profit"
+          },
+          "trailing_stop": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trailing stop: ułamek od najkorzystniejszej ceny od wejścia",
+            "title": "Trailing Stop"
+          }
+        },
+        "title": "Exits",
+        "type": "object"
+      },
+      "FixedFraction": {
+        "additionalProperties": false,
+        "description": "Stały ułamek kapitału na pozycję (1 = cały kapitał, jak w ścieżce pracy).",
+        "properties": {
+          "fraction": {
+            "default": 1.0,
+            "description": "ułamek kapitału na pozycję",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "type": {
+            "const": "fixed_fraction",
+            "default": "fixed_fraction",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "FixedFraction",
+        "type": "object"
+      },
+      "FixedRisk": {
+        "additionalProperties": false,
+        "description": "Stałe ryzyko: ułamek = `risk` / SL (przy SL traci się ok. `risk` kapitału); wymaga\nstałego SL w `exits`.",
+        "properties": {
+          "risk": {
+            "default": 0.01,
+            "description": "ułamek kapitału tracony przy SL (0,01 = 1%)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.1,
+            "title": "Risk",
+            "type": "number"
+          },
+          "type": {
+            "const": "fixed_risk",
+            "default": "fixed_risk",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "FixedRisk",
         "type": "object"
       },
       "ForecastExplanation": {
@@ -3956,6 +4623,146 @@
         "title": "Health",
         "type": "object"
       },
+      "Inbox": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`before` następnej strony (najwyżej 100 na stronę)",
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "items",
+          "next_before"
+        ],
+        "title": "Inbox",
+        "type": "object"
+      },
+      "InboxEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "rule",
+              "group",
+              "digest",
+              "system"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "triggered_at": {
+            "format": "date-time",
+            "title": "Triggered At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "triggered_at",
+          "read_at",
+          "title",
+          "body",
+          "link"
+        ],
+        "title": "InboxEntry",
+        "type": "object"
+      },
+      "InboxReadInput": {
+        "additionalProperties": false,
+        "description": "Oznaczenie jako przeczytane: lista identyfikatorów albo `all: true`.",
+        "properties": {
+          "all": {
+            "default": false,
+            "title": "All",
+            "type": "boolean"
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 9.223372036854776e+18,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          }
+        },
+        "title": "InboxReadInput",
+        "type": "object"
+      },
+      "InboxReadResult": {
+        "additionalProperties": false,
+        "properties": {
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "InboxReadResult",
+        "type": "object"
+      },
       "IndicatorPoint": {
         "additionalProperties": false,
         "description": "Wskaźniki jednej świecy; null = brak wartości (rozgrzewka albo świeca po luce).",
@@ -4083,6 +4890,36 @@
           "items"
         ],
         "title": "Indicators",
+        "type": "object"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "description": "Limity ryzyka: maks. ekspozycja (|wartość pozycji| / kapitał przy wejściu, bez dźwigni)\ni wyłącznik: po obsunięciu kapitału o `max_drawdown_stop` pozycja jest zamykana i backtest\nnie otwiera nowych.",
+        "properties": {
+          "max_drawdown_stop": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wyłącznik przy obsunięciu kapitału (ułamek)",
+            "title": "Max Drawdown Stop"
+          },
+          "max_exposure": {
+            "default": 1.0,
+            "description": "maks. ekspozycja (ułamek)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Max Exposure",
+            "type": "number"
+          }
+        },
+        "title": "Limits",
         "type": "object"
       },
       "MacroEventOut": {
@@ -4516,6 +5353,271 @@
           "evidence"
         ],
         "title": "NarrativeDriver",
+        "type": "object"
+      },
+      "NotificationChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "adres zamaskowany (e-mail, Telegram) albo host usługi push",
+            "title": "Address",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "disabled": {
+            "title": "Disabled",
+            "type": "boolean"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "email",
+              "telegram",
+              "web_push"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "pl",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "address",
+          "verified",
+          "disabled",
+          "disabled_reason",
+          "language",
+          "created_at"
+        ],
+        "title": "NotificationChannel",
+        "type": "object"
+      },
+      "NotificationChannelList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationChannel"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NotificationChannelList",
+        "type": "object"
+      },
+      "OnchainHolder": {
+        "additionalProperties": false,
+        "properties": {
+          "acquired": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "buy, transfer albo null (nie sprawdzono)",
+            "title": "Acquired"
+          },
+          "fresh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "krótka historia portfela; null: nie sprawdzono",
+            "title": "Fresh"
+          },
+          "kind": {
+            "description": "wallet: portfel; program: nieznane konto programu",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "numer grupy powiązanych portfeli",
+            "title": "Operator"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "share": {
+            "description": "udział w całej podaży",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Share",
+            "type": "number"
+          }
+        },
+        "required": [
+          "owner",
+          "share",
+          "kind",
+          "fresh",
+          "acquired",
+          "operator"
+        ],
+        "title": "OnchainHolder",
+        "type": "object"
+      },
+      "OnchainOperator": {
+        "additionalProperties": false,
+        "properties": {
+          "edge_kinds": {
+            "description": "rodzaje powiązań: same_tx, common_funder, transfer",
+            "items": {
+              "type": "string"
+            },
+            "title": "Edge Kinds",
+            "type": "array"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "sell_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "spadek ceny przy sprzedaży całej grupy naraz (pula x·y = k)",
+            "title": "Sell Drop"
+          },
+          "share": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Share",
+            "type": "number"
+          },
+          "wallets": {
+            "minimum": 1.0,
+            "title": "Wallets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "wallets",
+          "share",
+          "sell_drop",
+          "edge_kinds"
+        ],
+        "title": "OnchainOperator",
+        "type": "object"
+      },
+      "OnchainScan": {
+        "additionalProperties": false,
+        "properties": {
+          "cached": {
+            "description": "wynik z pamięci podręcznej (nie zużył limitu)",
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "description": "dowód OnChainRisk v1 (onchain_risk.v1)",
+            "title": "Evidence",
+            "type": "object"
+          },
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/OnchainHolder"
+            },
+            "title": "Holders",
+            "type": "array"
+          },
+          "mint": {
+            "title": "Mint",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "operators": {
+            "items": {
+              "$ref": "#/components/schemas/OnchainOperator"
+            },
+            "title": "Operators",
+            "type": "array"
+          },
+          "remaining_today": {
+            "description": "nowe skany pozostałe dziś na koncie",
+            "minimum": 0.0,
+            "title": "Remaining Today",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mint",
+          "cached",
+          "remaining_today",
+          "evidence",
+          "holders",
+          "operators",
+          "notes",
+          "disclaimer"
+        ],
+        "title": "OnchainScan",
         "type": "object"
       },
       "Outlook": {
@@ -5075,6 +6177,184 @@
         "title": "Quantiles",
         "type": "object"
       },
+      "QuarterlyLedger": {
+        "additionalProperties": false,
+        "description": "Dziennik sygnałów „kontrakt z datą wygaśnięcia” (S26b): każdy sygnał zapisany przed\nfaktem i rozliczony po wygaśnięciu, także straty i brak danych.",
+        "properties": {
+          "available": {
+            "description": "false: dziennik niedostępny (bez zer udających stan)",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "entries": {
+            "description": "od najnowszego, najwyżej 200",
+            "items": {
+              "$ref": "#/components/schemas/QuarterlyLedgerEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "positive": {
+            "description": "rozliczone z wynikiem > 0",
+            "minimum": 0.0,
+            "title": "Positive",
+            "type": "integer"
+          },
+          "settled": {
+            "minimum": 0.0,
+            "title": "Settled",
+            "type": "integer"
+          },
+          "void": {
+            "minimum": 0.0,
+            "title": "Void",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "entries",
+          "settled",
+          "positive",
+          "void",
+          "note",
+          "disclaimer"
+        ],
+        "title": "QuarterlyLedger",
+        "type": "object"
+      },
+      "QuarterlyLedgerEntry": {
+        "additionalProperties": false,
+        "description": "Wpis dziennika „kontrakt z datą wygaśnięcia” (S26b): plan zapisany przed faktem i wynik\npo wygaśnięciu.",
+        "properties": {
+          "annual": {
+            "description": "`locked` w skali roku",
+            "title": "Annual",
+            "type": "number"
+          },
+          "as_of": {
+            "description": "zamknięcie świecy, z której są ceny wejścia",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "base": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Base",
+            "type": "string"
+          },
+          "contract": {
+            "title": "Contract",
+            "type": "string"
+          },
+          "contract_type": {
+            "enum": [
+              "linear",
+              "inverse"
+            ],
+            "title": "Contract Type",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "binance",
+              "deribit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "expiry": {
+            "format": "date-time",
+            "title": "Expiry",
+            "type": "string"
+          },
+          "future": {
+            "exclusiveMinimum": 0.0,
+            "title": "Future",
+            "type": "number"
+          },
+          "locked": {
+            "description": "zysk zamknięty przy wejściu (premia po kosztach)",
+            "title": "Locked",
+            "type": "number"
+          },
+          "realized": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik po kosztach na nominał jednej nogi",
+            "title": "Realized"
+          },
+          "recorded_at": {
+            "description": "chwila zapisu w bazie (≤ 2 h po cenach)",
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At"
+          },
+          "spot": {
+            "exclusiveMinimum": 0.0,
+            "title": "Spot",
+            "type": "number"
+          },
+          "status": {
+            "description": "open: przed rozliczeniem; settled: wynik; void: brak cen po wygaśnięciu",
+            "enum": [
+              "open",
+              "settled",
+              "void"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "contract",
+          "base",
+          "contract_type",
+          "expiry",
+          "as_of",
+          "recorded_at",
+          "spot",
+          "future",
+          "locked",
+          "annual",
+          "status",
+          "realized",
+          "settled_at"
+        ],
+        "title": "QuarterlyLedgerEntry",
+        "type": "object"
+      },
       "QuarterlyPlan": {
         "additionalProperties": false,
         "description": "Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk\nznany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach\ndo wygaśnięcia (w teście zysk w 100% takich wejść). Od S25 także Deribit (kontrakty\nmiesięczne i kwartalne rozliczane w BTC/ETH, test S24).",
@@ -5292,6 +6572,47 @@
         "title": "QuarterlyPlan",
         "type": "object"
       },
+      "Rebalance": {
+        "additionalProperties": false,
+        "description": "Rebalans do stałego udziału aktywa w kapitale (reszta w walucie kwotowania) co\n`every_hours` godzin, tylko gdy udział odbiega od celu o więcej niż `band`.",
+        "properties": {
+          "band": {
+            "default": 0.0,
+            "description": "tolerancja: rebalans przy |udział − cel| > band",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Band",
+            "type": "number"
+          },
+          "every_hours": {
+            "default": 168,
+            "description": "odstęp rebalansu (godziny)",
+            "maximum": 8760.0,
+            "minimum": 1.0,
+            "title": "Every Hours",
+            "type": "integer"
+          },
+          "type": {
+            "const": "rebalance",
+            "default": "rebalance",
+            "title": "Type",
+            "type": "string"
+          },
+          "weight": {
+            "default": 0.5,
+            "description": "docelowy udział aktywa w kapitale (ułamek)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "Rebalance",
+        "type": "object"
+      },
       "RegimeMetrics": {
         "additionalProperties": false,
         "properties": {
@@ -5434,6 +6755,146 @@
         "title": "RoleInput",
         "type": "object"
       },
+      "Rsi": {
+        "additionalProperties": false,
+        "description": "RSI Wildera (jak cecha `rsi` w `fs-1p`, TA-Lib): RSI ≤ `oversold` → pozycja długa,\nRSI ≥ `overbought` → wyjście (przy `short` i `long_short` pozycja krótka); pomiędzy\nprogami bez zmiany.",
+        "properties": {
+          "direction": {
+            "default": "long",
+            "description": "kierunek: long (tylko pozycje długie), short (tylko krótkie), long_short (sygnał przeciwny odwraca pozycję); pozycje krótkie bez fundingu i kosztu pożyczki (ostrzeżenie w wyniku)",
+            "enum": [
+              "long",
+              "short",
+              "long_short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "overbought": {
+            "default": 70.0,
+            "description": "próg wykupienia (RSI)",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Overbought",
+            "type": "number"
+          },
+          "oversold": {
+            "default": 30.0,
+            "description": "próg wyprzedania (RSI)",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Oversold",
+            "type": "number"
+          },
+          "period": {
+            "default": 14,
+            "description": "okres RSI",
+            "maximum": 500.0,
+            "minimum": 2.0,
+            "title": "Period",
+            "type": "integer"
+          },
+          "type": {
+            "const": "rsi",
+            "default": "rsi",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "Rsi",
+        "type": "object"
+      },
+      "RuleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "asset": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z0-9]{1,15}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "symbol aktywa (np. BTC); null tylko dla reguły `news` (cała watchlista)",
+            "title": "Asset"
+          },
+          "condition": {
+            "additionalProperties": true,
+            "description": "warunek reguły: obiekt z polem `type` (price, level, regime, flip, index, disagreement, anomaly, news, depeg) i polami typu, np. {\"type\": \"price\", \"op\": \"above\", \"value\": 100000}",
+            "title": "Condition",
+            "type": "object"
+          },
+          "cooldown_s": {
+            "default": 3600,
+            "description": "okres wyciszenia po odpaleniu w sekundach (60 s – 7 dni)",
+            "maximum": 604800.0,
+            "minimum": 60.0,
+            "title": "Cooldown S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "condition"
+        ],
+        "title": "RuleInput",
+        "type": "object"
+      },
+      "RulePatch": {
+        "additionalProperties": false,
+        "description": "Zmiana reguły: tylko podane pola (`null` niedozwolone). Zmiana warunku zeruje stan\nreguły (histereza zaczyna od nowa).",
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "warunek reguły: obiekt z polem `type` (price, level, regime, flip, index, disagreement, anomaly, news, depeg) i polami typu, np. {\"type\": \"price\", \"op\": \"above\", \"value\": 100000}",
+            "title": "Condition"
+          },
+          "cooldown_s": {
+            "anyOf": [
+              {
+                "maximum": 604800.0,
+                "minimum": 60.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sekundy",
+            "title": "Cooldown S"
+          }
+        },
+        "title": "RulePatch",
+        "type": "object"
+      },
       "SavedStrategy": {
         "additionalProperties": false,
         "properties": {
@@ -5466,7 +6927,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -5479,6 +6942,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -5517,7 +6986,9 @@
               "mapping": {
                 "assessment_threshold": "#/components/schemas/AssessmentThreshold",
                 "buy_and_hold": "#/components/schemas/BuyAndHold",
-                "ema_cross": "#/components/schemas/EmaCross"
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
               },
               "propertyName": "type"
             },
@@ -5530,6 +7001,12 @@
               },
               {
                 "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
               }
             ],
             "title": "Strategy"
@@ -6441,6 +7918,178 @@
         "title": "StrategySentence",
         "type": "object"
       },
+      "StrategyTemplate": {
+        "additionalProperties": false,
+        "description": "Szablon strategii DSL do `POST /v1/backtests` (E11-9).",
+        "properties": {
+          "description": {
+            "description": "opis zasad strategii (język opisowy)",
+            "title": "Description",
+            "type": "string"
+          },
+          "exits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "description": "stały identyfikator szablonu",
+            "title": "Id",
+            "type": "string"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Limits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reference": {
+            "description": "jedna z 5 strategii referencyjnych bramki G11",
+            "title": "Reference",
+            "type": "boolean"
+          },
+          "sizing": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "fixed_fraction": "#/components/schemas/FixedFraction",
+                    "fixed_risk": "#/components/schemas/FixedRisk",
+                    "volatility_target": "#/components/schemas/VolatilityTarget"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FixedFraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VolatilityTarget"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FixedRisk"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sizing"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross",
+                "rebalance": "#/components/schemas/Rebalance",
+                "rsi": "#/components/schemas/Rsi"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              },
+              {
+                "$ref": "#/components/schemas/Rsi"
+              },
+              {
+                "$ref": "#/components/schemas/Rebalance"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "strategy",
+          "exits",
+          "sizing",
+          "limits",
+          "reference"
+        ],
+        "title": "StrategyTemplate",
+        "type": "object"
+      },
+      "StrategyTemplates": {
+        "additionalProperties": false,
+        "properties": {
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyTemplate"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates",
+          "disclaimer"
+        ],
+        "title": "StrategyTemplates",
+        "type": "object"
+      },
+      "TelegramLinkCode": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "jednorazowy kod do komendy `/start <kod>` w bocie",
+            "title": "Code",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "link do bota z kodem; null: bot nieskonfigurowany",
+            "title": "Link"
+          }
+        },
+        "required": [
+          "code",
+          "expires_at",
+          "link"
+        ],
+        "title": "TelegramLinkCode",
+        "type": "object"
+      },
       "TouchChance": {
         "additionalProperties": false,
         "properties": {
@@ -6707,6 +8356,21 @@
         "title": "TradeSignal",
         "type": "object"
       },
+      "UnsubscribeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "unsubscribed": {
+            "description": "kanał e-mail wyłączony (wypisany)",
+            "title": "Unsubscribed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unsubscribed"
+        ],
+        "title": "UnsubscribeResult",
+        "type": "object"
+      },
       "VolatilityForecast": {
         "additionalProperties": false,
         "description": "Prognoza wahań na dzień UTC (S27b, decyzja S47): czy zakres ceny (najwyższa do\nnajniższej) będzie mniejszy, czy większy niż wczoraj. Prognoza wahań, nie kierunku ceny.",
@@ -6889,6 +8553,47 @@
           "reason"
         ],
         "title": "VolatilityLive",
+        "type": "object"
+      },
+      "VolatilityTarget": {
+        "additionalProperties": false,
+        "description": "Targetowanie zmienności: ułamek = cel / zmienność zrealizowana (log-zwroty 1 h z okna\n`lookback` świec przed wejściem, annualizacja √8760), najwyżej `max_fraction`; liczony\nprzy wejściu i stały do wyjścia.",
+        "properties": {
+          "lookback": {
+            "default": 720,
+            "description": "okno zmienności (świece 1 h)",
+            "maximum": 8760.0,
+            "minimum": 24.0,
+            "title": "Lookback",
+            "type": "integer"
+          },
+          "max_fraction": {
+            "default": 1.0,
+            "description": "maks. ułamek kapitału",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Max Fraction",
+            "type": "number"
+          },
+          "target_volatility": {
+            "default": 0.5,
+            "description": "docelowa zmienność roczna (0,5 = 50%)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 5.0,
+            "title": "Target Volatility",
+            "type": "number"
+          },
+          "type": {
+            "const": "volatility_target",
+            "default": "volatility_target",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "VolatilityTarget",
         "type": "object"
       },
       "VolatilityTest": {
@@ -7131,6 +8836,78 @@
           }
         },
         "summary": "Dziennik audytu (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/dq": {
+      "get": {
+        "description": "Status jakości danych każdego instrumentu giełdy i zbioru danych z `dq_status`\n(najgorsze najpierw: down, stale, degraded, ok); karta E6, zakres pkt 9.",
+        "operationId": "adminDq",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDq"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Status jakości danych (administrator)",
         "tags": [
           "admin"
         ]
@@ -7621,6 +9398,1374 @@
         "summary": "Metryki agenta (Forecast Ledger)",
         "tags": [
           "analysis"
+        ]
+      }
+    },
+    "/v1/alerts/channels": {
+      "get": {
+        "description": "Kanały użytkownika (adresy zamaskowane), z informacją o wyłączeniu i jego powodzie.",
+        "operationId": "listAlertChannels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannelList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Kanały powiadomień",
+        "tags": [
+          "alerts"
+        ]
+      },
+      "post": {
+        "description": "E-mail: adres konta (nie z zapytania), zweryfikowany tylko wtedy, gdy adres konta jest\npotwierdzony. Web Push: adres subskrypcji tylko HTTPS do znanej usługi push (inaczej 422).\nPonowne dodanie tego samego adresu nie tworzy drugiego kanału (zmienia tylko język).",
+        "operationId": "createAlertChannel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Nowy kanał powiadomień: e-mail konta albo Web Push",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/channels/{channel_id}": {
+      "delete": {
+        "description": "Usuwa kanał razem z oczekującymi wysyłkami.",
+        "operationId": "deleteAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Usunięcie kanału powiadomień",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/channels/{channel_id}/enable": {
+      "post": {
+        "description": "Zeruje wyłączenie, jego powód i licznik kolejnych błędów kanału.",
+        "operationId": "enableAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Channel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Ponowne włączenie wyłączonego kanału",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/inbox": {
+      "get": {
+        "description": "Alerty użytkownika od najnowszego, treść w języku profilu.",
+        "operationId": "getAlertInbox",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_before` z poprzedniej strony",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_before` z poprzedniej strony",
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Skrzynka alertów w aplikacji",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/inbox/read": {
+      "post": {
+        "description": "Oznacza podane alerty (albo wszystkie) jako przeczytane; cudze identyfikatory nic nie\nzmieniają.",
+        "operationId": "markAlertsRead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxReadInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxReadResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Oznaczenie alertów jako przeczytane",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/rules": {
+      "get": {
+        "description": "Reguły alertów zalogowanego użytkownika.",
+        "operationId": "listAlertRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Reguły alertów",
+        "tags": [
+          "alerts"
+        ]
+      },
+      "post": {
+        "description": "Zapisuje regułę po walidacji warunku (typy: cena, poziom, reżim, odwrócenie oceny,\nIndeks Gotowości, niezgoda agentów, anomalia, news, depeg); `Location` wskazuje regułę.",
+        "operationId": "createAlertRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Nowa reguła alertu (najwyżej 100 na konto)",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/rules/{rule_id}": {
+      "delete": {
+        "description": "Usuwa regułę razem z jej stanem i zdarzeniami.",
+        "operationId": "deleteAlertRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Usunięcie reguły alertu",
+        "tags": [
+          "alerts"
+        ]
+      },
+      "patch": {
+        "description": "Zmienia podane pola reguły; zmiana warunku zeruje jej stan (histereza, ostatni reżim).",
+        "operationId": "patchAlertRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RulePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zmiana reguły alertu (aktywna, warunek, wyciszenie)",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/settings": {
+      "get": {
+        "description": "Ciche godziny, limit na godzinę i podsumowanie dzienne (domyślne, gdy brak zapisu).",
+        "operationId": "getAlertSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettingsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Ustawienia powiadomień",
+        "tags": [
+          "alerts"
+        ]
+      },
+      "put": {
+        "description": "Zastępuje ustawienia powiadomień użytkownika.",
+        "operationId": "putAlertSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettingsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zapis ustawień powiadomień",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/telegram/link-code": {
+      "post": {
+        "description": "Kod do komendy `/start <kod>` w bocie GoatCash (w bazie tylko jego skrót); najwyżej\n5 aktywnych kodów naraz.",
+        "operationId": "createTelegramLinkCode",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkCode"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Jednorazowy kod powiązania czatu Telegrama (10 min)",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/v1/alerts/unsubscribe": {
+      "get": {
+        "description": "Sprawdza token i mówi, czy kanał jest już wypisany; niczego nie zmienia (skanery linków\nw poczcie otwierają adresy z e-maili).",
+        "operationId": "checkUnsubscribe",
+        "parameters": [
+          {
+            "description": "token z linku wypisania w e-mailu",
+            "in": "query",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "description": "token z linku wypisania w e-mailu",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Sprawdzenie linku wypisania z e-maili (bez zmian)",
+        "tags": [
+          "alerts"
+        ]
+      },
+      "post": {
+        "description": "Wyłącza kanał e-mail wskazany tokenem (powód „wypisany”); ponowne włączenie tylko\nz konta (`POST /v1/alerts/channels/{id}/enable`).",
+        "operationId": "unsubscribe",
+        "parameters": [
+          {
+            "description": "token z linku wypisania w e-mailu",
+            "in": "query",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "description": "token z linku wypisania w e-mailu",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Wypisanie z alertów e-mail jednym kliknięciem (RFC 8058)",
+        "tags": [
+          "alerts"
         ]
       }
     },
@@ -8782,7 +11927,7 @@
     },
     "/v1/backtests": {
       "post": {
-        "description": "Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny\nłącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)\nper użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik\nhistoryczny w formie informacyjnej; to nie jest porada inwestycyjna.",
+        "description": "Backtest strategii DSL (kup i trzymaj, przecięcie EMA, RSI, próg oceny łącznej E9,\nrebalans; wyjścia SL, TP, trailing stop, limit czasu; wielkość pozycji; limity; pozycje\nkrótkie) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)\nper użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik\nhistoryczny w formie informacyjnej; to nie jest porada inwestycyjna.",
         "operationId": "runBacktest",
         "requestBody": {
           "content": {
@@ -8887,6 +12032,136 @@
           }
         },
         "summary": "Backtest strategii",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
+    "/v1/backtests/csv": {
+      "post": {
+        "description": "Ten sam backtest co `POST /v1/backtests` (te same limity), wynik jako CSV (UTF-8,\nseparator przecinek, liczby w zapisie Pythona). To nie jest porada inwestycyjna.",
+        "operationId": "exportBacktestCsv",
+        "parameters": [
+          {
+            "description": "trades: wszystkie transakcje z reżimem wejścia; equity: krzywa kapitału co godzinę (strategia i kup-i-trzymaj) z reżimem",
+            "in": "query",
+            "name": "table",
+            "required": false,
+            "schema": {
+              "default": "trades",
+              "description": "trades: wszystkie transakcje z reżimem wejścia; equity: krzywa kapitału co godzinę (strategia i kup-i-trzymaj) z reżimem",
+              "enum": [
+                "trades",
+                "equity"
+              ],
+              "title": "Table",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacktestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Backtest strategii: eksport CSV",
         "tags": [
           "backtest"
         ]
@@ -10139,6 +13414,92 @@
         ]
       }
     },
+    "/v1/onchain/tokens/{mint}": {
+      "get": {
+        "description": "Ocena ryzyka tokenu pump.fun z odczytu łańcucha (wagi jawne; dopóki `calibrated` jest\nfałszem, nieskalibrowane). Skan niepełny nigdy nie jest oznaczony jako niskie ryzyko.\nOcena nie jest prawdopodobieństwem ani pewnością. To nie jest porada inwestycyjna.",
+        "operationId": "getOnchainToken",
+        "parameters": [
+          {
+            "description": "adres mintu tokena Solana (base58)",
+            "in": "path",
+            "name": "mint",
+            "required": true,
+            "schema": {
+              "description": "adres mintu tokena Solana (base58)",
+              "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+              "title": "Mint",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnchainScan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Skan tokenu Solana: ocena ryzyka 0–100",
+        "tags": [
+          "onchain"
+        ]
+      }
+    },
     "/v1/signals": {
       "get": {
         "description": "Sygnały aktywne (czekają na wejście) i otwarte oraz typy sygnałów ze statusem.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
@@ -10249,6 +13610,48 @@
         ]
       }
     },
+    "/v1/signals/quarterly-ledger": {
+      "get": {
+        "description": "Sygnały „kup spot, sprzedaj kontrakt z datą wygaśnięcia” zapisane przed faktem\ni rozliczone po wygaśnięciu (S26b).\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getQuarterlyLedger",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuarterlyLedger"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Dziennik kontraktów z datą wygaśnięcia",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
     "/v1/signals/shadow": {
       "get": {
         "description": "Preregistrowane hipotezy kierunkowe obserwowane na żywo bez sygnałów (S16): wynik\nobserwacji, stan testu sekwencyjnego i ostatnie rozliczone decyzje.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
@@ -10288,6 +13691,38 @@
         "summary": "Tryb cienia",
         "tags": [
           "signals"
+        ]
+      }
+    },
+    "/v1/strategies/templates": {
+      "get": {
+        "description": "Szablony strategii DSL do `POST /v1/backtests`: 5 strategii referencyjnych i przykłady\nłączenia bloków. Parametry to punkt startu do prób, nie rekomendacja.",
+        "operationId": "listStrategyTemplates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyTemplates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          }
+        },
+        "summary": "Szablony strategii",
+        "tags": [
+          "backtest"
         ]
       }
     },
@@ -10424,8 +13859,16 @@
       "name": "brain"
     },
     {
+      "description": "Skaner tokenów Solana: ocena ryzyka 0–100 (E18)",
+      "name": "onchain"
+    },
+    {
       "description": "Panel administratora: konta i audyt (E6)",
       "name": "admin"
+    },
+    {
+      "description": "Alerty użytkowników i kanały powiadomień (E13)",
+      "name": "alerts"
     }
   ]
 }

@@ -35,7 +35,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Protocol
 
 import redis
 from fastapi import Depends, HTTPException, Request, Response
@@ -49,7 +49,6 @@ from goatcash.users.api import (
     JwksUnavailableError,
     RateLimitStore,
     Rule,
-    StoredStrategy,
     UnknownUserError,
     Verifier,
     check,
@@ -228,7 +227,14 @@ def _strong_recent(user: Identity) -> bool:
     return user.issued_at - user.session_at <= STRONG_LOGIN_MAX_AGE_S
 
 
-def require_owner(resource: StoredStrategy | None, user: Identity) -> StoredStrategy:
+class Owned(Protocol):
+    """Zasób konta z właścicielem (strategia, od E13 reguła i kanał alertów)."""
+
+    @property
+    def owner(self) -> str: ...
+
+
+def require_owner[T: Owned](resource: T | None, user: Identity) -> T:
     """Zasób konta albo 404: nie istnieje, albo należy do kogoś innego (G6p2: 0 IDOR)."""
     if resource is None or resource.owner != user.user_id:
         raise HTTPException(404, NOT_FOUND)

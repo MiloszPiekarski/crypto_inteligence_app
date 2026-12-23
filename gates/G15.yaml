@@ -1,0 +1,45 @@
+# Pełna bramka G15 (E15: bezpieczeństwo, wydajność, odporność). Ścieżka produktu, rozmowa 09
+# (docs/produkt/stan/09.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3 (wiersz
+# G15), tabela „Testy” karty E15 w roadmapie; wymagania F-32, NF-01, NF-02, NF-04, NF-05
+# (docs/wymagania.yaml). Uruchomienie: make gate G=15.
+#
+# PR 1 rozmowy 09 (20.12.2026): lista ASVS L2, SBOM, runbooki; bramka w jobie `gate-next`
+# (poza ci-ok). PR 2 dokłada: pełny ZAP i testy ręczne (IDOR, CSRF, XSS w narracjach
+# i newsach, SSRF), k6 profil beta × 10 i 24 h, tabelę degradacji z Toxiproxy i docker stop,
+# a w bloku `evidence` (dowód mixed) przebiegi na stagingu: ćwiczenie DR z pomiarem RTO
+# i RPO oraz test obciążeniowy. Do tego czasu bramki nie da się zaliczyć: sprawdzenie
+# `pr2-niezrobione` zawsze pada (recenzja PR 1, R1: same 3 sprawdzenia dawałyby zielony
+# gate-next i `gate_pass.py` bez ZAP, k6, degradacji i DR). PR 2 zastępuje je prawdziwymi
+# sprawdzeniami i blokiem `evidence`.
+gate: G15
+stage: E15
+criteria: >-
+  0 podatności wysokich i krytycznych otwartych (lista ASVS L2 z dowodami, pełny ZAP i testy
+  ręczne: IDOR, CSRF, XSS w narracjach i newsach, SSRF); zależności i obrazy: 0 krytycznych
+  bez uzasadnionego wyjątku, SBOM obrazów i źródeł; NF-01 i NF-02 pod obciążeniem profilu
+  beta × 10 (k6), 0 błędów 5xx > 0,1%, 24 h bez wycieków; zachowanie przy awarii każdej
+  zależności zgodne z tabelą degradacji (komunikat w UI); ćwiczenie DR: RTO ≤ 4 h, RPO ≤ 24 h;
+  usunięcie konta: brak danych osobowych w bazie i logach po 30 dniach; runbooki incydentów
+checks:
+  - id: asvs
+    name: "lista ASVS L2 (docs/bezpieczenstwo/asvs-l2.yaml): rozdziały V1–V14, każdy dowód istnieje, 0 otwartych ustaleń wysokich i krytycznych (F-32, NF-05)"
+    run: make -s asvs-check
+  - id: sbom
+    name: "SBOM źródeł (Syft, CycloneDX): 100% pakietów uv.lock i zależności apps/web w wersjach z plików blokad; SBOM obrazów w jobie obrazów ci.yml (E15-3)"
+    run: make -s sbom-test
+  - id: runbooks
+    name: "runbooki incydentów: wyciek klucza, awaria giełdy przy pozycjach bota, przeciążenie, błędne dane, koszt LLM; sekcje i istniejące ścieżki (E15-9)"
+    run: make -s runbooks-test
+  - id: degradation
+    name: "degradacja (Toxiproxy): awaria Valkey (odmowa, opóźnienie 3 s, wiszenie, zerwanie) i Postgresa: zachowanie z tabeli degradacji, odpowiedź < 2 s, powrót bez restartu (E15-6)"
+    run: make -s degradation-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+  - id: load-smoke
+    name: "k6 profil smoke skryptu beta × 10 na lokalnym API: p95 z cache ≤ 300 ms i bez ≤ 1 s, 0 odpowiedzi 5xx i 429, 100% sprawdzeń (skrypt E15-5; NF-02 na stagingu w bloku evidence)"
+    run: make -s load-smoke-test
+  - id: pr2-niezrobione
+    name: "PR 2 rozmowy 09 niezrobiony: pełny ZAP i testy ręczne, k6 beta × 10 i 24 h na stagingu, ćwiczenie DR (RTO, RPO), usunięcie konta po 30 dniach; bramka niezaliczalna do tego czasu"
+    run: "echo 'G15: brak sprawdzeń z PR 2 (ZAP, k6, degradacja, DR): docs/produkt/stan/09.md' >&2; exit 1"
+reports:
+  - docs/gates/G15.md

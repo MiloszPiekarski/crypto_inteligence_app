@@ -85,6 +85,8 @@ EXPECTED_TABLES = {
         "instruments",
         "narratives",
         "notifications",
+        # E5-1 (fs-1): zmiana OI kontraktów wieczystych
+        "open_interest",
         "premium_index",
         "shadow_ledger",
         "signals",
@@ -95,6 +97,9 @@ EXPECTED_TABLES = {
         "shadow_models",
         # Prognoza wahań (S27b): dziennik decyzji
         "volatility_ledger",
+        # Dziennik kwartalny (S26b): ceny kontraktów do zapisu i rozliczenia, dziennik wpisów
+        "futures_basis",
+        "quarterly_ledger",
     },
 }
 
@@ -338,10 +343,23 @@ REWRITES = {
         "INSERT INTO ext_daily_values (value) VALUES (0)",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
+        "INSERT INTO open_interest (instrument_id, ts, open_interest, source) "
+        "VALUES (1, now(), 0, 'x')",
         # E4-16 (0024): wersje ceny referencyjnej tylko do odczytu
         "INSERT INTO candles_ref_versions (ts) VALUES (now())",
         "UPDATE candles_ref_versions SET close = 0",
         "DELETE FROM candles_ref_versions",
+        # Dziennik kwartalny (S26b): treści wpisu i chwili zapisu nie da się przepisać ani podać,
+        # rozliczenia nie da się wpisać przy zapisie, wpisu nie da się usunąć, cen nie da się
+        # zapisać kontem workera
+        "UPDATE quarterly_ledger SET spot = spot",
+        "UPDATE quarterly_ledger SET locked = locked",
+        "UPDATE quarterly_ledger SET settled_at = now()",
+        "INSERT INTO quarterly_ledger (created_at) VALUES (now())",
+        "INSERT INTO quarterly_ledger (realized) VALUES (0.1)",
+        "DELETE FROM quarterly_ledger",
+        "INSERT INTO futures_basis (spot) VALUES (1)",
+        "UPDATE futures_basis SET future = 0",
     ],
 }
 

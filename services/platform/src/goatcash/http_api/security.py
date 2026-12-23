@@ -17,6 +17,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import re
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,7 +26,35 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from goatcash.http_api.errors import problem
 
+# Adres panelu dla CORS i `Origin` WebSocketu `/v1/stream`: z `GOATCASH_APP_ORIGIN` (produkcja,
+# rozmowa 10 ścieżki produktu), domyślnie staging. Tylko `https://host[:port]`, bez ścieżki
+# i bez `*`: zła wartość zatrzymuje start api zamiast otwierać CORS.
 APP_ORIGIN = "https://app.goatcash.app"
+ENV_APP_ORIGIN = "GOATCASH_APP_ORIGIN"
+MAX_PORT = 65535
+_ORIGIN_RE = re.compile(
+    r"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
+    r"(:(?P<port>[1-9][0-9]{0,4}))?"
+)
+
+
+def app_origin(value: str | None) -> str:
+    """Adres panelu z wartości zmiennej (brak albo pusta: staging); zła wartość: ValueError."""
+    if value is None or not value.strip():
+        return APP_ORIGIN
+    origin = value.strip()
+    match = _ORIGIN_RE.fullmatch(origin)
+    if match is None or int(match.group("port") or 1) > MAX_PORT:
+        raise ValueError(f"{ENV_APP_ORIGIN}: oczekiwano https://host[:port] bez ścieżki")
+    # przeglądarka wysyła `Origin` bez domyślnego portu: jawne :443 nie pasowałoby nigdy
+    # (CORS i strumień po cichu wyłączone; audyt końcowy rozmowy 02, F4)
+    return origin.removesuffix(":443")
+
+
+def app_origin_from_env() -> str:
+    return app_origin(os.environ.get(ENV_APP_ORIGIN))
+
+
 SECURITY_HEADERS: dict[str, str] = {
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
@@ -68,11 +98,12 @@ class SecurityHeaders:
             await problem(500)(scope, receive, send_with_headers)
 
 
-def install(app: FastAPI) -> None:
+def install(app: FastAPI, origin: str = APP_ORIGIN) -> None:
     # Kolejność: ostatni dodany jest zewnętrzny, więc nagłówki obejmują też odpowiedzi CORS.
+    app.state.app_origin = origin
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[APP_ORIGIN],
+        allow_origins=[origin],
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
         allow_credentials=False,

@@ -15,9 +15,15 @@ import pytest
 from api_data import Failing, reader
 from fastapi.testclient import TestClient
 from httpx import Response
+from starlette.websockets import WebSocketDisconnect
 
 from goatcash.http_api.app import create_app
-from goatcash.http_api.security import APP_ORIGIN, SECURITY_HEADERS
+from goatcash.http_api.security import (
+    APP_ORIGIN,
+    ENV_APP_ORIGIN,
+    SECURITY_HEADERS,
+    app_origin,
+)
 from goatcash.marketdata.api import asset_public_id
 
 client = TestClient(create_app(reader()), raise_server_exceptions=False)
@@ -153,12 +159,16 @@ def test_cors_preflight_rejects_writes(method: str) -> None:
 # Ścieżki z zapisem tylko dla zalogowanych (G6p2, G10p): wymagają nagłówka `Authorization`,
 # którego CORS nie przepuszcza (allow_headers tylko Content-Type), więc panel woła je z serwera
 # `web`, nie z przeglądarki; bez tokena 401 (test_api_account, test_api_chat, test_api_generator).
-AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/admin")
+AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/admin", "/v1/alerts")
+# Zapis bez logowania poza backtestem: wypisanie z e-maili jednym kliknięciem (E13, RFC 8058;
+# klient poczty wysyła POST z serwera, bez CORS; token z linku, test_api_alerts.py).
+# `/v1/backtests/csv` (rozmowa 06): to samo obliczenie co `/v1/backtests`, bez zapisu
+ANONYMOUS_WRITES = ["/v1/alerts/unsubscribe", "/v1/backtests", "/v1/backtests/csv"]
 
 
 def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     """CORS w Starlette dotyczy całej aplikacji: zapytanie wstępne POST przechodzi dla każdej
-    ścieżki, ale metody inne niż GET ma tylko `/v1/backtests` (anonimowo) i ścieżki tylko dla
+    ścieżki, ale metody inne niż GET mają tylko `ANONYMOUS_WRITES` (anonimowo) i ścieżki tylko dla
     zalogowanych (`AUTH_ONLY_WRITES`); reszta: 405."""
     response = request(
         "OPTIONS",
@@ -169,8 +179,10 @@ def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     spec: dict[str, Any] = create_app(reader()).openapi()
     paths: dict[str, dict[str, Any]] = spec["paths"]
     posts = sorted(p for p, ops in paths.items() if set(ops) - {"get"})
-    assert [p for p in posts if not p.startswith(AUTH_ONLY_WRITES)] == ["/v1/backtests"]
+    anonymous = [p for p in posts if not p.startswith(AUTH_ONLY_WRITES) or p in ANONYMOUS_WRITES]
+    assert anonymous == ANONYMOUS_WRITES
     assert set(spec["paths"]["/v1/backtests"]) == {"post"}
+    assert set(spec["paths"]["/v1/backtests/csv"]) == {"post"}
     assert request("POST", "/v1/assets").status_code == 405
     # Authorization nie przechodzi przez CORS, więc przeglądarka nie wyśle tokena do tych ścieżek
     response = request(
@@ -196,3 +208,85 @@ def test_cors_preflight_rejects_custom_headers() -> None:
         },
     )
     assert response.status_code == 400
+
+
+# --- adres panelu z konfiguracji (produkcja, rozmowa 10; rozmowa 02, 21.12.2026) ------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, APP_ORIGIN),
+        ("", APP_ORIGIN),
+        ("  ", APP_ORIGIN),
+        ("https://beta.goatcash.app", "https://beta.goatcash.app"),
+        (" https://beta.goatcash.app ", "https://beta.goatcash.app"),
+        ("https://panel.example.com:8443", "https://panel.example.com:8443"),
+        ("https://beta.goatcash.app:443", "https://beta.goatcash.app"),
+    ],
+)
+def test_app_origin_accepts_https_host(value: str | None, expected: str) -> None:
+    assert app_origin(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "*",
+        "http://beta.goatcash.app",
+        "https://beta.goatcash.app/",
+        "https://beta.goatcash.app/konto",
+        "https://*.goatcash.app",
+        "https://beta.goatcash.app,https://app.goatcash.app",
+        "https://localhost",
+        "https://BETA.goatcash.app",
+        "https://beta.goatcash.app:99999x",
+        "https://beta.goatcash.app:99999",
+        "https://beta.goatcash.app:0",
+        "https://beta.goatcash.app:0443",
+        "null",
+    ],
+)
+def test_app_origin_rejects_anything_else(value: str) -> None:
+    with pytest.raises(ValueError, match=ENV_APP_ORIGIN):
+        app_origin(value)
+
+
+def test_cors_follows_configured_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(ENV_APP_ORIGIN, "https://beta.goatcash.app")
+    beta = TestClient(create_app(reader()))
+    ok = beta.get("/v1/assets", headers={"Origin": "https://beta.goatcash.app"})
+    assert ok.headers["access-control-allow-origin"] == "https://beta.goatcash.app"
+    # adres stagingu nie jest już dozwolony na produkcji (jedna wartość, bez listy)
+    old = beta.get("/v1/assets", headers={"Origin": APP_ORIGIN})
+    assert "access-control-allow-origin" not in old.headers
+    monkeypatch.delenv(ENV_APP_ORIGIN)
+    staging = TestClient(create_app(reader()))
+    same = staging.get("/v1/assets", headers={"Origin": APP_ORIGIN})
+    assert same.headers["access-control-allow-origin"] == APP_ORIGIN
+
+
+def test_bad_origin_config_stops_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(ENV_APP_ORIGIN, "*")
+    with pytest.raises(ValueError, match=ENV_APP_ORIGIN):
+        create_app(reader())
+    monkeypatch.delenv(ENV_APP_ORIGIN)
+    # parametr przechodzi tę samą walidację (recenzja R3)
+    with pytest.raises(ValueError, match=ENV_APP_ORIGIN):
+        create_app(reader(), app_origin="https://*.goatcash.app")
+
+
+def test_stream_origin_follows_configured_origin(tmp_path: Any) -> None:
+    app = create_app(reader(), app_origin="https://beta.goatcash.app", brain_status_dir=tmp_path)
+    ws_client = TestClient(app)
+    ip = {"x-goatcash-client-ip": "198.51.100.90"}
+    with ws_client.websocket_connect(
+        "/v1/stream", headers={**ip, "origin": "https://beta.goatcash.app"}
+    ) as ws:
+        assert ws.receive_json()["type"] == "data-status"
+    with (
+        ws_client.websocket_connect("/v1/stream", headers={**ip, "origin": APP_ORIGIN}) as ws,
+        pytest.raises(WebSocketDisconnect) as closed,
+    ):
+        ws.receive_json()
+    assert closed.value.code == 1008

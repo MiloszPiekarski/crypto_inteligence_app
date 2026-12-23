@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 
@@ -10,6 +11,7 @@ from goatcash.llm._impl.chat import (
     FEATURE_LABELS,
     GENERAL_TERMS,
     MAX_QUESTION,
+    MEMORY_PROMPT,
     NO_NEWS_TEXT,
     PLATFORM_INFO,
     TOOL_LABELS,
@@ -28,6 +30,7 @@ from goatcash.llm._impl.chat import (
     declined_text,
     is_disclaimer,
     market_stats,
+    memory_supported,
     price_stats,
     prune,
     sentences,
@@ -44,11 +47,13 @@ from goatcash.llm._impl.config import (
     parse_prompt,
 )
 from goatcash.llm._impl.gateway import (
+    FAILOVER_KINDS,
     MAX_ATTEMPTS,
     MAX_TOOL_STEPS,
     TOOL_LIMIT_TEXT,
     UNKNOWN_TOOL,
     USER_SHARE,
+    Called,
     Conversation,
     Doubt,
     Gateway,
@@ -93,7 +98,9 @@ from goatcash.llm._impl.guard import (
     MemoryGuard,
     Valkey,
     ValkeyGuard,
+    breaker_keys,
     budget_key,
+    valkey_client,
 )
 from goatcash.llm._impl.job import (
     EVERY_H,
@@ -102,6 +109,13 @@ from goatcash.llm._impl.job import (
     NarrativeStore,
     due,
     narrated,
+)
+from goatcash.llm._impl.memory import (
+    MEMORY_TOKEN_MAX,
+    NUMBER_MASK,
+    MemorySeal,
+    Turn,
+    key_from_text,
 )
 from goatcash.llm._impl.narrator import (
     AGENT_LABELS,
@@ -121,6 +135,14 @@ from goatcash.llm._impl.narrator import (
     template_narrative,
 )
 from goatcash.llm._impl.numbers import Found, Reading, find_numbers, rounded, to_decimal
+from goatcash.llm._impl.openai_compat import (
+    OpenAICompatProvider,
+    Response,
+    Transport,
+    from_body,
+    to_body,
+    to_messages,
+)
 from goatcash.llm._impl.provider import (
     SDK_RETRIES,
     AnthropicProvider,
@@ -158,6 +180,19 @@ from goatcash.llm._impl.validator import (
 )
 
 API_KEY_ENV = "ANTHROPIC_API_KEY"
+# Dostawca zapasowy (E10-3): adres API zgodnego z OpenAI (nie jest sekretem) i klucz (sekret:
+# SOPS w środowisku, nigdy w repo). Bez obu zmiennych modele zapasowe tego dostawcy są
+# pomijane, a bramka działa jak przed E10-3.
+BACKUP_URL_ENV = "LLM_BACKUP_BASE_URL"
+BACKUP_KEY_ENV = "LLM_BACKUP_API_KEY"
+# Klucz podpisu tokenu pamięci rozmów (E10-11; sekret w SOPS, opcjonalny): bez zmiennej klucz
+# jest losowy przy starcie procesu (API działa w jednym procesie).
+MEMORY_KEY_ENV = "GOATCASH_CHAT_MEMORY_KEY"
+
+
+def memory_seal_from_env(env: Mapping[str, str] | None = None) -> MemorySeal:
+    """Pieczęć tokenu pamięci rozmów; zły klucz w zmiennej to błąd startu (`ValueError`)."""
+    return MemorySeal(key_from_text((os.environ if env is None else env).get(MEMORY_KEY_ENV)))
 
 
 def provider_from_env(env: Mapping[str, str] | None = None) -> Provider | None:
@@ -165,6 +200,23 @@ def provider_from_env(env: Mapping[str, str] | None = None) -> Provider | None:
     ADR-0009 pkt 13). Wartość klucza nie jest nigdzie logowana."""
     key = (os.environ if env is None else env).get(API_KEY_ENV, "").strip()
     return AnthropicProvider(key) if key else None
+
+
+def backups_from_env(env: Mapping[str, str] | None = None) -> dict[str, Provider]:
+    """Dostawcy zapasowi po nazwie z `models.yaml` (dziś jeden: `openai_compat`). Zły adres
+    (nie `https://`) wyłącza dostawcę zapasowego z ostrzeżeniem bez wartości zmiennych."""
+    source = os.environ if env is None else env
+    url = source.get(BACKUP_URL_ENV, "").strip()
+    key = source.get(BACKUP_KEY_ENV, "").strip()
+    if not url or not key:
+        return {}
+    try:
+        return {OpenAICompatProvider.name: OpenAICompatProvider(url, key)}
+    except ValueError:
+        logging.getLogger("goatcash.llm").warning(
+            "dostawca zapasowy LLM wyłączony: %s musi zaczynać się od https://", BACKUP_URL_ENV
+        )
+        return {}
 
 
 def universe_validator() -> Validator:
@@ -181,11 +233,14 @@ __all__ = [
     "AGENT_LABELS",
     "API_KEY_ENV",
     "ASSET_MISSING_TEXT",
+    "BACKUP_KEY_ENV",
+    "BACKUP_URL_ENV",
     "BASELINES",
     "CERTAINTY",
     "COMMON_WORD_SYMBOLS",
     "DECLINED_TEXT",
     "EVERY_H",
+    "FAILOVER_KINDS",
     "FAILURES_TO_OPEN",
     "FEATURE_LABELS",
     "FIELD_LABELS",
@@ -197,9 +252,13 @@ __all__ = [
     "MAX_QUESTION",
     "MAX_SENTENCE",
     "MAX_TOOL_STEPS",
+    "MEMORY_KEY_ENV",
+    "MEMORY_PROMPT",
+    "MEMORY_TOKEN_MAX",
     "MICRO",
     "NAME_UNCLEAR_TEXT",
     "NO_NEWS_TEXT",
+    "NUMBER_MASK",
     "OPEN_S",
     "PERIOD_DAYS",
     "PLATFORM_INFO",
@@ -219,6 +278,7 @@ __all__ = [
     "AssetName",
     "BackgroundNarrations",
     "BacktestDraft",
+    "Called",
     "Chat",
     "ChatAnswer",
     "ChatReply",
@@ -242,6 +302,7 @@ __all__ = [
     "InMemoryNarrativeStore",
     "MarketRow",
     "MemoryGuard",
+    "MemorySeal",
     "ModelPrice",
     "Narrated",
     "NarrationInput",
@@ -249,6 +310,7 @@ __all__ = [
     "Narrative",
     "NarrativeStore",
     "Narrator",
+    "OpenAICompatProvider",
     "Outcome",
     "PostgresNarrativeStore",
     "Prepared",
@@ -258,16 +320,21 @@ __all__ = [
     "QueueProvider",
     "Reading",
     "Request",
+    "Response",
     "RoleConfig",
     "RoleResult",
     "Step",
     "StoredNarrative",
     "StrategyDraft",
     "ToolRunner",
+    "Transport",
+    "Turn",
     "Validator",
     "Valkey",
     "ValkeyGuard",
+    "backups_from_env",
     "biggest_moves",
+    "breaker_keys",
     "btc_correlation",
     "budget_key",
     "build_data",
@@ -281,12 +348,15 @@ __all__ = [
     "e11_problems",
     "facts_of",
     "find_numbers",
+    "from_body",
     "is_disclaimer",
     "json_schema",
     "leaked",
     "load_config",
     "load_prompt",
     "market_stats",
+    "memory_seal_from_env",
+    "memory_supported",
     "named_strategies",
     "names_in",
     "narrated",
@@ -312,7 +382,10 @@ __all__ = [
     "template_counterpoint",
     "template_narrative",
     "text_completion",
+    "to_body",
     "to_decimal",
+    "to_messages",
     "universe_validator",
+    "valkey_client",
     "visible_step",
 ]
