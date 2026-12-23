@@ -6049,6 +6049,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Niepoprawne parametry zapytania */
             422: {
                 headers: {
@@ -6802,6 +6811,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Za dużo zapytań */
             429: {
                 headers: {
@@ -6863,6 +6881,15 @@ export interface operations {
             };
             /** @description Nie znaleziono */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6940,6 +6967,15 @@ export interface operations {
             };
             /** @description Nie znaleziono */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
