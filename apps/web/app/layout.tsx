@@ -22,6 +22,7 @@ import "./biuro.css";
 import "./orbita.css";
 import "./pietro.css";
 import "./wyniki.css";
+import "./studio.css";
 
 // Metadane liczone przy żądaniu (strony i tak są dynamiczne): `robots` zależy od zmiennej
 // serwera `GOATCASH_INDEXING` (lib/indeksowanie.ts), więc ten sam obraz działa na stagingu

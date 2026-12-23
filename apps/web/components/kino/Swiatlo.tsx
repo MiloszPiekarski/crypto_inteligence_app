@@ -1,8 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
 
-// Pasma światła biegną między dwiema krzywymi. Zmiana głębokości
-// przesuwa ich przecięcia, a wskaźnik ugina lokalnie każde włókno.
 export function Swiatlo() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -25,43 +23,26 @@ export function Swiatlo() {
     let w = 1,
       h = 1,
       maly = false;
-    const { sin, cos, exp, PI } = Math;
-    function pasmo(g: CanvasRenderingContext2D, t: number, tyl: boolean) {
-      const n = maly ? 22 : 36;
-      const kroki = maly ? 36 : 66;
-      const kolor = g.createLinearGradient(0, 0, w, 0);
-      const barwy = tyl
-        ? ["#615cff", "#9199ff", "#37bffa", "#46fae5", "#3acaff"]
-        : ["#72faff", "#42bfff", "#687dff", "#b28cff", "#f2dcff"];
-      for (const [i, c] of barwy.entries()) kolor.addColorStop(i / 4, c);
-      const faza = t * (tyl ? 0.56 : -0.42) + scroll * (tyl ? 0.00074 : -0.0012);
-      const kolumny = Array.from({ length: kroki + 1 }, (_, i) => {
-        const u = i / kroki;
-        const a = u * PI * 2 + faza;
-        return {
-          u,
-          baza: tyl ? 0.29 + 0.21 * sin(a - 0.44) : 0.68 - 0.24 * cos(a * 0.88 + 0.26),
-          skret: 0.255 * cos(1.42 * a + 1.45) + 0.13 * sin(2.1 * a + 0.25 * t),
-          fala: 0.105 * sin(a * 0.8 - t * 0.37),
-          sila: exp(-24 * (u - x) ** 2),
-        };
-      });
-      g.strokeStyle = kolor;
-      for (let i = 0; i < n; i++) {
-        const d = i / (n - 1);
-        const krzywizna = sin(d * PI);
-        g.beginPath();
-        for (const { u, baza, skret, fala, sila } of kolumny) {
-          const v = baza + d * skret + krzywizna * fala;
-          const pole = sila * exp(-8 * (v - y) ** 2);
-          g.lineTo(u * w, (v + pole * (y - v) * 0.52) * h);
-        }
-        g.lineWidth = maly ? 3 : 5;
-        g.globalAlpha = 0.042 + 0.052 * krzywizna;
-        g.stroke();
-        g.lineWidth = i % 9 === 0 ? 1.1 : 0.53;
-        g.globalAlpha = (0.13 + 0.31 * (1 - d) ** 4) * (0.74 + 0.26 * sin(i * 2.6 + t));
-        g.stroke();
+    const { sin, exp } = Math;
+    // Pole gwiazd o trzech prędkościach. Powtarzalne pozycje pozwalają
+    // wrócić do tej samej części nieba po przewinięciu do góry.
+    const punkty = Array.from({ length: 780 }, (_, i) => ({
+      u: (i * 0.754877666) % 1,
+      v: (i * 0.569840291) % 1,
+      z: (1 + (i % 3)) / 3,
+    }));
+    function niebo(g: CanvasRenderingContext2D, t: number) {
+      const n = maly ? 220 : punkty.length;
+      g.fillStyle = "#dbf2ff";
+      for (let i = 0; i < n; ++i) {
+        const p = punkty[i];
+        if (!p) continue;
+        const a = (p.u * w + (x - 0.5) * 40 * p.z + w + t * 3 * p.z) % w;
+        const b = (((p.v * h + ((y - 0.5) * 47 - scroll * 0.22) * p.z) % h) + h) % h;
+        const d = (a / w - x) ** 2 + (b / h - y) ** 2;
+        const r = p.z * (1.25 + 1.9 * exp(-d * 34));
+        g.globalAlpha = 0.24 + 0.2 * sin(i * 8.7 + t * p.z) + 0.23 * p.z;
+        g.fillRect(a, b, r, r);
       }
     }
     const kresl = (ms: number) => {
@@ -81,8 +62,7 @@ export function Swiatlo() {
       scroll = stop ? 0 : scroll + (window.scrollY - scroll) * k;
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = "lighter";
-      pasmo(ctx, czas, true);
-      pasmo(ctx, czas, false);
+      niebo(ctx, czas);
     };
     const wznow = () => {
       cancelAnimationFrame(raf);

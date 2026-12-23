@@ -310,7 +310,7 @@ function rysujIskry(
   g.setTransform(k, 0, 0, k, 0, 0);
   g.clearRect(0, 0, w, h);
   if (pauza) return;
-  const cx = w * (w <= 860 ? 0.5 : 0.718),
+  const cx = w * 0.5,
     cy = h * 0.5;
   const r = Math.min(w * 0.25, h * 0.365);
   g.globalCompositeOperation = "lighter";

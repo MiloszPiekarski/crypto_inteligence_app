@@ -58,6 +58,10 @@ export function renderer(canvas: HTMLCanvasElement) {
         canvas.height = height;
       }
       gl.viewport(0, 0, width, height);
+      if (panorama) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      } else gl.disable(gl.BLEND);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform4f(
         parametry,
@@ -87,6 +91,14 @@ export function renderer(canvas: HTMLCanvasElement) {
         );
         gl.uniform3fv(barwa, kolory[i] ?? [1, 1, 1]);
         gl.drawArrays(gl.TRIANGLES, 0, model.liczba);
+        if (panorama) {
+          gl.uniform4f(parametry, 0, 1, i, dpr * Math.min(1.5, Math.max(0.55, k / 80)));
+          gl.depthMask(false);
+          gl.blendFunc(gl.ONE, gl.ONE);
+          gl.drawArrays(gl.POINTS, 0, 1800);
+          gl.depthMask(true);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
       }
     },
     destroy() {

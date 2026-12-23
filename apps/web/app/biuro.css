@@ -344,7 +344,7 @@ body:has(#plan-biura[open]) {
   }
 }
 
-[data-sala]:has(canvas:not([hidden])),
+[data-sala="0"]:has(canvas:not([hidden])),
 .plan-siatka:has(canvas:not([hidden])) .plan-tlo {
   background-image: none !important;
 }

@@ -15,10 +15,10 @@ float skala(){
   return z*.735;
 }
 vec2 srodek(){
-  return vec2(v.w<200.?0.:.435,-.01);
+  return vec2(0.,-.01);
 }
 mat2 obrot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
-float kat(){return .19;}
+float kat(){return .09;}
 float nachylenie(){return .22;}
 float szczyt(float x){return exp(-x*x);}
 `;
@@ -127,8 +127,8 @@ void main(){
   energia+=.28*exp(-abs(R-1.19)*26.)*front;
   energia+=.1*szum(p*8.+t*.15)*smoothstep(.96,1.5,r)*exp(-d*.8);
   energia*=1.+.45*lokalnie;
-  vec3 kolorGaz=1.-exp(-vec3(2.8,1.02,.41)*energia);
-  kolorGaz+=vec3(.42,.63,.78)*smoothstep(1.6,5.,energia);
+  vec3 kolorGaz=1.-exp(-vec3(.55,1.48,2.95)*energia);
+  kolorGaz+=vec3(.79,.63,.41)*smoothstep(1.6,5.,energia);
   pixel=vec4(kolorGaz,1.);
 }`,
 };

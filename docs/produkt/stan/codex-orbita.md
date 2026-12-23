@@ -1,6 +1,6 @@
-# GoatCash · Orbita i biuro nad wynikami
+# GoatCash Studio · wygląd i ruch
 
-Zmiany w [PR #494](https://github.com/MiloszPiekarski/crypto_inteligence_app/pull/494) obejmują wcześniejszą pracę z #492. Wystarczy scalić #494. [Inwentaryzacja przed zmianami i wcześniejsze testy](./codex-redesign.md).
+Gałąź `codex/E12f-studio` łączy nową oprawę z wcześniejszą przebudową wyników. Zastępuje wersje z #492 i #494. [Inwentaryzacja i problemy widoków przed zmianami](./codex-redesign.md).
 
 ![Start z danymi testowymi](../../praca/gui/codex-orbita/start-1440.jpg)
 
@@ -17,10 +17,10 @@ Zmiany w [PR #494](https://github.com/MiloszPiekarski/crypto_inteligence_app/pul
 
 - WebGL2 rysuje pierścień, gaz i gwiazdy. Środek, kąt i skala są stałe. Ruch myszy lub dotyk delikatnie skupia cząstki i rozjaśnia gaz w pobliżu wskaźnika. Kliknięcie wzbudza krótką falę. Przy braku WebGL lub utracie kontekstu Canvas 2D animuje strumienie na obrazie WebP. Ruch można włączyć i wyłączyć przyciskiem „Animacje”. Systemowe ograniczenie ruchu jest domyślne do chwili dokonania własnego wyboru. Poza ekranem rysowanie ustaje.
 - Na ekranach do 860 px bez akceleracji i z włączonymi animacjami drugi kontekst WebGL uruchamia się po interakcji z pokojem lub planem. Jeśli przeglądarka renderuje biuro na procesorze, po wyświetleniu kadru ruch wraca na 3,2 s po interakcji z pokojem lub mapą, maksymalnie 10 klatek/s. Na sprzętowym GPU ruch trwa, gdy biuro jest widoczne. Przy wyłączonych animacjach kamera pokazuje kadr docelowy.
-- Każda z 12 głównych tras ma stałe miejsce na wspólnym planie. Postacie są stylizowane. Jeden agent przechodzi przez pokój, pozostali poruszają rękami przy stanowiskach. Światła i ekrany są animowane. To wizualizacja, a stan modeli i dane pochodzą z opisanych sekcji aplikacji.
-- Na jedenastu zakładkach roboczych pokój 3D rozciąga się od krawędzi do krawędzi okna. Kamera jest wewnątrz sali. W szerokim kadrze po bokach widać konsole, za oknami miasto. Na telefonie kamera skupia się na agentach. Na stronie startowej pierwszeństwo ma czarna dziura i skrót do planu. Przejście składa się z odjazdu, ruchu bocznego i zbliżenia w nowym nagłówku. Kamera kończy ruch po 660 ms. Nie blokuje pracy z treścią. Pełny plan pozostaje w oknie „Plan biura”. Bez WebGL biuro korzysta z nieruchomych ilustracji. Zapasowa scena Rynku (`public/kino/rynek.webp`) pochodzi z ImageGen. Ruchoma wersja wykorzystuje geometrię WebGL i shadery w `lib/kino/parkiet.ts`. Wykresy na monitorach stanowią ilustrację. Elementy interfejsu pozostają aktywne.
-- `components/kino/Swiatlo.tsx` rysuje dwa pasma światła na stałym płótnie pod treścią. Przewijanie zmienia fazę fal. Mysz i dotyk uginają włókna przy wskaźniku. Przy ograniczeniu ruchu pozostaje pojedynczy kadr. Na telefonie płótno ma mniej włókien i mniejszą częstotliwość odświeżania. Bez akceleracji ruch tła wznawia się po przewinięciu i ruchu wskaźnika. W ukrytej karcie rysowanie ustaje.
-- Wspólne kolory i powierzchnie są w `app/pietro.css`. W `app/kino.css` są animacje wejścia, reakcji na kliknięcie, najechanie, rozwinięcie szczegółów i pierwsze przewinięcie do sekcji. W nawigacji konta zwiększono obszar przycisków. Zmiana strony listy kont i dziennika administratora kieruje fokus na początek właściwej listy.
+- Na planie biura każda zakładka ma osobne miejsce. W widoku działu jeden agent spaceruje, a dwóch pozostałych porusza rękami i głową po bokach obracającej się projekcji. Projekcja, postacie i ekrany w tle to ilustracja. Rzeczywisty stan modeli oraz dane rynkowe są w treści poniżej.
+- Każda z 11 zakładek roboczych ma własną panoramę WebP pod nagłówkiem, na całą szerokość. Obrazy powstały przy użyciu generatora obrazów. To nieruchome wnętrza, a agenci, cienie i projekcja mają osobny rzut przestrzenny w WebGL2. Przy braku WebGL pozostaje panorama i dostęp do planu. Na telefonie widać środek sali. Przycisk „Do treści” przenosi do tytułu i wyników.
+- W `components/kino/Swiatlo.tsx` gwiazdy na trzech głębokościach przesuwają się pod wpływem kursora i przewijania. Ekrany dotykowe otrzymują ten sam efekt przy mniejszej liczbie punktów.
+- Wspólny wygląd opisuje `app/studio.css`, a `app/kino.css` definiuje wejścia, reakcje na kliknięcie, najechanie, rozwinięcie szczegółów i pojawienie się paneli podczas przewijania.
 - Na komputerze zakładki robocze tworzą poziomy pasek z opisami. Telefon ma dolną nawigację i menu. Zmiana koloru i długość paska uzupełniają dane liczbowe.
 
 ## Stan widoków
@@ -51,15 +51,18 @@ W Sygnałach licznik „Kierunek” prowadzi do aktywnych i otwartych sygnałów
 
 ## Utrzymanie
 
-W `apps/web` kolory i układ określają `app/orbita.css`, `app/pietro.css`, `app/wyniki.css` oraz style poszczególnych komponentów. `components/kino/Scena.tsx` łączy nawigację z kamerą. `lib/kino/galaktyka.ts` odpowiada za cząstki, a `parkiet.ts`, `wnetrza.ts`, `kamera.ts` i `teatr.ts` w tym samym katalogu za scenę biura. Przy zmianie oprawy offline trzeba zaktualizować też `public/offline.html` i wersję pamięci podręcznej w `public/sw.js`. Bez nowych bibliotek i zmian kontraktu API.
+W `apps/web` kolory i układ określają `app/orbita.css`, `app/pietro.css`, `app/wyniki.css` i `app/studio.css` oraz style poszczególnych komponentów. `components/kino/Scena.tsx` łączy nawigację z kamerą. `lib/kino/galaktyka.ts` odpowiada za cząstki, a `parkiet.ts`, `wnetrza.ts`, `kamera.ts` i `teatr.ts` w tym samym katalogu za scenę biura. Przy zmianie oprawy offline trzeba zaktualizować też `public/offline.html` i wersję pamięci podręcznej w `public/sw.js`. Bez nowych bibliotek i zmian kontraktu API.
+
+Zasoby `public/kino` zajmują 958 744 B przy limicie 1 MiB. Powiązania zakładek z plikami są w `components/kino/Pokoj.tsx`. Wcześniejszy generator `scripts/tla.mjs` zapisuje odtąd do `e2e/.out/tla`, aby nie zastąpić panoram. Ekran offline ma ten sam zestaw kolorów i nową wersję pamięci.
 
 Wspólne rysunki SVG i paski w `components/kino/Wskazniki.tsx` korzystają z danych użytych do tekstu. Przy braku mianownika nie rysujemy pierścienia ani udziału. W Laboratorium zero jest pośrodku, gdy choć jedna wartość jest ujemna. Gdy obie wartości są nieujemne, skala zaczyna się od lewej. Wykresy są pomocnicze i ukryte przed czytnikiem ekranu. Wartości pozostają dostępne tekstowo.
 
 ## Sprawdzenie
 
 - W katalogu `apps/web` uruchomiono `pnpm build`, `pnpm typecheck`, Biome dla zmienionych źródeł oraz `pnpm test`. Vitest zaliczył 764 testy i pominął dwa.
-- Sprawdzenie ręczne i automatyczne obejmowało zrzuty ekranów, nagranie przejść, nawigację po planie oraz pomiary układu. Start, Rynek, aktywo, Sygnały i Konto sprawdzono dodatkowo bez WebGL przy dziesięciu szerokościach od 320 do 1660 px. W 50 pomiarach szerokość dokumentu mieściła się w oknie.
-- Porównano wystąpienia słów w źródłach 12 stron i `WynikiTestu.tsx` z wersją po integracji z main (`88df8b33`). Ubyły nazwy klas i elementów HTML. Ten pomiar nie obejmuje wszystkich możliwych odpowiedzi API, danych kont ani wariantów sesji.
+- Wykonano 28 zrzutów dla 12 tras, planu i przewiniętego widoku Sygnałów. Dwa rozmiary Chromium to 1440 × 900 i 390 × 844. Nagranie z lokalnej aplikacji powstało z użyciem kontrolowanego zegara i atrapy danych, nie służy do pomiaru FPS.
+- Testy w `e2e/kino-telefon.spec.ts` mierzą teraz faktycznie widoczne panoramy i odległość tytułu od sali, także po zmianie wysokości nawigacji. Wcześniejsza wersja mierzyła jasność i położenie niewidocznego już pasma tła.
+
 ### Wcześniejsze przebiegi i ograniczenia
 
 - Na macOS 113 z 115 wybranych testów Chromium przeszło w lokalnym podglądzie. Dwie ścieżki wymagające zalogowania zatrzymały się na logowaniu, które podgląd ma wyłączone. Obie przeszły w kontenerze z atrapą logowania. Obejmują test strategii, odpowiedź czatu, generator, sekcje konta i podpowiedzi wyszukiwarki.

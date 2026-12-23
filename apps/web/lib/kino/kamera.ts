@@ -85,7 +85,7 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
           // Kadr wewnątrz sali. Wysokość określa skalę postaci, szersze
           // okno odsłania kolejne stanowiska w tej samej przestrzeni.
           const skala =
-            Math.max(h / 4.22, w / 20) *
+            Math.min(h / 6.05, w / 6.45) *
             (1 - 0.25 * dolot + 0.035 * Math.sin(faza * Math.PI * 2) * Math.sin(faza * Math.PI));
           const x = w / 2 + kierunek * dolot * w * 0.18;
           gpu.draw(
@@ -94,7 +94,7 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
             sekundy,
             dolot,
             spokoj ? 0 : mysz + kierunek * dolot,
-            [[nr, x, h / 2, skala]],
+            [[nr, x, h * 0.803, skala]],
             true,
           );
         }

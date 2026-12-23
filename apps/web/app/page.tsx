@@ -299,7 +299,7 @@ export default async function StronaGlowna({
   const { intro, rynki } = await searchParams;
   // tło strony głównej jest elementem LCP (Lighthouse, E12-10): przeglądarka pobiera je od razu
   // z HTML, a nie dopiero po wczytaniu CSS sceny
-  preload("/kino/start.webp", { as: "image", fetchPriority: "high" });
+  preload("/kino/orbita.webp", { as: "image", fetchPriority: "high" });
   const teraz = new Date();
   const strefa = await strefaZadania();
   const [przeglad, sygnaly, dziennik] = await Promise.all([

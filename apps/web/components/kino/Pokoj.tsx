@@ -1,6 +1,23 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { kadrPokoju, numerPokoju, pokoje } from "@/lib/kino/pokoje";
+
+// Nazwy trzech starszych zasobów są używane także przez przejścia sceny.
+const sale = [
+  "start",
+  "rynek",
+  "sygnaly",
+  "aktywa",
+  "laboratorium",
+  "stacja",
+  "mozg",
+  "rozmowa",
+  "skaner",
+  "alerty",
+  "konto",
+  "prywatnosc",
+] as const;
+
 export function Pokoj({ typ }: { typ: string }) {
   const i = numerPokoju("/" + typ);
   const pas = useRef<HTMLDivElement>(null);
@@ -52,9 +69,9 @@ export function Pokoj({ typ }: { typ: string }) {
           data-sala={i}
           aria-hidden="true"
           style={
-            i === 1
+            i > 0
               ? {
-                  backgroundImage: "url(/kino/rynek.webp)",
+                  backgroundImage: `url(/kino/${sale[i]}.webp)`,
                   backgroundPosition: "center",
                   backgroundSize: "cover",
                 }

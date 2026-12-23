@@ -35,9 +35,41 @@ void main(){
   bool plan=rzut.z>0.;
   if(plan)akcent=pigment;
   bool panorama=plan && v.y>.5;
+  if(panorama && v.z>0.){
+    // Hologram na środku sali. Osobne rzuty pierścieni i chmury punktów.
+    float i=float(gl_VertexID);
+    id=v.z;
+    float a=i*2.399963, h=fract(i/1200.)*2.-1.;
+    float r=sqrt(max(0.,1.-h*h));
+    vec3 q=vec3(r*cos(a),h,r*sin(a));
+    if(id==2.||id==9.) q=vec3(.82*cos(a),h*.84,.82*sin(a))*(.81+.23*sin(h*8.-t*2.));
+    if(id==4.||id==6.) q=vec3(cos(a)*(.69+.32*cos(h*3.14)),.34*sin(h*3.14),sin(a)*(.69+.32*cos(h*3.14)));
+    if(id==3.||id==10.) q/=max(.01,max(abs(q.x),max(abs(q.y),abs(q.z))))*1.23;
+    if(id==5.||id==7.) q*=.92+.16*cos(5.*a+t)+.14*sin(9.*h+t);
+    if(id==8.||id==11.) q.xz*=.22+.91*abs(h);
+    q.xz=obrot(q.xz,t*.52+u.y*.62);
+    q.yz=obrot(q.yz,.33+.24*sin(t*.6+id));
+    q=q*.82+vec3(0.,1.12+.044*sin(t*2.),0.);
+    if(i>=1200.){
+      float k=i-1200.;
+      float ring=floor(k/200.);
+      float l=k*.031416+ring*2.+t*(.38+ring*.24);
+      q=vec3(cos(l),0.,sin(l))*(.75+ring*.16);
+      q.y=.055+ring*.021;
+    }
+    q.yz=obrot(q.yz,.29);
+    float d=1.-q.z*.078;
+    gl_Position=vec4(rzut.xy*d+q.xy*rzut.zw,-q.z*.061,d);
+    gl_PointSize=(2.75+.9*q.z+.6*sin(t*2.+a))*v.w;
+    barwa=mix(pigment,vec3(1.),.23+.19*cos(a*3.+t));
+    tex=uv;lokalnie=q;
+    mat=17.;
+    return;
+  }
   if(mat>=11.&&!panorama){gl_Position=vec4(4.,4.,4.,1.);return;}
   float part=mod(dane.z,10.);
   float agent=floor(dane.z/10.);
+  if(panorama && part<=0.){gl_Position=vec4(4.,4.,4.,1.);return;}
   float f=t*.78+id*1.7;
   float marsz=smoothstep(.06,.5,abs(cos(f)));
   float ruch=1.49*clamp(sin(f)*1.07,-1.,1.);
@@ -60,10 +92,17 @@ void main(){
       n.xz=obrot(n.xz,glowa);
     }
     float kat=wDrodze?1.52*clamp(cos(f)*3.,-1.,1.):3.14+.16*cos(f*2.+agent*2.);
+    if(panorama){
+      if(!wDrodze) kat=agent==1.?-1.12:1.12;
+      else kat*=.77;
+    }
     p.xz=obrot(p.xz,kat);
     n.xz=obrot(n.xz,kat);
     p.y+=wDrodze?.019*abs(krok):.009*sin(t*4.+agent);
-    p.xz+=wDrodze?vec2(ruch,1.25+.15*cos(f)):vec2(agent==1.?-1.02:1.02,-.21);
+    if(panorama){
+      if(mat==16.) p.y=.004;
+      p.xz+=wDrodze?vec2(ruch*1.15,1.15+.28*cos(f)):vec2(agent==1.?-2.05:2.05,-.6);
+    }else p.xz+=wDrodze?vec2(ruch,1.25+.15*cos(f)):vec2(agent==1.?-1.02:1.02,-.21);
   }
   if(mat==8.){
     p.xz=obrot(p.xz,t*.76);
@@ -84,11 +123,10 @@ void main(){
       return;
     }
     if(panorama){
-      if(mat==10.) { gl_Position=vec4(4.,4.,4.,1.); return; }
-      p.y-=1.37;
-      p.xz=obrot(p.xz,.075+.085*u.y+.028*sin(t*.53)+.19*u.w);
-      p.yz=obrot(p.yz,.31+.17*u.w);
-      float d=1.-p.z*.068;
+      // Rzut na podłogę obserwatorium, ze zbiegiem przy oknie.
+      p.xz=obrot(p.xz,.053*u.y+.14*u.w);
+      p.yz=obrot(p.yz,.29);
+      float d=1.-p.z*.078;
       gl_Position=vec4(rzut.xy*d+p.xy*rzut.zw,-p.z*.061,d);
       return;
     }
@@ -130,6 +168,11 @@ flat in float id;
 out vec4 pixel;
 float grid(vec2 p){vec2 a=abs(fract(p)-.5)/max(fwidth(p),vec2(.001));return 1.-smoothstep(.0,.8,min(a.x,a.y));}
 void main(){
+  if(mat==17.){
+    float b=1.-smoothstep(.04,.50,length(gl_PointCoord-.5));
+    pixel=vec4(barwa,1.)*b;
+    return;
+  }
   float t=u.x;
   vec3 p=lokalnie;
   vec2 ramka=min(tex,1.-tex)/max(fwidth(tex),vec2(.00001));
@@ -228,6 +271,11 @@ void main(){
     if(mat==2.||mat==13.) c*=.84+.16*sin(tex.y*235.);
     if(mat==3.||mat==14.)c+=vec3(.62,.28,.083)*exp(-abs(abs(p.x)-2.76)*7.)*exp(-p.z*.34);
     c=pow(max(c,vec3(0.)),vec3(1.08));
+  }
+  if(mat==16.){
+    float a=1.-smoothstep(.08,.5,length(tex-.5));
+    pixel=vec4(.008,.015,.026,1.)*(.84*a);
+    return;
   }
   if(v.w>=0.&&id!=v.w)c*=.53;
   pixel=vec4(c,1.);
@@ -457,6 +505,8 @@ export function geometria(gl: WebGL2RenderingContext, nr?: number) {
       const part = a * 10,
         kurtka = [0xff842d, 0x54e7ce, 0x699cff, 0xd682ff, 0xffcc3c][(id + a * 2) % 5] ?? stal;
       const twarz = metal;
+      // Miękki cień styku pod każdą sylwetką.
+      bryla(0, 0, 0, 1.18, 0.001, 0.98, 0, 16, part + 7);
       bryla(0, 0.68, 0, 0.32, 0.43, 0.26, kurtka, 0, part + 1);
       bryla(0, 0.68, 0.14, 0.22, 0.13, 0.025, noc, 0, part + 1);
       bryla(0, 0.91, 0, 0.2, 0.11, 0.17, metal, 0, part + 1);
