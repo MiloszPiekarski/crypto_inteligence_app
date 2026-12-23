@@ -9,19 +9,22 @@ te same bity co zapis (sprawdza test bazy: skrót przeliczenia przed i po zapisi
 from __future__ import annotations
 
 import json
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import UTC, datetime
-from typing import Any, cast
+from datetime import UTC, date, datetime
+from typing import Any, LiteralString, cast
 
 import polars as pl
 import psycopg
 
+from goatcash.features._impl.exogenous import OI_DELAY_MS, SERIES, ExoPoint
 from goatcash.features._impl.store import LONG_SCHEMA, Changed, FeatureSetMismatchError
 from goatcash.features._impl.types import HOUR_MS, Pair, RefBar
 from goatcash.marketdata.api import OutboxEvent
 
 _CHUNK = 50_000
+
+_EPOCH_START_MS = 0  # bez dolnej granicy (świece od 1970)
 
 _REF_BARS = """
 SELECT r.ts, r.open, r.high, r.low, r.close, r.volume, r.ingested_at
@@ -29,7 +32,7 @@ FROM candles_ref r
 JOIN assets b ON b.asset_id = r.asset_id
 JOIN assets q ON q.asset_id = r.quote_asset_id
 WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND r.timeframe = '1h'
-  AND r.ts <= %(last_ts)s
+  AND r.ts <= %(last_ts)s AND r.ts >= %(first_ts)s
 ORDER BY r.ts
 """
 
@@ -42,7 +45,7 @@ FROM candles_ref_versions v
 JOIN assets b ON b.asset_id = v.asset_id
 JOIN assets q ON q.asset_id = v.quote_asset_id
 WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND v.timeframe = '1h'
-  AND v.ts <= %(last_ts)s AND v.version_at <= %(known_at)s
+  AND v.ts <= %(last_ts)s AND v.ts >= %(first_ts)s AND v.version_at <= %(known_at)s
 ORDER BY v.ts, v.version_at DESC
 """
 
@@ -67,6 +70,16 @@ FROM feature_values fv
 JOIN assets b ON b.asset_id = fv.asset_id
 JOIN assets q ON q.asset_id = fv.quote_asset_id
 WHERE fv.feature_set_id = %s
+ORDER BY b.symbol, q.symbol, fv.feature, fv.as_of
+"""
+
+
+_VALUES_BETWEEN = """
+SELECT b.symbol, q.symbol, fv.feature, fv.as_of, fv.data_cutoff, fv.value, fv.status
+FROM feature_values fv
+JOIN assets b ON b.asset_id = fv.asset_id
+JOIN assets q ON q.asset_id = fv.quote_asset_id
+WHERE fv.feature_set_id = %s AND fv.as_of >= %s AND fv.as_of < %s
 ORDER BY b.symbol, q.symbol, fv.feature, fv.as_of
 """
 
@@ -98,10 +111,19 @@ class PostgresRefSource:
     def ref_bars(
         self, pair: Pair, *, close_until_ms: int, known_at_ms: int | None
     ) -> Sequence[RefBar]:
+        return self.ref_bars_since(
+            pair, since_ms=_EPOCH_START_MS, close_until_ms=close_until_ms, known_at_ms=known_at_ms
+        )
+
+    def ref_bars_since(
+        self, pair: Pair, *, since_ms: int, close_until_ms: int, known_at_ms: int | None
+    ) -> Sequence[RefBar]:
+        """Świece z `since_ms ≤ ts` i `ts + 1 h ≤ close_until_ms` (indeks po `ts`)."""
         params: dict[str, object] = {
             "base": pair.base,
             "quote": pair.quote,
             "last_ts": _dt(close_until_ms - HOUR_MS),
+            "first_ts": _dt(since_ms),
         }
         if known_at_ms is None:
             rows = self._conn.execute(_REF_BARS, params).fetchall()
@@ -153,6 +175,14 @@ class PostgresFeatureStore:
         if row[1] != definition:
             raise FeatureSetMismatchError(f"{name} {version}: inna definicja niż zapisana")
         return int(row[0])
+
+    def feature_set_id(self, name: str, version: str) -> int | None:
+        """Identyfikator istniejącego zbioru (bez zapisu; eksport tylko do odczytu)."""
+        row = self._conn.execute(
+            "SELECT feature_set_id FROM feature_sets WHERE name = %s AND version = %s",
+            (name, version),
+        ).fetchone()
+        return None if row is None else int(row[0])
 
     def _load_assets(self) -> None:
         for aid, sym in self._conn.execute("SELECT asset_id, symbol FROM assets").fetchall():
@@ -209,6 +239,20 @@ class PostgresFeatureStore:
                 ],
             )
 
+    def values_between(self, feature_set_id: int, start_ms: int, end_ms: int) -> pl.DataFrame:
+        """Wartości zbioru z `as_of` w [start, end) (eksport miesięczny E5-2)."""
+        rows = self._conn.execute(
+            _VALUES_BETWEEN, (feature_set_id, _dt(start_ms), _dt(end_ms))
+        ).fetchall()
+        return pl.DataFrame(
+            [
+                (str(b), str(q), str(f), _ms(t), _ms(c), float(v), str(s))
+                for b, q, f, t, c, v, s in rows
+            ],
+            schema=LONG_SCHEMA,
+            orient="row",
+        )
+
     def values(self, feature_set_id: int) -> pl.DataFrame:
         rows = self._conn.execute(_VALUES, (feature_set_id,)).fetchall()
         return pl.DataFrame(
@@ -219,3 +263,68 @@ class PostgresFeatureStore:
             schema=LONG_SCHEMA,
             orient="row",
         )
+
+
+_DAILY = """
+SELECT v.day, v.value, v.seen_at
+FROM ext_daily_values v
+WHERE v.source = %(source)s AND v.series = %(series)s AND v.asset = ''
+ORDER BY v.day, v.seen_at
+"""
+
+_PERP = """
+SELECT i.exchange, x.ts, x.{column}, x.ingested_at
+FROM {table} x
+JOIN instruments i ON i.instrument_id = x.instrument_id
+JOIN assets b ON b.asset_id = i.base_asset_id
+JOIN assets q ON q.asset_id = i.quote_asset_id
+WHERE i.kind = 'perp' AND b.symbol = %(base)s AND q.symbol = %(quote)s
+ORDER BY i.exchange, x.ts
+"""
+
+
+class PostgresExoSource:
+    """`ExoSource` z bazy (konto worker: odczyt `ext_daily_values`, `funding_rates`,
+    `open_interest`, `instruments`, `assets`).
+
+    Wartość dzienna: każda wersja z `ext_daily_values` (pierwsza i poprawki) z chwilą
+    zobaczenia `seen_at`; dostępność według reguły publikacji serii (`DailySeries.rule`). Funding:
+    dostępny w chwili rozliczenia (`ts`); OI: godzinę po pomiarze. Chwila zobaczenia funding
+    i OI = `ingested_at`.
+    """
+
+    def __init__(self, conn: psycopg.Connection[Any]) -> None:
+        conn.autocommit = True
+        self._conn = conn
+
+    def daily(self, key: str) -> Sequence[ExoPoint]:
+        s = SERIES[key]
+        rows = self._conn.execute(_DAILY, {"source": s.source, "series": s.series}).fetchall()
+        return [
+            ExoPoint(
+                available_ms=s.available_ms(cast(date, r[0])),
+                value=float(r[1]),
+                seen_ms=_ms(cast(datetime, r[2])),
+            )
+            for r in rows
+        ]
+
+    def _perp(
+        self, pair: Pair, table: LiteralString, column: LiteralString, delay_ms: int
+    ) -> Mapping[str, Sequence[ExoPoint]]:
+        sql = _PERP.format(table=table, column=column)
+        rows = self._conn.execute(sql, {"base": pair.base, "quote": pair.quote}).fetchall()
+        out: dict[str, list[ExoPoint]] = {}
+        for exchange, ts, value, ingested in rows:
+            out.setdefault(str(exchange), []).append(
+                ExoPoint(
+                    _ms(cast(datetime, ts)) + delay_ms, float(value), _ms(cast(datetime, ingested))
+                )
+            )
+        return out
+
+    def funding(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
+        return self._perp(pair, "funding_rates", "rate", 0)
+
+    def open_interest(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
+        return self._perp(pair, "open_interest", "open_interest", OI_DELAY_MS)

@@ -8,6 +8,11 @@ Endpoint `POST /v1/backtests` (E11, PR 2) czyta dane przez `BacktestData`:
 - `assessment_points` daje oceny 24 h (`horizon = 1d`) pary z `as_of` w [since, until]
   i zapisane (`created_at`) najpóźniej w `known_until_ms`.
 
+Odtworzenie z `known_at` czyta wersje świec `candles_ref_versions` (`CANDLES_KNOWN_SQL`).
+Endpoint API nie przekazuje dziś `known_at`, więc konto `goatcash_api` nie ma SELECT na tej
+tabeli (najmniejsze uprawnienia; recenzja `docs/recenzje/produkt-06-replay-recenzja.md`):
+nadanie wraca razem z pierwszą ścieżką API, która odtwarza z `known_at`.
+
 Konto procesu api (`goatcash_api`) ma SELECT na `candles_ref` i `assessments`
 (`infra/compose/staging/ensure-api-role.sh`); sesja działa w trybie tylko do odczytu
 z limitem zapytania 5 s jak czytniki E6, E7 i E9 (lekcja E9: każdy czytnik API ma limit).
@@ -21,7 +26,10 @@ dostaje `statement_timeout` = pozostały czas (najwyżej 5 s); po przekroczeniu
 
 from __future__ import annotations
 
+import contextlib
 import math
+import os
+import socket
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -40,6 +48,7 @@ from goatcash.features.api import InMemoryRefSource, Pair, RefBar, RefCandleSour
 from goatcash.marketdata.api import HOUR_MS
 
 STATEMENT_TIMEOUT_MS = 5000
+CLIENT_MARGIN_S = 1.0  # zapas strażnika ponad limit zapytania (zgłoszenie #464)
 
 CANDLES_SQL: LiteralString = """
 SELECT r.ts, r.open, r.high, r.low, r.close, r.volume, r.ingested_at
@@ -48,8 +57,23 @@ JOIN assets b ON b.asset_id = r.asset_id
 JOIN assets q ON q.asset_id = r.quote_asset_id
 WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND r.timeframe = '1h'
   AND r.ts >= %(since)s AND r.ts <= %(last_ts)s
-  AND (%(known_at)s::timestamptz IS NULL OR r.ingested_at <= %(known_at)s::timestamptz)
 ORDER BY r.ts
+"""
+
+# Odtworzenie „jak wiedzieliśmy wtedy” (`known_at`): dla każdej świecy wersja z największą
+# chwilą zapisu ≤ `known_at` z historii `candles_ref_versions` (migracja 0024, E4-16), jak
+# w cechach (`features/_impl/pgstore.py`, `_REF_BARS_KNOWN`), plus dolna granica `since`.
+# Bieżące `candles_ref` z filtrem `ingested_at ≤ known_at` gubiło świece poprawione po
+# `known_at` (luka zamiast starej wersji) i rozjeżdżało backtest z cechami
+# (uwaga rozmowy 03, #407; rozmowa 06).
+CANDLES_KNOWN_SQL: LiteralString = """
+SELECT DISTINCT ON (v.ts) v.ts, v.open, v.high, v.low, v.close, v.volume, v.version_at
+FROM candles_ref_versions v
+JOIN assets b ON b.asset_id = v.asset_id
+JOIN assets q ON q.asset_id = v.quote_asset_id
+WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND v.timeframe = '1h'
+  AND v.ts >= %(since)s AND v.ts <= %(last_ts)s AND v.version_at <= %(known_at)s
+ORDER BY v.ts, v.version_at DESC
 """
 
 ASSESSMENTS_SQL: LiteralString = """
@@ -127,16 +151,17 @@ class _Bounded:
     def ref_bars(
         self, pair: Pair, *, close_until_ms: int, known_at_ms: int | None
     ) -> Sequence[RefBar]:
-        rows = self._data.rows(
-            CANDLES_SQL,
-            {
-                "base": pair.base,
-                "quote": pair.quote,
-                "since": _dt(self._since_ms),
-                "last_ts": _dt(close_until_ms - HOUR_MS),
-                "known_at": None if known_at_ms is None else _dt(known_at_ms),
-            },
-        )
+        params: dict[str, object] = {
+            "base": pair.base,
+            "quote": pair.quote,
+            "since": _dt(self._since_ms),
+            "last_ts": _dt(close_until_ms - HOUR_MS),
+        }
+        if known_at_ms is None:
+            rows = self._data.rows(CANDLES_SQL, params)
+        else:
+            params["known_at"] = _dt(known_at_ms)
+            rows = self._data.rows(CANDLES_KNOWN_SQL, params)
         return [
             RefBar(
                 ts_ms=_ms(r[0]),
@@ -151,12 +176,38 @@ class _Bounded:
         ]
 
 
+def _shutdown_socket(conn: psycopg.Connection[Any]) -> None:
+    """Zamyka gniazdo połączenia z innego wątku: oczekiwanie na odpowiedź serwera kończy się
+    `OperationalError` (zgłoszenie #464)."""
+    try:
+        sock = socket.socket(fileno=os.dup(conn.pgconn.socket))
+    except (OSError, psycopg.Error):
+        return
+    with contextlib.suppress(OSError), sock:
+        sock.shutdown(socket.SHUT_RDWR)
+
+
 class _Session:
     """Jedno połączenie (autocommit, tylko do odczytu, limit zapytania 5 s), zapytania
-    szeregowane blokadą, połączenie odtwarzane po zerwaniu."""
+    szeregowane blokadą, połączenie odtwarzane po zerwaniu.
 
-    def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
+    Limit po stronie klienta (zgłoszenie #464, test degradacji E15-6): `statement_timeout`
+    liczy serwer, więc przy wiszącym połączeniu (proces bazy zamrożony, TCP potwierdzane)
+    zapytanie czekałoby bez końca, trzymając blokadę i miejsce backtestu. Strażnik
+    (`threading.Timer`) po limicie zapytania + `CLIENT_MARGIN_S` zamyka gniazdo; zapytanie
+    kończy się `BacktestTimeoutError` (503), połączenie jest odtwarzane przy następnym."""
+
+    def __init__(
+        self,
+        connect: Callable[[], psycopg.Connection[Any]],
+        abort: Callable[[psycopg.Connection[Any]], None] = _shutdown_socket,
+        connect_timed: Callable[[int], psycopg.Connection[Any]] | None = None,
+    ) -> None:
         self.connect = connect
+        self.abort = abort
+        # połączenie z `connect_timeout` = pozostały czas backtestu (uwaga rozmowy 03, #465:
+        # po przerwaniu zawieszonego połączenia nowe łączyłoby się z serwerem jeszcze 5 s)
+        self.connect_timed = connect_timed
         self.conn: psycopg.Connection[Any] | None = None
         self.lock = threading.Lock()
 
@@ -172,6 +223,15 @@ class _Session:
         elif not self.lock.acquire(timeout=max(0.0, deadline - clock())):
             raise BacktestTimeoutError("backtest przekroczył limit czasu (czekanie na bazę)")
         try:
+            if self.conn is None or self.conn.closed or self.conn.broken:
+                left_s = None if deadline is None else deadline - clock()
+                if left_s is not None and left_s <= 0:
+                    raise BacktestTimeoutError("backtest przekroczył limit czasu")
+                if left_s is not None and self.connect_timed is not None:
+                    # libpq przyjmuje najmniej 2 s; całość i tak pilnuje limit poniżej
+                    self.conn = self.connect_timed(max(2, min(5, math.ceil(left_s))))
+                else:
+                    self.conn = self.connect()
             timeout_ms = STATEMENT_TIMEOUT_MS
             if deadline is not None:
                 left_ms = math.floor((deadline - clock()) * 1000)
@@ -189,6 +249,15 @@ class _Session:
             self.conn = self.connect()
         conn = self.conn
         shorter = timeout_ms < STATEMENT_TIMEOUT_MS
+        fired = threading.Event()
+
+        def watchdog() -> None:
+            fired.set()
+            self.abort(conn)
+
+        timer = threading.Timer(timeout_ms / 1000 + CLIENT_MARGIN_S, watchdog)
+        timer.daemon = True
+        timer.start()
         try:
             if shorter:
                 conn.execute(SET_TIMEOUT_SQL, (str(timeout_ms),))
@@ -203,7 +272,15 @@ class _Session:
             raise  # limit czasu zapytania: bez ponowienia
         except psycopg.OperationalError:
             self.conn = None
+            if fired.is_set():  # wiszące połączenie zamknięte przez strażnika
+                with contextlib.suppress(psycopg.Error):
+                    conn.close()
+                raise BacktestTimeoutError(
+                    "baza nie odpowiada (limit po stronie klienta)"
+                ) from None
             raise
+        finally:
+            timer.cancel()
 
     def close(self) -> None:
         with self.lock:
@@ -232,11 +309,11 @@ class PostgresBacktestData:
     def from_url(cls, url: str) -> PostgresBacktestData:
         dsn = url.replace("postgresql+psycopg://", "postgresql://", 1)
 
-        def connect() -> psycopg.Connection[Any]:
+        def connect_timed(timeout_s: int) -> psycopg.Connection[Any]:
             return psycopg.connect(
                 dsn,
                 autocommit=True,
-                connect_timeout=5,
+                connect_timeout=timeout_s,
                 # bez przygotowanych zapytań: plan zawsze dla konkretnych granic czasu, więc
                 # Timescale pomija fragmenty spoza zakresu (plan ogólny skanuje wszystkie;
                 # psycopg przygotowuje zapytanie po 5 wykonaniach; drugi audyt E11, U11)
@@ -245,7 +322,10 @@ class PostgresBacktestData:
                 f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
 
-        return cls(connect)
+        return cls(
+            lambda: connect_timed(5),
+            session=_Session(lambda: connect_timed(5), connect_timed=connect_timed),
+        )
 
     def until(self, deadline: float) -> PostgresBacktestData:
         return PostgresBacktestData(

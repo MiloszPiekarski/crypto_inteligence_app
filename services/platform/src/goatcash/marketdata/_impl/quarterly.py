@@ -13,6 +13,14 @@ Publiczne API Binance bez klucza (ccxt, metody niejawne): `fapiPublicGetExchange
 (kontrakty i chwila wygaśnięcia `deliveryDate`), `fapiPublicGetKlines` (kontrakt) i
 `publicGetKlines` (spot). Błąd jednego kontraktu nie zatrzymuje pozostałych, a błąd całego
 zadania nie zatrzymuje świec ani derywatów.
+
+S26b (audyt 21.12.2026, K1): dziennik kwartalny rozlicza wpis na świecy kończącej się w chwili
+wygaśnięcia (`ts` = wygaśnięcie − 1 h). Tej świecy nie ma już na liście notowanych kontraktów
+(Binance zmienia status, Deribit zwraca ją tylko z `expired=true`), więc źródło pamięta kontrakty
+z poprzednich godzin, a Deribit po starcie procesu pyta raz także o wygasłe. Świecę wyjścia
+pobiera po jej zamknięciu i ponawia co godzinę do skutku, najdłużej `EXIT_WINDOW_MS` (potem
+dziennik daje `void`). Cena kontraktu w świecy wyjścia to jej zamknięcie (kontrakt wygasa, oferty
+kupna już nie ma).
 """
 
 from __future__ import annotations
@@ -32,6 +40,32 @@ CONTRACT = re.compile(r"^[A-Z0-9]{2,15}USDT_[0-9]{6}$")
 DERIBIT_CONTRACT = re.compile(r"^(BTC|ETH)-[0-9]{1,2}[A-Z]{3}[0-9]{2}$")
 DERIBIT_PERIODS = ("month",)  # miesięczne i kwartalne; = `periods` w kwartalne-deribit.json
 QUARTERS = ("CURRENT_QUARTER", "NEXT_QUARTER")
+EXIT_WINDOW_MS = 48 * HOUR_MS  # = `VOID_AFTER_MS` dziennika kwartalnego (signals)
+
+Contract = tuple[str, str, int]  # waluta, kontrakt, chwila wygaśnięcia (ms)
+
+
+def exit_due(expiry_ms: int, open_ms: int, now_ms: int) -> bool:
+    """Świeca wyjścia (początek wygaśnięcie − 1 h) już zamknięta i jeszcze w oknie ponowień;
+    `open_ms` to początek ostatniej zamkniętej świecy."""
+    return expiry_ms <= open_ms + HOUR_MS and now_ms - expiry_ms < EXIT_WINDOW_MS
+
+
+class ExitMemory:
+    """Kontrakty widziane na liście giełdy i te, których świeca wyjścia jest już zapisana."""
+
+    def __init__(self) -> None:
+        self.known: dict[str, Contract] = {}
+        self.done: set[str] = set()
+
+    def merge(self, listed: Sequence[Contract], now_ms: int) -> list[Contract]:
+        for c in listed:
+            self.known[c[1]] = c
+        for name, c in list(self.known.items()):  # poza oknem ponowień: zapominamy
+            if now_ms - c[2] >= EXIT_WINDOW_MS:
+                del self.known[name]
+                self.done.discard(name)
+        return sorted(self.known.values(), key=lambda c: (c[0], c[2], c[1]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,46 +102,59 @@ class BinanceQuarterly:
     def __init__(self, futures: Call, spot: Call) -> None:
         self._futures = futures
         self._spot = spot
+        self._memory = ExitMemory()
 
-    def contracts(self, bases: Sequence[str]) -> list[tuple[str, str, int]]:
+    def contracts(self, bases: Sequence[str], now_ms: int | None = None) -> list[Contract]:
+        """Notowane kontrakty kwartalne; z `now_ms` także te wygasłe w oknie świecy wyjścia
+        (po wygaśnięciu Binance zmienia im status, a zostają na liście jakiś czas)."""
         info = self._futures("fapiPublicGetExchangeInfo", {})
-        out: list[tuple[str, str, int]] = []
+        out: list[Contract] = []
         for s in info.get("symbols", []):
-            if (
+            if not (
                 s.get("contractType") in QUARTERS
-                and s.get("status") == "TRADING"
                 and s.get("quoteAsset") == "USDT"
                 and s.get("baseAsset") in bases
                 and CONTRACT.match(str(s.get("symbol", "")))
             ):
-                out.append((str(s["baseAsset"]), str(s["symbol"]), int(s["deliveryDate"])))
+                continue
+            expiry = int(s["deliveryDate"])
+            recent = now_ms is not None and expiry <= now_ms < expiry + EXIT_WINDOW_MS
+            if s.get("status") == "TRADING" or recent:
+                out.append((str(s["baseAsset"]), str(s["symbol"]), expiry))
         return out
 
     def rows(
         self, bases: Sequence[str], now_ms: int, failed: dict[str, str] | None = None
     ) -> list[BasisRow]:
-        """Wiersze kontraktów; błąd jednego kontraktu trafia do `failed` i nie przerywa reszty
-        (niezależna recenzja S12a, D1)."""
+        """Wiersze kontraktów (ostatnia zamknięta świeca) i świece wyjścia wygasłych; błąd
+        jednego kontraktu trafia do `failed` i nie przerywa reszty (niezależna recenzja S12a,
+        D1)."""
         open_ms = now_ms // HOUR_MS * HOUR_MS - HOUR_MS  # ostatnia zamknięta świeca
-        end = str(open_ms + HOUR_MS - 1)  # okno jednej świecy (bez `limit`: ccxt Binance chce int)
-        window = {"interval": "1h", "startTime": str(open_ms), "endTime": end}
-        spot: dict[str, float | None] = {}
+        spot: dict[tuple[str, int], float | None] = {}
         out: list[BasisRow] = []
-        for base, contract, expiry in self.contracts(bases):
-            if expiry <= open_ms + HOUR_MS:
+        for base, contract, expiry in self._memory.merge(self.contracts(bases, now_ms), now_ms):
+            exit_candle = expiry <= open_ms + HOUR_MS
+            if exit_candle and not (
+                exit_due(expiry, open_ms, now_ms) and contract not in self._memory.done
+            ):
                 continue
+            ts = expiry - HOUR_MS if exit_candle else open_ms
+            # okno jednej świecy (bez `limit`: ccxt Binance chce int)
+            window = {"interval": "1h", "startTime": str(ts), "endTime": str(ts + HOUR_MS - 1)}
             try:
-                if base not in spot:
+                if (base, ts) not in spot:
                     k = self._spot("publicGetKlines", {"symbol": f"{base}USDT", **window})
-                    spot[base] = _close(k, open_ms)
+                    spot[base, ts] = _close(k, ts)
                 k = self._futures("fapiPublicGetKlines", {"symbol": contract, **window})
             except Exception as exc:
                 if failed is not None:
                     failed[contract] = f"{type(exc).__name__}: {str(exc)[:200]}"
                 continue
-            f, s = _close(k, open_ms), spot.get(base)
+            f, s = _close(k, ts), spot.get((base, ts))
             if f is not None and s is not None:
-                out.append(BasisRow(base, contract, expiry, open_ms, s, f))
+                out.append(BasisRow(base, contract, expiry, ts, s, f))
+                if exit_candle:
+                    self._memory.done.add(contract)
         return out
 
 
@@ -134,6 +181,8 @@ class DeribitQuarterly:
         self._raw = deribit
         self._spot = spot
         self._sleep = sleep
+        self._memory = ExitMemory()
+        self._seeded = False
 
     def _deribit(self, method: str, params: dict[str, str]) -> Any:
         """Wywołanie Deribit z ponowieniem po limicie tempa (2, 4, 8 s); inne błędy od razu."""
@@ -147,15 +196,16 @@ class DeribitQuarterly:
         raise AssertionError("nieosiągalne")  # pragma: no cover
 
     def contracts(
-        self, bases: Sequence[str], failed: dict[str, str] | None = None
-    ) -> list[tuple[str, str, int]]:
-        """Kontrakty walut z `bases`; błąd listy jednej waluty nie wyłącza drugiej (recenzja D7)."""
-        out: list[tuple[str, str, int]] = []
+        self, bases: Sequence[str], failed: dict[str, str] | None = None, *, expired: bool = False
+    ) -> list[Contract]:
+        """Kontrakty walut z `bases`; błąd listy jednej waluty nie wyłącza drugiej (recenzja D7).
+        `expired=True`: kontrakty już wygasłe (bez warunku `is_active`)."""
+        out: list[Contract] = []
         for base in bases:
             try:
                 res = self._deribit(
                     "publicGetGetInstruments",
-                    {"currency": base, "kind": "future", "expired": "false"},
+                    {"currency": base, "kind": "future", "expired": "true" if expired else "false"},
                 )
             except Exception as exc:
                 if failed is not None:
@@ -165,7 +215,7 @@ class DeribitQuarterly:
                 name = str(x.get("instrument_name", ""))
                 if (
                     x.get("settlement_period") in DERIBIT_PERIODS
-                    and x.get("is_active", True)
+                    and (expired or x.get("is_active", True))
                     and x.get("instrument_type", "reversed") == "reversed"  # odwrotny (recenzja D5)
                     and x.get("settlement_currency", base) == base
                     and name.startswith(f"{base}-")
@@ -174,31 +224,52 @@ class DeribitQuarterly:
                     out.append((base, name, int(x["expiration_timestamp"])))
         return out
 
+    def _listed(
+        self, bases: Sequence[str], now_ms: int, failed: dict[str, str] | None
+    ) -> list[Contract]:
+        """Notowane kontrakty; po starcie procesu raz także wygasłe w oknie świecy wyjścia (pamięć
+        z poprzednich godzin przepadła z restartem)."""
+        listed = self.contracts(bases, failed)
+        if not self._seeded:
+            errors: dict[str, str] = {}
+            gone = self.contracts(bases, errors, expired=True)
+            listed += [c for c in gone if c[2] <= now_ms < c[2] + EXIT_WINDOW_MS]
+            self._seeded = not errors  # po błędzie pytamy znów w następnej godzinie
+            if failed is not None:
+                failed.update(errors)
+        return listed
+
     def rows(
         self, bases: Sequence[str], now_ms: int, failed: dict[str, str] | None = None
     ) -> list[BasisRow]:
         open_ms = now_ms // HOUR_MS * HOUR_MS - HOUR_MS  # ostatnia zamknięta świeca
-        window = {
-            "interval": "1h",
-            "startTime": str(open_ms),
-            "endTime": str(open_ms + HOUR_MS - 1),
-        }
-        spot: dict[str, float | None] = {}
+        spot: dict[tuple[str, int], float | None] = {}
         out: list[BasisRow] = []
-        for base, contract, expiry in self.contracts(bases, failed):
-            if expiry <= open_ms + HOUR_MS:
+        listed = self._listed(bases, now_ms, failed)
+        for base, contract, expiry in self._memory.merge(listed, now_ms):
+            exit_candle = expiry <= open_ms + HOUR_MS
+            if exit_candle and not (
+                exit_due(expiry, open_ms, now_ms) and contract not in self._memory.done
+            ):
                 continue
+            ts = expiry - HOUR_MS if exit_candle else open_ms
+            window = {"interval": "1h", "startTime": str(ts), "endTime": str(ts + HOUR_MS - 1)}
             try:
-                if base not in spot:
+                if (base, ts) not in spot:
                     k = self._spot("publicGetKlines", {"symbol": f"{base}USDT", **window})
-                    spot[base] = _close(k, open_ms)
-                ticker = self._deribit("publicGetTicker", {"instrument_name": contract})
+                    spot[base, ts] = _close(k, ts)
+                # wygasły kontrakt nie ma już oferty kupna: w świecy wyjścia samo zamknięcie
+                ticker = (
+                    None
+                    if exit_candle
+                    else self._deribit("publicGetTicker", {"instrument_name": contract})
+                )
                 chart = self._deribit(
                     "publicGetGetTradingviewChartData",
                     {
                         "instrument_name": contract,
-                        "start_timestamp": str(open_ms),
-                        "end_timestamp": str(open_ms + HOUR_MS - 1),
+                        "start_timestamp": str(ts),
+                        "end_timestamp": str(ts + HOUR_MS - 1),
                         "resolution": "60",
                     },
                 )
@@ -206,11 +277,17 @@ class DeribitQuarterly:
                 if failed is not None:
                     failed[contract] = f"{type(exc).__name__}: {str(exc)[:200]}"
                 continue
-            f, s, bid = deribit_close(chart, open_ms), spot.get(base), _bid(ticker)
+            f, s = deribit_close(chart, ts), spot.get((base, ts))
+            if exit_candle:
+                if f is not None and s is not None:
+                    out.append(BasisRow(base, contract, expiry, ts, s, f))
+                    self._memory.done.add(contract)
+                continue
+            bid = _bid(ticker)
             if f is not None and s is not None and bid is not None:
                 # ostrożniej z dwóch (recenzja W1): ostatnia transakcja świecy może być stara,
                 # a krótką nogę sprzedasz najwyżej po bieżącej ofercie kupna
-                out.append(BasisRow(base, contract, expiry, open_ms, s, min(f, bid)))
+                out.append(BasisRow(base, contract, expiry, ts, s, min(f, bid)))
         return out
 
 

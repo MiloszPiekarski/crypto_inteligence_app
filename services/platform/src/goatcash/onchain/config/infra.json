@@ -1,0 +1,6 @@
+{
+  "note": "Adresy infrastruktury wyłączane z posiadaczy (karta E18, pkt 2: bez krzywej, pul, lockerów i adresów spalania). Krzywa i pula są wyliczane albo odczytywane dla każdego tokenu; tu tylko adresy stałe. Listę lockerów i giełd uzupełniamy przy porównaniu z eksploratorem (G18).",
+  "burn": ["1nc1nerator11111111111111111111111111111111"],
+  "lockers": [],
+  "funding_hubs": []
+}

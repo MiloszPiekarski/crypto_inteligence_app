@@ -35,12 +35,15 @@ from redis.backoff import NoBackoff
 from redis.retry import Retry
 
 from goatcash.agents.api import AnalysisReader, PostgresAnalysisReader
+from goatcash.alerts.api import AlertUserStore
 from goatcash.backtest.api import BacktestData, PostgresBacktestData
 from goatcash.common.api import package_version
 from goatcash.fusion.api import AssessmentReader, PostgresAssessmentReader
 from goatcash.http_api import (
     account,
     admin,
+    admin_dq,
+    alerts,
     analysis,
     backtests,
     brain,
@@ -50,9 +53,11 @@ from goatcash.http_api import (
     generator,
     limits,
     market,
+    onchain,
     readlimit,
     security,
     signals,
+    stream_ws,
     volatility,
 )
 from goatcash.http_api.narrative import NarrativeReader
@@ -269,6 +274,9 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     quarterly_reader: QuarterlyReader | None = None,
     funding_reader: FundingReader | None = None,
     brain_status_dir: Path | None = None,
+    alert_users: AlertUserStore | None = None,
+    app_origin: str | None = None,
+    dq_reader: admin_dq.DqReader | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -300,6 +308,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             app.state.quarterly,
             app.state.funding,
             getattr(app.state, "funding_service", None),
+            app.state.alert_users,
         ):
             close = getattr(state, "close", None)
             if callable(close):
@@ -326,7 +335,9 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             {"name": "chat", "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)"},
             {"name": "signals", "description": "Sygnały transakcyjne i ich dziennik (E19a)"},
             {"name": "brain", "description": "Mózg AI: dane zbierane na żywo (E20a, krok M1)"},
+            {"name": "onchain", "description": "Skaner tokenów Solana: ocena ryzyka 0–100 (E18)"},
             {"name": "admin", "description": "Panel administratora: konta i audyt (E6)"},
+            {"name": "alerts", "description": "Alerty użytkowników i kanały powiadomień (E13)"},
         ],
         docs_url=None,
         redoc_url=None,
@@ -377,6 +388,12 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         accounts=accounts,
         ratelimit=ratelimit,
     )
+    # Alerty E13: atrapa w testach; w procesie api z env (konto goatcash_users) jak konta.
+    app.state.alert_users = (
+        alert_users
+        if alert_users is not None
+        else (alerts.alert_users_from_env() if reader is None else None)
+    )
     # Czat (G10p): atrapa w testach; w procesie api z env tylko z bazą (jak konta).
     app.state.chat = (
         chat_agent if chat_agent is not None else (chat.chat_from_env() if reader is None else None)
@@ -396,8 +413,14 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(generator.router)
     v1.include_router(signals.router)
     v1.include_router(volatility.router)
+    v1.include_router(onchain.router)
     v1.include_router(brain.router)
     v1.include_router(admin.router)
+    v1.include_router(alerts.router)
+    v1.include_router(stream_ws.router)
+    # podgląd DQ w panelu administratora (karta E6 pkt 9; baza rynkowa jak `reader`)
+    app.state.dq_reader = dq_reader if dq_reader is not None else admin_dq.dq_from_env()
+    stream_ws.install(app.state)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.
@@ -407,7 +430,9 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     # Limit odczytu przed cache (odpowiedź z cache też liczona) i wewnątrz nagłówków
     # bezpieczeństwa i CORS (429 dostaje je tak samo); pełny E6, rozmowa 02.
     app.add_middleware(readlimit.ReadLimit)
-    security.install(app)
+    # parametr (testy) przechodzi tę samą walidację co zmienna (recenzja R3)
+    origin = security.app_origin(app_origin) if app_origin else security.app_origin_from_env()
+    security.install(app, origin)
 
     def openapi() -> dict[str, Any]:
         if app.openapi_schema is None:
