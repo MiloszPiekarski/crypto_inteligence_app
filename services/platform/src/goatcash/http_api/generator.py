@@ -74,7 +74,7 @@ def _asset_ids(store: Reader) -> dict[str, str]:
     "/strategy-drafts",
     summary="Generator strategii (podgląd konfiguracji backtestu)",
     operation_id="draftStrategy",
-    responses=responses(400, 401, 403, 422, 429, 503),
+    responses=responses(400, 401, 403, 413, 422, 429, 503),
     dependencies=[Depends(limited("generator", login=True))],
 )
 def draft_strategy(
