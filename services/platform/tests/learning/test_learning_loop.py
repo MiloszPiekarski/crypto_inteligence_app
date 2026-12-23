@@ -472,3 +472,22 @@ def test_learning_contract_covers_every_package() -> None:
     packages = {p.name for p in src.iterdir() if (p / "__init__.py").exists()}
     expected = {f"goatcash.{p}" for p in packages - ALLOWED_FOR_LEARNING} | {"goatcash_executor"}
     assert set(c["forbidden_modules"]) == expected
+    # Recenzja U2: każdy nowy wyjątek w grafie to świadoma zmiana tego testu.
+    assert set(c.get("ignore_imports", [])) == {
+        "goatcash.backtest._impl.baselines -> goatcash.bot_core.api",
+        "goatcash.backtest._impl.lab -> goatcash.bot_core.api",
+        "goatcash.backtest._impl.minute_engine -> goatcash.bot_core.api",
+        "goatcash.backtest._impl.sources -> goatcash.bot_core.api",
+        "goatcash.backtest._impl.sources -> goatcash.stream.api",
+    }
+    # Recenzja U1: zaplecze za wyjątkami (stream, bot_core) ma te same zakazy zapisu.
+    (back,) = [
+        c
+        for c in cfg["tool"]["importlinter"]["contracts"]
+        if c["name"] == "zaplecze learning (stream, bot_core) bez zapisu"
+    ]
+    assert back["allow_indirect_imports"] is False
+    assert set(back["source_modules"]) == {"goatcash.stream", "goatcash.bot_core"}
+    assert set(back["forbidden_modules"]) == (
+        expected - {"goatcash.stream", "goatcash.bot_core"}
+    ) | {"goatcash.learning"}
