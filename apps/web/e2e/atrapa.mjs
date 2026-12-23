@@ -32,6 +32,8 @@ export const SCENARIUSZE = [
   // funkcje AI i konto (E12c, G12p2): limit wyczerpany (429) i model niedostępny
   "ai-limit",
   "ai-niedostepne",
+  // czat z włączoną pamięcią rozmów: token `context` w odpowiedzi (kontrakt rozmowy 05, #478)
+  "czat-pamiec",
   // usunięcie konta przy nieświeżej sesji: zegar atrapy 25 h po `sat` (403 jak w API;
   // recenzja logowania panelu, F10)
   "konto-niesweze",
@@ -481,8 +483,20 @@ const LIMIT = {
   },
 };
 
-function czat(pytanie) {
+// Scenariusz „czat-pamiec”: API z włączoną pamięcią rozmów (kontrakt rozmowy 05, PR #478).
+// Token n-tej tury ma kształt z kontraktu; odpowiedź mówi, jaki token przyszedł z pytaniem.
+const MAC = "m".repeat(43);
+function czatZPamiecia(kontekst) {
+  const tura = /^tura(\d+)\./.exec(kontekst ?? "");
+  const n = tura ? Number(tura[1]) + 1 : 1;
+  const wzor = plik("chat-answered");
+  const przyszlo = typeof kontekst === "string" ? kontekst : "brak";
+  return { ...wzor, answer: `${wzor.answer} [pamięć: ${przyszlo}]`, context: `tura${n}.${MAC}` };
+}
+
+function czat(pytanie, kontekst) {
   if (scenariusz === "ai-niedostepne") return plik("chat-unavailable");
+  if (scenariusz === "czat-pamiec") return czatZPamiecia(kontekst);
   const p = pytanie ?? "";
   if (/porad|kupi|sprzeda/i.test(p)) return plik("chat-declined");
   // pojęcia ze świata kryptowalut: odpowiedź z wiedzy ogólnej (source "general")
@@ -846,7 +860,8 @@ async function trasaKonta(metoda, s, cialo, naglowki, url) {
     return { status: 204, cialo: null };
   }
   if (scenariusz === "ai-limit") return LIMIT;
-  if (s === "/v1/chat" && metoda === "POST") return { status: 200, cialo: czat(cialo?.question) };
+  if (s === "/v1/chat" && metoda === "POST")
+    return { status: 200, cialo: czat(cialo?.question, cialo?.context) };
   if (s === "/v1/strategy-drafts" && metoda === "POST")
     return { status: 200, cialo: szkic(cialo?.sentence) };
   return NIE_MA;

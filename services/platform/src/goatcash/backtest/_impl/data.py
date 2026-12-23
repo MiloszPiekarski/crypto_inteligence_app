@@ -28,8 +28,6 @@ from __future__ import annotations
 
 import contextlib
 import math
-import os
-import socket
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -44,6 +42,7 @@ from goatcash.backtest._impl.engine import (
     BacktestTimeoutError,
     InMemoryAssessmentSource,
 )
+from goatcash.common.api import shutdown_socket
 from goatcash.features.api import InMemoryRefSource, Pair, RefBar, RefCandleSource
 from goatcash.marketdata.api import HOUR_MS
 
@@ -178,13 +177,8 @@ class _Bounded:
 
 def _shutdown_socket(conn: psycopg.Connection[Any]) -> None:
     """Zamyka gniazdo połączenia z innego wątku: oczekiwanie na odpowiedź serwera kończy się
-    `OperationalError` (zgłoszenie #464)."""
-    try:
-        sock = socket.socket(fileno=os.dup(conn.pgconn.socket))
-    except (OSError, psycopg.Error):
-        return
-    with contextlib.suppress(OSError), sock:
-        sock.shutdown(socket.SHUT_RDWR)
+    `OperationalError` (zgłoszenie #464; wspólne z odczytem rynku w `goatcash.common.api`)."""
+    shutdown_socket(conn)
 
 
 class _Session:
