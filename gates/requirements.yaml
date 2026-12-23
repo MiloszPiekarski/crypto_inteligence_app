@@ -86,9 +86,9 @@
 # Drugi wyjątek (ADR-0014, decyzja D1, zgoda właściciela 23.12.2026 „Zaczynaj oba”): krok M4
 # (strażnik ryzyka, mózg na żywo, dziennik) nie czeka na G20c, bo G20c wymaga jednorazowej próby
 # na zamrożonym okresie, a tej nie ma bez kandydata z przewagą (M56). E21a ma wpis przejściowy
-# [G19a] w obu mapach i wraca do [G20c] po jej dowodzie. Karty A/B nadal tylko dla rodziny
-# z dowodem G20c: pilnuje tego pusta lista PROVEN_FAMILIES (goatcash/brain/_impl/proven.py)
-# i jej test. Zaliczenie G21a nadal po G20c (test kolejności dowodów). E21b i E21c bez zmian.
+# [G19a] w obu mapach i wraca do [G20c] po jej dowodzie. Klasa A/B nadal tylko dla rodziny po
+# części ekonomicznej G20c: pilnuje tego decide_class z pustą listą PROVEN_FAMILIES
+# (goatcash/brain/_impl/proven.py) i test_proven.py. Zaliczenie G21a nadal po G20c (test kolejności dowodów). E21b i E21c bez zmian.
 # Krok M7 (bot) to E14b i E14c: ich zależności w tej mapie (G14a, G3; G14b, G15)
 # uzgadnia rozmowa Mózgu AI przed M7 (docs/produkt/inwentaryzacja.md, E14).
 sciezka: produkt

@@ -218,7 +218,8 @@ Część **techniczna** (komponenty, szum, brak zaglądania w przyszłość, rap
 niezależnie od wyniku) zalicza bramkę i odblokowuje M4–M5: strażnik ryzyka, dziennik
 i panel mają wartość także bez przewagi. Część **ekonomiczna** (zamrożony okres) decyduje
 osobno o każdej rodzinie setupów: tylko rodzina, która ją przeszła, wydaje karty A/B, a M6
-(paper) i M7 (bot) startują dopiero, gdy przeszła ją co najmniej jedna rodzina. Zasada
+(paper) i M7 (bot) startują dopiero, gdy przeszła ją co najmniej jedna rodzina (wyjątek: wirtualny
+portfel w trybie cienia bez kart A/B, ADR-0014 D2). Zasada
 specyfikacji „brak przewagi oznacza brak transakcji” zostaje w całości.
 
 ### Zasady testów mózgu

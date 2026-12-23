@@ -32,7 +32,7 @@ osłabieniem kontroli bramek, więc asystent nie wprowadził go sam, tylko zapyt
 
 | Nr  | Decyzja                                                                                                                                                   | Rekomendacja asystenta                                                                         | Co się nie zmienia                                                                                                           |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| D1  | M4 (strażnik, mózg na żywo, dziennik) rusza bez czekania na G20c: `E21a` dostaje wpis przejściowy [G19a] jak E20b i E20c (M51), z niezależnym recenzentem | **tak**: strażnik chroni przed stratą także bez przewagi, a zamrożony okres zostaje nietknięty | zaliczenie G21a nadal po G20c; karty A i B tylko dla rodziny z dowodem                                                       |
+| D1  | M4 (strażnik, mózg na żywo, dziennik) rusza bez czekania na G20c: `E21a` dostaje wpis przejściowy [G19a] jak E20b i E20c (M51), z niezależnym recenzentem | **tak**: strażnik chroni przed stratą także bez przewagi, a zamrożony okres zostaje nietknięty | zaliczenie G21a nadal po G20c; karty A i B tylko dla rodziny po części ekonomicznej G20c                                     |
 | D2  | Biurko papierowe w trybie cienia (BA4) rusza po M4, przed dowodem przewagi                                                                                | **tak**: to jedyny sposób, żeby cała maszyna ze zdjęć działała na żywo i była mierzona         | bez „kup / sprzedaj”, bez klas A i B; wynik nie liczy się do G21c; prawdziwe pieniądze dopiero po G21c i decyzji właściciela |
 
 Koszt obu decyzji: 0 (obecny serwer i darmowe dane; obciążenie procesora mierzone przed
@@ -52,14 +52,24 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   ze specyfikacji.
 
 - **BA-5:** kolejność bramek przestaje sama chronić przed kartą A/B bez dowodu, więc robi to
-  kod: `PROVEN_FAMILIES` w `goatcash.brain` jest puste, dopóki nie ma `G20c.passed.json` (test),
-  a silnik decyzji daje klasę A albo B tylko rodzinie z tej listy.
-- **BA-6:** kod BA4 idzie pod etykietą `E21a` (D2). Wpisy `E21b`, `E21c` i `E14a–c` zostają pełne.
+  kod: `decide_class` w `goatcash.brain` daje klasę A albo B tylko rodzinie z `PROVEN_FAMILIES`.
+  Lista jest pusta, a test wiąże ją z dodatnim wynikiem części **ekonomicznej** G20c
+  (`docs/gates/G20c-rodziny.json`); sam `G20c.passed.json` to część techniczna i nie wystarcza.
+  Każda zmiana listy wymaga niezależnego recenzenta. Silnik decyzji (BA2) ma brać klasę tylko
+  stąd, a karta i dziennik mają odrzucać A/B dla rodziny spoza listy.
+- **BA-6:** kod BA4 idzie pod etykietą `E21a`. Dotyczy to tylko wirtualnego portfela w trybie
+  cienia, bez klas A i B. Pod `E14a` i M6 (`E21c`) zostają: tryb Paper z kartami A/B, G14a i G21c;
+  pod `E14b` i `E14c` testnet i prawdziwe pieniądze. Wpisy `E21b`, `E21c` i `E14a–c` bez zmian.
+- **BA-7 (wykładnia zgody):** właściciel odpowiadał na pytanie o strażnika i biurko. Asystent
+  rozumie D1 jako cały krok M4 (także reżim, silnik decyzji i dziennik), bo biurko bez nich nie
+  działa. Właściciel może to zawęzić.
 
 ## Skutki
 
 - Pierwszy PR zmienia wpis bramki (niezależny recenzent, symulacja `gate_guard` dla otwartych
   PR-ów), drugi to strażnik (BA1).
+- BA6 i BA8 (`E21b`) nadal czekają: `E21b` → G21a → G20c, a G20c na kandydata z przewagą (M56).
+  Wyjątek ich nie obejmuje; jeśli będą następne w kolejce, asystent zapyta właściciela osobno.
 - Ryzyko D2: ktoś weźmie wynik wirtualny za obietnicę. Ogranicza je podpis przy każdej
   liczbie i brak sygnałów z trybu cienia.
 
