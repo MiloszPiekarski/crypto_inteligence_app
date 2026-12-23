@@ -10,7 +10,7 @@ import { opisLimitu } from "@/components/Czat";
 import { StanLadowania } from "@/components/Stany";
 import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
-import { MAKS_ZDANIA } from "@/lib/ai";
+import { MAKS_ZDANIA, opisOkresuPominietego } from "@/lib/ai";
 import { dzienDanych, liczba, procent } from "@/lib/format";
 import { NAZWA_STRATEGII } from "@/lib/laboratorium";
 import type { Asset, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
@@ -20,6 +20,7 @@ export const POLA: Record<string, string> = {
   asset_id: "aktywo",
   start: "początek okresu",
   end: "koniec okresu",
+  period: "okres",
   initial_capital: "kapitał początkowy",
   "strategy.fast": "szybka EMA",
   "strategy.slow": "wolna EMA",
@@ -94,6 +95,11 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
       {szkic.defaults.length > 0 ? (
         <p className="drugorzedny" data-testid="wartosci-domyslne">
           Wartości domyślne (opis ich nie podaje): {szkic.defaults.map(etykietaPola).join(", ")}.
+        </p>
+      ) : null}
+      {szkic.period_skipped ? (
+        <p className="drugorzedny" data-testid="okres-pominiety">
+          {opisOkresuPominietego(szkic.period_skipped)}
         </p>
       ) : null}
       <p className="drugorzedny">{szkic.note}</p>
