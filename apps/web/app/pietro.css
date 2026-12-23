@@ -434,3 +434,327 @@
     gap: 10px;
   }
 }
+
+/* Tafle nad jedną wstęgą światła, na wszystkich trasach. */
+body:has(> main .kino),
+.kino.kino {
+  --kino-tlo: #16243a;
+  --kolor-tlo: #16243a;
+  --pulpit: #1a2a43;
+  --panel: #1c2a40e8;
+  --kino-szklo: #1a283fea;
+  --kino-szklo-mocne: #101c30;
+  --kolor-powierzchnia: #192942;
+  --linia: #ccdfff38;
+  --kolor-obramowanie: #647a97;
+  --kino-tekst-2: #d2dceb;
+  --lod: #97e5ff;
+  --swit: #79e4ff;
+  --kolor-fokus: #a8eaff;
+  background-color: var(--kino-tlo);
+}
+.kino.kino .kino-tla {
+  background:
+    radial-gradient(ellipse at 8% 26%, #25566f, transparent 49%),
+    radial-gradient(ellipse at 94% 71%, #4b447c, transparent 47%),
+    linear-gradient(135deg, #26344e, #13253d 59%, #253e58);
+}
+.kino.kino .kino-tla::after,
+.kino.kino:has(.kino-start) .kino-tla::after,
+.kino .kino-tla .kino-winieta {
+  background: none;
+}
+.kino .kino-tla .kino-tlo {
+  visibility: hidden;
+}
+.swiatlo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.64;
+  mix-blend-mode: screen;
+}
+.kino .kino-naglowek,
+.kino:has(.kino-start) .kino-naglowek,
+body:has(> main .kino) > .baner-porady {
+  background: #111b2dee;
+  border-color: #bedbff26;
+}
+.kino.kino
+  .kino-naglowek
+  :is(
+    .kino-menu,
+    .kino-animacje .przycisk,
+    .kino-konto,
+    .kino-szukaj input,
+    .kino-szukaj .kino-przycisk,
+    .kino-podpowiedzi
+  ) {
+  background: #203049;
+  border-color: #d2ebff36;
+}
+.kino.kino .kino-naglowek .kino-nawigacja a[aria-current="page"] {
+  background: #95ddff17;
+  border-color: var(--lod);
+}
+.kino.kino .kino-naglowek .kino-nawigacja a[aria-current="page"] svg {
+  color: var(--lod);
+}
+.kino.kino .kino-start .kino-start__hero {
+  isolation: isolate;
+}
+.kino.kino .kino-start .kino-start__hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto -2px 50%;
+  width: 100vw;
+  translate: -50%;
+  background: linear-gradient(#090706 0 75%, #0c1423eb 90%, transparent);
+  pointer-events: none;
+  z-index: -2;
+}
+.kino.kino .kino-stopka {
+  background: #0e1a2bd9;
+}
+.kino.kino
+  .kino-tresc
+  :is(
+    .kino-panel,
+    .wynik-karta,
+    .wynik-notowanie > div,
+    .liczniki > div,
+    .liczniki a,
+    .miara-modeli,
+    .karta,
+    .mapa-zmian,
+    .spis,
+    .kino-stat,
+    .kino-start__produkt,
+    .kino-start__krok,
+    .wynik-sygnaly > li,
+    [data-testid="lista-newsow"] > li,
+    [aria-labelledby="metody-tytul"] .akapity > div
+  ) {
+  background: linear-gradient(126deg, #243852ea, #111e33ed 76%);
+  border-color: #c1e4ff36;
+  color: #e4edf6;
+  box-shadow:
+    inset 0 1px #e1f6ff17,
+    0 14px 34px #06112626;
+}
+.kino.kino
+  .kino-tresc
+  .kino-panel
+  :is(
+    .karta,
+    .kino-stat,
+    details.objasnienia,
+    .wynik-dziennika p,
+    [data-testid="karta-sygnalu"],
+    .poziomy > div,
+    .wynik-karta
+  ) {
+  background: #a8cfff0c;
+  border-color: #cadfff25;
+}
+.kino.kino
+  .kino-tresc
+  :is(
+    .wynik-karta > div,
+    .wynik-notowanie > div,
+    .kino-drugorzedny,
+    .kino-panel .drugorzedny,
+    .kino-lead,
+    .kino-stat__etykieta
+  ) {
+  color: #d9e4f3;
+}
+.kino.kino .kino-tresc :is(.kino-kicker, .kino-h1, .kino-lead, .kino-drugorzedny) {
+  text-shadow: 0 2px 12px #061227aa;
+}
+.kino.kino .kino-tresc .wynik-karta > strong svg {
+  background: #82ddff17;
+}
+.kino.kino .kino-tresc table thead th {
+  background: #1b3048;
+  color: #e0eaff;
+}
+.kino.kino
+  .kino-tresc:not(.kino-start)
+  :is(.przycisk, .kino-przycisk):not(.przycisk--niebezpieczny) {
+  background: #243a54;
+  border-color: #cfebff47;
+  color: #f5f9ff;
+}
+.kino.kino
+  .kino-tresc:not(.kino-start)
+  .przycisk:is(
+    .przycisk--glowny,
+    [aria-current="true"],
+    [aria-pressed="true"],
+    [aria-current="page"]
+  ) {
+  background: linear-gradient(110deg, #a5edff, #bbbfff);
+  color: #0b1c2c;
+}
+.kino
+  .kino-tresc
+  .kino-panel
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+  background-color: #0c1c30;
+  color: #f5f8ff;
+  border-color: #67819a;
+}
+.kino [data-sekcja="admin"] h3 {
+  scroll-margin-top: 180px;
+}
+.kino [data-widok="konto"] form .przycisk[type="submit"] {
+  min-width: 48px;
+  min-height: 48px;
+  position: relative;
+  scroll-margin-block: 180px 110px;
+}
+.kino [data-widok="konto"] form[aria-label="Połączenie z Google"] {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+  scroll-margin-block: 180px 110px;
+}
+.kino [data-widok="konto"] form[aria-label="Połączenie z Google"] > *:not(button) {
+  width: 100%;
+}
+.kino [data-widok] .kino-tytul .sala {
+  background:
+    radial-gradient(
+      ellipse 49% 88% at 50% 97%,
+      color-mix(in srgb, var(--barwa-sali) 30%, transparent),
+      transparent 83%
+    ),
+    linear-gradient(120deg, #19335275, #0d1a2deb 52%, #142b4666);
+  border: 1px solid #abd6ff42;
+  box-shadow:
+    inset 0 1px #b6ebff1a,
+    0 22px 52px #04102a45;
+}
+.kino [data-widok] .sala .sala-okno {
+  height: clamp(315px, min(39vw, 46svh), 540px);
+}
+.kino [data-widok] .sala-okno::before {
+  content: "";
+  position: absolute;
+  inset: -42% 0;
+  pointer-events: none;
+  background: repeating-radial-gradient(
+    ellipse 32% 51% at center,
+    transparent 0 88%,
+    color-mix(in srgb, var(--barwa-sali) 28%, transparent) 88.15% 88.35%,
+    transparent 88.5% 100%
+  );
+  mask-image: linear-gradient(transparent 20%, black 48%, transparent 83%);
+}
+.kino [data-widok] .sala::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 37%,
+    #adeaff11 45%,
+    #e4fdff70 50%,
+    transparent 55%
+  );
+  mix-blend-mode: screen;
+}
+.kino [data-widok] .sala-okno [data-sala]:has(canvas:not([hidden])) {
+  mask-image: none;
+}
+.kino [data-widok] .sala-podpis {
+  background: #0a182be0;
+  border: 1px solid #ffffff24;
+  padding: 10px 13px;
+  border-radius: 12px;
+}
+.gwiazdy .iskry {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.gwiazdy[data-gpu] .iskry {
+  display: none;
+}
+@media (max-width: 740px) {
+  .kino [data-widok] .sala .sala-okno {
+    height: clamp(286px, 88vw, 392px);
+  }
+  .kino [data-widok] .sala-podpis {
+    padding: 5px 9px;
+  }
+  .swiatlo {
+    opacity: 0.51;
+  }
+}
+
+/* Pasek sekcji konta musi zmieścić się pod dwurzędowym nagłówkiem również
+   po zmianie strony w tabeli administratora. */
+.kino [data-stan="zalogowany"] nav[aria-label="Sekcje konta"] a.przycisk {
+  min-height: 44px;
+  scroll-margin-block: 180px 90px;
+}
+@media (min-width: 1180px) {
+  .kino [data-stan="zalogowany"] nav[aria-label="Sekcje konta"] {
+    top: 172px;
+    max-height: calc(100dvh - 192px);
+    overflow-y: auto;
+    padding-block: 6px;
+  }
+}
+@media (min-width: 1180px) and (max-height: 620px) {
+  .kino [data-stan="zalogowany"] nav[aria-label="Sekcje konta"] {
+    position: static;
+    max-height: none;
+  }
+}
+
+.kino.kino :is([data-widok="konto"], [data-widok="alerty"]) nav.rzad[aria-label] {
+  background: #101d31d6;
+}
+
+/* Wnętrze wypełnia ekran niezależnie od szerokości kolumny z wynikami. */
+.kino.kino [data-widok] .kino-tytul .sala {
+  width: var(--ekran, 100%);
+  margin-left: var(--poczatek, 0);
+  justify-self: start;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #0f1520;
+  margin-bottom: clamp(16px, 2vw, 36px);
+}
+.kino.kino [data-widok] .sala .sala-okno {
+  height: clamp(380px, min(40vw, 55svh), 710px);
+}
+.kino.kino [data-widok] .sala .sala-okno [data-sala]:has(canvas:not([hidden])) {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mask-image: none;
+}
+.kino.kino [data-widok] .sala :is(.do-tresci, .sala-podpis, .sala-etykieta) {
+  background: #0c131ee3;
+  border: 1px solid #fff3;
+}
+.kino.kino [data-widok] .sala .sala-okno::before,
+.kino.kino [data-widok] .sala::before {
+  content: none;
+}
+@media (max-width: 740px) {
+  .kino.kino [data-widok] .sala .sala-okno {
+    height: clamp(310px, 90vw, 420px);
+  }
+}

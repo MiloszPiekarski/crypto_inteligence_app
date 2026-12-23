@@ -66,6 +66,7 @@ import {
 import { type Napisy, wstaw } from "@/lib/napisy";
 import { Ikona } from "./Ikona";
 import { Plan } from "./Plan";
+import { Swiatlo } from "./Swiatlo";
 
 /**
  * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
@@ -184,9 +185,15 @@ function liczbaCzastek(szer: number): number {
 }
 
 /** Ruch ograniczony: przełącznik „Animacje” ma pierwszeństwo przed ustawieniem systemu. */
+function odczytajAnimacje() {
+  try {
+    return window.localStorage.getItem(KLUCZ_ANIMACJI);
+  } catch {
+    return null;
+  }
+}
 function trybSpokojny(): boolean {
-  const wybor =
-    document.documentElement.dataset.animacje ?? window.localStorage.getItem(KLUCZ_ANIMACJI);
+  const wybor = document.documentElement.dataset.animacje ?? odczytajAnimacje();
   if (wybor === "wyl") return true;
   if (wybor === "wl") return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -245,6 +252,13 @@ export function Scena({
   const klikniety = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (laduje || !klikniety.current) return;
+    // Po skróceniu listy wyników stara pozycja przewijania może wypaść za końcem strony.
+    const id = klikniety.current.dataset.poczatekListy;
+    if (id) {
+      const tytul = document.getElementById(id);
+      tytul?.focus({ preventScroll: true });
+      tytul?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
     klikniety.current.removeAttribute("aria-busy");
     klikniety.current = null;
   }, [laduje]);
@@ -1362,6 +1376,7 @@ export function Scena({
             ></div>
           ))}
           <div className="kino-winieta" />
+          <Swiatlo />
         </div>
         {/* płótno to dekoracja i obraz danych dostępnych też w tekście; czytnik ekranu go pomija */}
         <div aria-hidden="true">

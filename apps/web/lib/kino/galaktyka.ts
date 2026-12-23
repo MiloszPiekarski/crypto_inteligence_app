@@ -39,7 +39,7 @@ void main(){
     return;
   }
   float i=float(gl_VertexID), a=hash(i), b=hash(i+77.), c=hash(i+1243.);
-  float t=u.x*.24, z=fract(b+t*(.09+.09*a));
+  float t=u.x*.54, z=fract(b+t*(.09+.09*a));
   float r=1.+(1.-z)*(1.-z)*3.6;
   float phi=a*6.283+z*z*4.8+t*.18;
   vec2 p=r*vec2(cos(phi),sin(phi));
@@ -103,7 +103,7 @@ void main(){
   }
   vec2 p=obrot(-kat())*((poz-srodek())*vec2(v.x,1.))/skala();
   float r=max(.001,length(p));
-  float t=u.x*.16;
+  float t=u.x*.34;
   float lokalnie=pole(poz-vec2(2.*u.y,-2.*u.z));
   float d=abs(r-1.);
   float a=atan(p.y,p.x);
@@ -119,14 +119,14 @@ void main(){
   vec2 q=vec2(p.x,p.y/nachylenie());
   float R=max(.01,length(q));
   float theta=atan(q.y,q.x)-1.75*t/pow(max(R,1.),1.5);
-  float pas=plazma(R,theta+.16*lokalnie,t);
+  float pas=plazma(R,theta+.25*lokalnie,t);
   float front=1.-smoothstep(-.04,.12,p.y)*(1.-smoothstep(1.,1.16,r));
   float goracy=exp(-abs(R-1.28)*1.32)*smoothstep(.94,1.25,R);
   energia+=(pas+.25)*front*goracy*(1.65+.7*p.x/R);
   energia+=.19*exp(-abs(p.y+.2)*5.)*exp(-abs(p.x)*.5);
   energia+=.28*exp(-abs(R-1.19)*26.)*front;
   energia+=.1*szum(p*8.+t*.15)*smoothstep(.96,1.5,r)*exp(-d*.8);
-  energia*=1.+.31*lokalnie;
+  energia*=1.+.45*lokalnie;
   vec3 kolorGaz=1.-exp(-vec3(2.8,1.02,.41)*energia);
   kolorGaz+=vec3(.42,.63,.78)*smoothstep(1.6,5.,energia);
   pixel=vec4(kolorGaz,1.);

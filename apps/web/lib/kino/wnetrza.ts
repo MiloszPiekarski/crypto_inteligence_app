@@ -41,7 +41,15 @@ export function renderer(canvas: HTMLCanvasElement) {
   const modele = new Map<number, ReturnType<typeof geometria> & { vao: WebGLVertexArrayObject }>();
   return {
     programowy: rendererProgramowy(nazwaRenderera(gl)),
-    draw(w: number, h: number, t: number, tilt: number, mouse: number, rooms: number[][]) {
+    draw(
+      w: number,
+      h: number,
+      t: number,
+      tilt: number,
+      mouse: number,
+      rooms: number[][],
+      panorama = false,
+    ) {
       const dpr = Math.min(devicePixelRatio, 2, 1660 / w, 1150 / h);
       const width = Math.round(w * dpr),
         height = Math.round(h * dpr);
@@ -51,7 +59,13 @@ export function renderer(canvas: HTMLCanvasElement) {
       }
       gl.viewport(0, 0, width, height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniform4f(parametry, matchMedia("(max-width:650px)").matches ? 2 : 4, 0, 0, -1);
+      gl.uniform4f(
+        parametry,
+        matchMedia("(max-width:650px)").matches ? 2 : 4,
+        panorama ? 1 : 0,
+        0,
+        -1,
+      );
       gl.uniform4f(czas, t, mouse, 0, tilt);
       for (const [i = 0, x = 0, y = 0, s = 0] of rooms) {
         if (x + s * 0.5 < 0 || y + s * 0.4 < 0 || x - s * 0.5 > w || y - s * 0.4 > h) continue;
@@ -63,11 +77,11 @@ export function renderer(canvas: HTMLCanvasElement) {
           modele.set(i, model);
         }
         gl.bindVertexArray(model.vao);
-        const k = s / (10.82 + 0.24 * tilt);
+        const k = panorama ? s : s / (10.82 + 0.24 * tilt);
         gl.uniform4f(
           rzut,
           (x * 2) / w - 1,
-          1 - (y * 2) / h - (0.52 * k) / h,
+          1 - (y * 2) / h - ((panorama ? 0 : 0.52) * k) / h,
           (k * 2) / w,
           (k * 2) / h,
         );

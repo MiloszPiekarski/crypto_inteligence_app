@@ -1918,7 +1918,7 @@ body:has(> main .kino) > .baner-porady {
     }
   }
   html:not([data-animacje="wyl"]) .do-tresci span {
-    animation: kierunek 1.6s ease-in-out infinite;
+    animation: kierunek 0.68s ease-in-out 2;
   }
   @keyframes kierunek {
     50% {
@@ -2005,5 +2005,145 @@ body:has(> main .kino) > .baner-porady {
     from {
       stroke-dashoffset: 1;
     }
+  }
+}
+
+/* Jedna scena dla wszystkich działów. Ruch nie przesuwa układu strony. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala::after {
+    animation: orbita-skan 0.84s cubic-bezier(0.19, 0.7, 0.2, 1) both;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala-okno::before {
+    animation: orbita-laduj 0.74s cubic-bezier(0.13, 0.8, 0.23, 1.24) both;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala-okno [data-sala] {
+    animation: orbita-wejscie 0.52s cubic-bezier(0.13, 0.83, 0.23, 1.1) both;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala-okno canvas {
+    animation: none;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .kino-tytul h1 {
+    animation: orbita-tytul 0.44s cubic-bezier(0.16, 0.8, 0.22, 1.2) 0.08s backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] > .kino-panel[data-odslona] {
+    animation: orbita-panel 0.46s cubic-bezier(0.19, 0.87, 0.25, 1.12) both;
+  }
+  html:not([data-animacje="wyl"])
+    .kino
+    [data-widok]
+    :is(
+      .wynik-karta,
+      .kino-stat,
+      .karta,
+      .przycisk,
+      .pole-zmiany,
+      summary,
+      .liczniki a,
+      .kino-start__para
+    ) {
+    transition:
+      translate 0.22s cubic-bezier(0.18, 0.8, 0.4, 1.4),
+      box-shadow 0.23s ease,
+      background-color 0.22s ease,
+      border-color 0.23s ease;
+  }
+  html:not([data-animacje="wyl"])
+    .kino
+    :is(.przycisk, .pole-zmiany, summary, .liczniki a, .kino-start__para):active {
+    translate: 0 2px;
+    scale: 0.98;
+  }
+  html:not([data-animacje="wyl"]) .kino details[open] > :not(summary) {
+    animation: wejscie-panelu 0.27s ease-out;
+  }
+  html:not([data-animacje="wyl"]) .kino[data-kino-etap="odlot"] .sala-okno [data-sala] {
+    animation: orbita-wyjscie 0.16s ease-in both;
+  }
+  html:not([data-animacje="wyl"]) .kino[data-kino-etap="czekanie"] .sala-okno [data-sala] {
+    opacity: 0.38;
+  }
+  @media (hover: hover) {
+    html:not([data-animacje="wyl"])
+      .kino
+      [data-widok]
+      :is(
+        .wynik-karta,
+        .kino-stat,
+        .karta,
+        .przycisk,
+        .pole-zmiany,
+        summary,
+        .liczniki a,
+        .kino-start__para
+      ):hover {
+      translate: 0 -3px;
+      border-color: #9fdfff88;
+      box-shadow:
+        0 10px 26px #030d2144,
+        inset 0 1px #ffffff24,
+        0 0 16px #55baff18;
+    }
+  }
+}
+@keyframes orbita-wejscie {
+  from {
+    opacity: 0.2;
+    transform: translateX(6%) scale(1.16);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes orbita-wyjscie {
+  to {
+    opacity: 0.25;
+    transform: translateX(-8%) scale(1.21);
+  }
+}
+@keyframes orbita-laduj {
+  from {
+    opacity: 0.1;
+    transform: scale(0.16);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes orbita-skan {
+  from {
+    translate: -98%;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    translate: 100%;
+    opacity: 0;
+  }
+}
+@keyframes orbita-tytul {
+  from {
+    opacity: 0.35;
+    transform: perspective(640px) rotateX(20deg) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes orbita-panel {
+  from {
+    opacity: 0.5;
+    transform: perspective(1100px) translate3d(0, 26px, -32px) rotateX(3deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

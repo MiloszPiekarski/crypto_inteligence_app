@@ -429,7 +429,9 @@ export async function SekcjaAdmin({
         wymagających logowania od razu; konto zablokowane może nadal wycofać zgody, pobrać kopię
         danych i usunąć konto.
       </p>
-      <h3>Konta</h3>
+      <h3 id="lista-kont-admin" tabIndex={-1}>
+        Konta
+      </h3>
       {!konta.ok ? (
         <StanBledu blad={konta.blad} sekcja="Konta" />
       ) : konta.data.items.length === 0 ? (
@@ -446,12 +448,20 @@ export async function SekcjaAdmin({
       {po || (konta.ok && konta.data.next_cursor) ? (
         <nav className="rzad" aria-label="Strony listy kont">
           {po ? (
-            <Link className="przycisk przycisk--maly" href={adres({ po: undefined })}>
+            <Link
+              className="przycisk przycisk--maly"
+              data-poczatek-listy="lista-kont-admin"
+              href={adres({ po: undefined })}
+            >
               Pierwsza strona kont
             </Link>
           ) : null}
           {konta.ok && konta.data.next_cursor ? (
-            <Link className="przycisk przycisk--maly" href={adres({ po: konta.data.next_cursor })}>
+            <Link
+              className="przycisk przycisk--maly"
+              data-poczatek-listy="lista-kont-admin"
+              href={adres({ po: konta.data.next_cursor })}
+            >
               Następne konta
             </Link>
           ) : null}
@@ -460,7 +470,9 @@ export async function SekcjaAdmin({
 
       <JakoscDanych dq={dq} strefa={strefa} />
 
-      <h3>Dziennik audytu</h3>
+      <h3 id="dziennik-admin" tabIndex={-1}>
+        Dziennik audytu
+      </h3>
       <p className="drugorzedny">
         Konta we wpisach: bieżący adres e-mail konta (dziennik adresów nie zapisuje, więc po zmianie
         adresu starsze wpisy pokazują nowy); konto usunięte: sam identyfikator.
@@ -502,13 +514,18 @@ export async function SekcjaAdmin({
       {przed || (audyt.ok && audyt.data.next_cursor) ? (
         <nav className="rzad" aria-label="Strony dziennika audytu">
           {przed ? (
-            <Link className="przycisk przycisk--maly" href={adres({ przed: undefined })}>
+            <Link
+              className="przycisk przycisk--maly"
+              data-poczatek-listy="dziennik-admin"
+              href={adres({ przed: undefined })}
+            >
               Najnowsze wpisy
             </Link>
           ) : null}
           {audyt.ok && audyt.data.next_cursor ? (
             <Link
               className="przycisk przycisk--maly"
+              data-poczatek-listy="dziennik-admin"
               href={adres({ przed: audyt.data.next_cursor })}
             >
               Starsze wpisy

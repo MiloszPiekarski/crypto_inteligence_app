@@ -39,6 +39,19 @@ for (const width of [390, 768, 1440]) {
       await expect(page.locator("[data-sala]")).toHaveAttribute("data-sala", String(nr));
       await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek");
       await expect(page.locator(".przelot")).toBeHidden();
+      if (nr !== 0) {
+        await expect(page.locator("[data-sala]")).toHaveCount(1);
+        await expect
+          .poll(() =>
+            okno.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              return (
+                Math.abs(r.left) < 1 && Math.abs(r.right - document.documentElement.clientWidth) < 1
+              );
+            }),
+          )
+          .toBe(true);
+      }
       await expect(page.locator("h1").first()).toBeFocused();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,

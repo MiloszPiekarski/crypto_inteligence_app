@@ -5,6 +5,24 @@ export function Pokoj({ typ }: { typ: string }) {
   const i = numerPokoju("/" + typ);
   const pas = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const sala = pas.current;
+    const rodzic = sala?.parentElement;
+    if (!sala || !rodzic || i <= 0) return;
+    const dopasuj = () => {
+      const szer = document.documentElement.clientWidth;
+      const x =
+        rodzic.getBoundingClientRect().left +
+        Number.parseFloat(getComputedStyle(rodzic).paddingLeft);
+      sala.style.setProperty("--ekran", szer + "px");
+      sala.style.setProperty("--poczatek", -x + "px");
+    };
+    const obserwator = new ResizeObserver(dopasuj);
+    obserwator.observe(rodzic);
+    obserwator.observe(document.documentElement);
+    dopasuj();
+    return () => obserwator.disconnect();
+  }, [i]);
+  useEffect(() => {
     const strona = pas.current?.closest("[data-widok]");
     if (!strona || !("IntersectionObserver" in window)) return;
     const wejscie = new IntersectionObserver((entries) => {
@@ -33,7 +51,15 @@ export function Pokoj({ typ }: { typ: string }) {
         <span
           data-sala={i}
           aria-hidden="true"
-          style={kadrPokoju(i)}
+          style={
+            i === 1
+              ? {
+                  backgroundImage: "url(/kino/rynek.webp)",
+                  backgroundPosition: "center",
+                  backgroundSize: "cover",
+                }
+              : kadrPokoju(i)
+          }
           ref={(el) => {
             if (el) el.dataset.gotowa = "";
           }}

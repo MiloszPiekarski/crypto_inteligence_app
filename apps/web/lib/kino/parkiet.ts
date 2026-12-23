@@ -34,6 +34,8 @@ void main(){
   akcent=id==0.?vec3(.18,.68,1.):id==1.?vec3(1.,.31,.12):id==2.?vec3(.15,1.,.69):id==3.?vec3(.66,.37,1.):id==4.?vec3(1.,.69,.12):vec3(.34,.63,1.);
   bool plan=rzut.z>0.;
   if(plan)akcent=pigment;
+  bool panorama=plan && v.y>.5;
+  if(mat>=11.&&!panorama){gl_Position=vec4(4.,4.,4.,1.);return;}
   float part=mod(dane.z,10.);
   float agent=floor(dane.z/10.);
   float f=t*.78+id*1.7;
@@ -51,7 +53,12 @@ void main(){
       float a=wDrodze?-.45*krok*strona: -1.24+.22*sin(t*3.4+id+agent*5.+strona);
       p.yz=obrot(p.yz-vec2(.85,0.),a)+vec2(.85,0.);
       n.yz=obrot(n.yz,a);
-    }else if(part==6.)p.xz=obrot(p.xz,.34*sin(f*2.+agent));
+    }else if(part==6.){
+      float glowa=.34*sin(f*2.+agent);
+      if(!wDrodze)glowa+=2.51*smoothstep(.62,.96,sin(.88*t+agent*3.+id));
+      p.xz=obrot(p.xz,glowa);
+      n.xz=obrot(n.xz,glowa);
+    }
     float kat=wDrodze?1.52*clamp(cos(f)*3.,-1.,1.):3.14+.16*cos(f*2.+agent*2.);
     p.xz=obrot(p.xz,kat);
     n.xz=obrot(n.xz,kat);
@@ -74,6 +81,15 @@ void main(){
       }else{
         gl_Position=vec4(rzut.xy+vec2(p.x,p.y-.8)*rzut.zw,.92,1.);
       }
+      return;
+    }
+    if(panorama){
+      if(mat==10.) { gl_Position=vec4(4.,4.,4.,1.); return; }
+      p.y-=1.37;
+      p.xz=obrot(p.xz,.075+.085*u.y+.028*sin(t*.53)+.19*u.w);
+      p.yz=obrot(p.yz,.31+.17*u.w);
+      float d=1.-p.z*.068;
+      gl_Position=vec4(rzut.xy*d+p.xy*rzut.zw,-p.z*.061,d);
       return;
     }
     p.y-=.97;
@@ -124,22 +140,31 @@ void main(){
   c+=vec3(.58,.29,.12)*exp(-3.*abs(2.91-p.y))*exp(-1.2*abs(p.z+2.1));
   c+=akcent*.13*exp(-length(p-vec3(0.,1.5,-1.8)));
   c+=vec3(.80,.42,.16)*.55/(1.+6.*dot(p-vec3(0.,3.,-2.1),p-vec3(0.,3.,-2.1)));
-  if(mat==1.){
+  if(mat==1.||mat==12.){
     c+=barwa*(1.+.3*sin(t*3.4+p.x*3.+id));
-  }else if(mat==2.){
+  }else if(mat==2.||mat==13.){
     // Ekrany to ilustracje różnych rodzajów analizy, bez wartości liczbowych.
     vec2 q=tex-.5;
     c=vec3(.014,.04,.09)+akcent*(.08+.14*grid(tex*vec2(14.,7.)));
-    float x=tex.x*11.-t;
+    float x=tex.x*11.-t+floor(p.x/1.96)*2.9+floor(p.y*.35)*.53;
+    if(mat==13.&&p.x<0.) x+=2.5;
     float sygnal=.24*sin(x*.69)+.092*cos(x*2.2)+.038*sin(x*6.);
     float kreska=abs(q.y-sygnal);
-    if(id==2.||id==8.||id==9.){
+    if(mat==13. && p.x>0.){
+      c=vec3(.03,.08,.15)+vec3(.16,.45,.8)*grid(tex*vec2(9.,6.))*.25;
+      for(int j=0;j<3;j++){
+        float l=float(j);
+        float d=abs(q.y-.22*sin(x*.68+l)*cos(x*.22+l*.5)-.055*sin(4.*x+l));
+        c+=mix(vec3(.19,.65,1.),vec3(1.,.51,.12),l*.5)*exp(-d*55.);
+      }
+      kreska=abs(q.y-sygnal);
+    }else if(mat==13.||id==2.||id==8.||id==9.){
       float r=length(q*vec2(1.85,1.));
       float radar=mod(atan(q.y,q.x*1.85)+t*1.4,6.283);
       c+=akcent*(.6*exp(-radar*1.6)+.45*step(.88,fract(r*7.)))*step(r,.46);
       kreska=abs(r-.44);
     }else if(id==1.||id==4.||id==10.){
-      float slup=.48+.32*sin(floor(tex.x*16.)+t*1.6);
+      float slup=.48+.32*sin(floor(tex.x*16.)+t*1.6+floor(p.x/1.96)*2.9);
       c+=akcent*step(tex.y,slup)*step(.23,fract(tex.x*16.))*.67;
     }
     else if(id==0.||id==6.||id==11.){
@@ -151,8 +176,11 @@ void main(){
     }
     c+=akcent*(exp(-kreska*19.)+.6*exp(-kreska*66.));
     c+=.27*akcent*exp(-abs(tex.x-fract(t*.23+id*.33))*20.);
-  }else if(mat==3.&&n.y>.5){
-    c*=.78-.33*grid(p.xz*1.42);
+  }else if((mat==3.||mat==14.)&&n.y>.5){
+    c=vec3(.085,.108,.16)*(1.-.52*grid(p.xz*1.42));
+    c+=vec3(.47,.23,.064)*exp(-abs(abs(p.x)-2.9)*3.5)*(.65+.35*sin(p.z*6.));
+    c+=vec3(.19,.29,.46)*exp(-abs(abs(p.x)-4.9)*1.45);
+    c+=akcent*.085*pow(.5+.5*cos(p.x*16.+t),5.)*exp(-abs(p.z)*.62);
     c+=akcent*.19*exp(-abs(p.z+1.17)*1.86);
     c*=.45+.55*smoothstep(-1.5,-.5,p.z);
     c+=akcent*.11*exp(-abs(p.z-2.35)*6.);
@@ -173,10 +201,33 @@ void main(){
   }else if(mat==6.){
     c=vec3(.018,.025,.052);
   }
+  if(mat==15.){
+    // Panorama nocnego miasta po drugiej stronie szyb.
+    float col=floor((p.x+20.)*2.5);
+    float h=fract(sin(col*14.19)*275.81)*2.6+1.4;
+    vec2 okno=vec2(p.x*14.,p.y*9.);
+    float ziarno=fract(sin(dot(floor(okno),vec2(16.15,82.47)))*4528.4);
+    c=mix(vec3(.18,.26,.43),vec3(.018,.04,.12),smoothstep(0.,4.,p.y));
+    if(p.y<h){
+      c=vec3(.018,.039,.08);
+      c+=mix(vec3(.19,.51,.84),vec3(.97,.62,.27),step(.89,ziarno))*step(.31,fract(okno.x))*step(.58,fract(okno.y))*smoothstep(.5,.93,ziarno)*(.86+.14*sin(t+col));
+    }
+    c+=.08*akcent*exp(-abs(p.y-1.5));
+  }
   if(mat==10.){
    vec2 q=abs(tex-.5);
    float rail=max(q.x,q.y);
    c=vec3(.12,.115,.11)+akcent*.26*step(.38,rail)+vec3(1.,.63,.36)*.71*exp(-abs(fract(tex.x+tex.y-t*.47)-.5)*24.);
+  }
+  if(v.y>.5){
+    // Podświetlenie z lamp przy podłodze i refleksy ekranów.
+    float lamp=exp(-abs(abs(p.x)-2.87)*4.-abs(p.z+1.85)*1.65);
+    c+=vec3(.72,.29,.08)*lamp;
+    c+=akcent*.19*exp(-abs(p.y-1.46)*3.-abs(p.z+.79)*1.55);
+    if(mat==0.||mat==11.){c*=vec3(.91,.92,1.03)*(.76+.23*n.y);c+=brzeg*.043;}
+    if(mat==2.||mat==13.) c*=.84+.16*sin(tex.y*235.);
+    if(mat==3.||mat==14.)c+=vec3(.62,.28,.083)*exp(-abs(abs(p.x)-2.76)*7.)*exp(-p.z*.34);
+    c=pow(max(c,vec3(0.)),vec3(1.08));
   }
   if(v.w>=0.&&id!=v.w)c*=.53;
   pixel=vec4(c,1.);
@@ -256,6 +307,45 @@ export function geometria(gl: WebGL2RenderingContext, nr?: number) {
     if (nr !== undefined) {
       bryla(5.65, 0, 0, 6.2, 0.45, 0.01, metal, 10, -10);
       bryla(0, -3.76, 0, 0.5, 4.9, 0.01, metal, 10, 0);
+    }
+    if (nr !== undefined) {
+      // Wspólna podłoga, przeszklenia, szafy, lampy i konsole poza planem makiety.
+      bryla(0, -0.11, 0, 40, 0.22, 15, stal, 14);
+      bryla(0, 2.8, -4.2, 40, 6, 0.15, noc, 15);
+      bryla(0, 3.68, -2.5, 40, 0.93, 0.4, metal, 11);
+      for (const znak of [-1, 1]) {
+        for (let k = 0; k < 11; k++) {
+          const x = znak * (3.12 + 1.52 * k);
+          bryla(x, 1.52, -2.46, 0.115, 3.7, 0.2, noc, 11);
+          bryla(x + 0.05 * znak, 1.53, -2.32, 0.025, 2.95, 0.06, lampa, 12);
+          bryla(x + 0.73 * znak, 3.18, -2.38, 1.38, 0.046, 0.14, lampa, 12);
+          bryla(x + 0.73 * znak, 0.12, -2.18, 1.4, 0.22, 0.4, metal, 11);
+        }
+        for (let j = 0; j < 3; j++) {
+          const x = znak * (4.15 + 2.36 * j);
+          bryla(x, 0.54, -0.75, 2.28, 1.06, 1.2, 0x242836, 11);
+          bryla(x, 1.07, -0.75, 2.31, 0.12, 1.25, 0xad7040, 11);
+          bryla(x, 0.94, -0.14, 2.25, 0.04, 0.03, lampa, 12);
+          for (let i = 0; i < 5; i++) {
+            bryla(x - 0.8 + i * 0.38, 0.5, -0.14, 0.31, 0.71, 0.056, noc, 11);
+            for (let r = 0; r < 4; r++)
+              bryla(
+                x - 0.8 + i * 0.38,
+                0.26 + r * 0.16,
+                -0.105,
+                0.22,
+                0.022,
+                0.025,
+                r === 0 ? lampa : 0x45748d,
+                12,
+              );
+          }
+          bryla(x, 1.52, -1.08, 0.12, 0.8, 0.18, noc, 11);
+          bryla(x, 1.92, -1.04, 1.98, 1.12, 0.12, noc, 11);
+          bryla(x, 1.92, -0.965, 1.91, 1.05, 0.04, 0, 13);
+          bryla(x, 1.14, -0.49, 0.72, 0.04, 0.28, metal, 11);
+        }
+      }
     }
     bryla(0, -0.38, 0, 5.86, 0.71, 4.84, metal);
     bryla(0, -0.22, 0, 5.91, 0.055, 4.88, 0, 5);
@@ -365,15 +455,21 @@ export function geometria(gl: WebGL2RenderingContext, nr?: number) {
     // jednostki opisują korpus, nogi, ręce i głowę.
     for (let a = 0; a < 3; a++) {
       const part = a * 10,
-        kurtka = [0xe48a43, 0xcac8bf, 0x5a8b93][(id + a) % 3] ?? stal;
-      const twarz = a === 2 ? 0x9f6348 : 0xe9ad87;
-      const wlosy = a === 1 ? 0x915634 : 0x281d19;
-      bryla(0, 0.68, 0, 0.32, 0.46, 0.21, kurtka, 0, part + 1);
-      bryla(0, 0.88, 0, 0.35, 0.09, 0.23, kurtka, 0, part + 1);
-      bryla(0, 1.055, 0.01, 0.25, 0.27, 0.236, twarz, 0, part + 6);
-      bryla(0, 1.18, 0, 0.283, 0.105, 0.263, wlosy, 0, part + 6);
-      bryla(0, 1.073, -0.094, 0.268, 0.19, 0.093, wlosy, 0, part + 6);
-      if (a === 1) bryla(0, 1.128, -0.17, 0.17, 0.15, 0.11, wlosy, 0, part + 6);
+        kurtka = [0xff842d, 0x54e7ce, 0x699cff, 0xd682ff, 0xffcc3c][(id + a * 2) % 5] ?? stal;
+      const twarz = metal;
+      bryla(0, 0.68, 0, 0.32, 0.43, 0.26, kurtka, 0, part + 1);
+      bryla(0, 0.68, 0.14, 0.22, 0.13, 0.025, noc, 0, part + 1);
+      bryla(0, 0.91, 0, 0.2, 0.11, 0.17, metal, 0, part + 1);
+      bryla(0, 1.14, 0, 0.46, 0.39, 0.394, kurtka, 0, part + 6);
+      bryla(0, 1.14, 0.205, 0.399, 0.285, 0.038, noc, 6, part + 6);
+      bryla(0, 1.14, -0.196, 0.28, 0.075, 0.018, metal, 0, part + 6);
+      bryla(0, 1.41, 0, 0.029, 0.18, 0.029, metal, 0, part + 6);
+      bryla(0, 1.5, 0, 0.069, 0.069, 0.069, kurtka, 1, part + 6);
+      for (const s of [-1, 1]) {
+        bryla(s * 0.082, 1.14, 0.229, 0.046, 0.114, 0.018, 0xbcffff, 1, part + 6);
+        bryla(s * 0.235, 1.11, 0, 0.05, 0.19, 0.18, metal, 0, part + 6);
+        bryla(s * 0.265, 1.11, 0, 0.03, 0.105, 0.116, kurtka, 1, part + 6);
+      }
       for (const dir of [-1, 1]) {
         const j = dir === 1 ? 0 : 1;
         bryla(dir * 0.084, 0.28, 0, 0.134, 0.45, 0.158, metal, 0, part + 2 + j);

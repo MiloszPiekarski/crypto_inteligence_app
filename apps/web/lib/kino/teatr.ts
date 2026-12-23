@@ -12,9 +12,13 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
   const obszar = ekran.parentElement;
   const pole = obszar?.parentElement;
   if (!obszar || !pole) return;
+  const iskry = obszar.querySelector<HTMLCanvasElement>(".iskry")?.getContext("2d");
   const kino = ekran.closest<HTMLElement>(".kino");
   const ruch = matchMedia("(prefers-reduced-motion: reduce)");
-  const pauza = () => ruch.matches || document.documentElement.dataset.animacje === "wyl";
+  const pauza = () =>
+    document.documentElement.dataset.animacje
+      ? document.documentElement.dataset.animacje === "wyl"
+      : ruch.matches;
   let raf = 0,
     powrot = 0,
     ostatni = 0,
@@ -100,9 +104,9 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     if (!w || !h) return;
     const telefon = w <= 860;
     const dt = Math.min((ms - ostatni) * 0.001, 0.066);
-    if (!spokoj && (gotowy || Math.abs(mx - x) + Math.abs(my - y) > 0.001))
+    if (!spokoj && (gotowy || iskry || Math.abs(mx - x) + Math.abs(my - y) > 0.001))
       raf = requestAnimationFrame(kadr);
-    if (!spokoj && ostatni && ms - ostatni < (telefon ? 31 : 15)) return;
+    if (!spokoj && ostatni && ms - ostatni < (telefon || !gotowy ? 31 : 15)) return;
     if (!spokoj && !oszczednie && ostatni) {
       wolne = Math.max(0, wolne + (ms - ostatni > 46 ? 1 : -1));
       if (wolne >= 10) oszczednie = true;
@@ -122,7 +126,13 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
         obszar?.style.setProperty("--swiatlo", String(Math.min(1, Math.hypot(x, y) * 12)));
       }
     }
-    if (!gotowy || !gl) return;
+    if (!gotowy || !gl) {
+      if (iskry) {
+        if (!spokoj) czas += dt;
+        rysujIskry(iskry, w, h, czas, x, y, spokoj);
+      }
+      return;
+    }
     if (!biuro && !spokoj && kino && kino.dataset.kinoEtap !== "spoczynek") return;
     const cel = Math.max(-0.2, Math.min(1, -ekran.getBoundingClientRect().top / h));
     scroll = spokoj ? 0 : scroll + (cel - scroll) * krok;
@@ -162,7 +172,13 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     cancelAnimationFrame(raf);
     ostatni = 0;
     if (!widac || document.hidden || zniszcz) return;
-    if (!gl) start();
+    if (!gl) {
+      try {
+        start();
+      } catch {
+        gotowy = false;
+      }
+    }
     if (pauza()) {
       impuls = -10;
       mx = my = 0;
@@ -193,6 +209,7 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     gotowy = false;
     obszar.removeAttribute("data-gpu");
     cancelAnimationFrame(raf);
+    wznow();
   };
   const przywroc = () => {
     gl = null;
@@ -273,4 +290,44 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
       if (program) gl?.deleteProgram(program);
     },
   };
+}
+
+// Ścieżka 2D na wypadek braku WebGL, błędu shadera lub utraty kontekstu.
+function rysujIskry(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  x: number,
+  y: number,
+  pauza: boolean,
+) {
+  const k = Math.min(1, 1400 / w);
+  if (g.canvas.width !== Math.round(w * k) || g.canvas.height !== Math.round(h * k)) {
+    g.canvas.width = Math.round(w * k);
+    g.canvas.height = Math.round(h * k);
+  }
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (pauza) return;
+  const cx = w * (w <= 860 ? 0.5 : 0.718),
+    cy = h * 0.5;
+  const r = Math.min(w * 0.25, h * 0.365);
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < (w <= 860 ? 320 : 700); i++) {
+    const z = (i * 0.618034 + t * 0.048) % 1;
+    const a = i * 2.401 + t * 0.38 + z * z * 5;
+    const d = r * (1.06 + 2.15 * (1 - z) ** 2);
+    const vx = Math.cos(a) * d,
+      vy = Math.sin(a) * d * 0.225;
+    if (vy < 0 && vx * vx + vy * vy < r * r) continue;
+    const px = cx + vx * 0.982 + vy * 0.19,
+      py = cy + vy * 0.982 - vx * 0.19;
+    const dx = px - w * (0.5 + x),
+      dy = py - h * (0.5 + y);
+    const pole = Math.exp(-(dx * dx + dy * dy) / (h * h * 0.052));
+    g.globalAlpha = Math.min(1, Math.sin(Math.PI * z) * (0.52 + pole));
+    g.fillStyle = i % 3 ? "#ffb056" : "#ffffdb";
+    g.fillRect(px - dx * pole * 0.28, py - dy * pole * 0.28, 1 + (i % 4) + pole * 4, 1 + pole);
+  }
 }

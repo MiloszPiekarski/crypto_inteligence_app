@@ -1,6 +1,6 @@
 # GoatCash · Orbita i biuro nad wynikami
 
-Wariant do oceny na gałęzi `codex/E12e-orbita`. Zawiera wcześniejsze zmiany z #492 i zastępuje jego projekt wizualny. Do scalenia należy wybrać jedną wersję. [Inwentaryzacja przed zmianami i wcześniejsze testy](./codex-redesign.md).
+Zmiany w [PR #494](https://github.com/MiloszPiekarski/crypto_inteligence_app/pull/494) obejmują wcześniejszą pracę z #492. Wystarczy scalić #494. [Inwentaryzacja przed zmianami i wcześniejsze testy](./codex-redesign.md).
 
 ![Start z danymi testowymi](../../praca/gui/codex-orbita/start-1440.jpg)
 
@@ -15,11 +15,13 @@ Wariant do oceny na gałęzi `codex/E12e-orbita`. Zawiera wcześniejsze zmiany z
 
 ## Co jest animowane
 
-- WebGL2 rysuje pierścień, gaz i gwiazdy. Środek, kąt i skala są stałe. Ruch myszy lub dotyk delikatnie skupia cząstki i rozjaśnia gaz w pobliżu wskaźnika. Kliknięcie wzbudza krótką falę. Bez WebGL na obrazie WebP pojawia się lokalna poświata. Poza ekranem rysowanie ustaje.
-- Na ekranach do 860 px bez akceleracji i z włączonymi animacjami drugi kontekst WebGL uruchamia się po interakcji z pokojem lub planem. Jeśli przeglądarka renderuje biuro na procesorze, po wyświetleniu kadru ruch wraca na 3,2 s po interakcji z pokojem lub mapą, maksymalnie 10 klatek/s. Na sprzętowym GPU ruch trwa, gdy biuro jest widoczne. Ustawienie systemowe ograniczenia ruchu i przełącznik w nagłówku mają pierwszeństwo.
+- WebGL2 rysuje pierścień, gaz i gwiazdy. Środek, kąt i skala są stałe. Ruch myszy lub dotyk delikatnie skupia cząstki i rozjaśnia gaz w pobliżu wskaźnika. Kliknięcie wzbudza krótką falę. Przy braku WebGL lub utracie kontekstu Canvas 2D animuje strumienie na obrazie WebP. Ruch można włączyć i wyłączyć przyciskiem „Animacje”. Systemowe ograniczenie ruchu jest domyślne do chwili dokonania własnego wyboru. Poza ekranem rysowanie ustaje.
+- Na ekranach do 860 px bez akceleracji i z włączonymi animacjami drugi kontekst WebGL uruchamia się po interakcji z pokojem lub planem. Jeśli przeglądarka renderuje biuro na procesorze, po wyświetleniu kadru ruch wraca na 3,2 s po interakcji z pokojem lub mapą, maksymalnie 10 klatek/s. Na sprzętowym GPU ruch trwa, gdy biuro jest widoczne. Przy wyłączonych animacjach kamera pokazuje kadr docelowy.
 - Każda z 12 głównych tras ma stałe miejsce na wspólnym planie. Postacie są stylizowane. Jeden agent przechodzi przez pokój, pozostali poruszają rękami przy stanowiskach. Światła i ekrany są animowane. To wizualizacja, a stan modeli i dane pochodzą z opisanych sekcji aplikacji.
-- Animacja wejścia sali działa tylko w nagłówku. Na szerokim ekranie widać też sąsiednie pokoje. Przejście ma 70 ms wygaszenia i 160 ms wejścia plus czas odpowiedzi serwera. Kolejne karty pojawiają się raz przy przewijaniu. Przy ograniczeniu ruchu biuro i dysk są nieruchome. Gdy WebGL2 jest niedostępny, zostają statyczne obrazy i przyciski.
-- W panelach dominuje grafit, tekst w kolorze złamanej bieli i miedziane oznaczenie aktywnej pozycji. Na komputerze zakładki robocze tworzą poziomy pasek z opisami. Telefon ma dolną nawigację i menu. Zmiana koloru i długość paska uzupełniają dane liczbowe.
+- Na jedenastu zakładkach roboczych pokój 3D rozciąga się od krawędzi do krawędzi okna. Kamera jest wewnątrz sali. W szerokim kadrze po bokach widać konsole, za oknami miasto. Na telefonie kamera skupia się na agentach. Na stronie startowej pierwszeństwo ma czarna dziura i skrót do planu. Przejście składa się z odjazdu, ruchu bocznego i zbliżenia w nowym nagłówku. Kamera kończy ruch po 660 ms. Nie blokuje pracy z treścią. Pełny plan pozostaje w oknie „Plan biura”. Bez WebGL biuro korzysta z nieruchomych ilustracji. Zapasowa scena Rynku (`public/kino/rynek.webp`) pochodzi z ImageGen. Ruchoma wersja wykorzystuje geometrię WebGL i shadery w `lib/kino/parkiet.ts`. Wykresy na monitorach stanowią ilustrację. Elementy interfejsu pozostają aktywne.
+- `components/kino/Swiatlo.tsx` rysuje dwa pasma światła na stałym płótnie pod treścią. Przewijanie zmienia fazę fal. Mysz i dotyk uginają włókna przy wskaźniku. Przy ograniczeniu ruchu pozostaje pojedynczy kadr. Na telefonie płótno ma mniej włókien i mniejszą częstotliwość odświeżania. Bez akceleracji ruch tła wznawia się po przewinięciu i ruchu wskaźnika. W ukrytej karcie rysowanie ustaje.
+- Wspólne kolory i powierzchnie są w `app/pietro.css`. W `app/kino.css` są animacje wejścia, reakcji na kliknięcie, najechanie, rozwinięcie szczegółów i pierwsze przewinięcie do sekcji. W nawigacji konta zwiększono obszar przycisków. Zmiana strony listy kont i dziennika administratora kieruje fokus na początek właściwej listy.
+- Na komputerze zakładki robocze tworzą poziomy pasek z opisami. Telefon ma dolną nawigację i menu. Zmiana koloru i długość paska uzupełniają dane liczbowe.
 
 ## Stan widoków
 
@@ -55,11 +57,13 @@ Wspólne rysunki SVG i paski w `components/kino/Wskazniki.tsx` korzystają z dan
 
 ## Sprawdzenie
 
-- W katalogu `apps/web` uruchomiono `pnpm build`, `pnpm typecheck`, Biome dla zmienionych źródeł oraz `pnpm test`. Vitest zaliczył 762 testy i pominął dwa.
+- W katalogu `apps/web` uruchomiono `pnpm build`, `pnpm typecheck`, Biome dla zmienionych źródeł oraz `pnpm test`. Vitest zaliczył 764 testy i pominął dwa.
 - Sprawdzenie ręczne i automatyczne obejmowało zrzuty ekranów, nagranie przejść, nawigację po planie oraz pomiary układu. Start, Rynek, aktywo, Sygnały i Konto sprawdzono dodatkowo bez WebGL przy dziesięciu szerokościach od 320 do 1660 px. W 50 pomiarach szerokość dokumentu mieściła się w oknie.
 - Porównano wystąpienia słów w źródłach 12 stron i `WynikiTestu.tsx` z wersją po integracji z main (`88df8b33`). Ubyły nazwy klas i elementów HTML. Ten pomiar nie obejmuje wszystkich możliwych odpowiedzi API, danych kont ani wariantów sesji.
+### Wcześniejsze przebiegi i ograniczenia
+
 - Na macOS 113 z 115 wybranych testów Chromium przeszło w lokalnym podglądzie. Dwie ścieżki wymagające zalogowania zatrzymały się na logowaniu, które podgląd ma wyłączone. Obie przeszły w kontenerze z atrapą logowania. Obejmują test strategii, odpowiedź czatu, generator, sekcje konta i podpowiedzi wyszukiwarki.
 - Na Linuksie przeszło 29 testów, w tym porównanie 12 wzorców po integracji. W osobnym przebiegu potwierdzono reakcję myszy, obsługę dotyku i układ trzech kart Rynku. Scenariusz TOTP pod obciążeniem przekroczył minutę, powtórzony po zakończeniu równoległych testów przeszedł w 47,3 s.
 - W mobilnej symulacji Lighthouse dla Laboratorium pomiary wydajności przed odroczeniem inicjalizacji WebGL wyniosły 69, 74 i 76/100. W próbie z odroczonym uruchomieniem na procesorze Laboratorium osiągnęło 94, a Trafność modeli 82/100. Próg CI wynosi 90. Dostępność, dobre praktyki i SEO uzyskały po 100/100. Bieżące kontrole są przy [PR #494](https://github.com/MiloszPiekarski/crypto_inteligence_app/pull/494/checks).
-- Testy `e2e/orbita.spec.ts` obejmują reakcję kursora, geometrię kadru i układ podsumowania rynku na komputerze. Dotyk i ograniczenie ruchu sprawdza `e2e/kino-telefon.spec.ts`.
+- Testy `e2e/orbita.spec.ts` obejmują reakcję kursora, geometrię kadru i układ podsumowania rynku na komputerze. Wariant bez akceleracji i ręczne włączenie przy ograniczeniu ruchu sprawdza `e2e/kino-bez-webgl.spec.ts`. Test Z1 porównuje tekst każdej z trzech kart z danymi tabeli. Dotyk i ograniczenie ruchu sprawdza `e2e/kino-telefon.spec.ts`.
 - Do odtworzenia testów służą pliki `e2e/biuro.spec.ts`, `e2e/kino-telefon.spec.ts` i `e2e/wizualne.spec.ts`. Wzorce Chromium są przeznaczone dla Linuksa.

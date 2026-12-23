@@ -13,6 +13,9 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
   let czas = -1,
     ostatnio = "";
   let widac = true;
+  let poprzedni = -1,
+    start = 0,
+    kierunek = 1;
   const obserwator = new IntersectionObserver(([e]) => {
     widac = !!e?.isIntersecting;
   });
@@ -57,23 +60,44 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
       if (!w || !h) return;
       const nr = Number(el.dataset.sala ?? 0);
       const klucz = [w, h, nr, spokoj].join("/");
-      if (gpu.programowy && klucz === ostatnio && (performance.now() > ruchDo || t - czas < 0.1))
+      if (
+        gpu.programowy &&
+        klucz === ostatnio &&
+        ((performance.now() > ruchDo && t - start > 0.7) || t - czas < 0.1)
+      )
         return;
       if (klucz === ostatnio && (spokoj || t - czas < (w < 510 || mapa ? 0.032 : 0.016))) return;
       ostatnio = klucz;
       czas = t;
       const sekundy = spokoj ? 3 : t;
       if (!mapa) {
-        const skala = Math.min(w, h * 1.5);
-        const rooms = [[nr, w / 2, h / 2, skala]];
-        // Boczne stanowiska pozostają w głębi, bieżący pokój zajmuje środek.
-        if (w > skala * 1.18) {
-          for (const kierunek of [-1, 1]) {
-            const id = (nr + kierunek + pokoje.length) % pokoje.length;
-            rooms.push([id, w / 2 + kierunek * skala * 0.81, h * 0.5, skala * 0.77]);
-          }
+        // Kamera cofa się przy zmianie działu i osiada w pojedynczym pokoju.
+        if (nr !== poprzedni) {
+          kierunek = poprzedni < 0 || nr > poprzedni ? 1 : -1;
+          poprzedni = nr;
+          start = t;
         }
-        gpu.draw(w, h, sekundy, 0, spokoj ? 0 : mysz, rooms);
+        const faza = spokoj ? 1 : Math.min(1, Math.max(0, (t - start) / 0.66));
+        const dolot = (1 - faza) ** 3;
+        if (nr === 0) {
+          gpu.draw(w, h, sekundy, 0, 0, [[nr, w / 2, h / 2, Math.min(w * 1.06, h * 1.57)]]);
+        } else {
+          // Kadr wewnątrz sali. Wysokość określa skalę postaci, szersze
+          // okno odsłania kolejne stanowiska w tej samej przestrzeni.
+          const skala =
+            Math.max(h / 4.22, w / 20) *
+            (1 - 0.25 * dolot + 0.035 * Math.sin(faza * Math.PI * 2) * Math.sin(faza * Math.PI));
+          const x = w / 2 + kierunek * dolot * w * 0.18;
+          gpu.draw(
+            w,
+            h,
+            sekundy,
+            dolot,
+            spokoj ? 0 : mysz + kierunek * dolot,
+            [[nr, x, h / 2, skala]],
+            true,
+          );
+        }
         return;
       }
       const kolumny = matchMedia("(max-width: 650px)").matches ? 2 : 4;
