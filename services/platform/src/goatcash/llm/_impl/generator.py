@@ -318,6 +318,72 @@ def _role_before(norm: str, start: int) -> Role | None:
     return _nearest(norm, start, _ROLE_RE)
 
 
+# Rola ze słowa tuż za liczbą procentową (#293): po angielsku słowo roli często stoi za
+# liczbą („3% stop loss”, „0.1% fee”). Tylko role pól procentowych i tylko słowo zaraz za
+# liczbą (same odstępy między nimi).
+_AFTER_ROLES: frozenset[Role] = frozenset({"stop", "take", "fee", "slip"})
+
+
+_GAP = re.compile(r"[ \t\u00a0]*%?[ \t\u00a0]+")  # same odstępy w wierszu (bez nowej linii)
+# za frazą roli liczba, także po etykiecie albo przyimku („Fee: 0.1%”, „stop loss at 3%”):
+# fraza należy do następnej liczby (recenzja #293, ustalenia 1 i 3)
+_NUMBER_AFTER = re.compile(
+    r"[ \t\u00a0]*(?:(?:at|of|na|w|z|do|=|:)[ \t\u00a0]+)?[-−+]?\d[\d.,]*(?:[ \t\u00a0]*%)?"
+)
+
+
+_PHRASE_TAIL = re.compile(r"[ \t\u00a0-]+(?:loss\w*|profit\w*)", re.IGNORECASE)
+
+
+def _role_phrase(norm: str, end: int) -> tuple[Role, int] | None:
+    """Fraza roli z `_AFTER_ROLES` zaraz za liczbą (cała: „take profit”) i jej koniec."""
+    gap = _GAP.match(norm, end)
+    if gap is None:
+        return None
+    for role, pattern in _ROLE_RE:
+        m = pattern.match(norm, gap.end())
+        if role in _AFTER_ROLES and m is not None:
+            stop = m.end()
+            while (nxt := _GAP.match(norm, stop)) is not None and (
+                more := pattern.match(norm, nxt.end())
+            ) is not None:
+                stop = more.end()
+            if (tail := _PHRASE_TAIL.match(norm, stop)) is not None:
+                stop = tail.end()  # „stop loss”, „stop-lossem”
+            return role, stop
+    return None
+
+
+def _role_after(norm: str, end: int) -> tuple[Role, int] | None:
+    """Rola i koniec frazy roli stojącej zaraz za liczbą (#293), gdy ta fraza nie jest
+    etykietą następnej liczby: bez liczby za nią (także po „:”, „=” albo przyimku), chyba że
+    tamta liczba sama ma frazę roli za sobą („3% stop loss 6% take profit”)."""
+    found = _role_phrase(norm, end)
+    if found is None:
+        return None
+    _, stop = found
+    if (num := _NUMBER_AFTER.match(norm, stop)) is not None and _role_phrase(
+        norm, num.end()
+    ) is None:
+        return None
+    return found
+
+
+def _before_is_foreign(norm: str, start: int, starts: Sequence[int], used_end: int) -> bool:
+    """Słowo roli przed liczbą należy do innej liczby (#293): między nim a liczbą stoi inna
+    liczba („EMA 12/26 na BTC z 3% stop loss”) albo zabrała je już poprzednia liczba jako
+    słowo za sobą („3% stop loss i 6% take profit”)."""
+    clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
+    last = None
+    for _, pattern in _ROLE_RE:
+        for m in pattern.finditer(norm, clause_start, start):
+            if last is None or m.end() > last:
+                last = m.end()
+    if last is None:
+        return True
+    return last <= used_end or any(last <= s < start for s in starts)
+
+
 _NEGATION = re.compile(r"\bnie\b|\bnot\b|\bno\s+longer\b|\bnever\b|n't\b", re.IGNORECASE)
 
 
@@ -337,6 +403,29 @@ def _direction(norm: str, start: int, prev_end: int) -> Direction | None:
     return found
 
 
+# Przyimek za liczbą (#295, N10): „enter at 60% or above and exit at 45% or below” — „or
+# above” dotyczy liczby przed nim, nie następnej.
+_DIR_AFTER = re.compile(
+    r"\s*%?\s*(?:or|and|lub|albo|bądź|i)\s+"
+    r"(?:(?P<enter>powyżej|above)|(?P<exit>poniżej|below))\b"
+    # „and above 45%”, „and below that”: przyimek następnej liczby albo zaimek
+    r"(?!\s*(?:od\s+|of\s+)?[-−+]?\d|\s+(?:that|it|tego|niej|niego)\b)",
+    re.IGNORECASE,
+)
+
+
+def _direction_after(norm: str, end: int, prev_end: int = 0) -> tuple[Direction, int] | None:
+    """Kierunek z przyimka zaraz za liczbą („60% or above”) i koniec tego przyimka; bez
+    kierunku przy przeczeniu w członie przed liczbą („nie wchodź przy 60% lub powyżej”)."""
+    m = _DIR_AFTER.match(norm, end)
+    if m is None:
+        return None
+    clause_start = max((c.end() for c in _CLAUSE_END.finditer(norm, 0, end)), default=0)
+    if _NEGATION.search(norm, max(clause_start, prev_end), end):
+        return None
+    return ("enter" if m.group("enter") else "exit"), m.end()
+
+
 def _is_year(values: frozenset[Decimal], norm: str, f: Found) -> bool:
     if not any(_MIN_YEAR <= v <= _MAX_YEAR and v == v.to_integral_value() for v in values):
         return False
@@ -349,6 +438,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
     norm = unicodedata.normalize("NFKC", sentence)
     out: list[SentenceNumber] = []
     prev_end = 0  # koniec poprzedniej liczby (kierunek progu, `_direction`)
+    used_end = -1  # koniec słowa roli zabranego przez liczbę przed nim (#293)
     starts: list[int] = []
     ends: list[int] = []
     for f in find_numbers(sentence):
@@ -361,6 +451,20 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             scale = 1_000_000 if word.startswith(("mln", "milion")) else 1000
             rest = after[m.end() :]
         role = _role_before(norm, f.start)
+        own_direction = _direction(norm, f.start, prev_end) is not None or (
+            _direction_after(norm, f.end, prev_end) is not None
+        )
+        foreign = percent and (role is None or _before_is_foreign(norm, f.start, starts, used_end))
+        if (
+            foreign
+            # liczba progu z własnym kierunkiem („exit below 45% fee 0.1%”) nie bierze słowa
+            # kosztu zza siebie (recenzja #293, ustalenie 2)
+            and not (own_direction and role in {None, "threshold"})
+            and (after_role := _role_after(norm, f.end)) is not None
+        ):
+            role, used_end = after_role
+        elif foreign and role is not None:
+            role = None  # słowo przed liczbą należy do innej liczby (ustalenie 4)
         # „EMA 50 dni” zostaje EMA; „EMA 12/26 przez 30 dni”: okres (#284), tylko po pełnej
         # parze EMA (dwie liczby EMA bez dni i bez długiej jednostki) w tym samym członie
         day_unit = _DAY_UNIT.match(after) is not None
@@ -391,6 +495,10 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             role = "period"
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
+        direction = _direction(norm, f.start, prev_end)
+        end = f.end
+        if (post := _direction_after(norm, f.end, prev_end)) is not None:
+            direction, end = post  # następna liczba szuka przyimka dopiero za nim
         out.append(
             SentenceNumber(
                 f.text,
@@ -399,12 +507,12 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
                 scale,
                 role,
                 _EMA_DAYS.match(after) is not None,
-                _direction(norm, f.start, prev_end),
+                direction,
                 long,
                 plain_ema,
             )
         )
-        prev_end = f.end
+        prev_end = end
         starts.append(f.start)
         ends.append(f.end)
     return _share_long_unit(norm, out, starts, ends)
