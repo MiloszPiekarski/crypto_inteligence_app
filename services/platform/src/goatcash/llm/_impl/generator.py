@@ -1802,6 +1802,8 @@ class BacktestDraft:
     attempts: int
     # uwagi kontroli do pierwszej odpowiedzi modelu, gdy była druga próba (ewaluacja, W7)
     retried: tuple[str, ...] = ()
+    # powód nieudanej drugiej próby, po której został szkic z wątpliwością (#295 N12)
+    kept_after: str | None = None
 
 
 @dataclass
@@ -1833,7 +1835,9 @@ class Generator:
         o = self.gateway.structured(
             ROLE, data, StrategyDraft, lambda d: check_draft(d, ctx), owner=owner
         )
-        return replace(self._result(o, ctx, asset_ids, end), retried=o.retried)
+        return replace(
+            self._result(o, ctx, asset_ids, end), retried=o.retried, kept_after=o.kept_after
+        )
 
     def _result(
         self,

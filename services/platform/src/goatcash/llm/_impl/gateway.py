@@ -135,6 +135,9 @@ class Outcome[M]:
     # uwagi kontroli do pierwszej odpowiedzi, gdy była druga próba (diagnostyka ewaluacji,
     # recenzja generatora v4, W7); pusta krotka: wynik z pierwszej próby albo bez odpowiedzi
     retried: tuple[str, ...] = ()
+    # powód, dla którego druga próba po wątpliwości nie dała odpowiedzi, a zostaje szkic
+    # z wątpliwością (błąd dostawcy, wyłącznik, budżet; #295 N12); None: bez takiej próby
+    kept_after: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,6 +271,8 @@ class Gateway:
                     doubt_model,
                     doubts,
                     retried,
+                    # druga próba też tylko z wątpliwościami: zwykły wynik; inaczej powód
+                    None if reason == "invalid" and only_doubts(problems) else reason,
                 )
             return Outcome(
                 None,
@@ -606,6 +611,8 @@ class Gateway:
         self, cfg: RoleConfig, prompt: Prompt, r: Outcome[Any], seconds: float, steps: int = 0
     ) -> None:
         outcome = "llm" if r.source == "llm" else f"fallback_{r.reason}"
+        if r.kept_after is not None:  # szkic z wątpliwością po nieudanej drugiej próbie (N12)
+            outcome = f"llm_doubt_kept_{r.kept_after}"
         self.guard.count(self.clock().strftime("%Y%m%d"), cfg.role, outcome)
         log.info(
             "llm %s",
@@ -620,6 +627,7 @@ class Gateway:
                     "latency_ms": round(seconds * 1000),
                     "problems": len(r.problems),
                     "tool_steps": steps,
+                    "kept_after": r.kept_after,
                 },
                 ensure_ascii=False,
             ),
