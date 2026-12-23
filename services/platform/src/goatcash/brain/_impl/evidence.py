@@ -284,22 +284,12 @@ def families_evidence(  # noqa: PLR0913
     ]
 
 
-def difference_stat(  # noqa: PLR0913
-    key: str,
-    values: Sequence[float],
-    chosen: Sequence[bool],
-    *,
-    block: float = 10.0,
-    reps: int = 2_000,
-    seed: int = 0,
-) -> SubsetStat:
-    """Różnica średnich „wybrane − wszystkie” (G20c: „z ML − bez ML”) z bootstrapu par:
-    te same próby bootstrapu stacjonarnego dla obu średnich."""
-    x = np.asarray(values, dtype=float)
-    m = np.asarray(chosen, dtype=bool)
+def _paired_resamples(
+    x: FloatArray, m: npt.NDArray[np.bool_], block: float, reps: int, seed: int
+) -> tuple[FloatArray, FloatArray]:
+    """Próby bootstrapu stacjonarnego pełnej serii (bloki w czasie kalendarza): średnia
+    wybranych i średnia całości w każdej próbie (NaN, gdy próba nie ma wybranych)."""
     n = x.size
-    if n == 0 or m.size != n or not m.any():
-        raise ValueError("puste wyniki albo brak wybranych")
     rng = np.random.default_rng(seed)
     p = 1.0 / block
     starts = rng.integers(0, n, size=(reps, n))
@@ -312,12 +302,64 @@ def difference_stat(  # noqa: PLR0913
     xs, ms = x[idx], m[idx]
     counts = ms.sum(axis=1)
     sel = np.where(counts > 0, (xs * ms).sum(axis=1) / np.maximum(counts, 1), np.nan)
-    diffs = sel - xs.mean(axis=1)
+    return sel, xs.mean(axis=1)
+
+
+def _checked(
+    values: Sequence[float], chosen: Sequence[bool]
+) -> tuple[FloatArray, npt.NDArray[np.bool_]]:
+    x = np.asarray(values, dtype=float)
+    m = np.asarray(chosen, dtype=bool)
+    if x.size == 0 or m.size != x.size or not m.any():
+        raise ValueError("puste wyniki albo brak wybranych")
+    return x, m
+
+
+def difference_stat(  # noqa: PLR0913
+    key: str,
+    values: Sequence[float],
+    chosen: Sequence[bool],
+    *,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+) -> SubsetStat:
+    """Różnica średnich „wybrane − wszystkie” (G20c: „z ML − bez ML”) z bootstrapu par:
+    te same próby bootstrapu stacjonarnego dla obu średnich."""
+    x, m = _checked(values, chosen)
+    sel, full = _paired_resamples(x, m, block, reps, seed)
+    diffs = sel - full
     diffs = diffs[~np.isnan(diffs)]
     sd = float(diffs.std(ddof=1)) if diffs.size > 1 else 0.0
     chosen_n = int(m.sum())
-    enough = chosen_n >= MIN_N and n / block >= MIN_BLOCKS and sd > 0
+    enough = chosen_n >= MIN_N and x.size / block >= MIN_BLOCKS and sd > 0
     return SubsetStat(key, chosen_n, float(x[m].mean() - x.mean()), sd, _skew(diffs), enough)
+
+
+def selected_stat(  # noqa: PLR0913
+    key: str,
+    values: Sequence[float],
+    chosen: Sequence[bool],
+    *,
+    periods: int,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+) -> SubsetStat:
+    """Średnia wybranych (G20c: „z ML”) z prób bootstrapu pełnej serii, czyli z blokami
+    w czasie kalendarza (M62, recenzja M62 P1): wybrane skupione w jednym reżimie zostają
+    razem w swoim bloku, więc odchylenie nie jest zaniżone. `periods` to liczba różnych
+    okresów BLOCK_DAYS dni z co najmniej jednym wybranym; mniej niż MIN_BLOCKS = za mało
+    danych (sama długość okna nie świadczy o rozłożeniu wybranych w czasie)."""
+    x, m = _checked(values, chosen)
+    sel, _ = _paired_resamples(x, m, block, reps, seed)
+    sel = sel[~np.isnan(sel)]
+    chosen_n = int(m.sum())
+    picked = x[m]
+    classic = float(picked.std(ddof=1)) / math.sqrt(chosen_n) if chosen_n > 1 else 0.0
+    sd = max(float(sel.std(ddof=1)) if sel.size > 1 else 0.0, classic)
+    enough = chosen_n >= MIN_N and periods >= MIN_BLOCKS and x.size / block >= MIN_BLOCKS and sd > 0
+    return SubsetStat(key, chosen_n, float(picked.mean()), sd, _skew(sel), enough)
 
 
 def difference_lower_bound(  # noqa: PLR0913

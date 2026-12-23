@@ -35,6 +35,7 @@ from goatcash.brain._impl.evidence import (
     SubsetStat,
     difference_stat,
     holm_decisions,
+    selected_stat,
     subset_stat,
 )
 from goatcash.brain._impl.labels import (
@@ -70,6 +71,21 @@ class StudyConfig:
     fill_minutes: int = 60
     ensemble: EnsembleConfig = field(default_factory=EnsembleConfig)
     scan_params: ScanParams = field(default_factory=ScanParams)
+
+
+def bootstrap_block(n: int, span_days: float) -> float:
+    """Długość bloku bootstrapu stacjonarnego w epizodach całej serii: tyle, ile przypada
+    średnio na BLOCK_DAYS dni okna (zasada 12), co najmniej 1."""
+    return max(1.0, n * BLOCK_DAYS / max(span_days, 1.0))
+
+
+def chosen_periods(decided: IntArray, chosen: npt.NDArray[np.bool_]) -> int:
+    """Liczba różnych okresów BLOCK_DAYS dni (od pierwszej decyzji okna) z co najmniej jednym
+    wybranym epizodem: miara rozłożenia „z ML” w czasie (M62, recenzja M62 P1)."""
+    if not len(decided) or not chosen.any():
+        return 0
+    t0 = int(decided.min())
+    return int(np.unique((decided[chosen] - t0) // (BLOCK_DAYS * DAY_MS)).size)
 
 
 def _year(ms: int) -> int:
@@ -257,12 +273,19 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
     agree = proof.agreement()
     chosen = (agree >= cfg.min_agree) & (med_p > 0)
     base = y[w.proof]
-    # blok bootstrapu: epizody z 3 tygodni (zasada 12), co najmniej 1
-    span_days = max((int(dec[w.proof].max()) - int(dec[w.proof].min())) / DAY_MS, 1.0)
-    block = max(1.0, base.size * BLOCK_DAYS / span_days)
+    # blok bootstrapu: epizody z 3 tygodni (zasada 12), co najmniej 1; „z ML” i różnica z prób
+    # pełnej serii (bloki w czasie kalendarza), „z ML” dodatkowo z warunkiem rozłożenia
+    # w czasie: ≥ MIN_BLOCKS różnych okresów 21 dni z wybranymi (M62, recenzja M62 P1)
+    proof_dec = dec[w.proof]
+    span_days = max((int(proof_dec.max()) - int(proof_dec.min())) / DAY_MS, 1.0)
+    block = bootstrap_block(base.size, span_days)
     stats = [subset_stat("bez ML", base.tolist(), block=block)]
+    ml_periods = None
     if chosen.any():
-        stats.append(subset_stat("z ML", base[chosen].tolist(), block=block))
+        ml_periods = chosen_periods(proof_dec, chosen)
+        stats.append(
+            selected_stat("z ML", base.tolist(), chosen.tolist(), periods=ml_periods, block=block)
+        )
         stats.append(difference_stat("z ML − bez ML", base.tolist(), chosen.tolist(), block=block))
     by_year: dict[str, dict[str, float]] = {}
     by_regime: dict[str, dict[str, float]] = {}
@@ -281,6 +304,7 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
         **out,
         "status": "ok",
         "block": round(block, 2),
+        **({"ml_periods": ml_periods} if ml_periods is not None else {}),
         "coverage_80": round(float(np.mean(hits)), 4),
         # podzbiory z decyzją Holma w obrębie tej rodziny i pary; `cli` liczy jeden Holm
         # krokowy na wszystkie podzbiory przebiegu i nadpisuje `decision`

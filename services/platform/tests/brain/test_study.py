@@ -15,6 +15,8 @@ from goatcash.brain.api import (
     FamilyEpisodes,
     ScanParams,
     StudyConfig,
+    bootstrap_block,
+    chosen_periods,
     difference_lower_bound,
     evaluate_episodes,
     family_episodes,
@@ -22,6 +24,7 @@ from goatcash.brain.api import (
     regime_labels,
     study_family,
 )
+from goatcash.features.api import MINUTE_FEATURES
 
 M = 60_000
 T0 = 1_704_067_200_000
@@ -176,3 +179,56 @@ def test_pool_episodes_orders_by_decision_time_and_sums_counts() -> None:
     assert (pooled.candidates_raw, pooled.candidates, pooled.pairs) == (12, 6, 2)
     with pytest.raises(ValueError, match="brak par"):
         pool_episodes([])
+
+
+def test_bootstrap_block_is_episodes_per_21_days() -> None:
+    """Zasada 12: blok = epizody z 21 dni okna; liczba bloków n / blok = dni / 21."""
+    for n in (1, 37, 256, 23_169):
+        for days in (30.0, 182.0, 500.0):
+            block = bootstrap_block(n, days)
+            assert block >= 1.0
+            if n * 21 / days >= 1.0:
+                assert math.isclose(n / block, days / 21)
+    assert bootstrap_block(5, 0.0) == 5 * 21  # okno krótsze niż dzień liczone jako 1 dzień
+
+
+def test_ml_subset_spread_over_time_can_be_tested() -> None:
+    """M62: rzadki, ale rozłożony w czasie podzbiór „z ML” (ok. 3% epizodów) jest liczony
+    z prób pełnej serii (bloki w czasie kalendarza) i z prawdziwą przewagą zostaje odrzucony;
+    dawniej podzbiór dostawał blok całości liczony w swoich epizodach i zawsze p = 1."""
+    rng = np.random.default_rng(7)
+    days, per_day = 1_100, 24
+    n = days * per_day
+    decided = np.sort(rng.integers(0, days * 1440, size=n)).astype(np.int64) * M + T0
+    archival = [f for f in MINUTE_FEATURES if f.origin == "archival"]
+    x = rng.normal(size=(n, len(archival)))
+    signal = x[:, 0] > 1.9
+    y = np.where(signal, 1.0, -0.2) + rng.normal(scale=0.3, size=n)
+    ep = FamilyEpisodes(x, y, decided, decided + 65_000, n, n)
+    cfg = StudyConfig(
+        family="breakout",
+        t_calib=T0 + 400 * 1440 * M,
+        t_proof=T0 + 550 * 1440 * M,
+        embargo_ms=12 * 3_600_000,
+        ensemble=EnsembleConfig(n_models=20, rounds=40, min_data_in_leaf=20),
+    )
+    out = evaluate_episodes(ep, cfg)
+    assert out["status"] == "ok"
+    subsets = {s["stat"]["key"]: s for s in out["subsets"]}
+    ml = subsets["z ML"]
+    assert ml["stat"]["n"] >= 200
+    assert out["ml_periods"] >= 20
+    assert ml["stat"]["enough"]
+    assert ml["decision"]["p"] < 1e-6
+    assert ml["decision"]["rejected"]
+    assert ml["decision"]["lower_r"] > 0.5
+
+
+def test_chosen_periods_counts_distinct_21_day_periods() -> None:
+    day = 86_400_000
+    decided = np.array([0, 1, 20, 21, 22, 41, 42, 100], dtype=np.int64) * day + T0
+    chosen = np.array([True, True, True, True, False, False, True, False])
+    # okresy od pierwszej decyzji: [0, 21) → 0, 1, 20; [21, 42) → 21; [42, 63) → 42
+    assert chosen_periods(decided, chosen) == 3
+    assert chosen_periods(decided, np.zeros(8, dtype=bool)) == 0
+    assert chosen_periods(decided[:0], chosen[:0]) == 0
