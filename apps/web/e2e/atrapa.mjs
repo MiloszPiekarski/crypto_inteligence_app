@@ -508,6 +508,8 @@ function szkic(zdanie) {
   if (scenariusz === "ai-niedostepne") return plik("draft-unavailable");
   if (/porad|kupi|sprzeda/i.test(zdanie ?? "")) return plik("draft-declined");
   if (/5000/.test(zdanie ?? "")) return plik("draft-invalid");
+  // okres spoza listy generatora (rozmowa 05, #496): podgląd z okresem domyślnym i `period_skipped`
+  if (/przez \d+ dni/.test(zdanie ?? "")) return plik("draft-period-skipped");
   return plik("draft-ready");
 }
 
