@@ -2,7 +2,8 @@
 
 Kolejność (karta M3, decyzje M15, M17, M18, M23, M53):
 
-1. skaner rodziny na świecach 1 min (chwila decyzji = chwila poznania świecy, M44);
+1. skaner rodziny na świecach 1 min albo 1 h (M60; chwila decyzji = chwila poznania świecy,
+   M44), etykieta zawsze na świecach 1 min;
 2. etykieta potrójnej bariery w R po kosztach, epizody (jeden kandydat do rozliczenia);
 3. cechy **archiwalne** `fm-1` (M15) w chwili decyzji (`features_asof` przez złączenie
    po `known_at_ms`);
@@ -39,6 +40,7 @@ from goatcash.brain._impl.evidence import (
 from goatcash.brain._impl.labels import (
     Candidate,
     Costs,
+    Entry,
     FundingRates,
     MinuteBars,
     label_episodes,
@@ -48,6 +50,7 @@ from goatcash.brain._impl.windows import three_windows
 from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
 
 FloatArray = npt.NDArray[np.float64]
+IntArray = npt.NDArray[np.int64]
 ARCHIVAL = tuple(f.name for f in MINUTE_FEATURES if f.origin == "archival")
 REGIME_FEATURE = "rv_240"
 DAY_MS = 86_400_000
@@ -63,6 +66,8 @@ class StudyConfig:
     perp: bool = True
     min_agree: int = 14
     costs: Costs = field(default_factory=Costs)
+    entry_mode: Entry = "market"  # "limit": wejście zleceniem z limitem (M61)
+    fill_minutes: int = 60
     ensemble: EnsembleConfig = field(default_factory=EnsembleConfig)
     scan_params: ScanParams = field(default_factory=ScanParams)
 
@@ -112,14 +117,28 @@ def features_at(
     return pl.concat(parts).sort("i")
 
 
-def study_family(
+@dataclass(frozen=True, slots=True)
+class FamilyEpisodes:
+    """Epizody jednej rodziny gotowe do oceny: cechy archiwalne w chwili decyzji, wynik
+    w R po kosztach, chwile decyzji i poznania etykiety (rosnąco po decyzji)."""
+
+    x: FloatArray
+    y: FloatArray
+    decided: IntArray
+    known: IntArray
+    candidates_raw: int
+    candidates: int
+    pairs: int = 1
+
+
+def family_episodes(
     candles: pl.DataFrame,
     cfg: StudyConfig,
     funding: pl.DataFrame | None = None,
     candidates: Sequence[Candidate] | None = None,
-) -> dict[str, Any]:
-    """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para);
-    `candidates`: wynik `scan_all` (przed progiem kosztu M57, próg stosowany tutaj)."""
+) -> FamilyEpisodes:
+    """Kroki 1–3: skaner (albo gotowi kandydaci `scan_all`), próg kosztu M57, epizody
+    z etykietami i cechy archiwalne w chwili decyzji."""
     frame = candles.sort("ts_ms")
     bars = MinuteBars(
         frame["ts_ms"].to_numpy().astype(np.int64),
@@ -143,20 +162,70 @@ def study_family(
         if cfg.perp and funding is not None and funding.height
         else None
     )
-    eps = label_episodes(bars, cands, cfg.costs, rates)
+    eps = label_episodes(
+        bars, cands, cfg.costs, rates, entry_mode=cfg.entry_mode, fill_minutes=cfg.fill_minutes
+    )
+    if not eps:
+        empty = np.zeros(0, dtype=np.int64)
+        return FamilyEpisodes(
+            np.zeros((0, len(ARCHIVAL))), np.zeros(0), empty, empty.copy(), len(raw), len(cands)
+        )
+    joined = features_at(frame, [c.decided_ms for c, _ in eps])
+    return FamilyEpisodes(
+        joined.select(ARCHIVAL).to_numpy().astype(np.float64),
+        np.array([lab.r_net for _, lab in eps], dtype=np.float64),
+        np.array([c.decided_ms for c, _ in eps], dtype=np.int64),
+        np.array([lab.known_ms for _, lab in eps], dtype=np.int64),
+        len(raw),
+        len(cands),
+    )
+
+
+def pool_episodes(parts: Sequence[FamilyEpisodes]) -> FamilyEpisodes:
+    """Epizody wielu par jednej rodziny w jednym zbiorze, rosnąco po chwili decyzji
+    (sortowanie stabilne; bloki bootstrapu w dowodzie idą po czasie, nie po parach).
+    Okna liczone potem na wspólnym kalendarzu: trening żadnej pary nie widzi okresu dowodu
+    innej (ruchy rynku są wspólne dla par)."""
+    if not parts:
+        raise ValueError("brak par do połączenia")
+    x = np.concatenate([p.x for p in parts], axis=0)
+    decided = np.concatenate([p.decided for p in parts])
+    order = np.argsort(decided, kind="stable")
+    return FamilyEpisodes(
+        x[order],
+        np.concatenate([p.y for p in parts])[order],
+        decided[order],
+        np.concatenate([p.known for p in parts])[order],
+        sum(p.candidates_raw for p in parts),
+        sum(p.candidates for p in parts),
+        sum(p.pairs for p in parts),
+    )
+
+
+def study_family(
+    candles: pl.DataFrame,
+    cfg: StudyConfig,
+    funding: pl.DataFrame | None = None,
+    candidates: Sequence[Candidate] | None = None,
+) -> dict[str, Any]:
+    """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para);
+    `candidates`: wynik `scan_all` (przed progiem kosztu M57, próg stosowany tutaj)."""
+    return evaluate_episodes(family_episodes(candles, cfg, funding, candidates), cfg)
+
+
+def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
+    """Kroki 4–5: trzy okna z embargiem, zespół, ACI, podzbiory w oknie dowodu."""
     out: dict[str, Any] = {
         "family": cfg.family,
-        "candidates_raw": len(raw),
-        "candidates": len(cands),
-        "episodes": len(eps),
+        "candidates_raw": ep.candidates_raw,
+        "candidates": ep.candidates,
+        "episodes": len(ep.y),
     }
-    if not eps:
+    if ep.pairs > 1:
+        out["pairs"] = ep.pairs
+    if not len(ep.y):
         return {**out, "status": "brak epizodów"}
-    joined = features_at(frame, [c.decided_ms for c, _ in eps])
-    x: FloatArray = joined.select(ARCHIVAL).to_numpy().astype(np.float64)
-    y = np.array([lab.r_net for _, lab in eps], dtype=np.float64)
-    dec = np.array([c.decided_ms for c, _ in eps], dtype=np.int64)
-    known = np.array([lab.known_ms for _, lab in eps], dtype=np.int64)
+    x, y, dec, known = ep.x, ep.y, ep.decided, ep.known
     w = three_windows(dec, known, cfg.t_calib, cfg.t_proof, cfg.embargo_ms)
     out.update(train=len(w.train), calib=len(w.calib), proof=len(w.proof))
     if len(w.train) < 200 or len(w.calib) < 50 or len(w.proof) < 50:  # noqa: PLR2004

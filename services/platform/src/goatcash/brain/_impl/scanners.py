@@ -1,4 +1,4 @@
-"""Skanery rodzin setupów na świecach 1 min (Mózg AI, krok M3, karta M3 pkt 1 i 4a).
+"""Skanery rodzin setupów na świecach 1 min albo 1 h (Mózg AI, krok M3, karta M3 pkt 1 i 4a; M60).
 
 Skaner co minutę zgłasza kandydata z ceną odniesienia, stopem, celem w R i limitem czasu
 rodziny; nie decyduje (decyduje model i klasy w dalszych krokach). Wszystkie warunki liczone
@@ -13,7 +13,7 @@ Rodziny (M3 pkt 1; „zdarzenia” dopiero po M5):
 - `squeeze`: szerokość wstęg Bollingera (4σ/średnia) w najniższych 10% poprzedniej doby,
   potem zamknięcie poza wstęgą; stop = średnia; cel 2,5 R.
 - `carry`: stawka fundingu (ostatnia znana) poza ±0,05% na 8 h: pozycja zbierająca funding
-  (short przy dodatniej), stop = `carry_stop_sigma` × ATR(60) × √(limit w minutach), czyli
+  (short przy dodatniej), stop = `carry_stop_sigma` × ATR(60) × √(limit w świecach), czyli
   zmienność na całym horyzoncie pozycji (decyzja M58; stop 2 ATR(60) z świec minutowych był
   rzędu 0,2% ceny przy pozycji trzymanej 8 h, więc koszt przekraczał próg M57), cel 1,5 R,
   limit 8 h.
@@ -41,6 +41,10 @@ from goatcash.brain._impl.labels import Candidate, RLabel
 
 @dataclass(frozen=True, slots=True)
 class ScanParams:
+    """Okna (`lookback`, `trend`, `carry_atr`) w świecach skanera (`bar_minutes` minut),
+    limity `*_minutes` zawsze w minutach (etykieta liczona na świecach 1 min)."""
+
+    bar_minutes: int = 1
     lookback: int = 240
     trend: int = 1440
     breakout_target_r: float = 2.0
@@ -61,6 +65,50 @@ class ScanParams:
 
 
 FAMILIES = ("breakout", "mean_reversion", "squeeze", "carry")
+
+# Horyzont godzinowy (decyzja M60): skaner na świecach 1 h, etykieta dalej na minutach.
+# Proporcje jak w wariancie minutowym (trzymanie ≈ okno, trend = kilka okien), skala godzin
+# do dni; wartości ustalone przed badaniem, nie dobierane na danych.
+HOURLY = ScanParams(
+    bar_minutes=60,
+    lookback=48,
+    trend=240,
+    breakout_minutes=72 * 60,
+    reversion_minutes=48 * 60,
+    squeeze_minutes=72 * 60,
+    carry_atr=24,
+    carry_minutes=24 * 60,
+)
+
+
+def resample(candles: pl.DataFrame, bar_minutes: int) -> pl.DataFrame:
+    """Świece `bar_minutes` minut ze świec 1 min (początek świecy = wielokrotność długości
+    od 1970-01-01 UTC). Świeca jest znana dopiero po swojej ostatniej minucie: `known_at_ms`
+    = późniejsze z (najpóźniej poznana minuta świecy, koniec świecy + opóźnienie poznania
+    minuty), więc brak minut na końcu świecy nie przyspiesza decyzji."""
+    if bar_minutes == 1:
+        return candles.sort("ts_ms")
+    width = bar_minutes * 60_000
+    start = (pl.col("ts_ms") // width) * width
+    return (
+        candles.sort("ts_ms")
+        .with_columns(
+            start.alias("bar"),
+            (start + (width - 60_000) + pl.col("known_at_ms") - pl.col("ts_ms")).alias("due"),
+        )
+        .group_by("bar", maintain_order=True)
+        .agg(
+            pl.col("open").first(),
+            pl.col("high").max(),
+            pl.col("low").min(),
+            pl.col("close").last(),
+            pl.max_horizontal(pl.col("known_at_ms").max(), pl.col("due").max()).alias(
+                "known_at_ms"
+            ),
+        )
+        .rename({"bar": "ts_ms"})
+        .sort("ts_ms")
+    )
 
 
 def _indicators(candles: pl.DataFrame, p: ScanParams) -> pl.DataFrame:
@@ -107,7 +155,7 @@ def scan_all(
     """Kandydaci wszystkich rodzin przed progiem kosztu; `candles`: ts_ms, high, low, close,
     known_at_ms; `funding` (opcjonalnie): ts_ms, value (stawka znana od `ts_ms`)."""
     p = params
-    df = _indicators(candles, p)
+    df = _indicators(resample(candles, p.bar_minutes), p)
     if funding is not None and funding.height:
         rates = funding.select(pl.col("ts_ms").alias("f_ts"), pl.col("value").alias("rate"))
         df = df.sort("known_at_ms").join_asof(
@@ -187,7 +235,7 @@ def scan_all(
         rate, atr = r["rate"], r["atr"]
         if perp and rate is not None and atr and abs(rate) > p.carry_rate:
             long = rate < 0  # zbieramy funding: long przy ujemnej stawce
-            dist = p.carry_stop_sigma * atr * math.sqrt(p.carry_minutes)
+            dist = p.carry_stop_sigma * atr * math.sqrt(p.carry_minutes / p.bar_minutes)
             stop = close - dist if long else close + dist
             out.append(
                 Candidate(
@@ -212,7 +260,8 @@ def episodes(
     candidates: Sequence[Candidate], labels: Sequence[RLabel]
 ) -> list[tuple[Candidate, RLabel]]:
     """Jeden kandydat na rodzinę, dopóki poprzedni nie jest rozliczony (M18); pomija
-    kandydatów bez wyniku (`invalid`, `unknown`)."""
+    kandydatów bez wyniku (`invalid`, `unknown`); niewypełniony limit (`unfilled`, M61) nie
+    jest epizodem, ale blokuje rodzinę do końca okna zlecenia."""
     if len(candidates) != len(labels):
         raise ValueError("kandydaci i etykiety różnej długości")
     busy_until: dict[str, int] = {}
@@ -221,6 +270,9 @@ def episodes(
         if lab.reason in {"invalid", "unknown"}:
             continue
         if cand.decided_ms < busy_until.get(cand.family, -1):
+            continue
+        if lab.reason == "unfilled":
+            busy_until[cand.family] = lab.known_ms
             continue
         kept.append((cand, lab))
         busy_until[cand.family] = lab.known_ms
