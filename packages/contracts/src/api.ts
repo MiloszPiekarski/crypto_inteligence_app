@@ -253,6 +253,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/alerts/push-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Klucz publiczny VAPID do subskrypcji Web Push
+         * @description `applicationServerKey` dla `PushManager.subscribe` w przeglądarce: klucz publiczny
+         *     wyliczony z `GOATCASH_VAPID_PRIVATE_KEY` (ten sam, którym worker podpisuje wysyłki), więc
+         *     pary nie da się rozjechać. Bez klucza (albo z kluczem innym niż EC P-256): 503.
+         */
+        get: operations["getAlertPushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/alerts/rules": {
         parameters: {
             query?: never;
@@ -2400,6 +2422,11 @@ export interface components {
              */
             answer: string;
             /**
+             * Context
+             * @description token pamięci rozmowy do odesłania z następnym pytaniem (ostatnie 3 tury, ważny 30 min); null: pamięć rozmów wyłączona
+             */
+            context?: string | null;
+            /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
@@ -2451,9 +2478,15 @@ export interface components {
         };
         /**
          * ChatQuestion
-         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).
+         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane,
+         *     poprzednie tury wraca klient w podpisanym tokenie `context`).
          */
         ChatQuestion: {
+            /**
+             * Context
+             * @description token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. Podpisany przez serwer, ważny 30 min, tylko dla tego konta; serwer go nie zapisuje
+             */
+            context?: string | null;
             /**
              * Question
              * @description pytanie po polsku
@@ -3921,6 +3954,14 @@ export interface components {
              * @description strefa IANA
              */
             timezone?: string | null;
+        };
+        /** PushKey */
+        PushKey: {
+            /**
+             * Key
+             * @description klucz publiczny VAPID (punkt P-256 bez kompresji, base64url) do `applicationServerKey`
+             */
+            key: string;
         };
         /** Quantiles */
         Quantiles: {
@@ -6161,6 +6202,62 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAlertPushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushKey"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

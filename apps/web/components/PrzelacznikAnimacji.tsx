@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
+import type { Napisy } from "@/lib/napisy";
 
 const KLUCZ = "goatcash-animacje";
 type Tryb = "wl" | "wyl";
 
 /** Włącza i wyłącza ruch na stronie; wybór zapisany w przeglądarce. Domyślnie obowiązuje
  * ustawienie systemu („ogranicz ruch”). */
-export function PrzelacznikAnimacji() {
+export function PrzelacznikAnimacji({ napisy }: { napisy: Napisy["animacje"] }) {
   const [tryb, setTryb] = useState<Tryb | null>(null);
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export function PrzelacznikAnimacji() {
       aria-pressed={tryb === "wl"}
       onClick={przelacz}
     >
-      Animacje: {tryb === "wyl" ? "wyłączone" : "włączone"}
+      {tryb === "wyl" ? napisy.wylaczone : napisy.wlaczone}
     </button>
   );
 }

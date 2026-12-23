@@ -85,6 +85,8 @@ EXPECTED_TABLES = {
         "instruments",
         "narratives",
         "notifications",
+        # E5-1 (fs-1): zmiana OI kontraktów wieczystych
+        "open_interest",
         "premium_index",
         "shadow_ledger",
         "signals",
@@ -341,6 +343,8 @@ REWRITES = {
         "INSERT INTO ext_daily_values (value) VALUES (0)",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
+        "INSERT INTO open_interest (instrument_id, ts, open_interest, source) "
+        "VALUES (1, now(), 0, 'x')",
         # E4-16 (0024): wersje ceny referencyjnej tylko do odczytu
         "INSERT INTO candles_ref_versions (ts) VALUES (now())",
         "UPDATE candles_ref_versions SET close = 0",

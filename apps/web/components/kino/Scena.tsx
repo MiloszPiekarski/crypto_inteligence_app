@@ -57,6 +57,8 @@ import {
 import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kino/kontekst";
 import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
+import { PrzelacznikJezyka } from "@/components/PrzelacznikJezyka";
+import type { Jezyk } from "@/lib/jezyk";
 import { type Fala, utworzFale } from "@/lib/kino/fala";
 import { probkujLogo } from "@/lib/kino/logo";
 import { przedmiot } from "@/lib/kino/przedmioty";
@@ -96,6 +98,7 @@ import {
   ukladStozka,
   wiatr,
 } from "@/lib/kino/uklad";
+import { type Napisy, wstaw } from "@/lib/napisy";
 
 /**
  * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
@@ -243,13 +246,19 @@ export function Scena({
   children,
   stopka,
   aktywa = [],
+  napisy,
+  jezyk,
 }: {
   children: ReactNode;
   stopka: ReactNode;
+  /** napisy ramy w języku interfejsu (tłumaczy serwer, lib/napisy.ts; E12-5) */
+  napisy: Napisy;
+  jezyk: Jezyk;
   /** lista aktywów do podpowiedzi wyszukiwarki (pusta przy błędzie API: zostaje zwykłe szukanie) */
   aktywa?: readonly AktywoSzukane[];
 }) {
   const router = useRouter();
+  const t = napisy.rama;
   const [obecna, setObecna] = useState<Rejestracja | null>(null);
   const [poIntro, setPoIntro] = useState(false);
   const [wIntro, setWIntro] = useState(false);
@@ -1318,6 +1327,10 @@ export function Scena({
   // prywatności na tle Konta; zakładkę odróżnia adres strony
   const naSygnalach = klucz?.split("?")[0] === "/sygnaly";
   const naMozgu = klucz?.split("?")[0] === "/mozg";
+  // Alerty (E13, rozmowa 08) stoją na tle Konta; zakładkę odróżnia adres strony
+  const naAlertach = klucz?.split("?")[0] === "/alerty";
+  // Skaner Solana (E18) stoi na tle Zapytaj rynek (miejsce „rozmowa”)
+  const naSkanerze = klucz?.split("?")[0] === "/skaner";
 
   // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
   useEffect(() => {
@@ -1372,7 +1385,7 @@ export function Scena({
           data-testid="ladowanie-widoku"
           data-aktywne={laduje ? "1" : "0"}
         >
-          {laduje ? <span className="kino-laduje__napis">Wczytywanie…</span> : null}
+          {laduje ? <span className="kino-laduje__napis">{t.wczytywanie}</span> : null}
         </p>
         <p className="kino-czekanie" ref={czekanie} aria-hidden="true">
           Wczytywanie zakładki…
@@ -1383,24 +1396,24 @@ export function Scena({
             <Image src="/logo-maly.png" alt="" width={54} height={36} priority />
             <span>GoatCash</span>
           </Link>
-          <nav aria-label="Główna">
+          <nav aria-label={t.nawigacja}>
             <ul className="kino-nawigacja">
               {/* nazwy zakładek bez metafor sceny (poprawki interfejsu 10.12.2026) */}
               <li>
                 <Link href="/" aria-current={miejsce === "start" ? "page" : undefined}>
-                  <span className="kino-nawigacja__zakladka">Strona główna</span>
+                  <span className="kino-nawigacja__zakladka">{t.start}</span>
                 </Link>
               </li>
               <li>
                 <Link href="/rynek" aria-current={miejsce === "panorama" ? "page" : undefined}>
-                  <span className="kino-nawigacja__zakladka">Przegląd rynku</span>
+                  <span className="kino-nawigacja__zakladka">{t.rynek}</span>
                 </Link>
               </li>
               {miejsce === "obserwatorium" && obecna ? (
                 <li>
                   <Link href={obecna.klucz} aria-current="page">
                     <span className="kino-nawigacja__zakladka">
-                      Aktywo{obecna.podpis ? `: ${obecna.podpis}` : ""}
+                      {obecna.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
                     </span>
                   </Link>
                 </li>
@@ -1410,7 +1423,7 @@ export function Scena({
                   href="/laboratorium"
                   aria-current={miejsce === "laboratorium" ? "page" : undefined}
                 >
-                  <span className="kino-nawigacja__zakladka">Laboratorium strategii</span>
+                  <span className="kino-nawigacja__zakladka">{t.laboratorium}</span>
                 </Link>
               </li>
               <li>
@@ -1418,7 +1431,7 @@ export function Scena({
                   href="/sygnaly"
                   aria-current={miejsce === "stacja" && naSygnalach ? "page" : undefined}
                 >
-                  <span className="kino-nawigacja__zakladka">Sygnały</span>
+                  <span className="kino-nawigacja__zakladka">{t.sygnaly}</span>
                 </Link>
               </li>
               <li>
@@ -1428,7 +1441,7 @@ export function Scena({
                     miejsce === "stacja" && !naSygnalach && !naMozgu ? "page" : undefined
                   }
                 >
-                  <span className="kino-nawigacja__zakladka">Trafność modeli</span>
+                  <span className="kino-nawigacja__zakladka">{t.metody}</span>
                 </Link>
               </li>
               <li>
@@ -1436,32 +1449,53 @@ export function Scena({
                   href="/mozg"
                   aria-current={miejsce === "stacja" && naMozgu ? "page" : undefined}
                 >
-                  <span className="kino-nawigacja__zakladka">Mózg AI</span>
+                  <span className="kino-nawigacja__zakladka">{t.mozg}</span>
                 </Link>
               </li>
               <li>
-                <Link href="/zapytaj" aria-current={miejsce === "rozmowa" ? "page" : undefined}>
-                  <span className="kino-nawigacja__zakladka">Zapytaj rynek</span>
+                <Link
+                  href="/zapytaj"
+                  aria-current={miejsce === "rozmowa" && !naSkanerze ? "page" : undefined}
+                >
+                  <span className="kino-nawigacja__zakladka">{t.zapytaj}</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/skaner"
+                  aria-current={miejsce === "rozmowa" && naSkanerze ? "page" : undefined}
+                >
+                  <span className="kino-nawigacja__zakladka">{t.skaner}</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/alerty" aria-current={naAlertach ? "page" : undefined}>
+                  <span className="kino-nawigacja__zakladka">{t.alerty}</span>
                 </Link>
               </li>
             </ul>
           </nav>
           <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} />
           <div className="kino-animacje">
-            <PrzelacznikAnimacji />
+            <PrzelacznikAnimacji napisy={napisy.animacje} />
+            <PrzelacznikJezyka jezyk={jezyk} napisy={napisy.jezyk} />
           </div>
           {/* czas ostatniej świecy z danych zakładki; przy braku danych napisany wprost */}
           <p className="kino-czas liczby" data-testid="czas-danych">
-            {obecna === null ? "Dane do —" : czasDanych ? `Dane do ${czasDanych}` : "Dane: brak"}
+            {obecna === null
+              ? t.daneDoBrak
+              : czasDanych
+                ? wstaw(t.daneDo, { czas: czasDanych })
+                : t.daneBrak}
           </p>
           {/* Moje konto: ikona w prawym rogu nagłówka (prośba właściciela 08.12.2026),
               jak w innych aplikacjach; nazwa dla czytnika i podpowiedź w `title` */}
           <Link
             href="/konto"
             className="kino-konto"
-            aria-current={miejsce === "konto" ? "page" : undefined}
-            aria-label="Moje konto"
-            title="Moje konto"
+            aria-current={miejsce === "konto" && !naAlertach ? "page" : undefined}
+            aria-label={t.konto}
+            title={t.konto}
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" focusable="false">
               <circle cx="12" cy="8.5" r="3.75" />
@@ -1477,7 +1511,7 @@ export function Scena({
           {stopka}
           {/* polityka prywatności: zakładka na tle Konta (audyt końcowy rozszerzenia, K1) */}
           <p className="kino-stopka__odnosniki drugorzedny">
-            <Link href="/prywatnosc">Polityka prywatności</Link>
+            <Link href="/prywatnosc">{t.prywatnosc}</Link>
           </p>
         </div>
       </div>
