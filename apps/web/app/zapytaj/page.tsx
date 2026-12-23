@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Czat } from "@/components/Czat";
+import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { logowanieDostepne } from "@/lib/auth";
 import { czasDanychSceny } from "@/lib/kino/czas";
@@ -19,8 +20,9 @@ export default async function ZapytajKino() {
     strefaZadania().then((strefa) => czasDanychSceny(strefa)),
   ]);
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="zapytaj" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Bryla typ="zapytaj" />
         <p className="kino-kicker">Czat · Pytania o rynek</p>
         <h1 className="kino-h1" id="tytul-czatu">
           Pytania o rynek (czat)

@@ -9,6 +9,7 @@ import { KartaAgenta } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
 import { KartyNarracji } from "@/components/KartyNarracji";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
+import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pracownia } from "@/components/kino/Pracownia";
 import { Spis } from "@/components/kino/Spis";
@@ -142,8 +143,9 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     if (aktywo.blad.status === 404) notFound();
     return (
       <>
-        <div className="kino-tresc">
+        <div data-widok="aktywa" className="kino-tresc">
           <header className="kino-tytul">
+            <Bryla typ="aktywa" />
             <p className="kino-kicker">Aktywo</p>
             <h1 className="kino-h1">Aktywo</h1>
           </header>
@@ -180,7 +182,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
 
   return (
     <>
-      <div className="kino-tresc">
+      <div data-widok="aktywa" className="kino-tresc">
         <nav aria-label="Okruszki">
           <ol className="okruszki kino-okruszki">
             <li>
@@ -190,6 +192,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           </ol>
         </nav>
         <header className="kino-tytul">
+          <Bryla typ="aktywa" />
           <p className="kino-kicker">Aktywo</p>
           <h1 className="kino-h1">
             {a.symbol} <span className="kino-h1__dopisek">{a.name}</span>

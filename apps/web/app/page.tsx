@@ -324,7 +324,8 @@ export default async function StronaGlowna({
             <div className="notowania">
               {paryKarty(w, 2).map((x) => (
                 <Link key={x.id} href={`/aktywa/${x.id}`}>
-                  <strong>{x.symbol}</strong> <span className="liczby">{cena(x.cena)} USDT</span>
+                  <strong>{x.symbol}</strong>
+                  <span className="liczby">{cena(x.cena)} USDT</span>
                   {x.zmiana !== null && !x.wyszarzony ? (
                     <span className={`kierunek-${zmiana(x.zmiana).kierunek}`}>
                       {zmiana(x.zmiana).tekst} <span className="tylko-czytnik">w 24 h</span>

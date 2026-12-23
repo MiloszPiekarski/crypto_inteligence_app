@@ -2,178 +2,173 @@
 
 import { useEffect, useRef } from "react";
 
-// Pole dekoracyjne. Rysunek grzbietów powstaje przy zmianie rozmiaru.
-// W klatce przesuwamy tylko warstwy i iskry w pobliżu wskaźnika.
+// Dekoracja. Notowania i działania są odrębnymi elementami HTML.
 export function PoleGwiazd() {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const canvas = ref.current;
+    const pole = ref.current;
+    const scena = pole?.closest("header");
+    const canvas = pole?.querySelector("canvas");
     const ctx = canvas?.getContext("2d");
-    const hero = canvas?.closest("header");
-    if (!canvas || !ctx || !hero) return;
+    if (!pole || !scena || !canvas || !ctx) return;
+    const ruch = matchMedia("(prefers-reduced-motion: reduce)");
+    const statyczne = () => ruch.matches || document.documentElement.dataset.animacje === "wyl";
     let w = 0,
       h = 0,
-      raf = 0,
-      visible = false,
-      last = 0,
+      kadr = 0,
+      ostatni = 0,
       x = 0,
       y = 0,
-      toX = 0,
-      toY = 0;
-    let layers: HTMLCanvasElement[] = [];
-    const stars: { u: number; v: number; r: number }[] = [];
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    const still = () => reduce.matches || document.documentElement.dataset.animacje === "wyl";
-    function paint(time: number) {
-      if (!ctx) return;
-      last = time;
-      const t = still() ? 0 : time / 1000;
-      x += (toX - x) * 0.13;
-      y += (toY - y) * 0.13;
+      celX = 0,
+      celY = 0,
+      widoczne = false;
+    let seed = 987;
+    const los = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const gwiazdy = Array.from({ length: 1500 }, () => ({
+      x: los(),
+      y: los(),
+      z: los() ** 4,
+      kat: los() * Math.PI * 2,
+    }));
+    const pyl = Array.from({ length: 800 }, () => ({
+      r: 0.176 + los() ** 1.5 * 0.324,
+      kat: los() * Math.PI * 2,
+      h: (los() - 0.5) * los() * 0.034,
+      blask: los() ** 4,
+    }));
+    const rysuj = (czas: number) => {
+      const t = czas * 0.001;
+      x += (celX - x) * 0.095;
+      y += (celY - y) * 0.095;
+      pole.style.setProperty("--ox", `${x * 13}px`);
+      pole.style.setProperty("--oy", `${y * 10}px`);
       ctx.clearRect(0, 0, w, h);
-      ctx.globalCompositeOperation = "lighter";
-      for (const [i, l] of layers.entries()) {
-        const dx = (x * 7 + Math.sin(t * 0.36 + i) * 3) * (i + 1);
-        const dy = (y * 3 + Math.sin(t * 0.55 + i) * 2) * (i + 1);
-        ctx.drawImage(l, dx - 36, dy - 18, w + 72, h + 36);
-      }
-      for (const [i, s] of stars.entries()) {
-        const px = s.u * w + x * s.r * 9,
-          py = s.v * h + y * s.r * 7;
-        const d = Math.hypot(px - (x + 0.5) * w, py - (y + 0.5) * h);
-        const r = s.r * (1 + Math.max(0, 1 - d / 100) * 2.8);
-        ctx.fillStyle = i % 7 ? "#a3dfff" : "#ffd49b";
-        ctx.globalAlpha = 0.56 + 0.39 * Math.sin(1.38 * t + i);
+      ctx.fillStyle = "#fff6ee";
+      for (let i = 0; i < Math.min(w, gwiazdy.length); i++) {
+        const g = gwiazdy[i];
+        if (!g) continue;
+        const px = g.x * w + x * g.z * 40,
+          py = g.y * h + y * g.z * 36;
+        const f = Math.max(0, 1 - Math.hypot(px - w * (x + 0.5), py - h * (y + 0.5)) / 125);
+        const r = (0.55 + g.z * 1.25) * (1 + f * 1.5);
+        ctx.globalAlpha = (0.43 + 0.34 * Math.sin(t * 0.95 + g.kat)) * (0.42 + g.z * 0.58);
         ctx.fillRect(px, py, r, r);
-        if (r > 2) {
-          ctx.globalAlpha = 0.28;
-          ctx.fillRect(px - r, py + r / 2, r * 3, 0.8);
-          ctx.fillRect(px + r / 2, py - r, 0.8, r * 3);
+        if (g.z > 0.955 || f > 0.66) {
+          ctx.fillRect(px - r * 2, py + r * 0.4, r * 5, 0.55);
+          ctx.fillRect(px + r * 0.4, py - r * 2, 0.55, r * 5);
         }
       }
-      ctx.globalAlpha = 1;
-    }
-    function frame(time: number) {
-      if (!visible || still()) return;
-      if (time - last >= (w < 680 ? 48 : 32)) paint(time);
-      raf = requestAnimationFrame(frame);
-    }
-    function resume() {
-      cancelAnimationFrame(raf);
-      if (!visible) return;
-      if (still()) {
-        x = y = toX = toY = 0;
-        paint(0);
-      } else raf = requestAnimationFrame(frame);
-    }
-    function resize() {
-      if (!canvas || !ctx) return;
+      ctx.save();
+      ctx.translate(w * 0.5 + x * 13, h * 0.5 + y * 10);
+      ctx.rotate(-Math.PI / 10);
+      for (let i = 0; i < Math.min(w, pyl.length); i++) {
+        const p = pyl[i];
+        if (!p) continue;
+        const a = p.kat + (t * 0.057) / p.r;
+        const px = p.r * Math.cos(a),
+          py = p.r * 0.119 * Math.sin(a) + p.h + 0.0146 + 0.02 / (1 + px * px * 42);
+        if (Math.sin(a) < 0 && Math.abs(px) < 0.16) continue;
+        ctx.globalAlpha = 0.28 + 0.72 * p.blask;
+        ctx.fillStyle = px < 0 ? "#ffe2b2" : "#dfd7ff";
+        ctx.fillRect(px * w, py * w, 0.6 + p.blask * 2.6, 0.5 + p.blask * 0.9);
+      }
+      ctx.restore();
+    };
+    const klatka = (czas: number) => {
+      if (!widoczne || statyczne() || document.hidden) return;
+      if (czas - ostatni >= (w < 750 ? 46 : 30)) {
+        ostatni = czas;
+        rysuj(czas);
+      }
+      kadr = requestAnimationFrame(klatka);
+    };
+    const odswiez = () => {
+      cancelAnimationFrame(kadr);
+      if (!widoczne || document.hidden) return;
+      if (statyczne()) {
+        celX = celY = x = y = 0;
+        rysuj(0);
+      } else kadr = requestAnimationFrame(klatka);
+    };
+    const rozmiar = new ResizeObserver(() => {
       w = canvas.clientWidth;
       h = canvas.clientHeight;
       if (!w || !h) return;
-      const scale = Math.min(devicePixelRatio, 1.5, 1920 / w);
-      canvas.width = w * scale;
-      canvas.height = h * scale;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      let seed = 113;
-      const random = () => {
-        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-      stars.length = 0;
-      for (let i = 0; i < w * 0.66; i++)
-        stars.push({ u: random(), v: random(), r: 0.4 + random() ** 5 * 1.9 });
-      layers = Array.from({ length: 3 }, (_, k) => {
-        const layer = document.createElement("canvas");
-        layer.width = (w + 72) * scale;
-        layer.height = (h + 36) * scale;
-        const pen = layer.getContext("2d");
-        if (!pen) return layer;
-        pen.scale(scale, scale);
-        const rows = w < 680 ? 26 : 54;
-        for (let j = 0; j < rows; j++) {
-          const z = j / rows;
-          const amber = k === 1;
-          pen.fillStyle = amber ? "#ffbb6b" : k === 0 ? "#71b7ff" : "#b3eeff";
-          for (let a = 0; a < w + 72; a += 1.7 + z * 2) {
-            const u = (a - 36) / w,
-              side = Math.abs(u - 0.5) * 2;
-            const peak =
-              Math.sin(8 * u + 2.4 * z + k) * 0.066 +
-              Math.cos(16 * u - 1.4 * z + k) * 0.038 +
-              Math.sin(24 * u + 4 * z) * 0.018;
-            const v = 0.87 + 0.057 * k + 0.2 * z + (peak - 0.29 * side ** 2) * (w < 680 ? 0.43 : 1);
-            const r = 0.5 + random() ** 3 * 1.8;
-            pen.globalAlpha = (0.15 + 0.8 * random()) * (1 - z * 0.85);
-            pen.fillRect(a, v * h + 18, r, r);
-            pen.globalAlpha *= 0.44;
-            pen.fillRect(
-              a + random() * 4,
-              v * h + 18 + (random() - 0.5) * random() * 120,
-              r * 0.8,
-              r * 0.8,
-            );
-          }
-        }
-        return layer;
-      });
-      paint(0);
-      resume();
-    }
-    const move = (e: PointerEvent) => {
-      if (still()) return;
-      const b = hero.getBoundingClientRect();
-      toX = (e.clientX - b.left) / b.width - 0.5;
-      toY = (e.clientY - b.top) / b.height - 0.5;
-    };
-    const reset = () => {
-      toX = toY = 0;
-    };
-    const size = new ResizeObserver(resize);
-    const view = new IntersectionObserver(([entry]) => {
-      visible = entry?.isIntersecting ?? false;
-      resume();
+      const skala = Math.min(devicePixelRatio, 1.5, 2000 / w);
+      canvas.width = w * skala;
+      canvas.height = h * skala;
+      ctx.setTransform(skala, 0, 0, skala, 0, 0);
+      rysuj(0);
     });
-    const story = new IntersectionObserver(
+    const obserwator = new IntersectionObserver(([e]) => {
+      widoczne = e?.isIntersecting ?? false;
+      odswiez();
+    });
+    const tryb = new MutationObserver(odswiez);
+    const rozdzialy = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          entry.target.setAttribute("data-wejscie", "");
-          story.unobserve(entry.target);
-        }
+        for (const e of entries)
+          if (e.isIntersecting) {
+            e.target.setAttribute("data-wejscie", "");
+            rozdzialy.unobserve(e.target);
+          }
       },
       { rootMargin: "0px 0px -6%" },
     );
-    const chapters = hero.parentElement?.querySelectorAll(
+    for (const el of scena.parentElement?.querySelectorAll(
       ".kino-start__produkt, .kino-start__krok, .pokaz, .kino-start__para",
-    );
-    for (const el of chapters ?? []) story.observe(el);
-    const mode = new MutationObserver(resume);
-    size.observe(canvas);
-    view.observe(canvas);
-    mode.observe(document.documentElement, {
+    ) ?? [])
+      rozdzialy.observe(el);
+    let powrot: number | undefined;
+    const przesun = (event: PointerEvent) => {
+      if (statyczne()) return;
+      window.clearTimeout(powrot);
+      const b = canvas.getBoundingClientRect();
+      celX = Math.max(-0.8, (event.clientX - b.left) / b.width - 0.5);
+      celY = (event.clientY - b.top) / b.height - 0.5;
+    };
+    const zeruj = () => {
+      celX = celY = 0;
+    };
+    const wyjscie = (event: PointerEvent) => {
+      // Na telefonie pointerleave następuje już przy podniesieniu palca.
+      // Pozostawiamy chwilę na dojście warstw do wskazanego punktu.
+      window.clearTimeout(powrot);
+      if (event.pointerType === "touch" && !statyczne()) powrot = window.setTimeout(zeruj, 440);
+      else zeruj();
+    };
+    rozmiar.observe(canvas);
+    obserwator.observe(canvas);
+    tryb.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-animacje"],
     });
-    reduce.addEventListener("change", resume);
-    hero.addEventListener("pointermove", move);
-    hero.addEventListener("pointerdown", move);
-    hero.addEventListener("pointerleave", reset);
+    document.addEventListener("visibilitychange", odswiez);
+    ruch.addEventListener("change", odswiez);
+    scena.addEventListener("pointermove", przesun);
+    scena.addEventListener("pointerdown", przesun);
+    scena.addEventListener("pointerleave", wyjscie);
     return () => {
-      size.disconnect();
-      story.disconnect();
-      view.disconnect();
-      mode.disconnect();
-      cancelAnimationFrame(raf);
-      reduce.removeEventListener("change", resume);
-      hero.removeEventListener("pointermove", move);
-      hero.removeEventListener("pointerdown", move);
-      hero.removeEventListener("pointerleave", reset);
+      cancelAnimationFrame(kadr);
+      window.clearTimeout(powrot);
+      rozmiar.disconnect();
+      obserwator.disconnect();
+      tryb.disconnect();
+      rozdzialy.disconnect();
+      document.removeEventListener("visibilitychange", odswiez);
+      ruch.removeEventListener("change", odswiez);
+      scena.removeEventListener("pointermove", przesun);
+      scena.removeEventListener("pointerdown", przesun);
+      scena.removeEventListener("pointerleave", wyjscie);
     };
   }, []);
   return (
-    <div aria-hidden="true" className="gwiazdy">
-      <canvas className="horyzont" ref={ref} />
+    <div ref={ref} className="gwiazdy" aria-hidden="true">
+      <div className="dysk" />
+      <canvas className="horyzont" />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
@@ -54,6 +55,7 @@ export const metadata: Metadata = { title: "Sygnały" };
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
+      <Bryla typ="sygnaly" />
       <p className="kino-kicker">Kup albo sprzedaj tylko z przewagą</p>
       <h1 className="kino-h1">Sygnały</h1>
       {children}
@@ -359,7 +361,7 @@ export default async function Sygnaly() {
   if (!teraz.ok) {
     return (
       <>
-        <div className="kino-tresc">
+        <div data-widok="sygnaly" className="kino-tresc">
           <Naglowek />
           <div className="kino-panel" data-kino-panel>
             <StanBledu blad={teraz.blad} sekcja="Sygnały" />
@@ -374,7 +376,7 @@ export default async function Sygnaly() {
   const d = dziennik.ok ? dziennik.data : null;
   return (
     <>
-      <div className="kino-tresc">
+      <div data-widok="sygnaly" className="kino-tresc">
         <Naglowek>
           <p className="kino-lead" data-testid="sygnaly-wniosek">
             {wniosekSygnalow(t)}

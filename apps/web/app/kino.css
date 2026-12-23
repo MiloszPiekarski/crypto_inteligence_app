@@ -120,9 +120,9 @@ body:has(> main .kino) > main.ramka.widok {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
   }
   .kino:is([data-kino-tla], :has([data-kino-miejsce="panorama"])) .kino-tlo--panorama {
-    /* przesuniecie: 0.2 w PLYTY_PANORAMY (0,2 · 108vh): szczyt z kozą pod nagłówkiem */
+    /* Pionowy kadr z PLYTY_PANORAMY bez przesunięcia. */
     background-image: url("/kino/panorama-pion.webp");
-    background-position: center top 21.6vh;
+    background-position: center top;
   }
   .kino:is([data-kino-tla], :has([data-kino-miejsce="obserwatorium"])) .kino-tlo--obserwatorium {
     background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);

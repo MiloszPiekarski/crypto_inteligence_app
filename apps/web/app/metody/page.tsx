@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Bryla } from "@/components/kino/Bryla";
 import type { DaneSceny } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
@@ -55,6 +56,7 @@ function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: n
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
+      <Bryla typ="metody" />
       <p className="kino-kicker">Jak często modele mają rację</p>
       <h1 className="kino-h1">Trafność modeli</h1>
       {children}
@@ -71,7 +73,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania());
   if (!agenci.ok) {
     return (
-      <div className="kino-tresc">
+      <div data-widok="metody" className="kino-tresc">
         <Naglowek />
         <div className="kino-panel" data-kino-panel>
           <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
@@ -104,7 +106,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
   };
 
   return (
-    <div className="kino-tresc">
+    <div data-widok="metody" className="kino-tresc">
       <Naglowek>
         {bezRozliczen(wiersze) ? null : (
           <p className="kino-lead" data-testid="zdanie-odpowiedz">

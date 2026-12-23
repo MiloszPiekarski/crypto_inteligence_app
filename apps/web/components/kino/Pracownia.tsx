@@ -2,19 +2,34 @@ import { agent, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
 
 // Rzut aksonometryczny stanowiska. Każdy pokój prowadzi do odpowiedniej karty.
 function Pokoj({ nr }: { nr: number }) {
+  const id = `kabina-${nr}`;
   return (
     <svg aria-hidden="true" viewBox="0 0 220 178" strokeLinejoin="round">
+      <defs>
+        <linearGradient id={id} x2=".6" y2="1">
+          <stop stopColor="#554872" />
+          <stop offset=".58" stopColor="#2a2543" />
+          <stop offset="1" stopColor="#17172d" />
+        </linearGradient>
+        <radialGradient id={id + "-aura"}>
+          <stop stopColor="currentColor" stopOpacity=".32" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </radialGradient>
+      </defs>
       <path fill="#060b14" d="m4 118 106-53 106 53v9l-106 50L4 127Z" />
       <path fill="#293b56" stroke="#68839f" d="m4 111 106-53 106 53v9l-106 51L4 120Z" />
-      <path fill="#18283c" stroke="#507192" d="m4 111 106-53 106 53-106 51Z" />
+      <path fill={`url(#${id})`} stroke="#507192" d="m4 111 106-53 106 53-106 51Z" />
       <path
         stroke="#32465d"
         fill="none"
         d="m31 98 105 51m-79-64 105 51M84 72l105 51M31 123l105-51m-79 64 105-51m-78 64 105-51"
       />
-      <path fill="#243750" stroke="#57708d" d="M4 111V60L110 7v51Z" />
-      <path fill="#101d30" stroke="#57708d" d="M110 7l106 53v51L110 58Z" />
+      <path fill={`url(#${id})`} stroke="#57708d" d="M4 111V60L110 7v51Z" />
+      <path fill="#201d36" stroke="#57708d" d="M110 7l106 53v51L110 58Z" />
       <path stroke="currentColor" strokeWidth="2" opacity=".8" d="m8 64 102-51 102 51" />
+      <ellipse fill={`url(#${id}-aura)`} cx="105" cy="110" rx="86" ry="38" />
+      <path d="M7 119l103 50 103-50" fill="none" stroke="currentColor" opacity=".65" />
+      <path d="M16 64l19-9m49-25 18-9m20 2 21 10m48 25 19 9" strokeWidth="3" stroke="#ffcd90" />
       <g transform="matrix(1 -.5 0 1 28 61)">
         <rect width="70" height="34" rx="3" fill="#071320" stroke="#426183" />
         <path d="M6 9h58M6 17h58M6 25h58M19 4v26M34 4v26M49 4v26" stroke="#193850" />
@@ -46,6 +61,23 @@ function Pokoj({ nr }: { nr: number }) {
       <path fill="#9a7956" d="m135 87 15-8 30 15-15 8Z" />
       <path fill="#10233a" stroke="#7194bb" d="m148 86 1-16 20 10v16Z" />
       <path stroke="#ffca83" strokeWidth="2" d="m151 80 14 7" />
+      <g transform="matrix(1 .5 0 1 189 63)">
+        <rect width="17" height="42" rx="2" fill="#0f0d19" stroke="#72628d" />
+        {[5, 12, 19, 26, 33].map((y) => (
+          <g key={y}>
+            <path d={`M2 ${y}h13`} stroke="#393450" strokeWidth="4" />
+            <circle cx="12" cy={y} r="1" fill={y === 19 ? "#ffcd90" : "currentColor"} />
+          </g>
+        ))}
+      </g>
+      <path d="m17 104 3 12 10 5 6-3 2-13-13-5Z" fill="#958cba" />
+      <path d="m17 104 12 5 9-4-12-5Z" fill="#282436" />
+      <path
+        d="M28 105Q11 104 12 89q13 4 16 16M28 105q-8-14 2-25 6 16-2 25M28 105q4-14 13-13-2 11-13 13"
+        fill="#62b99f"
+      />
+      <path d="m132 120 11-6 18 9-12 6z" fill="#d5c5ae" />
+      <path d="m137 120 10 5m-6-7 6 3" stroke="#6e586c" />
       <g className="robot">
         <ellipse cx="100" cy="125" rx="18" ry="6" fill="#060c18" />
         <path stroke="#85a1c4" strokeWidth="6" d="M94 116v8m12-8v8" />
@@ -59,6 +91,22 @@ function Pokoj({ nr }: { nr: number }) {
           d="M91 90v2m10-2v2M100 78v-6"
         />
         <circle cx="100" cy="71" r="3" fill="#fff" />
+        <path d="M96 111h7" stroke="#24203e" strokeWidth="3" />
+        <path d="M110 87v9" stroke="#fff" opacity=".65" strokeWidth="2" />
+        <path
+          d={
+            [
+              "M85 82h22",
+              "M84 88h-3v8h3m31-8h3v8h-3",
+              "M93 79l-5-6m18 6 5-6",
+              "M87 79l10-5 12 5",
+              "M93 77h13",
+            ][nr]
+          }
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="4"
+        />
         <path
           d="m86 105-6-5m33 6 6-5"
           stroke="currentColor"

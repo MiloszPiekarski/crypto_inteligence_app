@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
@@ -18,8 +19,9 @@ const AKTUALIZACJA = "12 grudnia 2026";
 export default async function Prywatnosc() {
   const czasDanych = await czasDanychSceny(await strefaZadania());
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="prywatnosc" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Bryla typ="prywatnosc" />
         <p className="kino-kicker">Konto · Prywatność</p>
         <h1 className="kino-h1">Polityka prywatności</h1>
         <p className="kino-drugorzedny">

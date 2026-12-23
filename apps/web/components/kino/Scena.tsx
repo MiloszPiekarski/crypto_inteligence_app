@@ -104,8 +104,7 @@ import { Ikona } from "./Ikona";
 /**
  * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
  * złoty szczyt i grzbiet grani przy lewej i prawej krawędzi. `przesuniecie` zsuwa kadr w dół
- * pod nagłówek, tak samo jak `background-position` w kino.css (21,6vh = 0,2 · 108vh, w obu
- * kadrach).
+ * pod nagłówek, tak samo jak `background-position` w kino.css (21,6vh w poziomie, 0 w pionie).
  */
 const PLYTY_PANORAMY = {
   poziom: {
@@ -120,9 +119,8 @@ const PLYTY_PANORAMY = {
     szczyt: [0.499, 0.333],
     okx: [0, 0.385],
     bybit: [1, 0.375],
-    // telefon: nagłówek ma ok. 350 px, więc szczyt z kozą zsunięty pod niego jak w poziomie
-    // (poprawki interfejsu 10.12.2026; wcześniej 0,08 i szczyt chował się pod nagłówkiem)
-    przesuniecie: 0.2,
+    // Po przeniesieniu nawigacji na dół szczyt mieści się pod nagłówkiem.
+    przesuniecie: 0,
   },
 } as const;
 /** Kadr tła Przeglądu rynku (grań). */
@@ -142,7 +140,7 @@ const PASY: Partial<Record<Miejsce, { gora: number; dol: number }>> = {
   konto: { gora: 0.3, dol: 0.68 },
 };
 const PROPORCJA_PASA = 2200 / 825;
-const POWIEKSZENIE_PASA_PION = 2.3;
+const POWIEKSZENIE_PASA_PION = 0.9;
 /** Miejsca z górnym kadrem (paralaksa, przygaszanie przy zjeździe w dół strony). */
 const naKadrzeGrani = (m: Miejsce) => m === "panorama";
 /** Dół etykiet OKX i Bybit pod punktem grzbietu (kino.css: `top: … + 18px`, wysokość ok. 30 px). */
@@ -156,7 +154,7 @@ const warstwa = (m: Miejsce): Warstwa => m;
 /** Kadr grani w warstwie tła (kino.css): plik i zsunięcie w dół jako ułamek wysokości ekranu. */
 const KADRY_FALI = {
   poziom: { adres: "/kino/panorama.webp", przesuniecie: 0.216 },
-  pion: { adres: "/kino/panorama-pion.webp", przesuniecie: 0.216 },
+  pion: { adres: "/kino/panorama-pion.webp", przesuniecie: 0 },
 } as const;
 /** Paralaksa tła: ułamek przewinięcia i górna granica (ułamek wysokości ekranu; pod kadrem
  * jest tyle zapasu obrazu). */
@@ -174,9 +172,9 @@ const ODLOT_CZAS = 0.6;
 const PRZYLOT_CZAS = 0.95;
 /** Przejście z wiatrem (fala 3, 11.12.2026): rozwianie widoku w znak zakładki docelowej,
  * znak trwa co najmniej `PRZEDMIOT_TRZYMA`, potem rozwianie znaku w nowy widok (s). */
-const ODLOT_WIATR_CZAS = 0.45;
+const ODLOT_WIATR_CZAS = 0.52;
 const PRZEDMIOT_TRZYMA = 0.21;
-const PRZYLOT_WIATR_CZAS = 0.56;
+const PRZYLOT_WIATR_CZAS = 0.64;
 /** Część cząstek, która składa się w znak zakładki (reszta to pył rozwiany po ekranie). */
 const UDZIAL_PRZEDMIOTU = 0.36;
 /** Najwięcej cząstek z obrazu tła w kształcie zakładki (ułamek wszystkich). */
@@ -1209,7 +1207,8 @@ export function Scena({
           skala: 1.06,
           naglowekDol: naglowekDol + 4,
           proporcja: PROPORCJA_PASA,
-          powiekszenie: pion ? POWIEKSZENIE_PASA_PION : 1,
+          // Na starcie pas jest tłem orbity. W panelach mieści się przy ilustracji.
+          powiekszenie: m === "start" ? (pion ? 2.65 : 0.38) : pion ? POWIEKSZENIE_PASA_PION : 0.28,
           gora: pas.gora,
           dol: pas.dol,
         });
@@ -1430,6 +1429,7 @@ export function Scena({
             Menu
           </button>
           <nav aria-label={t.nawigacja} id="zakladki-kina">
+            <span className="opis-menu">{t.nawigacja}</span>
             <ul className="kino-nawigacja">
               {/* nazwy zakładek bez metafor sceny (poprawki interfejsu 10.12.2026) */}
               <li>
@@ -1445,7 +1445,7 @@ export function Scena({
                 </Link>
               </li>
               {miejsce === "obserwatorium" && obecna ? (
-                <li>
+                <li className="zakladka-aktywa">
                   <Link href={obecna.klucz} aria-current="page">
                     <Ikona nazwa="aktywo" />
                     <span className="kino-nawigacja__zakladka">

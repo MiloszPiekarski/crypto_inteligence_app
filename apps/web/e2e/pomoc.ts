@@ -17,7 +17,16 @@ export async function gotowyWidok(page: Page): Promise<void> {
     () => {
       // ukryty fragment z treścią (sam `<template>` zostaje na stronie 404 i niczego nie dubluje)
       const ukryte = document.querySelectorAll('div[hidden][id^="S:"]');
-      if ([...ukryte].some((d) => d.querySelector(":scope > :not(template)"))) return false;
+      // Po błędzie strumieniowania React zostawia niedokończony fragment S:n w DOM.
+      // W takim wypadku czekamy na widoczny ekran błędu z przyciskiem ponowienia.
+      const blad = document.querySelector<HTMLElement>(
+        '.kino-widoki > [data-stan="blad"][role="alert"] button',
+      );
+      if (
+        !blad?.getClientRects().length &&
+        [...ukryte].some((d) => d.querySelector(":scope > :not(template)"))
+      )
+        return false;
       const kino = document.querySelector<HTMLElement>(".kino");
       if (!kino) return true;
       return kino.dataset.kinoEtap === "spoczynek" || kino.dataset.kinoEtap === "intro";

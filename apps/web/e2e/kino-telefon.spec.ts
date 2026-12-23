@@ -427,3 +427,36 @@ test("podglądy na stronie startowej działają dotykiem również przy ogranicz
   }
   await bezPrzewijaniaWPoziomie(page, "pokazy");
 });
+
+test("dolny pasek i mapa zmian prowadzą do aktywa bez otwarcia Menu", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  const pasek = page.locator(".kino-nawigacja");
+  await expect(pasek.getByRole("link")).toHaveCount(4);
+  await pasek.getByRole("link", { name: "Przegląd rynku" }).tap();
+  const btc = page.locator(".mapa-zmian").getByRole("link", { name: /^Zmiana BTC / });
+  await expect(btc).toHaveAttribute("href", `/aktywa/${BTC}`);
+  await btc.tap();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC");
+  await bezPrzewijaniaWPoziomie(page, "aktywo z mapy");
+});
+
+test("orbita reaguje na dotyk i zatrzymuje się po zmianie preferencji", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?intro=0");
+  const pole = page.locator(".gwiazdy");
+  const polozenie = () => pole.evaluate((el) => el.style.getPropertyValue("--ox"));
+  await expect(page.locator(".kino-plotno")).toBeHidden();
+  await expect.poll(polozenie).toBe("0px");
+  const hero = page.locator(".kino-start__hero");
+  await hero.tap({ position: { x: 48, y: 80 } });
+  await expect.poll(polozenie).not.toBe("0px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(polozenie).toBe("0px");
+  await hero.tap({ position: { x: 290, y: 80 } });
+  await expect(pole).toHaveCSS("animation-name", "none");
+  expect(await polozenie()).toBe("0px");
+  await expect(page.locator(".notowania a").first()).toBeVisible();
+});
