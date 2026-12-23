@@ -414,6 +414,8 @@ BACKTEST_STRATEGIES: list[dict[str, object]] = [
     {"type": "ema_cross"},
     {"type": "ema_cross", "fast": 3, "slow": 8, "stop_loss": 0.01, "take_profit": 0.02},
     {"type": "assessment_threshold", "enter_above": 0.52, "exit_below": 0.48},
+    {"type": "rsi", "period": 5, "direction": "long_short"},
+    {"type": "rebalance", "weight": 0.6, "every_hours": 12},
 ]
 # Zapytania odrzucane regułą spoza schematu JSON (pełne godziny, zakres, zegar, dane,
 # zależności pól strategii): wtedy wyłączamy tylko sprawdzenie „poprawne dane przyjęte”.
@@ -425,6 +427,11 @@ BACKTEST_RULES = (
     "Brak świec referencyjnych",
     "Nie ma aktywa",
     "musi być mniejszy",
+    # spójność bloków DSL (`backtest.api.check_plan`, rozmowa 06)
+    "rebalans ma własny udział",
+    "w jednym miejscu",
+    "wymaga stałego SL",
+    "TP pozycji krótkiej",
 )
 
 
@@ -464,7 +471,7 @@ def conformance_schema(app: FastAPI) -> Any:
 
     @schema.hook
     def before_generate_body(context: Any, strategy: st.SearchStrategy[Any]) -> Any:  # pyright: ignore[reportUnusedFunction]
-        if str(context.operation.path) == "/v1/backtests":
+        if str(context.operation.path) in ("/v1/backtests", "/v1/backtests/csv"):
             return st.one_of(strategy, backtest_bodies())
         return strategy
 
@@ -513,7 +520,7 @@ def validate(case: Any) -> None:
         assert response.json()["detail"] == "Niepoprawny kursor paginacji."
         excluded = [POSITIVE_DATA_ACCEPTANCE]
     path = str(case.path)
-    if (path == "/v1/backtests" or path.startswith("/v1/me/strategies")) and (
+    if (path.startswith("/v1/backtests") or path.startswith("/v1/me/strategies")) and (
         response.status_code in (404, 422)
     ):
         detail = str(response.json().get("detail"))

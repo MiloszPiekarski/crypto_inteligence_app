@@ -220,25 +220,9 @@ NOT_YET_IN_PANEL = {
     "getStrategy",
     "putStrategy",
     "deleteStrategy",
-    # E13 (rozmowa 08): API alertów przed widokiem Alerty w panelu (PR 3 rozmowy 08,
-    # `claude/E13-widok-alerty`); wypisanie z e-maili woła klient poczty (RFC 8058)
-    "listAlertRules",
-    "createAlertRule",
-    "patchAlertRule",
-    "deleteAlertRule",
-    "listAlertChannels",
-    "createAlertChannel",
-    "enableAlertChannel",
-    "deleteAlertChannel",
-    "createTelegramLinkCode",
-    "getAlertSettings",
-    "putAlertSettings",
-    "getAlertInbox",
-    "markAlertsRead",
-    "checkUnsubscribe",
-    "unsubscribe",
-    # E18 (rozmowa 11): strona tokenu Solana w osobnym PR (docs/produkt/stan/11.md)
-    "getOnchainToken",
+    # pełny DSL E11 (rozmowa 06): eksport CSV i szablony; ekrany w Laboratorium robi rozmowa 07
+    "exportBacktestCsv",
+    "listStrategyTemplates",
 }
 
 

@@ -329,6 +329,11 @@ body:has(> main .kino) > main.ramka.widok {
 .kino-animacje .przycisk {
   white-space: nowrap;
 }
+/* przełączniki animacji i języka (E12-5) obok siebie z odstępem */
+.kino-animacje {
+  display: flex;
+  gap: 8px;
+}
 .kino-czas {
   color: var(--kino-tekst-2);
   font-size: 14px;
