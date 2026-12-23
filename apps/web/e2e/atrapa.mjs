@@ -4,7 +4,7 @@
 // tylko dla godzin świec z atrapy), przesunięte w czasie tak, żeby ostatnia
 // ocena była z bieżącej godziny (panel pokazuje ocenę starszą niż 2 h jako nieaktualną).
 // Scenariusz (stan widoku) ustawia test: POST /__scenariusz {"nazwa": "..."}.
-import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, randomUUID, verify } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -866,6 +866,280 @@ function aiAktywa(symbol, rodzaj) {
   return { status: 200, cialo: plik(nazwa) };
 }
 
+// Alerty użytkownika (E13, rozmowa 08): stan per konto (`sub` z tokena) jak w API
+// (`http_api/alerts.py`, `InMemoryAlertUserStore`): reguły, kanały (adresy zamaskowane),
+// ustawienia i skrzynka (23 alerty: dwie strony po 20). Cudza albo nieistniejąca reguła
+// i kanał: 404. „konto-puste”: bez reguł, kanałów i alertów; „konto-zablokowane”: 403;
+// „konto-awaria”: 503 (magazyn alertów nieskonfigurowany). Czasy w czasie odniesienia
+// atrapy (przesuwane jak reszta danych). Wypisanie z e-maili bez logowania: token
+// `atrapa-wypisz` (kanał jeszcze nie wypisany), `atrapa-podrobiony` (403), inny token (400).
+const NIE_MA_ZASOBU = problem(404, "Nie znaleziono zasobu na tym koncie.");
+const ALERTY_NIEDOSTEPNE = problem(503, "Alerty nie są skonfigurowane.");
+export const REGULA_ATRAPY = "c0000000-0000-4000-8000-000000000001";
+export const REGULA_ATRAPY_2 = "c0000000-0000-4000-8000-000000000002";
+export const KANAL_EMAIL = "d0000000-0000-4000-8000-000000000001";
+export const KANAL_TELEGRAM = "d0000000-0000-4000-8000-000000000002";
+export const KANAL_PUSH = "d0000000-0000-4000-8000-000000000003";
+const OD_ALERTOW = "2026-12-01T09:00:00Z";
+const HOSTY_PUSH = [
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com",
+];
+const SYMBOLE_AKTYWOW = new Set(plik("assets").items.map((a) => a.symbol));
+// klucz publiczny VAPID jak z `vapid_public_key` (punkt P-256 bez kompresji, base64url)
+const KLUCZ_PUSH = (() => {
+  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const jwk = publicKey.export({ format: "jwk" });
+  const xy = Buffer.concat([
+    Buffer.from([4]),
+    Buffer.from(jwk.x, "base64url"),
+    Buffer.from(jwk.y, "base64url"),
+  ]);
+  return xy.toString("base64url");
+})();
+const alertyKont = new Map();
+const wypisaneTokeny = new Set();
+
+/** Chwila „teraz” w czasie odniesienia atrapy (po przesunięciu odpowiedzi to bieżąca godzina). */
+function terazAtrapy() {
+  return new Date(Date.now() - przesuniecie()).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+const TYPY_REGUL = new Set(["price", "regime", "flip", "disagreement", "anomaly", "news", "depeg"]);
+
+/** Opis reguły jak w API; `switch` zamiast wywołania funkcji po kluczu z żądania (CodeQL). */
+function opisReguly(a, c) {
+  switch (c.type) {
+    case "price":
+      return `${a}: cena ${c.op === "above" ? "powyżej" : "poniżej"} ${c.value}`;
+    case "regime":
+      return `${a}: zmiana reżimu${c.to ? ` na ${c.to}` : ""}`;
+    case "flip":
+      return `${a}: odwrócenie kierunku oceny`;
+    case "disagreement":
+      return `${a}: niezgoda agentów powyżej ${c.value}`;
+    case "anomaly":
+      return `${a}: anomalia danych albo rynku`;
+    case "news":
+      return `${a}: ważny news (waga ≥ ${c.min_importance ?? 3})`;
+    case "depeg":
+      return `${a}: odejście od 1 USD o więcej niż ${100 * c.value}%`;
+    default:
+      return `${a}: reguła`;
+  }
+}
+
+function regula(id, asset, condition, active, cooldown_s = 3600) {
+  return {
+    id,
+    asset,
+    condition,
+    cooldown_s,
+    active,
+    description: opisReguly(asset ?? "watchlista", condition),
+    created_at: OD_ALERTOW,
+    updated_at: OD_ALERTOW,
+  };
+}
+
+function kanal(id, kind, address, disabled_reason = null) {
+  return {
+    id,
+    kind,
+    address,
+    verified: true,
+    disabled: disabled_reason !== null,
+    disabled_reason,
+    language: "pl",
+    created_at: OD_ALERTOW,
+  };
+}
+
+function skrzynkaAtrapy() {
+  // 23 alerty od id 101 (najstarszy) do 123; dwa najnowsze nieprzeczytane
+  return Array.from({ length: 23 }, (_, n) => {
+    const id = 123 - n;
+    const czas = new Date(Date.parse("2026-12-05T10:00:00Z") - n * GODZINA).toISOString();
+    return {
+      id,
+      kind: "rule",
+      triggered_at: czas.replace(".000Z", "Z"),
+      read_at: n < 2 ? null : czas.replace(".000Z", "Z"),
+      title: `GoatCash: BTC: cena powyżej ${100000 - n * 100}`,
+      body: `BTC: cena ${100000 - n * 100 + 12},00, powyżej ${100000 - n * 100},00\nTo nie jest porada inwestycyjna.`,
+      link: n === 0 ? `/aktywa/${BTC}` : `/alerty?zdarzenie=r:${id}`,
+    };
+  });
+}
+
+function alertyKonta(sub) {
+  if (!alertyKont.has(sub)) {
+    const puste = scenariusz === "konto-puste";
+    alertyKont.set(sub, {
+      reguly: puste
+        ? []
+        : [
+            regula(REGULA_ATRAPY, "BTC", { type: "price", op: "above", value: 100000 }, true),
+            regula(REGULA_ATRAPY_2, "ETH", { type: "regime", to: "crisis" }, false, 900),
+          ],
+      kanaly: puste
+        ? []
+        : [
+            kanal(KANAL_EMAIL, "email", "k•••@example.com"),
+            kanal(KANAL_TELEGRAM, "telegram", "•••4321", "wypisany"),
+            kanal(
+              KANAL_PUSH,
+              "web_push",
+              "fcm.googleapis.com",
+              "kanał już nie istnieje (HTTP 410)",
+            ),
+          ],
+      ustawienia: {
+        timezone: "Europe/Warsaw",
+        quiet_from: 22,
+        quiet_to: 7,
+        hourly_limit: 10,
+        digest: false,
+        digest_hour: 7,
+      },
+      skrzynka: puste ? [] : skrzynkaAtrapy(),
+    });
+  }
+  return alertyKont.get(sub);
+}
+
+function nowaRegula(stan, cialo) {
+  const { asset = null, condition, cooldown_s = 3600, active = true } = cialo ?? {};
+  if (typeof condition?.type !== "string" || !TYPY_REGUL.has(condition.type))
+    return problem(422, "asset: wymagany symbol aktywa (bez aktywa tylko reguła news)");
+  if (asset === null && condition.type !== "news")
+    return problem(422, "asset: wymagany symbol aktywa (bez aktywa tylko reguła news)");
+  if (asset !== null && !SYMBOLE_AKTYWOW.has(asset))
+    return problem(422, `asset: nieznane aktywo ${asset}`);
+  if (stan.reguly.length >= 100) return problem(409, "Najwyżej 100 reguł alertów.");
+  const r = regula(randomUUID(), asset, condition, active, cooldown_s);
+  r.created_at = r.updated_at = terazAtrapy();
+  stan.reguly.push(r);
+  return { status: 201, cialo: r, naglowki: { location: `/v1/alerts/rules/${r.id}` } };
+}
+
+function nowyKanal(stan, cialo) {
+  if (cialo?.kind === "email") {
+    const e = stan.kanaly.find((k) => k.kind === "email");
+    if (e) return { status: 201, cialo: e };
+    const k = { ...kanal(randomUUID(), "email", "k•••@example.com"), created_at: terazAtrapy() };
+    stan.kanaly.push(k);
+    return { status: 201, cialo: k };
+  }
+  let host = null;
+  try {
+    const u = new URL(cialo?.endpoint ?? "");
+    if (u.protocol === "https:" && HOSTY_PUSH.includes(u.hostname)) host = u.hostname;
+  } catch {}
+  if (cialo?.kind !== "web_push" || host === null)
+    return problem(422, "endpoint: adres spoza znanych usług push (tylko HTTPS)");
+  if (stan.kanaly.length >= 10) return problem(409, "Najwyżej 10 kanałów powiadomień.");
+  const k = { ...kanal(randomUUID(), "web_push", host), created_at: terazAtrapy() };
+  stan.kanaly.push(k);
+  return { status: 201, cialo: k };
+}
+
+function wypisanie(metoda, url) {
+  const token = url.searchParams.get("token") ?? "";
+  if (token === "") return problem(422);
+  if (token === "atrapa-podrobiony") return problem(403, "Link wypisania jest nieważny.");
+  if (token !== "atrapa-wypisz" && token !== "atrapa-wypisane")
+    return problem(400, "Niepoprawny link wypisania.");
+  if (metoda === "POST") wypisaneTokeny.add(token);
+  const wypisany = token === "atrapa-wypisane" || wypisaneTokeny.has(token);
+  return { status: 200, cialo: { unsubscribed: wypisany } };
+}
+
+async function trasaAlertow(metoda, url, cialo, naglowki) {
+  const s = url.pathname;
+  if (s === "/v1/alerts/unsubscribe" && (metoda === "GET" || metoda === "POST"))
+    return wypisanie(metoda, url);
+  const c = await sprawdzToken(naglowki.authorization);
+  if (!c) return BEZ_TOKENA;
+  if (scenariusz === "konto-awaria") return ALERTY_NIEDOSTEPNE;
+  if (scenariusz === "konto-zablokowane") return ZABLOKOWANE;
+  const stan = alertyKonta(c.sub);
+  if (s === "/v1/alerts/rules" && metoda === "GET")
+    return { status: 200, cialo: { items: stan.reguly } };
+  if (s === "/v1/alerts/rules" && metoda === "POST") return nowaRegula(stan, cialo);
+  const r = /^\/v1\/alerts\/rules\/([0-9a-f-]{36})$/.exec(s);
+  if (r) {
+    const i = stan.reguly.findIndex((x) => x.id === r[1]);
+    if (i < 0) return NIE_MA_ZASOBU;
+    if (metoda === "DELETE") {
+      stan.reguly.splice(i, 1);
+      return { status: 204, cialo: null };
+    }
+    if (metoda === "PATCH") {
+      const zmiana = {};
+      if (typeof cialo?.active === "boolean") zmiana.active = cialo.active;
+      if (typeof cialo?.cooldown_s === "number") zmiana.cooldown_s = cialo.cooldown_s;
+      stan.reguly[i] = { ...stan.reguly[i], ...zmiana, updated_at: terazAtrapy() };
+      return { status: 200, cialo: stan.reguly[i] };
+    }
+  }
+  if (s === "/v1/alerts/channels" && metoda === "GET")
+    return { status: 200, cialo: { items: stan.kanaly } };
+  if (s === "/v1/alerts/channels" && metoda === "POST") return nowyKanal(stan, cialo);
+  const k = /^\/v1\/alerts\/channels\/([0-9a-f-]{36})(\/enable)?$/.exec(s);
+  if (k) {
+    const i = stan.kanaly.findIndex((x) => x.id === k[1]);
+    if (i < 0) return NIE_MA_ZASOBU;
+    if (k[2] && metoda === "POST") {
+      stan.kanaly[i] = { ...stan.kanaly[i], disabled: false, disabled_reason: null };
+      return { status: 200, cialo: stan.kanaly[i] };
+    }
+    if (!k[2] && metoda === "DELETE") {
+      stan.kanaly.splice(i, 1);
+      return { status: 204, cialo: null };
+    }
+  }
+  if (s === "/v1/alerts/telegram/link-code" && metoda === "POST") {
+    const wazny = new Date(Date.parse(terazAtrapy()) + 10 * 60_000).toISOString();
+    return {
+      status: 201,
+      cialo: {
+        code: "KOZA2345",
+        expires_at: wazny.replace(".000Z", "Z"),
+        link: "https://t.me/goatcash_bot?start=KOZA2345",
+      },
+    };
+  }
+  if (s === "/v1/alerts/push-key" && metoda === "GET")
+    return { status: 200, cialo: { key: KLUCZ_PUSH } };
+  if (s === "/v1/alerts/settings" && metoda === "GET")
+    return { status: 200, cialo: stan.ustawienia };
+  if (s === "/v1/alerts/settings" && metoda === "PUT") {
+    stan.ustawienia = { ...stan.ustawienia, ...cialo };
+    return { status: 200, cialo: stan.ustawienia };
+  }
+  if (s === "/v1/alerts/inbox" && metoda === "GET") {
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const przed = Number(url.searchParams.get("before") ?? Number.MAX_SAFE_INTEGER);
+    const items = stan.skrzynka.filter((x) => x.id < przed).slice(0, limit);
+    const dalej = items.length === limit ? (items.at(-1)?.id ?? null) : null;
+    return { status: 200, cialo: { items, next_before: dalej } };
+  }
+  if (s === "/v1/alerts/inbox/read" && metoda === "POST") {
+    let n = 0;
+    const teraz = terazAtrapy();
+    for (const x of stan.skrzynka) {
+      if (x.read_at === null && (cialo?.all === true || cialo?.ids?.includes(x.id))) {
+        x.read_at = teraz;
+        n++;
+      }
+    }
+    return { status: 200, cialo: { updated: n } };
+  }
+  return NIE_MA;
+}
+
 /** Scenariusz „konto-puste”: konto bez obserwowanych aktywów i strategii (stany pustych list). */
 async function kontoPuste(metoda, s, naglowki) {
   if (scenariusz !== "konto-puste" || metoda !== "GET") return null;
@@ -916,6 +1190,7 @@ async function trasa(metoda, url, cialo, naglowki) {
     s === "/v1/strategy-drafts"
   )
     return (await kontoPuste(metoda, s, naglowki)) ?? trasaKonta(metoda, s, cialo, naglowki, url);
+  if (s.startsWith("/v1/alerts/")) return trasaAlertow(metoda, url, cialo, naglowki);
   if (s.startsWith("/v1/onchain/tokens/") && metoda === "GET") return skaner(s, naglowki);
   if (scenariusz === "blad") return AWARIA;
   if (s === "/v1/market/overview") return { status: 200, cialo: przeglad() };
@@ -1007,6 +1282,8 @@ export function uruchom(port) {
         scenariusz = cialo.nazwa;
         zadania.length = 0;
         usuniete.clear();
+        alertyKont.clear();
+        wypisaneTokeny.clear();
         return odpowiedz(200, { nazwa: scenariusz });
       }
       if (url.pathname === "/__zadania") return odpowiedz(200, zadania);
