@@ -263,11 +263,12 @@ def test_total_pnl_equals_cash_flow_after_flattening(
         last = D(trades[-1][2]) / 4
         flow += pos.qty * last
         book.apply_fill(fill(close_side, str(abs(pos.qty)), str(last), ts=len(trades)))
-    # częściowe zamknięcie dzieli koszt bazowy (28 cyfr znaczących): błąd < 1e-20, grosze równe
+    # częściowe zamknięcie dzieli koszt bazowy (28 cyfr znaczących): błąd < 1e-20. Groszy
+    # nie porównujemy: przy wyniku równo w połowie grosza (np. −1720,155) błąd 1e-24 zmienia
+    # kierunek zaokrąglenia, choć księga liczy dobrze.
     expected = flow - fees
     for got in (book.cash, sum((t.net_pnl for t in book.trips), D(0))):
         assert abs(got - expected) < D("1e-20")
-        assert quantize_quote(got) == quantize_quote(expected)
     assert book.position(BTC).qty == 0
     # transakcje nie nachodzą na siebie i zmieniają kierunek tylko przez zero
     for a, b in zip(book.trips, book.trips[1:], strict=False):
