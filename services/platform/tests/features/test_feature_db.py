@@ -27,6 +27,7 @@ import redis
 from alembic import command
 from alembic.config import Config
 from fs_helpers import BTC, ETH, H, real_series_refs
+from psycopg import sql
 from staging_db_account import writer_account
 from test_job import ASSETS, candle_event, contract
 from testcontainers.community.postgres import PostgresContainer
@@ -297,6 +298,55 @@ def test_readonly_role_reads_but_cannot_write(loaded: str) -> None:
         conn.execute("SELECT * FROM feature_values LIMIT 1")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("DELETE FROM feature_values")
+
+
+def test_exo_source_in_database_matches_memory(loaded: str) -> None:
+    """E5-1: `PostgresExoSource` kontem worker (wersje wartości dziennych z chwilą zobaczenia,
+    funding i OI kontraktów wieczystych) = te same punkty co źródło w pamięci."""
+    from goatcash.features._impl.exogenous import DAY_MS  # noqa: PLC0415
+    from goatcash.features.api import Pair, PostgresExoSource  # noqa: PLC0415
+
+    with psycopg.connect(loaded, autocommit=True) as admin, admin.transaction():
+        admin.execute("DELETE FROM ext_daily WHERE source = 'alternative'")
+        admin.execute(
+            "INSERT INTO ext_daily (source, series, asset, day, value, first_value) VALUES "
+            "('alternative', 'fng', '', DATE '2024-03-01', 40, 40), "
+            "('alternative', 'fng', '', DATE '2024-03-02', 55, 55)"
+        )
+        admin.execute(
+            "UPDATE ext_daily SET value = 41 WHERE source = 'alternative' AND day = '2024-03-01'"
+        )  # poprawka: druga wersja tego samego dnia
+        admin.execute(
+            "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id, "
+            "active) SELECT 'okx', 'ETH-USDT-SWAP', 'perp', b.asset_id, q.asset_id, true "
+            "FROM assets b, assets q WHERE b.symbol = 'ETH' AND q.symbol = 'USDT' "
+            "ON CONFLICT DO NOTHING"
+        )
+        for table, column, value in (
+            ("funding_rates", "rate", 0.0001),
+            ("open_interest", "open_interest", 5e6),
+        ):
+            admin.execute(
+                sql.SQL(
+                    "INSERT INTO {} (instrument_id, ts, {}, source) "
+                    "SELECT i.instrument_id, TIMESTAMPTZ '2024-03-01 08:00+00', %s, 'okx' "
+                    "FROM instruments i WHERE i.symbol = 'ETH-USDT-SWAP'"
+                ).format(sql.Identifier(table), sql.Identifier(column)),
+                (value,),
+            )
+    src = PostgresExoSource(_app(loaded))
+    fng = src.daily("fng")
+    day = int(datetime(2024, 3, 1, 1, tzinfo=UTC).timestamp() * 1000)  # F&G: dzień D, 01:00 UTC
+    assert [(p.available_ms, p.value) for p in fng] == [
+        (day, 40.0),
+        (day, 41.0),
+        (day + DAY_MS, 55.0),
+    ]
+    assert fng[0].seen_ms <= fng[1].seen_ms
+    eth = Pair("ETH", "USDT")
+    ts = int(datetime(2024, 3, 1, 8, tzinfo=UTC).timestamp() * 1000)
+    assert [(p.available_ms, p.value) for p in src.funding(eth)["okx"]] == [(ts, 0.0001)]
+    assert [(p.available_ms, p.value) for p in src.open_interest(eth)["okx"]] == [(ts + H, 5e6)]
 
 
 def test_monthly_export_matches_database(
