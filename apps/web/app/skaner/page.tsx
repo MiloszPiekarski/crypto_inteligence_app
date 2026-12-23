@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
+import { Tabela } from "@/components/kino/Tabela";
+import { Karta, Pierscien, Udzial } from "@/components/kino/Wskazniki";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzSkanTokenu } from "@/lib/api";
 import { logowanieDostepne } from "@/lib/auth";
@@ -78,7 +81,7 @@ function Posiadacze({ s }: { s: OnchainScan }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Najwięksi posiadacze, przewijane">
-      <table data-testid="tabela-posiadaczy">
+      <Tabela data-testid="tabela-posiadaczy">
         <thead>
           <tr>
             <th scope="col">Portfel</th>
@@ -97,14 +100,17 @@ function Posiadacze({ s }: { s: OnchainScan }) {
                 </span>
                 {h.kind === "program" ? " (konto programu)" : null}
               </th>
-              <td className="liczby">{udzial(h.share)}</td>
+              <td className="liczby">
+                {udzial(h.share)}
+                <Udzial ile={h.share} razem={1} />
+              </td>
               <td>{swiezosc(h.fresh)}</td>
               <td>{sposobOtrzymania(h.acquired)}</td>
               <td className="liczby">{h.operator === null ? "—" : `nr ${h.operator + 1}`}</td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -204,9 +210,15 @@ function Wynik({ s, strefa }: { s: OnchainScan; strefa: string }) {
         data-przedzial={d.przedzial}
       >
         <h2 id="tytul-wyniku">Co wiemy o tym tokenie</h2>
-        <p className="stan__tytul" data-testid="wniosek-skanu">
-          {wniosek(d)}
-        </p>
+        <div className="wynik-skan">
+          <Pierscien ile={d.ocena} razem={100} />
+          <p className="stan__tytul" data-testid="wniosek-skanu">
+            {wniosek(d)}
+          </p>
+          <span>
+            Flagi ostrzegawcze <b className="liczby">{d.flagi.length}</b>
+          </span>
+        </div>
         <p className="drugorzedny">
           Ocena to suma pięciu składowych z jawnymi wagami (0 = brak sygnałów ostrzegawczych, 100 =
           wszystkie naraz). To nie jest prawdopodobieństwo spadku.
@@ -356,17 +368,22 @@ export default async function Skaner({ searchParams }: Parametry) {
   const czasDanych = await czasDanychSceny(strefa);
   const tresc = await Tresc({ mint, strefa });
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="skaner" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Pokoj typ="skaner" />
         <p className="kino-kicker">Tokeny Solana · Ocena ryzyka</p>
         <h1 className="kino-h1" id="tytul-skanera">
           Skaner tokenów Solana
         </h1>
-        <p className="kino-drugorzedny">
-          Dla nowego tokenu z pump.fun: kto naprawdę go trzyma, które portfele są powiązane i jak
-          bardzo spadłaby cena, gdyby sprzedały razem. Wynik to ocena ryzyka 0–100 z jawnymi wagami,
-          wyłącznie informacyjnie.
-        </p>
+        <div className="wynik-siatka">
+          <Karta ikona="skaner" tytul="Powiązania portfeli">
+            Dla nowego tokenu z pump.fun: kto naprawdę go trzyma, które portfele są powiązane i jak
+            bardzo spadłaby cena, gdyby sprzedały razem.
+          </Karta>
+          <Karta ikona="metody" tytul="Skala ryzyka">
+            Wynik to ocena ryzyka 0–100 z jawnymi wagami, wyłącznie informacyjnie.
+          </Karta>
+        </div>
       </header>
       <section className="kino-panel stos" data-kino-panel aria-labelledby="tytul-formularza">
         <h2 id="tytul-formularza">Sprawdź token</h2>

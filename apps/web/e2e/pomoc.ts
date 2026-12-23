@@ -17,7 +17,16 @@ export async function gotowyWidok(page: Page): Promise<void> {
     () => {
       // ukryty fragment z treścią (sam `<template>` zostaje na stronie 404 i niczego nie dubluje)
       const ukryte = document.querySelectorAll('div[hidden][id^="S:"]');
-      if ([...ukryte].some((d) => d.querySelector(":scope > :not(template)"))) return false;
+      // Po błędzie strumieniowania React zostawia niedokończony fragment S:n w DOM.
+      // W takim wypadku czekamy na widoczny ekran błędu z przyciskiem ponowienia.
+      const blad = document.querySelector<HTMLElement>(
+        '.kino-widoki > [data-stan="blad"][role="alert"] button',
+      );
+      if (
+        !blad?.getClientRects().length &&
+        [...ukryte].some((d) => d.querySelector(":scope > :not(template)"))
+      )
+        return false;
       const kino = document.querySelector<HTMLElement>(".kino");
       if (!kino) return true;
       return kino.dataset.kinoEtap === "spoczynek" || kino.dataset.kinoEtap === "intro";
@@ -229,6 +238,8 @@ export async function otworzWidok(page: Page, widok: Widok, stan: string): Promi
   // w toku i przejście czekało na dane bez szkieletu (E12d, PR #238; raport G12p3). Test
   // odpowiada użytkownikowi, który widzi odnośnik, zanim go kliknie.
   const odnosnik = widok.ladowanieZ.odnosnik(page);
+  const menu = naglowekKina(page).getByRole("button", { name: "Menu", exact: true });
+  if (!(await odnosnik.isVisible()) && (await menu.isVisible())) await menu.click();
   await odnosnik.scrollIntoViewIfNeeded();
   await ciszaSieci(page);
   await scenariusz(stan);

@@ -2,6 +2,7 @@
  * Paleta chłodna (grafit, granat, lód), złoto tylko jako akcent. Tekst zawsze na szkle
  * o kryciu ≥ 0,74, żeby kontrast nie zależał od tła sceny (scripts/kino_tokens.py). */
 @import "@fontsource-variable/fraunces/wght.css";
+@import "@fontsource-variable/fraunces/wght-italic.css";
 
 /* Strony mają nagłówek i stopkę w scenie; z chromu głównego układu zostaje tylko baner
  * porady (jeden na stronie, nad <main>, w stylu sceny).
@@ -61,27 +62,8 @@ body:has(> main .kino) > main.ramka.widok {
   background-size: cover;
   will-change: transform, opacity;
 }
-/* Sceny: fotografie z Higgsfield (public/kino/*.webp); gradient pod spodem, zanim się wczytają.
-   Obraz warstwy tylko dla bieżącej zakładki (znacznik MiejsceSceny), a pozostałe po
-   `data-kino-tla` (scena ustawia go po wczytaniu strony w bezczynności albo przy pierwszym
-   kliknięciu): przeglądarka pobiera tło także warstwy z krycie 0, a 8 teł (ok. 700 KB) na
-   wolnym łączu opóźniało treść (Lighthouse, G12, E12-10) */
-.kino:is([data-kino-tla], :has(.kino-intro)) .kino-tlo--intro {
-  background-image:
-    url("/kino/intro.webp"),
-    radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
-}
-.kino:is([data-kino-tla], :has([data-kino-miejsce="panorama"])) .kino-tlo--panorama {
-  /* Przegląd rynku (strona główna ma własny kadr, niżej); szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
-     w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
-  background-color: #000;
-  background-image: url("/kino/panorama.webp");
-  background-position: center top 21.6vh;
-}
-.kino:is([data-kino-tla], :has([data-kino-miejsce="obserwatorium"])) .kino-tlo--obserwatorium {
-  background-image:
-    url("/kino/obserwatorium.webp"),
-    radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
+.kino .kino-tlo--intro {
+  background-image: radial-gradient(ellipse at center, #0d3643, #030812 70%);
 }
 /* Strona główna, Laboratorium, Trafność modeli, Zapytaj rynek, Konto (fala 4, prośby
    właściciela 12.12.2026: tła ostre jak grań Przeglądu rynku, bez gór, i „odpowiednie odstępy
@@ -113,20 +95,6 @@ body:has(> main .kino) > main.ramka.widok {
 }
 .kino:is([data-kino-tla], :has([data-kino-miejsce="konto"])) .kino-tlo--konto {
   background-image: url("/kino/konto.webp");
-}
-/* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
-@media (max-aspect-ratio: 4 / 5) {
-  .kino:is([data-kino-tla], :has(.kino-intro)) .kino-tlo--intro {
-    background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
-  }
-  .kino:is([data-kino-tla], :has([data-kino-miejsce="panorama"])) .kino-tlo--panorama {
-    /* przesuniecie: 0.2 w PLYTY_PANORAMY (0,2 · 108vh): szczyt z kozą pod nagłówkiem */
-    background-image: url("/kino/panorama-pion.webp");
-    background-position: center top 21.6vh;
-  }
-  .kino:is([data-kino-tla], :has([data-kino-miejsce="obserwatorium"])) .kino-tlo--obserwatorium {
-    background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);
-  }
 }
 .kino-winieta {
   position: absolute;
@@ -389,7 +357,7 @@ body:has(> main .kino) > .baner-porady {
   display: none;
 }
 .kino-intro__logo {
-  width: min(70vw, 900px);
+  width: min(70vw, 69vh, 780px);
   height: auto;
 }
 .kino-intro__napis {
@@ -1829,4 +1797,353 @@ body:has(> main .kino) > .baner-porady {
   flex-wrap: wrap;
   gap: 8px 22px;
   font-size: 14px;
+}
+
+/* Atlas. Elementy są widoczne także bez obserwatora przewijania. */
+@keyframes osadzenie {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -80px, 360px) rotateX(26deg);
+    filter: blur(9px);
+  }
+  46% {
+    opacity: 1;
+    transform: translate3d(0, 7px, -60px) rotateX(-4deg);
+    filter: blur(0);
+  }
+  67% {
+    transform: translate3d(0, -4px, 20px) rotateX(2deg);
+  }
+  83% {
+    transform: translate3d(0, 1px, -6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rozdzial {
+  0% {
+    opacity: 0.18;
+    transform: perspective(1100px) translate3d(0, 95px, -380px) rotateX(18deg);
+  }
+  68% {
+    opacity: 1;
+    transform: perspective(1100px) translate3d(0, -6px, 24px) rotateX(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"])
+    .kino[data-kino-etap="spoczynek"]
+    .kino-start__hero:not([data-powtorka])
+    > :is(.kino-h1, .kino-lead, .kino-start__przyciski, .pasek-rynku) {
+    animation: osadzenie 0.57s cubic-bezier(0.28, 0.05, 0.27, 1) var(--wejscie, 0s) backwards;
+  }
+  .kino-start__hero > .kino-lead {
+    --wejscie: 255ms;
+  }
+  .kino-start__hero > .kino-start__przyciski {
+    --wejscie: 510ms;
+  }
+  .kino-start__hero > .pasek-rynku {
+    --wejscie: 635ms;
+  }
+  html:not([data-animacje="wyl"]) .kino-start [data-wejscie]:not(.pokaz) {
+    animation: rozdzial 0.67s cubic-bezier(0.23, 0.7, 0.22, 1) backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino-start .pokaz[data-wejscie] > button {
+    animation: osadzenie 0.55s ease-out 0.1s backwards;
+  }
+  .kino .kino-start .pokaz[data-wejscie] > button:nth-child(3) {
+    animation-delay: 0.27s;
+  }
+  .kino .kino-start .pokaz[data-wejscie] > button:nth-child(4) {
+    animation-delay: 0.44s;
+  }
+}
+@media (max-width: 860px) {
+  .kino .kino-start__hero {
+    perspective: 1900px;
+  }
+  .kino .ponow-lot {
+    bottom: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"]) .kino-intro__marka {
+    animation: osadzenie 0.56s ease-out 0.28s backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino-intro__haslo {
+    animation: osadzenie 0.5s ease-out 0.52s backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino-intro__logo {
+    animation: osadzenie 0.5s ease-out backwards;
+  }
+  html:not([data-animacje="wyl"]) .gwiazdy:not([data-gpu])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: radial-gradient(
+      circle at var(--swiatlo-x, 50%) var(--swiatlo-y, 50%),
+      #ffcc914d,
+      transparent 19%
+    );
+    opacity: var(--swiatlo, 0);
+    mix-blend-mode: screen;
+  }
+}
+
+/* Wejście do sali i wyniki przy przewijaniu */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala-okno canvas {
+    animation: wejscie-sali 0.62s cubic-bezier(0.23, 0.99, 0.3, 1) both;
+  }
+  @keyframes wejscie-sali {
+    0% {
+      transform: translateY(-10%) scale(0.84);
+      opacity: 0.2;
+    }
+    58% {
+      transform: translateY(1%) scale(1.02);
+      opacity: 1;
+    }
+    100% {
+      transform: none;
+    }
+  }
+  html:not([data-animacje="wyl"]) .do-tresci span {
+    animation: kierunek 0.68s ease-in-out 2;
+  }
+  @keyframes kierunek {
+    50% {
+      transform: translateY(3px);
+    }
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] > .kino-panel[data-odslona] {
+    animation: wejscie-panelu 0.34s cubic-bezier(0.2, 0.8, 0.27, 1);
+  }
+  @keyframes wejscie-panelu {
+    from {
+      opacity: 0.65;
+      translate: 0 16px;
+    }
+    to {
+      opacity: 1;
+      translate: none;
+    }
+  }
+  html:not([data-animacje="wyl"]) .kino .liczniki > * {
+    animation: wejscie-panelu 0.4s cubic-bezier(0.17, 0.96, 0.3, 1.4) backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino .liczniki > :nth-child(2) {
+    animation-delay: 0.09s;
+  }
+  html:not([data-animacje="wyl"]) .kino .liczniki > :nth-child(3) {
+    animation-delay: 0.18s;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"])
+    .kino
+    :is(
+      .wynik-karta,
+      .wynik-notowanie > div,
+      .wynik-sygnaly li,
+      [data-testid="lista-newsow"] li,
+      .mapa-zmian__pola a,
+      .wymiana
+    ) {
+    animation: wejscie-panelu 0.42s cubic-bezier(0.16, 0.8, 0.26, 1.26) backwards;
+  }
+  html:not([data-animacje="wyl"])
+    .kino
+    :is(.wynik-karta, .wynik-notowanie > div, .mapa-zmian__pola a):nth-child(2n) {
+    animation-delay: 0.075s;
+  }
+  html:not([data-animacje="wyl"])
+    .kino
+    :is(.wynik-karta, .wynik-notowanie > div, .mapa-zmian__pola a):nth-child(3n) {
+    animation-delay: 0.15s;
+  }
+  html:not([data-animacje="wyl"])
+    .kino
+    :is(.wynik-pas > span, .udzialy, [data-odslona] .wynik-pas > span) {
+    animation: rozwin-udzial 0.65s cubic-bezier(0.2, 0.72, 0.2, 1) 0.08s backwards;
+    transform-origin: left;
+  }
+  html:not([data-animacje="wyl"]) .kino .wynik-kolo circle + circle {
+    animation: obrys-wyniku 0.75s ease-out backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino .wynik-linia polyline {
+    stroke-dasharray: 1;
+    animation: linia-wyniku 0.82s ease-out backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino .wynik-karta svg {
+    transition: transform 0.2s ease;
+  }
+  html:not([data-animacje="wyl"]) .kino .wynik-karta:is(:hover, :active) svg {
+    transform: scale(1.12) rotate(-6deg);
+  }
+  @keyframes rozwin-udzial {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes obrys-wyniku {
+    from {
+      stroke-dasharray: 0 100;
+    }
+  }
+  @keyframes linia-wyniku {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+}
+
+/* Jedna scena dla wszystkich działów. Ruch nie przesuwa układu strony. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala::after {
+    animation: orbita-skan 0.84s cubic-bezier(0.19, 0.7, 0.2, 1) both;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala-okno::before {
+    animation: orbita-laduj 0.74s cubic-bezier(0.13, 0.8, 0.23, 1.24) both;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala-okno [data-sala] {
+    animation: orbita-wejscie 0.52s cubic-bezier(0.13, 0.83, 0.23, 1.1) both;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .sala-okno canvas {
+    animation: none;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] .kino-tytul h1 {
+    animation: orbita-tytul 0.44s cubic-bezier(0.16, 0.8, 0.22, 1.2) 0.08s backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino [data-widok] > .kino-panel[data-odslona] {
+    animation: orbita-panel 0.46s cubic-bezier(0.19, 0.87, 0.25, 1.12) both;
+  }
+  html:not([data-animacje="wyl"])
+    .kino
+    [data-widok]
+    :is(
+      .wynik-karta,
+      .kino-stat,
+      .karta,
+      .przycisk,
+      .pole-zmiany,
+      summary,
+      .liczniki a,
+      .kino-start__para
+    ) {
+    transition:
+      translate 0.22s cubic-bezier(0.18, 0.8, 0.4, 1.4),
+      box-shadow 0.23s ease,
+      background-color 0.22s ease,
+      border-color 0.23s ease;
+  }
+  html:not([data-animacje="wyl"])
+    .kino
+    :is(.przycisk, .pole-zmiany, summary, .liczniki a, .kino-start__para):active {
+    translate: 0 2px;
+    scale: 0.98;
+  }
+  html:not([data-animacje="wyl"]) .kino details[open] > :not(summary) {
+    animation: wejscie-panelu 0.27s ease-out;
+  }
+  html:not([data-animacje="wyl"]) .kino[data-kino-etap="odlot"] .sala-okno [data-sala] {
+    animation: orbita-wyjscie 0.16s ease-in both;
+  }
+  html:not([data-animacje="wyl"]) .kino[data-kino-etap="czekanie"] .sala-okno [data-sala] {
+    opacity: 0.38;
+  }
+  @media (hover: hover) {
+    html:not([data-animacje="wyl"])
+      .kino
+      [data-widok]
+      :is(
+        .wynik-karta,
+        .kino-stat,
+        .karta,
+        .przycisk,
+        .pole-zmiany,
+        summary,
+        .liczniki a,
+        .kino-start__para
+      ):hover {
+      translate: 0 -3px;
+      border-color: #9fdfff88;
+      box-shadow:
+        0 10px 26px #030d2144,
+        inset 0 1px #ffffff24,
+        0 0 16px #55baff18;
+    }
+  }
+}
+@keyframes orbita-wejscie {
+  from {
+    opacity: 0.2;
+    transform: translateX(6%) scale(1.16);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes orbita-wyjscie {
+  to {
+    opacity: 0.25;
+    transform: translateX(-8%) scale(1.21);
+  }
+}
+@keyframes orbita-laduj {
+  from {
+    opacity: 0.1;
+    transform: scale(0.16);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes orbita-skan {
+  from {
+    translate: -98%;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    translate: 100%;
+    opacity: 0;
+  }
+}
+@keyframes orbita-tytul {
+  from {
+    opacity: 0.35;
+    transform: perspective(640px) rotateX(20deg) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes orbita-panel {
+  from {
+    opacity: 0.5;
+    transform: perspective(1100px) translate3d(0, 26px, -32px) rotateX(3deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
