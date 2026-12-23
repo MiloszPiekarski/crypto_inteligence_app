@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 // Pole dekoracyjne. Rysunek grzbietów powstaje przy zmianie rozmiaru.
 // W klatce przesuwamy tylko warstwy i iskry w pobliżu wskaźnika.
-export function Horyzont() {
+export function PoleGwiazd() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;

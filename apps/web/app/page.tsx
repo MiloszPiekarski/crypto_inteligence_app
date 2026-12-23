@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Horyzont } from "@/components/kino/Horyzont";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokaz } from "@/components/kino/Pokaz";
+import { PoleGwiazd } from "@/components/kino/PoleGwiazd";
 import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
@@ -302,7 +302,7 @@ export default async function StronaGlowna({
     <>
       <div className="kino-tresc kino-start">
         <header className="kino-tytul kino-start__hero">
-          <Horyzont />
+          <PoleGwiazd />
           <p className="kino-kicker">GoatCash · darmowa analiza rynku kryptowalut</p>
           <h1 className="kino-h1">
             Zrozum rynek kryptowalut, <span>zanim podejmiesz decyzję</span>
