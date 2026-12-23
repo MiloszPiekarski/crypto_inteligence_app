@@ -304,7 +304,11 @@ dodatnia, 0 z 322 podzbiorów odrzuconych; carry ma za mało epizodów na parę
 (`docs/mozg-ai/brain-study-2026-12-22-wieczor.md`). Decyzja M59: badanie łączne, jeden zespół
 na rodzinę ze wszystkich par, okna na wspólnym kalendarzu (`study --pooled`); M60: skaner
 także na świecach 1 h (etykiety na minutach). PR #484; dalej scalenie, wdrożenie,
-`brain-study` (oba horyzonty); bez kandydata: wejście zleceniem z limitem, cechy M43.
+`brain-study` (oba horyzonty) i `brain-study-limit` (M61: wejście zleceniem z limitem,
+prowizja maker, wypełnienie tylko przy przejściu ceny, osobne rodziny prób); bez kandydata:
+cechy M43. Kontrola nocna 23.12 01:00: kompaktacja 22.12 kompletna (wersja 2, 6 dni gotowych,
+0 uszkodzeń), stream bez dq_events i błędów giełd, p99 ≤ 221 ms poza minutą startu po
+wdrożeniu 00:11 (882 ms) i kompaktacją (556 ms), derywaty i likwidacje REST bez błędów.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

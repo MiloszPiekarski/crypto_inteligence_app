@@ -86,10 +86,12 @@ nie otwiera zamrożonego okresu godzinowego i odwrotnie. Testy: złożenie świe
 (Hypothesis, z dziurami), decyzja po końcu godziny, prefiks bez zaglądania w przyszłość, stop
 carry z ATR godzin liczonym niezależnie, osobna rodzina prób; 3 mutacje złapane.
 
-Dalej, gdy oba badania łączne nie dadzą kandydata:
+Dalej:
 
 1. Wejście zleceniem z limitem (prowizja maker 0,02% zamiast taker 0,05% i bez poślizgu)
-   z modelem wypełnień z M2, z karą za niewypełnione wejścia.
+   z modelem wypełnień z M2, z karą za niewypełnione wejścia: decyzja M61 (roadmapa),
+   `study --entry limit`, workflow `brain-study-limit.yml` (ten sam kontener, osobne rodziny
+   prób `…-limit`), uruchamiany po `brain-study` w tym samym PR.
 2. Cechy z M43 (czas odbioru, przepływ arkusza, znikające zlecenia), gdy archiwum minutowe
    będzie miało dość dni.
 
