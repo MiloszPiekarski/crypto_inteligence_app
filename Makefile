@@ -74,6 +74,12 @@ marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie, awari
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
 
+marketdata-g4-test: ## Test kontraktowy API, weryfikacja z giełdą, limit zapytań, dane makro (G4)
+	uv run pytest --no-cov services/platform/tests/marketdata/test_contract.py services/platform/tests/marketdata/test_verify.py services/platform/tests/marketdata/test_ratelimit.py services/platform/tests/marketdata/test_macro.py services/platform/tests/marketdata/test_runtime.py
+
+marketdata-universe-g4: ## Uniwersum zgodne z kryterium G4: ≥ 150 par i 4 giełdy (G4)
+	uv run python -c "from goatcash.marketdata.api import SOURCES, load_universe as l; u = l(); n, g = len(set(u.symbols)), set(u.exchanges); print(f'uniwersum: {n} par, giełdy {sorted(g)}'); raise SystemExit(0 if n >= 150 and len(g) >= 4 and g <= set(SOURCES) else 1)"
+
 marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest z jawnymi uprawnieniami (Docker; G4p)
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_read_timeout_db.py
@@ -577,12 +583,6 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots=all
-
-web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
-	$(PLAYWRIGHT) e2e/animacje.spec.ts
-
-web-kino-scena-test: ## [E12] scena: renderer bez GPU = tryb bez WebGL (E12-10); bez kozy nad granią (P20) (G12)
-	$(PLAYWRIGHT) e2e/kino-bez-gpu.spec.ts e2e/kino-bez-kozy.spec.ts
 
 web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
 	$(PLAYWRIGHT) e2e/animacje.spec.ts

@@ -293,6 +293,35 @@ w koszcie względem stopu 2×ATR(60) na 1 min i w etykiecie carry bez fundingu
 (`docs/mozg-ai/brain-study-2026-12-22.md`, decyzja M56: bez `brain-frozen`, dopóki walk-forward
 nie da kandydata). Decyzja M57: funding w etykiecie, skaner odrzuca okazje z kosztem > 0,25 R.
 Dalej: scalenie, wdrożenie, nowy `brain-study`.
+**22.12.2026 wieczór:** scalony #475 (M57, M58, raport G20b). Dowód G20b zebrany: CI
+51133479919 na `d0acdcd6` (job „8 bramka G20b”) i `lab-report` 51150403105 na `59a59c56`
+(wynik jak w 50997858343: obie strategie odniesienia tracą w każdym roku i na obu giełdach).
+`G20b.passed.json` powstanie dopiero po dowodzie G20a (24.12; test kolejności dowodów
+Mózgu AI), w tym samym PR co G20a, razem z powrotem E20b i E20c na pełne bramki (niezależny
+recenzent). `brain-study` 51150732844 po M57 i M58: próg kosztu zmniejszył stratę powrotu do
+średniej i ściśnięcia o połowę (mediana ok. −0,22 R), wybicie bez zmian (−0,08 R), żadna para
+dodatnia, 0 z 322 podzbiorów odrzuconych; carry ma za mało epizodów na parę
+(`docs/mozg-ai/brain-study-2026-12-22-wieczor.md`). Decyzja M59: badanie łączne, jeden zespół
+na rodzinę ze wszystkich par, okna na wspólnym kalendarzu (`study --pooled`); M60: skaner
+także na świecach 1 h (etykiety na minutach). PR #484; dalej scalenie, wdrożenie,
+`brain-study` (oba horyzonty) i `brain-study-limit` (M61: wejście zleceniem z limitem,
+prowizja maker, wypełnienie tylko przy przejściu ceny, osobne rodziny prób); bez kandydata:
+cechy M43. Kontrola nocna 23.12 01:00: kompaktacja 22.12 kompletna (wersja 2, 6 dni gotowych,
+0 uszkodzeń), stream bez dq_events i błędów giełd, p99 ≤ 221 ms poza minutą startu po
+wdrożeniu 00:11 (882 ms) i kompaktacją (556 ms), derywaty i likwidacje REST bez błędów.
+
+**23.12.2026:** scalony #484 (M59 badanie łączne, M60 horyzont 1 h, M61 wejście z limitem).
+`brain-study` 51343137577 i `brain-study-limit` 51343205270: przewagi brak
+(`docs/mozg-ai/brain-study-2026-12-23.md`). Wszystkie pary razem: breakout −0,08 R na minutach
+i −0,04 R na godzinach, powrót do średniej i ściśnięcie −0,21 R (1 h: −0,08 do −0,11), carry
+bez dowodu (n ≈ 130–300); 0 z 88 podzbiorów przez Holma. Wejście z limitem pogarsza minuty
+(−0,27 R: próg kosztu wpuszcza marginalne transakcje, wypełnienie to negatywna selekcja).
+Jedyna wskazówka: breakout 1 h z filtrem ML w tę samą stronę na obu giełdach, bez istotności.
+Znaleziony błąd: „z ML” zawsze p = 1 (blok bootstrapu z gęstości wszystkich epizodów);
+poprawka M62 po niezależnej recenzji (`docs/recenzje/M62-blok-bootstrapu.md`): średnia „z ML”
+z bloków w czasie kalendarza i warunek ≥ 20 okresów 21 dni. Recenzja wykazała też, że przy
+dryfie reżimu bootstrap 21 dni daje 6–9% fałszywych odkryć zamiast 0,5%, a próba `--frozen`
+(ok. 182 dni) nie może mieć 20 bloków: następny krok M63, przed kandydatem i próbą.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

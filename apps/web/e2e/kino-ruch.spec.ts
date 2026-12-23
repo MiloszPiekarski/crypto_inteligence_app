@@ -166,9 +166,10 @@ test("przejście do Trafności modeli przy wolnym API: nic z nowej strony, póki
   });
   await scenariusz("wolno");
   await naglowekKina(page).getByRole("link", { name: "Trafność modeli" }).click();
-  // znak trzyma się w czasie czekania na wolne API (szkielet już w DOM), potem strona
+  // znak trzyma się w czasie czekania na wolne API, potem strona (zakładka bez `loading.tsx`
+  // od E12-10: czeka sama scena; szkielet, gdyby był, nadal liczy się jako kolizja)
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as { __szkielet: number }).__szkielet), {
+    .poll(() => page.evaluate(() => (window as unknown as { __znak: number }).__znak), {
       timeout: 6_000,
     })
     .toBeGreaterThan(10);

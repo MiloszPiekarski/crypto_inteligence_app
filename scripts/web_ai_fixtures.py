@@ -209,7 +209,11 @@ def chat(status: str) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
-def draft(status: str) -> dict[str, Any]:
+# zdanie z okresem spoza listy (#291): tekst okresu liczy kod generatora, nie atrapa
+PERIOD_SKIPPED_SENTENCE = "EMA 20/50 na ETH przez 45 dni, stop loss 5%"
+
+
+def draft(status: str, *, period_skipped: bool = False) -> dict[str, Any]:
     request = None
     message: str | None = None
     defaults: list[str] = []
@@ -230,6 +234,8 @@ def draft(status: str) -> dict[str, Any]:
             "costs": {"taker_fee": 0.001, "slippage": 0.0005},
         }
         defaults = ["initial_capital", "costs.taker_fee", "costs.slippage"]
+        if period_skipped:
+            defaults = ["period", *defaults]
     elif status == "declined":
         message = llm_gen.REFUSAL_TEXT["porada"]
     elif status == "invalid":
@@ -243,9 +249,16 @@ def draft(status: str) -> dict[str, Any]:
         request=request,  # pyright: ignore[reportArgumentType]
         defaults=defaults,
         invalid_fields=invalid,
+        period_skipped=_skipped_text() if period_skipped else None,
         note=generator_route.NOTE,
         disclaimer=DISCLAIMER,
     ).model_dump(mode="json", exclude_none=False)
+
+
+def _skipped_text() -> str:
+    sentence = PERIOD_SKIPPED_SENTENCE
+    found = llm_gen.parse_period(sentence, llm_gen.parse_numbers(sentence))
+    return found.other_texts[0]
 
 
 FILES: dict[str, Callable[[], dict[str, Any]]] = {
@@ -257,6 +270,7 @@ FILES: dict[str, Callable[[], dict[str, Any]]] = {
     "chat-declined": lambda: chat("declined"),
     "chat-unavailable": lambda: chat("unavailable"),
     "draft-ready": lambda: draft("ready"),
+    "draft-period-skipped": lambda: draft("ready", period_skipped=True),
     "draft-declined": lambda: draft("declined"),
     "draft-invalid": lambda: draft("invalid"),
     "draft-unavailable": lambda: draft("unavailable"),

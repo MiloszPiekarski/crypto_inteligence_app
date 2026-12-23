@@ -1,0 +1,7 @@
+# Nakładka: alerty e-mailem (E13; runbook docs/runbooks/alerty-staging.md). deploy.sh dołącza
+# ją tylko razem z compose.alerts.yaml i compose.mail.yaml (env/mail.env z SOPS, sekcja `mail`,
+# z RESEND_API_KEY w formacie `re_…` i GOATCASH_MAIL_FROM): worker wysyła alerty tym samym
+# kluczem Resend co poczta konta, przez sieć alerts-egress. Bez niej kanał e-mail czeka w kolejce.
+services:
+  worker:
+    env_file: [./env/mail.env]

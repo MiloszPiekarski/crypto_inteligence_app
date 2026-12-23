@@ -123,6 +123,7 @@ def draft_strategy(
         request=checked,
         defaults=list(result.defaults) if checked is not None else [],
         invalid_fields=invalid,
+        period_skipped=result.period_skipped if checked is not None else None,
         note=NOTE,
         disclaimer=DISCLAIMER,
     )

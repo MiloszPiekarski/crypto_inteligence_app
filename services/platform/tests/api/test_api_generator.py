@@ -198,3 +198,20 @@ def test_sentence_without_asset_asks_for_asset() -> None:
     assert body["message"] == ASSET_MISSING_TEXT
     assert body["request"] is None
     assert body["invalid_fields"] == ["aktywo (z obserwowanej listy)"]
+
+
+def test_period_outside_list_is_reported_with_default_period() -> None:
+    """Okres ze zdania spoza listy (#291): podgląd liczy okres domyślny, a pole
+    `period_skipped` podaje tekst okresu; zdanie z okresem z listy i odmowa mają null."""
+    skipped = dict(GOOD, period=None)
+    c = client(model(skipped))
+    body = c.post(
+        "/v1/strategy-drafts",
+        json={"sentence": "Przecięcie EMA 9 i 21 na Ethereum, stop loss 4%, przez 45 dni"},
+        headers=A,
+    ).json()
+    assert body["status"] == "ready"
+    assert body["period_skipped"] == "45 dni"
+    assert "period" in body["defaults"]
+    ok = client(model(GOOD)).post("/v1/strategy-drafts", json=S, headers=A).json()
+    assert (ok["status"], ok["period_skipped"]) == ("ready", None)

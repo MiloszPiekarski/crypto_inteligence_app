@@ -832,6 +832,13 @@ class StrategyDraftAnswer(Model):
         description="pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee"
     )
     invalid_fields: list[str] = Field(description="pola poza zakresem (status invalid)")
+    period_skipped: str | None = Field(
+        default=None,
+        description="okres ze zdania spoza listy obsługiwanych okresów testu, np. „50 dni”, "
+        "gdy podgląd liczy okres domyślny (tylko przy status ready). Obsługiwane okresy: 1, 3 "
+        "i 6 miesięcy oraz 1, 2 i 3 lata (kody generatora: 1m, 3m, 6m, 1y, 2y, 3y); null: zdanie "
+        "nie podaje okresu spoza listy",
+    )
     note: str = Field(description="skąd pochodzi konfiguracja i jak jest sprawdzana")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 

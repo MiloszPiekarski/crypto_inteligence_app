@@ -2,7 +2,8 @@
 
 Kolejność (karta M3, decyzje M15, M17, M18, M23, M53):
 
-1. skaner rodziny na świecach 1 min (chwila decyzji = chwila poznania świecy, M44);
+1. skaner rodziny na świecach 1 min albo 1 h (M60; chwila decyzji = chwila poznania świecy,
+   M44), etykieta zawsze na świecach 1 min;
 2. etykieta potrójnej bariery w R po kosztach, epizody (jeden kandydat do rozliczenia);
 3. cechy **archiwalne** `fm-1` (M15) w chwili decyzji (`features_asof` przez złączenie
    po `known_at_ms`);
@@ -34,11 +35,13 @@ from goatcash.brain._impl.evidence import (
     SubsetStat,
     difference_stat,
     holm_decisions,
+    selected_stat,
     subset_stat,
 )
 from goatcash.brain._impl.labels import (
     Candidate,
     Costs,
+    Entry,
     FundingRates,
     MinuteBars,
     label_episodes,
@@ -48,6 +51,7 @@ from goatcash.brain._impl.windows import three_windows
 from goatcash.features.api import MINUTE_FEATURES, compute_minute_features
 
 FloatArray = npt.NDArray[np.float64]
+IntArray = npt.NDArray[np.int64]
 ARCHIVAL = tuple(f.name for f in MINUTE_FEATURES if f.origin == "archival")
 REGIME_FEATURE = "rv_240"
 DAY_MS = 86_400_000
@@ -63,8 +67,48 @@ class StudyConfig:
     perp: bool = True
     min_agree: int = 14
     costs: Costs = field(default_factory=Costs)
+    entry_mode: Entry = "market"  # "limit": wejście zleceniem z limitem (M61)
+    fill_minutes: int = 60
     ensemble: EnsembleConfig = field(default_factory=EnsembleConfig)
     scan_params: ScanParams = field(default_factory=ScanParams)
+
+
+def bootstrap_block(n: int, span_days: float) -> float:
+    """Długość bloku bootstrapu stacjonarnego w epizodach całej serii: tyle, ile przypada
+    średnio na BLOCK_DAYS dni okna (zasada 12), co najmniej 1."""
+    return max(1.0, n * BLOCK_DAYS / max(span_days, 1.0))
+
+
+def chosen_periods(decided: IntArray, chosen: npt.NDArray[np.bool_]) -> int:
+    """Liczba różnych okresów BLOCK_DAYS dni (od pierwszej decyzji okna) z co najmniej jednym
+    wybranym epizodem: miara rozłożenia „z ML” w czasie (M62, recenzja M62 P1)."""
+    if not len(decided) or not chosen.any():
+        return 0
+    t0 = int(decided.min())
+    return int(np.unique((decided[chosen] - t0) // (BLOCK_DAYS * DAY_MS)).size)
+
+
+DEPENDENCE_DAYS = (21, 63)  # okresy współczynnika wariancji (M63, diagnostyka)
+
+
+def variance_ratio(decided: IntArray, y: FloatArray, days: int) -> float | None:
+    """Współczynnik wariancji średniej (M63): wariancja sum okresów `days` dni wokół średniej
+    względem wariancji przy niezależnych epizodach, Σ_k (S_k − m·C_k)² / Σ_i (y_i − m)².
+    Około 1: brak zależności w czasie; > 1: wyniki w tym samym okresie są skorelowane (wspólny
+    reżim), więc niezależny bootstrap krótkich bloków zaniża odchylenie średniej. None przy
+    mniej niż 10 okresach z epizodami albo stałych wynikach."""
+    if len(y) < 2:  # noqa: PLR2004
+        return None
+    period = (decided - int(decided.min())) // (days * DAY_MS)
+    counts = np.bincount(period).astype(float)
+    sums = np.bincount(period, weights=y)
+    if int((counts > 0).sum()) < 10:  # noqa: PLR2004
+        return None
+    m = float(y.mean())
+    den = float(((y - m) ** 2).sum())
+    if den <= 0:
+        return None
+    return float(((sums - m * counts) ** 2).sum()) / den
 
 
 def _year(ms: int) -> int:
@@ -112,14 +156,28 @@ def features_at(
     return pl.concat(parts).sort("i")
 
 
-def study_family(
+@dataclass(frozen=True, slots=True)
+class FamilyEpisodes:
+    """Epizody jednej rodziny gotowe do oceny: cechy archiwalne w chwili decyzji, wynik
+    w R po kosztach, chwile decyzji i poznania etykiety (rosnąco po decyzji)."""
+
+    x: FloatArray
+    y: FloatArray
+    decided: IntArray
+    known: IntArray
+    candidates_raw: int
+    candidates: int
+    pairs: int = 1
+
+
+def family_episodes(
     candles: pl.DataFrame,
     cfg: StudyConfig,
     funding: pl.DataFrame | None = None,
     candidates: Sequence[Candidate] | None = None,
-) -> dict[str, Any]:
-    """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para);
-    `candidates`: wynik `scan_all` (przed progiem kosztu M57, próg stosowany tutaj)."""
+) -> FamilyEpisodes:
+    """Kroki 1–3: skaner (albo gotowi kandydaci `scan_all`), próg kosztu M57, epizody
+    z etykietami i cechy archiwalne w chwili decyzji."""
     frame = candles.sort("ts_ms")
     bars = MinuteBars(
         frame["ts_ms"].to_numpy().astype(np.int64),
@@ -143,20 +201,70 @@ def study_family(
         if cfg.perp and funding is not None and funding.height
         else None
     )
-    eps = label_episodes(bars, cands, cfg.costs, rates)
+    eps = label_episodes(
+        bars, cands, cfg.costs, rates, entry_mode=cfg.entry_mode, fill_minutes=cfg.fill_minutes
+    )
+    if not eps:
+        empty = np.zeros(0, dtype=np.int64)
+        return FamilyEpisodes(
+            np.zeros((0, len(ARCHIVAL))), np.zeros(0), empty, empty.copy(), len(raw), len(cands)
+        )
+    joined = features_at(frame, [c.decided_ms for c, _ in eps])
+    return FamilyEpisodes(
+        joined.select(ARCHIVAL).to_numpy().astype(np.float64),
+        np.array([lab.r_net for _, lab in eps], dtype=np.float64),
+        np.array([c.decided_ms for c, _ in eps], dtype=np.int64),
+        np.array([lab.known_ms for _, lab in eps], dtype=np.int64),
+        len(raw),
+        len(cands),
+    )
+
+
+def pool_episodes(parts: Sequence[FamilyEpisodes]) -> FamilyEpisodes:
+    """Epizody wielu par jednej rodziny w jednym zbiorze, rosnąco po chwili decyzji
+    (sortowanie stabilne; bloki bootstrapu w dowodzie idą po czasie, nie po parach).
+    Okna liczone potem na wspólnym kalendarzu: trening żadnej pary nie widzi okresu dowodu
+    innej (ruchy rynku są wspólne dla par)."""
+    if not parts:
+        raise ValueError("brak par do połączenia")
+    x = np.concatenate([p.x for p in parts], axis=0)
+    decided = np.concatenate([p.decided for p in parts])
+    order = np.argsort(decided, kind="stable")
+    return FamilyEpisodes(
+        x[order],
+        np.concatenate([p.y for p in parts])[order],
+        decided[order],
+        np.concatenate([p.known for p in parts])[order],
+        sum(p.candidates_raw for p in parts),
+        sum(p.candidates for p in parts),
+        sum(p.pairs for p in parts),
+    )
+
+
+def study_family(
+    candles: pl.DataFrame,
+    cfg: StudyConfig,
+    funding: pl.DataFrame | None = None,
+    candidates: Sequence[Candidate] | None = None,
+) -> dict[str, Any]:
+    """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para);
+    `candidates`: wynik `scan_all` (przed progiem kosztu M57, próg stosowany tutaj)."""
+    return evaluate_episodes(family_episodes(candles, cfg, funding, candidates), cfg)
+
+
+def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
+    """Kroki 4–5: trzy okna z embargiem, zespół, ACI, podzbiory w oknie dowodu."""
     out: dict[str, Any] = {
         "family": cfg.family,
-        "candidates_raw": len(raw),
-        "candidates": len(cands),
-        "episodes": len(eps),
+        "candidates_raw": ep.candidates_raw,
+        "candidates": ep.candidates,
+        "episodes": len(ep.y),
     }
-    if not eps:
+    if ep.pairs > 1:
+        out["pairs"] = ep.pairs
+    if not len(ep.y):
         return {**out, "status": "brak epizodów"}
-    joined = features_at(frame, [c.decided_ms for c, _ in eps])
-    x: FloatArray = joined.select(ARCHIVAL).to_numpy().astype(np.float64)
-    y = np.array([lab.r_net for _, lab in eps], dtype=np.float64)
-    dec = np.array([c.decided_ms for c, _ in eps], dtype=np.int64)
-    known = np.array([lab.known_ms for _, lab in eps], dtype=np.int64)
+    x, y, dec, known = ep.x, ep.y, ep.decided, ep.known
     w = three_windows(dec, known, cfg.t_calib, cfg.t_proof, cfg.embargo_ms)
     out.update(train=len(w.train), calib=len(w.calib), proof=len(w.proof))
     if len(w.train) < 200 or len(w.calib) < 50 or len(w.proof) < 50:  # noqa: PLR2004
@@ -188,12 +296,19 @@ def study_family(
     agree = proof.agreement()
     chosen = (agree >= cfg.min_agree) & (med_p > 0)
     base = y[w.proof]
-    # blok bootstrapu: epizody z 3 tygodni (zasada 12), co najmniej 1
-    span_days = max((int(dec[w.proof].max()) - int(dec[w.proof].min())) / DAY_MS, 1.0)
-    block = max(1.0, base.size * BLOCK_DAYS / span_days)
+    # blok bootstrapu: epizody z 3 tygodni (zasada 12), co najmniej 1; „z ML” i różnica z prób
+    # pełnej serii (bloki w czasie kalendarza), „z ML” dodatkowo z warunkiem rozłożenia
+    # w czasie: ≥ MIN_BLOCKS różnych okresów 21 dni z wybranymi (M62, recenzja M62 P1)
+    proof_dec = dec[w.proof]
+    span_days = max((int(proof_dec.max()) - int(proof_dec.min())) / DAY_MS, 1.0)
+    block = bootstrap_block(base.size, span_days)
     stats = [subset_stat("bez ML", base.tolist(), block=block)]
+    ml_periods = None
     if chosen.any():
-        stats.append(subset_stat("z ML", base[chosen].tolist(), block=block))
+        ml_periods = chosen_periods(proof_dec, chosen)
+        stats.append(
+            selected_stat("z ML", base.tolist(), chosen.tolist(), periods=ml_periods, block=block)
+        )
         stats.append(difference_stat("z ML − bez ML", base.tolist(), chosen.tolist(), block=block))
     by_year: dict[str, dict[str, float]] = {}
     by_regime: dict[str, dict[str, float]] = {}
@@ -212,6 +327,12 @@ def study_family(
         **out,
         "status": "ok",
         "block": round(block, 2),
+        # zależność w czasie z okna treningu (bez zaglądania w dowód), M63
+        "dependence": {
+            f"vr_{d}": _round_or_none(variance_ratio(dec[w.train], y[w.train], d))
+            for d in DEPENDENCE_DAYS
+        },
+        **({"ml_periods": ml_periods} if ml_periods is not None else {}),
         "coverage_80": round(float(np.mean(hits)), 4),
         # podzbiory z decyzją Holma w obrębie tej rodziny i pary; `cli` liczy jeden Holm
         # krokowy na wszystkie podzbiory przebiegu i nadpisuje `decision`
@@ -221,6 +342,10 @@ def study_family(
         "years": _rounded(by_year),
         "regimes": _rounded(by_regime),
     }
+
+
+def _round_or_none(v: float | None) -> float | None:
+    return None if v is None else round(v, 3)
 
 
 def regime_labels(train_rv: FloatArray, proof_rv: FloatArray) -> npt.NDArray[np.str_]:
