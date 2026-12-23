@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import polars as pl
 
@@ -48,6 +48,17 @@ class RefCandleSource(Protocol):
 
     def pairs(self) -> Sequence[Pair]:
         """Pary, dla których źródło ma dane."""
+        ...
+
+
+@runtime_checkable
+class WindowedRefSource(Protocol):
+    """Źródło, które umie ograniczyć świece od dołu (`ts ≥ since_ms`) już przy odczycie."""
+
+    def ref_bars_since(
+        self, pair: Pair, *, since_ms: int, close_until_ms: int, known_at_ms: int | None
+    ) -> Sequence[RefBar]:
+        """Jak `ref_bars`, tylko świece z `ts ≥ since_ms`."""
         ...
 
 
@@ -100,6 +111,12 @@ class InMemoryRefSource:
             and (known_at_ms is None or b.ingested_at_ms <= known_at_ms)
         ]
 
+    def ref_bars_since(
+        self, pair: Pair, *, since_ms: int, close_until_ms: int, known_at_ms: int | None
+    ) -> Sequence[RefBar]:
+        rows = self.ref_bars(pair, close_until_ms=close_until_ms, known_at_ms=known_at_ms)
+        return [b for b in rows if b.ts_ms >= since_ms]
+
 
 def _to_ms(value: datetime | int) -> int:
     if isinstance(value, datetime):
@@ -127,12 +144,28 @@ class MarketView:
         """Początek ostatniej godziny zamkniętej najpóźniej w `as_of`."""
         return floor_hour(self.as_of_ms) - HOUR_MS
 
-    def bars(self, pair: Pair) -> pl.DataFrame:
-        """Świece pary w widoku, rosnąco po czasie (kolumny `BAR_SCHEMA`)."""
-        rows = self._source.ref_bars(
-            pair, close_until_ms=self.as_of_ms, known_at_ms=self.known_at_ms
-        )
+    def bars(self, pair: Pair, since_ms: int | None = None) -> pl.DataFrame:
+        """Świece pary w widoku, rosnąco po czasie (kolumny `BAR_SCHEMA`); z `since_ms`
+        tylko od tej chwili (okno zakotwiczone `fs-1`; źródło ogranicza odczyt, jeśli umie)."""
+        if since_ms is None:
+            rows = self._source.ref_bars(
+                pair, close_until_ms=self.as_of_ms, known_at_ms=self.known_at_ms
+            )
+        elif isinstance(self._source, WindowedRefSource):
+            rows = self._source.ref_bars_since(
+                pair, since_ms=since_ms, close_until_ms=self.as_of_ms, known_at_ms=self.known_at_ms
+            )
+        else:
+            rows = [
+                b
+                for b in self._source.ref_bars(
+                    pair, close_until_ms=self.as_of_ms, known_at_ms=self.known_at_ms
+                )
+                if b.ts_ms >= since_ms
+            ]
         for b in rows:
+            if since_ms is not None and b.ts_ms < since_ms:
+                raise LookAheadError(f"{pair}: świeca {b.ts_ms} przed początkiem okna {since_ms}")
             if b.ts_ms + HOUR_MS > self.as_of_ms:
                 raise LookAheadError(f"{pair}: świeca {b.ts_ms} zamknięta po as_of")
             if self.known_at_ms is not None and b.ingested_at_ms > self.known_at_ms:

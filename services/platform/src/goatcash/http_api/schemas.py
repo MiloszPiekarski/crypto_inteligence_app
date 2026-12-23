@@ -10,7 +10,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from goatcash.backtest.api import Costs, StrategyConfig
+from goatcash.backtest.api import Costs, Exits, Limits, Sizing, StrategyConfig, check_plan
 
 Horizon = Literal["1h", "4h", "1d", "7d"]
 # Ścieżka pracy (decyzja D3, 28.11.2026): 1h z `candles_ref`, 4h i 1d z pełnych okresów 1h;
@@ -471,7 +471,16 @@ class Assessment(Model):
 BACKTEST_MAX_DAYS = 1096  # 3 lata z dniem przestępnym
 HOURLY_CURVE_MAX_DAYS = 90  # krzywa kapitału co godzinę do 90 dni, dłużej dziennie
 MAX_TRADES_LISTED = 2000  # lista transakcji w odpowiedzi (audyt E11, P8; ok. 0,75 MB)
-ExitReason = Literal["signal", "stop_loss", "take_profit", "end_of_test"]
+ExitReason = Literal[
+    "signal",
+    "stop_loss",
+    "take_profit",
+    "trailing_stop",
+    "time_limit",
+    "drawdown_stop",
+    "liquidation",
+    "end_of_test",
+]
 
 
 class BacktestRequest(Model):
@@ -499,6 +508,20 @@ class BacktestRequest(Model):
         strict=True,
         description="kapitał początkowy (w walucie kwotowania)",
     )
+    exits: Exits | None = Field(
+        default=None, description="wyjścia: SL, TP, trailing stop, limit czasu (E11, pełny DSL)"
+    )
+    sizing: Sizing | None = Field(
+        default=None, description="wielkość pozycji (domyślnie cały kapitał)"
+    )
+    limits: Limits | None = Field(
+        default=None, description="limity: maks. ekspozycja, wyłącznik obsunięcia"
+    )
+
+    @model_validator(mode="after")
+    def _plan(self) -> Self:
+        check_plan(self.strategy, self.exits, self.sizing, self.limits)
+        return self
 
     @model_validator(mode="after")
     def _range(self) -> Self:
@@ -523,9 +546,13 @@ class BacktestTrade(Model):
     )
     exit_fill: float = Field(description="cena wyjścia z poślizgiem")
     exit_reason: ExitReason
-    quantity: float
+    quantity: float = Field(description="ilość przy otwarciu (dodatnia także dla krótkiej)")
+    side: Literal["long", "short"] = Field(description="pozycja długa albo krótka")
     pnl: float = Field(description="zysk netto transakcji po kosztach")
-    trade_return: float = Field(description="zwrot netto transakcji (ułamek)")
+    trade_return: float = Field(
+        description="zwrot netto transakcji (ułamek): zysk / gotówka zaangażowana (suma kupn "
+        "pozycji długiej, suma sprzedaży krótkiej; bez rebalansu = wartość otwarcia)"
+    )
 
 
 class EquityPoint(Model):
@@ -586,6 +613,24 @@ class BacktestCoverage(Model):
         description="decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną "
         "bez `p_up` (tylko strategia oceny E9)"
     )
+    entries_without_size: int = Field(
+        ge=0, description="sygnały wejścia pominięte: za krótka historia zmienności (sizing)"
+    )
+    halted_at: Timestamp | None = Field(
+        description="chwila wyłącznika obsunięcia albo likwidacji (potem bez transakcji)"
+    )
+
+
+class BacktestRegime(Model):
+    """Wynik w reżimie rynku (reguła: średnia 200 h i jej zmiana w 24 h, z danych sprzed
+    decyzji; opis w dokumentacji API)."""
+
+    regime: Literal["wzrostowy", "spadkowy", "boczny", "brak_historii"]
+    hours: int = Field(ge=0, description="godziny testu w tym reżimie")
+    strategy_return: float = Field(description="zwrot złożony strategii w tych godzinach")
+    benchmark_return: float = Field(description="zwrot złożony kup-i-trzymaj w tych godzinach")
+    trades: int = Field(ge=0, description="transakcje otwarte w tym reżimie")
+    win_rate: float | None = Field(description="trafność tych transakcji; null bez transakcji")
 
 
 class Backtest(Model):
@@ -598,6 +643,9 @@ class Backtest(Model):
     strategy: StrategyConfig
     costs: Costs
     initial_capital: float
+    exits: Exits
+    sizing: Sizing | None
+    limits: Limits
     equity_resolution: Literal["1h", "1d"] = Field(
         description=f"krok krzywej kapitału: 1h do {HOURLY_CURVE_MAX_DAYS} dni, dłużej 1d"
     )
@@ -607,8 +655,27 @@ class Backtest(Model):
         description="wynik odniesienia: cały kapitał w aktywie przez cały okres z danymi, "
         "te same koszty"
     )
+    regimes: list[BacktestRegime] = Field(description="wyniki per reżim rynku (E11-8)")
     notes: list[str] = Field(description="uwagi do wyniku (język opisowy)")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class StrategyTemplate(Model):
+    """Szablon strategii DSL do `POST /v1/backtests` (E11-9)."""
+
+    id: str = Field(description="stały identyfikator szablonu")
+    name: str
+    description: str = Field(description="opis zasad strategii (język opisowy)")
+    strategy: StrategyConfig
+    exits: Exits | None
+    sizing: Sizing | None
+    limits: Limits | None
+    reference: bool = Field(description="jedna z 5 strategii referencyjnych bramki G11")
+
+
+class StrategyTemplates(Model):
+    templates: list[StrategyTemplate]
+    disclaimer: str
 
 
 # --- Konto (rozszerzenie 07.12.2026, G6p2: logowanie Google, dane konta) -------------------
@@ -678,10 +745,19 @@ class SavedStrategyList(Model):
 
 
 class ChatQuestion(Model):
-    """Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane)."""
+    """Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane,
+    poprzednie tury wraca klient w podpisanym tokenie `context`)."""
 
     question: str = Field(
         min_length=1, max_length=500, pattern=r"\S", description="pytanie po polsku"
+    )
+    context: str | None = Field(
+        default=None,
+        max_length=1900,
+        pattern=r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$",
+        description="token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania "
+        "uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. "
+        "Podpisany przez serwer, ważny 30 min, tylko dla tego konta; serwer go nie zapisuje",
     )
 
 
@@ -720,6 +796,11 @@ class ChatAnswer(Model):
     steps: list[ChatStep] = Field(description="wywołane narzędzia, w kolejności")
     note: str = Field(description="skąd pochodzi tekst i jak jest sprawdzany")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+    context: str | None = Field(
+        default=None,
+        description="token pamięci rozmowy do odesłania z następnym pytaniem (ostatnie 3 tury, "
+        "ważny 30 min); null: pamięć rozmów wyłączona",
+    )
 
 
 class StrategySentence(Model):

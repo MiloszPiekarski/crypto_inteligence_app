@@ -85,6 +85,7 @@ def ingest_main() -> int:
         derivatives=derivatives_job(universe),
         quarterly=quarterly_job(universe),
         external=external_job(universe),
+        macro=macro_job() if os.environ.get("GOATCASH_MACRO", "0") == "1" else None,
     )
     return 0
 
@@ -143,6 +144,15 @@ def quarterly_job(universe: object) -> object:
     return QuarterlyJob(
         [BinanceQuarterly(client, client), DeribitQuarterly(deribit, client)], store
     )
+
+
+def macro_job() -> object:
+    """TVL DefiLlama i makro FRED (E4-7) do `ext_daily` tym samym kontem ingest."""
+    from goatcash.marketdata._impl.external import PostgresExternalStore  # noqa: PLC0415
+    from goatcash.marketdata._impl.macro import MacroJob  # noqa: PLC0415
+    from goatcash.marketdata._impl.runtime import connect, env  # noqa: PLC0415
+
+    return MacroJob(PostgresExternalStore(connect(env("GOATCASH_DATABASE_URL"))))
 
 
 def external_job(universe: object) -> object:

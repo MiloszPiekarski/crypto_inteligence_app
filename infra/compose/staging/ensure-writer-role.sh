@@ -141,6 +141,8 @@ case "$KIND" in
     # Carry (S9, decyzja S25): odczyt fundingu i premii do cech i rozliczenia; dziennik carry
     # jak Ledger: plan zapisany raz, UPDATE tylko kolumn rozliczenia
     GRANTS+=";funding_rates=SELECT;premium_index=SELECT"
+    # E5-1 (fs-1, rozmowa 03): zmiana otwartych pozycji kontraktów wieczystych, tylko odczyt
+    GRANTS+=";open_interest=SELECT"
     GRANTS+=";carry_signals=SELECT,INSERT(public_id|asset_id|quote_asset_id|exchange|model_version|type_status|as_of|hours|close_by|confidence|expected_net|price|premium_entry),UPDATE(status|funding_sum|premium_exit|net|closed_at)"
     # Trening carry (S11, decyzja S30): model zapisany raz (bez UPDATE i DELETE, wyzwalacz
     # w bazie), SELECT: najnowszy model i ON CONFLICT (artifact_id) DO NOTHING RETURNING
