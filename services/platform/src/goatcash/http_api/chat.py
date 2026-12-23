@@ -223,7 +223,7 @@ ChatAgent = Annotated[Chat, Depends(chat_dependency)]
     "/chat",
     summary="Czat „Zapytaj rynek”",
     operation_id="askMarket",
-    responses=responses(400, 401, 403, 422, 429, 503),
+    responses=responses(400, 401, 403, 413, 422, 429, 503),
     dependencies=[Depends(limited("chat", login=True))],
 )
 def ask_market(
