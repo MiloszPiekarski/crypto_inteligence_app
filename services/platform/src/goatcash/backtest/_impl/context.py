@@ -113,10 +113,14 @@ class Tape:
 class DecisionContext:
     """Dane dostępne strategii w chwili decyzji `as_of_ms` (pełna godzina)."""
 
-    def __init__(self, tape: Tape, as_of_ms: int, *, in_position: bool) -> None:
+    def __init__(
+        self, tape: Tape, as_of_ms: int, *, in_position: bool, weight: float = 0.0
+    ) -> None:
         self._tape = tape
         self.as_of_ms = as_of_ms
         self.in_position = in_position
+        # udział pozycji w kapitale na zamknięciu poprzedniej świecy (ze znakiem; rebalans)
+        self.weight = weight
         n = len(tape.ts)
         if n and tape.ts[-1] + HOUR_MS > as_of_ms:
             raise LookAheadError("bufor zawiera świecę zamkniętą po chwili decyzji")
