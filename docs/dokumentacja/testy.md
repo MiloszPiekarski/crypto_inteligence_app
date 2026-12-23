@@ -345,6 +345,21 @@ decyzją zapisaną w roadmapie, nigdy po wyniku na zamrożonym okresie.
 | Meta-labeling                       | dane z wbudowaną regułą „ufaj, gdy…”                                                          | AUC ≥ 0,8 na danych z regułą, ≤ 0,55 na szumie                                                         |
 | Klasy A/B/Obserwacja                | tabela przypadków brzegowych (16/17 i 17/17 modeli, 199/200 sygnałów, dolna granica = 0)      | 100% zgodnych; zasada pewności W1 (ADR-0012): A/B tylko przy dolnej granicy > 0 z korektą Holma        |
 
+### Testy kroków biurka AI (BA3, BA4, BA5, BA7; ADR-0014)
+
+Kroki BA nie mają własnych bramek. Ich testy dochodzą do bramki kroku, do którego należą (plan
+i status: [`../mozg-ai/biurko-ai.md`](../mozg-ai/biurko-ai.md)); start BA4 wymaga zgody D2.
+
+| Krok                       | Co sprawdzamy                                                                              | Wynik poprawny                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BA3 koszty ×2              | te same transakcje z podwojoną prowizją i poślizgiem, funding bez zmian                    | wynik = przeliczenie ręczne co do 0,01 USDT; raport pokazuje obie wersje; dodatni wynik tylko przy zwykłych kosztach oznaczony „nie wytrzymuje kosztów ×2”              |
+| BA4 biurko w trybie cienia | te same dni na żywo i w backteście; restart procesu z otwartą pozycją; brak danych > 30 s  | różnica wyniku < 1% (kryterium G14a); pozycja odtworzona z bazy, bez drugiego wejścia; zero nowych pozycji bez świeżych danych; 100% pozycji ze zgodą strażnika i kartą |
+| BA4 podpis                 | API i strona                                                                               | każdy wynik z trybu cienia ma podpis „wirtualne, bez dowodu przewagi”; zero kart A i B, zero „kup / sprzedaj”, zero powiadomień o wejściu                               |
+| BA5 krytyk: moc            | dane z wstrzykniętą przyczyną strat (np. straty tylko przy szerokim spreadzie)             | właściwa przyczyna wskazana w ≥ 80% z ≥ 300 przebiegów                                                                                                                  |
+| BA5 krytyk: szum           | dane bez przyczyny, 5 prób                                                                 | odsetek „popraw” istotnych na danych niewidzianych ≤ 1% (górna granica 95%, jak zasada 8)                                                                               |
+| BA5 krytyk: granice        | szósta próba, zmiana dwóch reguł naraz, zmiana limitu strażnika, odczyt zamrożonego okresu | każda odrzucona błędem; każda próba w rejestrze                                                                                                                         |
+| BA7 pomysł → biurko        | ta sama strategia z generatora w backteście i na odtworzonym strumieniu                    | identyczne zlecenia                                                                                                                                                     |
+
 ### Protokół „karta decyzji bez pytania” (G21b)
 
 1. Asystent przygotowuje 10 kart z dziennika (albo z odtworzenia historii): co najmniej

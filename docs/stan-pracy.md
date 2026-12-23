@@ -3,7 +3,22 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-22
+**Ostatnia aktualizacja:** 2026-12-23
+
+## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
+
+Prośba właściciela: Mózg AI ma działać jak systemy na 12 zdjęciach, a wszystko najpierw ma być
+w dokumentacji, z planem i bieżącym postępem. **Plan i postęp: `docs/mozg-ai/biurko-ai.md`**
+(mapa funkcji ze zdjęć na kod, kroki BA0–BA9). Specyfikacja przekazana drugi raz jest ta sama co
+w `docs/dokumentacja/mozg-ai.md`. Prowadzi rozmowa z gałęzią `claude/tender-cori-nzfjpo`;
+M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
+
+- **Znalezione:** M4 (strażnik ryzyka) stoi w pętli: `E21a` → G20c → próba na zamrożonym
+  okresie → M56 wymaga kandydata z przewagą, którego nie ma.
+- **Czeka na właściciela:** D1 (M4 bez czekania na G20c) i D2 (biurko papierowe w trybie
+  cienia), ADR-0014.
+- **Bez zgód można robić:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
+  laboratorium (BA5).
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 

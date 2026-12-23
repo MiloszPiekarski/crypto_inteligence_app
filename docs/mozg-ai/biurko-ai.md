@@ -1,0 +1,148 @@
+# Biurko AI: moc ze zdjęć właściciela (cel, mapa, plan, postęp)
+
+- **Skąd:** 23.12.2026 właściciel przekazał ponownie specyfikację Mózgu AI
+  ([`mozg-ai.md`](../dokumentacja/mozg-ai.md), bez zmian) i 12 zdjęć z Instagrama z prośbą:
+  „chcę, żeby to miało taką moc jak na zdjęciach – nie chodzi o wygląd, chodzi o to, żeby to
+  właśnie tak działało w efekcie końcowym” oraz „wszystko masz najpierw opisać
+  w dokumentacjach, plan i cały czas postępy tam wpisywać”.
+- **Czym jest ten plik:** jedno miejsce na pytanie „ile z tego, co na zdjęciach, już działa
+  i co dalej”. Plan szczegółowy kroków M1–M7 zostaje w roadmapie (karty E20, E21, E14).
+  Decyzje i to, na co potrzebna jest zgoda właściciela: [ADR-0014](../adr/0014-biurko-ai.md).
+- **Aktualizacja:** po każdym kroku, sekcja „Postęp” na końcu.
+
+## 1. Co jest na zdjęciach, a czego na nich nie ma
+
+Wspólny obraz ze wszystkich zdjęć: wielu wyspecjalizowanych agentów patrzy na rynek, jeden
+mózg składa ich dowody w decyzję, kontrola ryzyka w kodzie może ją zablokować, wykonawca
+otwiera i prowadzi pozycję z celem i stopem, a krytyk uczy się na stratach. Wszystko na żywo,
+na jednym ekranie. **Taką maszynę da się zbudować i większość jej części opisuje już
+specyfikacja.**
+
+Wyników ze zdjęć nie da się natomiast „wbudować”. To materiały reklamowe i ich własne liczby
+to pokazują:
+
+| Zdjęcie                                        | Co twierdzi                                              | Co widać po sprawdzeniu liczb z ekranu                                                                                                                                                                                                                                                            |
+| ---------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| „22 AI Agents, $120 → $2945 in 24 hours”       | 24,5 raza w dobę                                         | Na pokazanej klatce jest 3,6 raza po 51 transakcjach, nie 24,5. Pozycja to 40% kapitału z dźwignią 10x, czyli 4x kapitału: ruch 1% przeciw zabiera 4% konta. Wyniku nie da się sprawdzić (brak adresu konta i historii). Nasz limit dźwigni to 2x                                                 |
+| „An entire AI trading desk” (seb.ai)           | portfel 342 780 $, +27,4%, trafność 68,2%                | Makieta: podpis „Imagine…”, na slajdzie 5 „Illustrative Metrics” i „Simulates approved entries”. Ten sam portfel 342 780 $ ma na slajdzie 2 wynik +4,85% i trafność 62,8%, a na slajdzie 7 +27,4% i 68,2%. „Dzisiejszy” zysk 73 420 $ to też 27%, czyli tyle, ile wykres podaje za 30 dni         |
+| „Claude Trading” (BTC, 25x)                    | pozycja z zyskiem +1,10 $                                | Cel to +1,45 $ przy pozycji 1997 $, czyli 0,07% ruchu. W naszym modelu kosztów wejście i wyjście zleceniem rynkowym to 0,16% (3,20 $), więc nawet trafiony cel dałby stratę. Opłat tej giełdy nie znamy. Nasz próg kosztu (M57) odrzuciłby taką transakcję                                        |
+| „AI trading bot that fixes itself” (8 slajdów) | bot sam się naprawia, Sharpe z −0,21 na 0,64 w 2 próbach | Najlepszy materiał z zestawu: zamknięte dane, koszty ×2, limity w kodzie, konto papierowe. Słaby punkt: poprawianie reguły aż „przejdzie” na tej samej historii. Przy 5 próbach i 5% szans na przypadek w każdej fałszywy sukces zdarza się w 23% przypadków. U nas każda próba idzie do rejestru |
+| „The modern AI ecosystem”                      | mapa narzędzi                                            | Lista logo, nie system. Z niej używamy tego, co potrzebne: Claude i dostawcy zapasowi przez własną bramę LLM, PostgreSQL, OTel. Nowe narzędzie dokładamy tylko, gdy krok go wymaga                                                                                                                |
+
+**Zasada:** kopiujemy działanie, nie liczby. Biurko pokazuje wyłącznie wyniki, które samo
+zmierzyło, także ujemne.
+
+**Uczciwy stan przewagi (23.12.2026):** żadna z czterech rodzin setupów nie zarabia po kosztach
+na historii 20 par (`brain-study-2026-12-23.md`: wybicie −0,08 R na transakcję na minutach
+i −0,04 R na godzinach, powrót do średniej i ściśnięcie ok. −0,21 R). Pełna maszyna nie zmieni
+tego sama z siebie. Daje za to coś, czego historia nie da: codzienny pomiar na żywo, własne
+dane z arkusza zleceń i szybkie sprawdzanie nowych pomysłów. Zysku nie obiecujemy.
+
+## 2. Mapa: funkcja ze zdjęć → co mamy
+
+Oznaczenia: ✅ działa i ma dowód · 🟡 jest część · ⬜ nie ma. „Krok” odsyła do planu w sekcji 3.
+
+### Agenci
+
+| Rola ze zdjęć                                 | Stan | Co jest w repozytorium                                                                         | Czego brakuje                                                               | Krok |
+| --------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---- |
+| Coin Picker, Market Agent                     | 🟡   | skanery czterech rodzin (`brain/_impl/scanners.py`), 20 par                                    | praca co minutę na żywo zamiast na historii, ranking okazji                 | BA2  |
+| Technical, Price (RSI, VWAP, zmienność)       | 🟡   | cechy minutowe `fm-1` (trend, zmienność, RSI, wolumen), agent Trend co godzinę                 | VWAP, cechy liczone na żywo                                                 | BA2  |
+| Book, CVD, Spread                             | 🟡   | arkusz 20 poziomów i transakcje na żywo od 17.12.2026; nierównowaga, spread, udział kupujących | skumulowana delta (CVD) jako dowód agenta; za krótka historia do treningu   | BA6  |
+| Funding Watch, OI Tracker, Basis              | 🟡   | zbierane na żywo i w historii; rodziny carry i ściśnięcie; plan carry na `/sygnaly`            | dowód agenta co minutę w karcie decyzji                                     | BA6  |
+| Liq Mapper                                    | 🟡   | likwidacje obu giełd na żywo i z REST                                                          | mapa skupisk likwidacji                                                     | BA6  |
+| Squeeze Gate                                  | 🟡   | skaner rodziny „ściśnięcie” w badaniu                                                          | działanie na żywo jako bramka                                               | BA2  |
+| News Filter, News Agent                       | 🟡   | zbieranie RSS i ogłoszeń giełd co 5 min; moduł `events` (reakcja cen, wiarygodność źródeł)     | rekord zdarzenia z modelu językowego, wstrzymanie pozycji po groźnym newsie | BA6  |
+| Macro Scout                                   | 🟡   | kalendarz FOMC i CPI, FRED i DefiLlama za flagą                                                | dowód agenta na żywo                                                        | BA6  |
+| Whale Watch, ETF Flows                        | ⬜   | przepływy ETF tylko w jednorazowym badaniu S13 (bez przewagi)                                  | źródło na żywo; najpierw darmowe, płatne tylko z decyzją właściciela (W2)   | BA6  |
+| Fundamental, Sentiment                        | 🟡   | on-chain Coin Metrics, podaż stablecoinów, strach i chciwość (dzienne)                         | dowód agenta w karcie                                                       | BA6  |
+| Regime                                        | 🟡   | agent Reżim (HMM) co godzinę                                                                   | 5 nazwanych stanów i lista reżimów dozwolonych dla strategii                | BA2  |
+| Skeptic                                       | 🟡   | Adwokat diabła: kontrargument do godzinnej oceny                                               | głos przeciw przy każdej karcie decyzji, z osobnym kontekstem               | BA6  |
+| Sizer                                         | ⬜   | kalkulator kapitału w planie sygnałów                                                          | wielkość z ¼ Kelly przycięta limitami strażnika                             | BA1  |
+| Risk Agent, Compliance, Stop Guard, `risk.py` | ⬜   | reguły oceny ryzyka co godzinę (nie blokują transakcji)                                        | strażnik z prawem weta w kodzie, limity, wyłącznik                          | BA1  |
+| Executor, TP Manager                          | ⬜   | księga pozycji i model wypełnień (`bot_core`, `backtest`); proces `executor` jest pusty        | wirtualne wejście, cele częściowe, przesuwany stop, zamknięcie              | BA4  |
+| Scribe, Ledger, Performance                   | 🟡   | dzienniki sygnałów, prognoz i trybu cienia; rejestr prób                                       | dziennik każdej decyzji mózgu z odtwarzaniem, wynik na żywo                 | BA2  |
+| Breaker                                       | 🟡   | koszty, funding, poślizg i okna krachów w laboratorium, zamrożone 6 miesięcy                   | test przy podwojonych kosztach, pięć historycznych krachów przez strażnika  | BA3  |
+| Critic                                        | ⬜   | moduł `learning` w otwartym PR #463 (strojenie, powrót do poprzedniej wersji)                  | sekcja zwłok strat i propozycja zmiany jednej reguły                        | BA5  |
+| Mózg centralny („decision engine”)            | 🟡   | klasy A, B i Obserwacja, zespół 20 modeli, detektor nowości, przedziały (na historii)          | działanie na żywo i silnik decyzji                                          | BA2  |
+
+### Funkcje całego systemu
+
+| Funkcja ze zdjęć                                              | Stan | Co jest                                                                       | Czego brakuje                                            | Krok |
+| ------------------------------------------------------------- | ---- | ----------------------------------------------------------------------------- | -------------------------------------------------------- | ---- |
+| Dane na żywo, wiele monet                                     | 🟡   | dwie giełdy, 20 par, świece, arkusz, transakcje (raport tygodnia: 24.12.2026) | formalny dowód G20a                                      | M1   |
+| Zamknięte dane, których optymalizator nie widzi               | ✅   | okna 60/20/20 i zamrożone 6 miesięcy z jedną próbą                            | —                                                        | M3   |
+| „No trade without risk approval”: zgoda lub odmowa z powodami | ⬜   | projekt w karcie E21                                                          | strażnik                                                 | BA1  |
+| Kill switch, którego model nie przegada                       | ⬜   | projekt w karcie E21 i E14                                                    | wyłącznik w kodzie                                       | BA1  |
+| Automatyczne wejście i wyjście z TP i SL na żywo              | ⬜   | te same reguły w backteście                                                   | biurko papierowe                                         | BA4  |
+| Pomysł zwykłym zdaniem → strategia → test                     | ✅   | generator strategii i backtest w panelu                                       | podłączenie do konta papierowego                         | BA7  |
+| Krytyk poprawia jedną regułę, najwyżej 3–5 prób               | ⬜   | rejestr prób i korekta za ich liczbę                                          | krytyk                                                   | BA5  |
+| Jeden ekran: agenci, pozycje, wynik, ryzyko, dziennik         | 🟡   | `/mozg` (dane na żywo), `/sygnaly`                                            | widok biurka na prawdziwych danych                       | BA8  |
+| Handel prawdziwymi pieniędzmi                                 | ⬜   | —                                                                             | testnet, potem mały kapitał; włącza wyłącznie właściciel | BA9  |
+
+## 3. Plan
+
+Kolejność według zdania z jednego ze zdjęć: „Protect capital first”. Kroki BA nie zastępują
+kroków M, tylko układają je w działającą pętlę. Nowe wobec karty E21 są: BA3 (koszty ×2), BA4
+(biurko w trybie cienia przed dowodem przewagi), BA5 (krytyk) i BA7.
+
+```mermaid
+flowchart LR
+  D[Dane na żywo] --> A[Agenci i skanery] --> M[Mózg: ocena i karta]
+  M --> R{Strażnik ryzyka<br/>zwykły kod}
+  R -- odmowa z powodem --> J[(Dziennik)]
+  R -- zgoda --> E[Wykonawca papierowy<br/>TP, SL, czas]
+  E --> J
+  J --> K[Krytyk: jedna reguła,<br/>najwyżej 5 prób]
+  K --> L[Laboratorium: rejestr prób,<br/>koszty ×2, krachy]
+  L -- tylko z dowodem --> M
+  J --> P[Panel i alerty]
+```
+
+| Krok | Co powstaje                                                                                                                                                                                  | Test, który kończy krok                                                                                                                                 | Należy do                            | Co blokuje                                         | Status |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------- | ------ |
+| BA0  | Ten opis, ADR-0014, wpisy w roadmapie, `testy.md` i `stan-pracy.md`                                                                                                                          | dokumentacja na `main`                                                                                                                                  | dokumentacja                         | —                                                  | ⏳     |
+| BA1  | **Strażnik ryzyka i wyłącznik w kodzie.** Wszystkie reguły z tabeli specyfikacji, zgoda albo odmowa z listą powodów, wielkość pozycji (¼ Kelly), zatrzymanie, którego żaden model nie cofnie | przypadki równo na limicie i o grosz ponad; ≥ 1000 losowych ciągów kart bez złamania limitu; zero importów modeli AI w strażniku                        | M4 (a), G21a                         | zgoda D1                                           | ⬜     |
+| BA2  | **Mózg na żywo.** Skanery co minutę, reżim, ocena, karta decyzji, dziennik każdej decyzji, także „nie handluję” z powodem                                                                    | zapisany strumień odtworzony daje te same decyzje; 100 losowych decyzji odtworzonych z dziennika                                                        | M4 (b), G21a                         | zgoda D1, BA1                                      | ⬜     |
+| BA3  | **„Spróbuj to zabić”.** Każda strategia także przy kosztach ×2; pięć krachów z poślizgiem ×10                                                                                                | wynik przy kosztach ×2 = przeliczenie ręczne co do 0,01 USDT; 0 naruszeń limitów w krachach                                                             | koszty ×2: M2 (E20b); krachy: M4 (c) | koszty ×2: nic; krachy: BA1                        | ⬜     |
+| BA4  | **Biurko papierowe w trybie cienia.** Kandydaci po zgodzie strażnika wykonywani wirtualnie na prawdziwych cenach: wejście, cele częściowe, przesuwany stop, limit czasu, wynik po kosztach   | te same dni w backteście i na żywo różnią się o < 1%; każda pozycja ma kartę i zgodę strażnika                                                          | nowe, przygotowuje M6                | zgoda D2, BA2                                      | ⬜     |
+| BA5  | **Krytyk.** Grupuje najgorsze straty po wspólnej przyczynie i proponuje zmianę jednej reguły, najwyżej 5 prób na strategię                                                                   | wstrzyknięta przyczyna strat znaleziona w ≥ 80% przebiegów; na szumie krytyk nie poprawia wyniku na danych, których nie widział; szósta próba odrzucona | nowe, M3 (E20c) i M6                 | wersja na wynikach laboratorium: nic; na żywo: BA4 | ⬜     |
+| BA6  | **Zespół agentów.** Każdy daje jeden dowód z liczbą, źródłem i czasem; badacze z osobnym kontekstem; sceptyk przy każdej karcie                                                              | dowody zgodne ze schematem w 100%; brak świeżych danych = brak dowodu, nigdy wartość domyślna; tekst modelu nie zmienia decyzji ani limitów             | M5, G21b                             | BA2; modele językowe: budżet W3                    | ⬜     |
+| BA7  | **Pomysł → biurko.** Strategia z generatora trafia na konto papierowe po backteście i kosztach ×2                                                                                            | ta sama strategia w panelu, backteście i na biurku daje te same zlecenia                                                                                | nowe, z E11                          | BA3, BA4                                           | ⬜     |
+| BA8  | **Ekran biurka.** Agenci na żywo, okazje z powodem odrzucenia, pozycje, wynik, limity, zdrowie strategii, dziennik, przycisk „zatrzymaj”                                                     | liczby na ekranie = API; telefon 390 px; protokół „karta bez pytania” 100%                                                                              | M5, G21b                             | BA2, BA4                                           | ⬜     |
+| BA9  | **Testnet, potem półautomat i automat z małym kapitałem**                                                                                                                                    | bramki G14b i G14c; co najmniej 2 miesiące zgodności z testami                                                                                          | M7, E14                              | dowód przewagi (G20c, G21c) i decyzja właściciela  | ⬜     |
+
+### Zasady biurka
+
+1. **Strażnik jest ostatni i jest zwykłym kodem.** Ani karta, ani krytyk, ani model językowy
+   nie zmienia limitów. Zwiększenie limitu przez właściciela działa po 24 h, zmniejszenie od
+   razu.
+2. **Tryb cienia to pomiar, nie sygnał.** Wynik jest podpisany „wirtualne, bez dowodu
+   przewagi”, bez klas A i B, bez „kup / sprzedaj”, bez powiadomień o wejściu. Sygnał na
+   stronie nadal wymaga dolnej granicy wyniku > 0 (W1, ADR-0012).
+3. **Wynik ujemny też jest na ekranie.** Przy dzisiejszych rodzinach spodziewamy się straty
+   wirtualnej.
+4. **Krytyk nie poprawia do skutku.** Każda próba jest w rejestrze i zaostrza próg (Holm),
+   a nowa wersja wchodzi tylko po wygranej na danych, których nie widział ani krytyk, ani
+   strategia. Zamrożony okres (M55) nie jest dla niego dostępny.
+5. **Horyzont od minut do dni.** Skalpowanie jak na zdjęciu „Claude Trading” przegrywa
+   z kosztami, więc próg M57 zostaje.
+6. **Role modeli językowych:** czytanie newsów, streszczenie, głos przeciw. Kierunek, liczby
+   i wielkość pozycji pochodzą z kodu i modeli ilościowych.
+
+## 4. Czego potrzeba od właściciela
+
+| Sprawa                                                          | Kiedy                             | Szczegóły                                                                                                              |
+| --------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **D1:** start M4 (BA1, BA2) bez czekania na G20c                | teraz                             | ADR-0014. Dziś M4 stoi w pętli: czeka na G20c, G20c na próbę na zamrożonym okresie, a ta (M56) na kandydata z przewagą |
+| **D2:** biurko papierowe w trybie cienia przed dowodem przewagi | przed BA4                         | ADR-0014. Tylko wirtualne pieniądze                                                                                    |
+| **W3:** budżet modeli językowych na żywo                        | przed częścią językową BA6        | ADR-0012; asystent poda kwotę z pomiaru liczby wywołań                                                                 |
+| **W4:** większy serwer                                          | tylko gdy pomiar pokaże brak mocy | CPU serwera p95 63,5% przy progu 70% (tydzień G20a), więc BA2 musi zmierzyć swój koszt przed włączeniem                |
+
+## 5. Postęp
+
+Najnowsze na górze. ✅ tylko z dowodem (PR, przebieg CI, raport).
+
+| Data       | Krok | Co zrobiono                                                                                                                         | Dowód         | Co dalej                                                                                    |
+| ---------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------- |
+| 23.12.2026 | BA0  | Zdjęcia rozpisane na funkcje, porównane z kodem, plan BA0–BA9, ADR-0014 z decyzjami D1 i D2 do zgody. Znaleziona pętla blokująca M4 | PR tej zmiany | D1, potem BA1; niezależnie od zgód: koszty ×2 (BA3) i krytyk na wynikach laboratorium (BA5) |
