@@ -2835,7 +2835,7 @@
       },
       "Chance": {
         "additionalProperties": false,
-        "description": "Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.",
+        "description": "Szansa: liczba albo tylko granica tam, gdzie test nie potwierdził liczby.",
         "properties": {
           "kind": {
             "description": "value: szansa równa p; below: mniejsza niż p; above: większa niż p",
@@ -4439,6 +4439,17 @@
             "title": "Recalibrated",
             "type": "boolean"
           },
+          "regime_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FutureRegimeCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim)"
+          },
           "sigma_1h": {
             "description": "bieżąca zmienność godzinowa (EWMA)",
             "exclusiveMinimum": 0.0,
@@ -4601,6 +4612,83 @@
           "prices"
         ],
         "title": "FutureLevel",
+        "type": "object"
+      },
+      "FutureRegimeCheck": {
+        "additionalProperties": false,
+        "description": "Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).",
+        "properties": {
+          "coverage_90": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pokrycie pasma 90% w tym stanie",
+            "title": "Coverage 90"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dni testu w tym stanie",
+            "title": "Days"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trend_up",
+                  "trend_down",
+                  "range",
+                  "high_volatility",
+                  "crisis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: wtedy strona nie podaje szans dotknięcia)",
+            "title": "Regime"
+          },
+          "reliable": {
+            "description": "pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%",
+            "title": "Reliable",
+            "type": "boolean"
+          },
+          "touch_max_abs_error": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "największy błąd szansy dotknięcia",
+            "title": "Touch Max Abs Error"
+          }
+        },
+        "required": [
+          "regime",
+          "reliable"
+        ],
+        "title": "FutureRegimeCheck",
         "type": "object"
       },
       "Health": {
@@ -5643,6 +5731,33 @@
             "title": "Asset",
             "type": "string"
           },
+          "chances_hidden": {
+            "anyOf": [
+              {
+                "enum": [
+                  "macro",
+                  "no_range"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy, a zakres obejmował ok. 75% przypadków, więc bez zakresu i szans); no_range: bez zakresu",
+            "title": "Chances Hidden"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutlookCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik testu na prawdziwych cenach (null bez zakresu)"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -5690,7 +5805,7 @@
                 "type": "null"
               }
             ],
-            "description": "zakres 80% (null bez kwantyli)"
+            "description": "zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań i w dni FOMC/CPI)"
           },
           "rise": {
             "anyOf": [
@@ -5729,6 +5844,79 @@
           "disclaimer"
         ],
         "title": "Outlook",
+        "type": "object"
+      },
+      "OutlookCheck": {
+        "additionalProperties": false,
+        "description": "Wynik testu panelu na prawdziwych cenach (S27d; `docs/praca/raport-sygnaly-s27d.md`).",
+        "properties": {
+          "cases": {
+            "description": "prognozy w teście (para × godzina decyzji × dzień)",
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "chance_max_abs_error": {
+            "description": "największy błąd podanej liczby szansy ruchu (przedziały co 2,5 pkt w każdym koszyku wahań i każdej grupie 4 godzin, ≥ 100 przypadków)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Chance Max Abs Error",
+            "type": "number"
+          },
+          "days": {
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "pairs": {
+            "minimum": 1.0,
+            "title": "Pairs",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "range_80_bucket_max": {
+            "description": "najwyższe pokrycie w komórce godzina decyzji × koszyk wahań",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Bucket Max",
+            "type": "number"
+          },
+          "range_80_bucket_min": {
+            "description": "najniższe pokrycie w komórce godzina decyzji × koszyk wahań",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Bucket Min",
+            "type": "number"
+          },
+          "range_80_coverage": {
+            "description": "odsetek przypadków w zakresie 80%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Coverage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "period_from",
+          "period_to",
+          "cases",
+          "days",
+          "pairs",
+          "range_80_coverage",
+          "range_80_bucket_min",
+          "range_80_bucket_max",
+          "chance_max_abs_error"
+        ],
+        "title": "OutlookCheck",
         "type": "object"
       },
       "OverviewAssessment": {
@@ -5994,7 +6182,7 @@
       },
       "PriceRange": {
         "additionalProperties": false,
-        "description": "Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).",
+        "description": "Zakres zmiany ceny 24 h jako zwroty logarytmiczne.",
         "properties": {
           "high": {
             "description": "zwrot logarytmiczny na górnym percentylu",
@@ -6007,7 +6195,7 @@
             "type": "number"
           },
           "mid": {
-            "description": "mediana zwrotu logarytmicznego (q50)",
+            "description": "mediana zwrotu logarytmicznego",
             "title": "Mid",
             "type": "number"
           },

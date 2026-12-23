@@ -2376,7 +2376,7 @@ export interface components {
         };
         /**
          * Chance
-         * @description Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.
+         * @description Szansa: liczba albo tylko granica tam, gdzie test nie potwierdził liczby.
          */
         Chance: {
             /**
@@ -3218,6 +3218,8 @@ export interface components {
              * @description pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej
              */
             recalibrated: boolean;
+            /** @description wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim) */
+            regime_check?: components["schemas"]["FutureRegimeCheck"] | null;
             /**
              * Sigma 1H
              * @description bieżąca zmienność godzinowa (EWMA)
@@ -3299,6 +3301,37 @@ export interface components {
              * @description cena kwantyla w każdym kroku
              */
             prices: number[];
+        };
+        /**
+         * FutureRegimeCheck
+         * @description Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).
+         */
+        FutureRegimeCheck: {
+            /**
+             * Coverage 90
+             * @description pokrycie pasma 90% w tym stanie
+             */
+            coverage_90?: number | null;
+            /**
+             * Days
+             * @description dni testu w tym stanie
+             */
+            days?: number | null;
+            /**
+             * Regime
+             * @description stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: wtedy strona nie podaje szans dotknięcia)
+             */
+            regime: ("trend_up" | "trend_down" | "range" | "high_volatility" | "crisis") | null;
+            /**
+             * Reliable
+             * @description pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%
+             */
+            reliable: boolean;
+            /**
+             * Touch Max Abs Error
+             * @description największy błąd szansy dotknięcia
+             */
+            touch_max_abs_error?: number | null;
         };
         /** Health */
         Health: {
@@ -3771,6 +3804,13 @@ export interface components {
              */
             asset: string;
             /**
+             * Chances Hidden
+             * @description dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy, a zakres obejmował ok. 75% przypadków, więc bez zakresu i szans); no_range: bez zakresu
+             */
+            chances_hidden?: ("macro" | "no_range") | null;
+            /** @description wynik testu na prawdziwych cenach (null bez zakresu) */
+            checked?: components["schemas"]["OutlookCheck"] | null;
+            /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
@@ -3792,12 +3832,57 @@ export interface components {
              * @description jak powstały liczby i ich ograniczenia
              */
             note: string;
-            /** @description zakres 80% (null bez kwantyli) */
+            /** @description zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań i w dni FOMC/CPI) */
             range_80: components["schemas"]["PriceRange"] | null;
             /** @description szansa wzrostu ceny o więcej niż próg */
             rise: components["schemas"]["Chance"] | null;
             /** @description wahania na tle normy (null bez prognozy Ryzyka albo historii) */
             volatility: components["schemas"]["VolatilityVsNorm"] | null;
+        };
+        /**
+         * OutlookCheck
+         * @description Wynik testu panelu na prawdziwych cenach (S27d; `docs/praca/raport-sygnaly-s27d.md`).
+         */
+        OutlookCheck: {
+            /**
+             * Cases
+             * @description prognozy w teście (para × godzina decyzji × dzień)
+             */
+            cases: number;
+            /**
+             * Chance Max Abs Error
+             * @description największy błąd podanej liczby szansy ruchu (przedziały co 2,5 pkt w każdym koszyku wahań i każdej grupie 4 godzin, ≥ 100 przypadków)
+             */
+            chance_max_abs_error: number;
+            /** Days */
+            days: number;
+            /** Pairs */
+            pairs: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Range 80 Bucket Max
+             * @description najwyższe pokrycie w komórce godzina decyzji × koszyk wahań
+             */
+            range_80_bucket_max: number;
+            /**
+             * Range 80 Bucket Min
+             * @description najniższe pokrycie w komórce godzina decyzji × koszyk wahań
+             */
+            range_80_bucket_min: number;
+            /**
+             * Range 80 Coverage
+             * @description odsetek przypadków w zakresie 80%
+             */
+            range_80_coverage: number;
         };
         /**
          * OverviewAssessment
@@ -3890,7 +3975,7 @@ export interface components {
         };
         /**
          * PriceRange
-         * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).
+         * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne.
          */
         PriceRange: {
             /**
@@ -3905,7 +3990,7 @@ export interface components {
             low: number;
             /**
              * Mid
-             * @description mediana zwrotu logarytmicznego (q50)
+             * @description mediana zwrotu logarytmicznego
              */
             mid: number;
             /**

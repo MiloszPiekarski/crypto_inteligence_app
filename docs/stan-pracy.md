@@ -5,6 +5,30 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-22
 
+## Audyt 21.12.2026: PR-y #438 (S27d), #446 (S27e), #453 (S26b), #456 (S27f)
+
+Niezależny audyt (dwa osobne agenty; `docs/recenzje/sygnaly-e19-recenzja-s26b.md`
+i `…-s27d-s27e-s27f.md`), wszystkie ustalenia krytyczne i ważne poprawione w tych samych PR-ach:
+
+- **#453 (dziennik kwartalny):** świeca wyjścia (kończąca się w chwili wygaśnięcia) nie
+  trafiała do `futures_basis`, więc każdy wpis dostałby `void`. Teraz ingest pamięta kontrakty
+  i ponawia ją do 48 h, rozliczenie liczy wyzwalacz bazy z `futures_basis` (`void` dopiero po
+  48 h bez cen), Deribit wzorem S24. Scalony 22.12.2026 z migracją **0027** (0026 mają
+  alerty E13, #445).
+- **#438 (panel 24 h):** zmierzony o każdej godzinie (24 pliki `ryzyko.py … <godzina>`),
+  kwantyle z w (godzina, koszyk), mapy spadku i wzrostu w koszyku, liczba szansy tylko
+  3–12,5% (każda komórka w ±3 pkt, największy błąd 1,6 pkt), granice w koszyku, dni FOMC/CPI
+  bez zakresu.
+- **#446 (stany rynku):** `reliable` z obu pomiarów (walk-forward i etykiety produkcji; rynek
+  boczny i kryzys bez szans dotknięcia), brak świeżego stanu = bez szans, bez pasma 50%
+  w stanie niepotwierdzonym.
+- **#456 (model wahań):** dopasowanie czeka na pełny dzień (powtarzalne po restarcie), próg
+  30 000 wierszy, wersja pokazanej decyzji w API.
+
+S27d, S27e i S27f wchodzą razem w #438 (22.12.2026, decyzja asystenta, zgoda ogólna
+właściciela 13.12.2026: jeden przebieg CI zamiast trzech); #446 i #456 zamykamy po jego
+scaleniu. Scala właściciel (squash, auto).
+
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
 Prośby właściciela: „dalej, rób S14”, „„kup / sprzedaj” … ma być wysoka pewność”, „zrób
@@ -144,9 +168,10 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   DOT, NEAR „burzliwiej”). **Na stronie** (gałąź `claude/E19-S27b-wahania-strona`, na #408):
   dziennik `volatility_ledger` (migracja 0025), worker do 00:15 UTC na świecach `ext_klines`,
   `GET /v1/assets/{id}/volatility`, panel „Jutro spokojniej czy burzliwiej?”, strażnik.
-  **Zadanie stałe:** co miesiąc odświeżyć `signals/config/wahania.json` (`uv run python
-  ml/sygnaly/s27b_wahania.py pobierz …` i `ocen … --config …`); po 45 dniach od 19.12.2026
-  (czyli od 02.02.2027) prognoza sama się wyłączy jako „model nieaktualny”.
+  **Odświeżanie modelu (S27f, 21.12.2026):** worker dopasowuje model co 30 dni na świecach z bazy
+  (pierwszy raz 18.01.2027, wersja `s27b-20836`), jak w preregistracji; ręczne odświeżanie pliku
+  nie jest już potrzebne. Po 21.01.2027 sprawdzić w dzienniku wersję `s27b-20836` (log workera
+  i `model_version` w `GET …/volatility`).
   **S27c (20.12.2026): pomiar kalibracji** (`docs/praca/raport-sygnaly-s27c-pomiar.md`, Binance
   1 h, 20 par, wybór 2021–2023, test 2024–2026, bootstrap po dniach): trzymają ±3 pkt VaR 95%
   (4,8%) i zakres 90% agenta Ryzyko (90,3%; „skrajne wahania” 90,0%); nie trzymają: wachlarz
@@ -164,6 +189,21 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   w `GET …/future` (pole `recalibrated`), blok „sprawdzone” liczony `ml/sygnaly/s27c_sprawdzenie.py`
   z pliku pomiaru, teksty „pasmo 90% (skalibrowane)” i błąd szans zamiast „dolnej granicy”.
   Zostaje: warunkowo w stanach rynku przy 7 dniach do 9,7 pkt (pomiar na etykietach z walk-forward).
+  **S27d (20.12.2026):** panel „Co może się stać w ciągu 24 h” przejęty od rozmowy 04 (wpis
+  w `docs/produkt/koordynacja.md`): kwantyle z w (godzina, koszyk wahań)
+  oraz mapy izotoniczne spadku i wzrostu w koszyku (`signals/_impl/outlook_recal.py`,
+  `signals/config/outlook_recal.json`), liczba szansy tylko w zakresie 3–12,5% (niżej „mniej niż
+  3%”, wyżej „ponad 10%” albo „ponad 5%”), w dni FOMC/CPI bez zakresu i szans z powodem, bez
+  świeżego Ryzyka bez liczb. Test 2024–2026 dokładnie tej funkcji o każdej godzinie doby
+  (`ml/sygnaly/s27d_panel.py`, po recenzji 21.12.2026): zakres 79,7%, szanse błąd ≤ 1,6 pkt
+  w każdej komórce. Raport `docs/praca/raport-sygnaly-s27d.md`.
+  **S27e (21.12.2026):** etykiety stanu z walk-forward (`ml/sygnaly/s27e_stany.py`) zgadzają się
+  z produkcyjnymi w 48,8%; na nich agent Ryzyko trzyma ±3 pkt (trend wzrostowy 88,5%;
+  wyjątek: wysoka zmienność 93,6% na 133 dniach, za ostrożnie; K2 zbędne),
+  a wachlarz i dotknięcia tylko w trendzie spadkowym (po recenzji: ±3 pkt na obu rodzajach
+  etykiet); mapa koszyk × stan nie przenosi się poza próbę. Strona: pole `regime_check` w
+  `GET …/future`, w stanie bez potwierdzenia pokrycie zmierzone w stanie zamiast „90%” i bez szans
+  dotknięcia. Raport `docs/praca/raport-sygnaly-s27e.md`.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez

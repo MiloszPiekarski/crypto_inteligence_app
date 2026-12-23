@@ -42,6 +42,7 @@ import {
   publikacjaMakro,
   STAN_CIENIA,
   sprawdzenieSlowami,
+  stanNiepotwierdzony,
   stawkaFundingu,
   szansaDotkniecia,
   szansaSlowami,
@@ -195,6 +196,51 @@ describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", (
     expect(zastrzezenieStopu(f.checked, true)).toContain("Szanse są skalibrowane");
     expect(zastrzezenieStopu(f.checked, true)).not.toContain("dolną granicę");
     expect(zastrzezenieStopu(f.checked, false)).toContain("dolną granicę");
+  });
+});
+
+describe("wachlarz w stanie rynku bez potwierdzenia (S27e)", () => {
+  const f = przyszlosc7 as unknown as FutureChart;
+  it("bez stanu albo w stanie potwierdzonym: nic nie zmienia", () => {
+    expect(stanNiepotwierdzony({ ...f, regime_check: null })).toBeNull();
+    const ok = {
+      regime: "range",
+      days: 1014,
+      coverage_90: 0.9028,
+      touch_max_abs_error: 0.0261,
+      reliable: true,
+    } as const;
+    expect(stanNiepotwierdzony({ ...f, regime_check: ok })).toBeNull();
+  });
+  it("w trendzie wzrostowym: pokrycie zmierzone w stanie zamiast „90%”, bez szans dotknięcia", () => {
+    const zly = {
+      regime: "trend_up",
+      days: 910,
+      coverage_90: 0.8368,
+      touch_max_abs_error: 0.0727,
+      reliable: false,
+    } as const;
+    const t = stanNiepotwierdzony({ ...f, regime_check: zly });
+    expect(t?.pasmo).toContain("obejmowało w teście 84% przypadków (nie 90%)");
+    expect(t?.pasmo).not.toContain("w paśmie 90%");
+    expect(t?.szanse).toContain("myliły się w teście nawet o 7,3 pkt proc. (910 dni)");
+    expect(t?.szanse).toContain("więc ich nie podajemy");
+    expect(t?.polowa).toBe(false); // recenzja W5: bez pasma 50%
+    // recenzja D4: bez kalibracji nie podajemy pokrycia pasma skalibrowanego
+    expect(stanNiepotwierdzony({ ...f, recalibrated: false, regime_check: zly })?.pasmo).toBeNull();
+  });
+  it("bez świeżej oceny stanu (recenzja W4): bez szans dotknięcia, pasmo ogólne", () => {
+    const brak = {
+      regime: null,
+      days: null,
+      coverage_90: null,
+      touch_max_abs_error: null,
+      reliable: false,
+    } as const;
+    const t = stanNiepotwierdzony({ ...f, regime_check: brak });
+    expect(t?.pasmo).toBeNull();
+    expect(t?.polowa).toBe(true);
+    expect(t?.szanse).toContain("Nie znamy teraz stanu rynku");
   });
 });
 

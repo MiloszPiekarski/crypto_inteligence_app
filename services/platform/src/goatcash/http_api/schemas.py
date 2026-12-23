@@ -208,7 +208,7 @@ class ForecastExplanation(Model):
 
 
 class Chance(Model):
-    """Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%."""
+    """Szansa: liczba albo tylko granica tam, gdzie test nie potwierdził liczby."""
 
     kind: Literal["value", "below", "above"] = Field(
         description="value: szansa równa p; below: mniejsza niż p; above: większa niż p"
@@ -217,12 +217,12 @@ class Chance(Model):
 
 
 class PriceRange(Model):
-    """Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami)."""
+    """Zakres zmiany ceny 24 h jako zwroty logarytmiczne."""
 
     p_low: Probability = Field(description="dolny percentyl zakresu (0,1)")
     p_high: Probability = Field(description="górny percentyl zakresu (0,9)")
     low: float = Field(description="zwrot logarytmiczny na dolnym percentylu")
-    mid: float = Field(description="mediana zwrotu logarytmicznego (q50)")
+    mid: float = Field(description="mediana zwrotu logarytmicznego")
     high: float = Field(description="zwrot logarytmiczny na górnym percentylu")
 
 
@@ -238,6 +238,27 @@ class VolatilityVsNorm(Model):
     windows: int = Field(ge=1, description="liczba okien w porównaniu")
 
 
+class OutlookCheck(Model):
+    """Wynik testu panelu na prawdziwych cenach (S27d; `docs/praca/raport-sygnaly-s27d.md`)."""
+
+    period_from: date
+    period_to: date
+    cases: int = Field(ge=1, description="prognozy w teście (para × godzina decyzji × dzień)")
+    days: int = Field(ge=1)
+    pairs: int = Field(ge=1)
+    range_80_coverage: Probability = Field(description="odsetek przypadków w zakresie 80%")
+    range_80_bucket_min: Probability = Field(
+        description="najniższe pokrycie w komórce godzina decyzji × koszyk wahań"
+    )
+    range_80_bucket_max: Probability = Field(
+        description="najwyższe pokrycie w komórce godzina decyzji × koszyk wahań"
+    )
+    chance_max_abs_error: Probability = Field(
+        description="największy błąd podanej liczby szansy ruchu (przedziały co 2,5 pkt w każdym "
+        "koszyku wahań i każdej grupie 4 godzin, ≥ 100 przypadków)"
+    )
+
+
 class Outlook(Model):
     """„Co może się stać w ciągu 24 h”: zakres ceny, szanse ruchu i wahania (10.12.2026)."""
 
@@ -246,9 +267,21 @@ class Outlook(Model):
     as_of: Timestamp = Field(description="czas oceny łącznej, z której pochodzą kwantyle")
     assessment_id: UUID
     move_threshold: float = Field(gt=0, lt=1, description="próg ruchu ceny (0,05 = 5%)")
-    range_80: PriceRange | None = Field(description="zakres 80% (null bez kwantyli)")
+    range_80: PriceRange | None = Field(
+        description="zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań "
+        "i w dni FOMC/CPI)"
+    )
     drop: Chance | None = Field(description="szansa spadku ceny o więcej niż próg")
     rise: Chance | None = Field(description="szansa wzrostu ceny o więcej niż próg")
+    chances_hidden: Literal["macro", "no_range"] | None = Field(
+        default=None,
+        description="dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście "
+        "szanse były wtedy wyraźnie niższe od prognozy, a zakres obejmował ok. 75% przypadków, "
+        "więc bez zakresu i szans); no_range: bez zakresu",
+    )
+    checked: OutlookCheck | None = Field(
+        default=None, description="wynik testu na prawdziwych cenach (null bez zakresu)"
+    )
     volatility: VolatilityVsNorm | None = Field(
         description="wahania na tle normy (null bez prognozy Ryzyka albo historii)"
     )
@@ -1296,6 +1329,27 @@ class FundingForecast(Model):
     period_to: date
 
 
+class FutureRegimeCheck(Model):
+    """Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e)."""
+
+    regime: Regime | None = Field(
+        description="stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: "
+        "wtedy strona nie podaje szans dotknięcia)"
+    )
+    days: int | None = Field(default=None, ge=1, description="dni testu w tym stanie")
+    coverage_90: Probability | None = Field(
+        default=None, description="pokrycie pasma 90% w tym stanie"
+    )
+    touch_max_abs_error: Probability | None = Field(
+        default=None, description="największy błąd szansy dotknięcia"
+    )
+    reliable: bool = Field(
+        description="pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na "
+        "etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast "
+        "„90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%"
+    )
+
+
 class FutureChart(Model):
     """Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek."""
@@ -1314,6 +1368,10 @@ class FutureChart(Model):
     recalibrated: bool = Field(
         description="pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: "
         "surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej"
+    )
+    regime_check: FutureRegimeCheck | None = Field(
+        default=None,
+        description="wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim)",
     )
     confident: ConfidentForecast
     funding: FundingForecast | None = Field(

@@ -73,6 +73,7 @@ from goatcash.ledger.api import (
     non_overlapping,
 )
 from goatcash.llm.api import EVERY_H, narrated
+from goatcash.signals.api import macro_event_in, outlook_bucket, outlook_z
 
 router = APIRouter(tags=["analysis"])
 Limit = Annotated[int, Query(ge=1, le=200, description="liczba elementów na stronie")]
@@ -268,7 +269,24 @@ def get_outlook(
         )
     sigma = outlooks.risk_sigma(analysis.latest_evidence(asset.symbol, "1d"), now)
     bars = [] if sigma is None else store.candles(asset_id, "1d", None, outlooks.DAILY_CANDLES)
-    return outlooks.build(current, sigma, [float(b.close) for b in reversed(bars)])
+    hourly = (
+        []
+        if sigma is None
+        else list(reversed(store.candles(asset_id, "1h", None, outlooks.HOURLY_CANDLES)))
+    )
+    bucket = outlook_bucket([float(b.close) for b in hourly], [b.ts_ms for b in hourly])
+    now_ms = int(now.timestamp() * 1000)
+    event, beyond = macro_event_in(now_ms, 24)
+    # godzina decyzji UTC: kwantyle z tej godziny (recenzja S27d, K1: rytm dobowy σ i koszyka)
+    hour = (now_ms // 3_600_000) % 24
+    return outlooks.build(
+        current,
+        sigma,
+        [float(b.close) for b in reversed(bars)],
+        z=outlook_z(bucket, hour),
+        macro=event is not None or beyond,
+        bucket=bucket,
+    )
 
 
 def _status(spec: AgentSpec, params: AgentParams | None, ml: MlConfig) -> str:
