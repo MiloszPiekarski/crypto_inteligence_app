@@ -39,8 +39,10 @@ from goatcash.backtest.api import (
     Costs,
     InMemoryAssessmentSource,
     InMemoryBacktestData,
+    ResultCache,
     Run,
     StrategyConfig,
+    data_start_ms,
     drawdowns,
     history_start_ms,
     run_backtest,
@@ -168,6 +170,8 @@ def test_endpoint_equals_engine(strategy: dict[str, object]) -> None:
         "data_end": from_ms(res.data_end_ms).isoformat().replace("+00:00", "Z"),
         "decisions": res.run.decisions,
         "decisions_without_assessment": res.run.decisions_without_assessment,
+        "entries_without_size": 0,
+        "halted_at": None,
     }
     assert got["asset"]["symbol"] == "BTC"
     assert (got["quote"], ms(got["start"]), ms(got["end"])) == (QUOTE, start, end)
@@ -290,7 +294,9 @@ def test_endpoint_reads_only_data_known_at_end(strategy: dict[str, object]) -> N
     assert post(c, body(strategy=strategy)).status_code == 200
     start, end = START_MS + 24 * HOUR_MS, START_MS + 9 * 24 * HOUR_MS
     cfg = APP_ADAPTER.validate_python(strategy)
-    assert rec.since == [history_start_ms(cfg, start)]
+    # od początku rozgrzewki strategii albo historii etykiet reżimu (224 h), co wcześniejsze
+    assert rec.since == [min(history_start_ms(cfg, start), start - 224 * HOUR_MS)]
+    assert rec.since == [data_start_ms(cfg, start)]
     assert rec.closes == [end]
     if strategy["type"] == "assessment_threshold":
         assert rec.known == [(start - 2 * HOUR_MS, end)]
@@ -599,6 +605,9 @@ def test_concurrency_limit_and_release_after_errors(monkeypatch: pytest.MonkeyPa
     # miejsce zwalniane po każdym wyniku: brak danych, limit czasu, błąd bazy, błąd w kodzie
     for _ in range(3):
         assert post(c, body(asset_id=str(asset_public_id("DOGE")))).status_code == 422
+    # bez cache: wynik identycznego zapytania z cache nie liczy symulacji (limit czasu
+    # sprawdza pętla symulacji i czytanie danych)
+    monkeypatch.setattr(backtests, "RESULTS", ResultCache())
     monkeypatch.setattr(backtests, "TIME_LIMIT_S", -1.0)
     for _ in range(3):
         slow = post(c, body())

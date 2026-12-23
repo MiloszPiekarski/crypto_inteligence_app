@@ -1,0 +1,60 @@
+# Pełna bramka G11 (E11: backtesting i ocena strategii). Ścieżka produktu, rozmowa 06
+# (docs/produkt/stan/06.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md, sekcja 3 (wiersz
+# G11), tabela „Testy” karty E11 w roadmapie; wymagania F-22, F-23, F-36 (docs/wymagania.yaml).
+# Uruchomienie: make gate G=11.
+#
+# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). F-36 (DSR i PBO) przejął
+# krok M3 Mózgu AI (docs/produkt/inwentaryzacja.md, E11-5; ADR-0012, decyzja M8): sprawdzenie
+# `overfit` celowo pada, dopóki M3 nie dostarczy implementacji, więc G11 nie da się zaliczyć
+# bez F-36 (kryterium nie jest osłabione). Tryb wektorowy (E11-6) nie jest częścią bramki:
+# decyzja z pomiarem w docs/produkt/stan/06.md (silnik zdarzeniowy: 5 lat w ≤ 1 s).
+gate: G11
+stage: E11
+criteria: >-
+  5 strategii referencyjnych (kup i trzymaj, przecięcie EMA, RSI, stały SL/TP, rebalans) zgodnych
+  z niezależnym przeliczeniem: identyczne transakcje, kapitał końcowy różnica < 0,01%; metryki
+  zgodne ze wzorami do 1e-6; strategia-pułapka bez dostępu do przyszłości (błąd silnika);
+  świeca dotykająca SL i TP rozliczona jako SL; walidacja DSL: każda błędna konfiguracja
+  odrzucona z czytelnym błędem, 0 błędów 500 (Hypothesis); 1 aktywo, 1 h, 5 lat ≤ 10 s;
+  DSR i PBO: 100% strategii szumowych oznaczonych jako przeuczone, 0 z 5 referencyjnych (F-36)
+checks:
+  - id: reference
+    name: "kup i trzymaj, przecięcie EMA (także ze stałym SL/TP) = niezależne przeliczenie (TA-Lib, Fraction, przykład ręczny): identyczne transakcje, kapitał < 0,01% (F-22)"
+    run: make -s backtest-reference-test
+  - id: dsl-reference
+    name: "RSI, stały SL/TP, rebalans, pozycje krótkie, trailing stop, limit czasu, wielkość pozycji i limity = niezależne przeliczenie (TA-Lib, bisekcja, przykłady ręczne): identyczne transakcje, kapitał < 0,01% (F-22)"
+    run: make -s backtest-dsl-reference-test
+  - id: metrics
+    name: "metryki = wzory na znanych seriach do 1e-6 (rachunek ręczny, Fraction, statistics, numpy)"
+    run: make -s backtest-metrics-test
+  - id: lookahead
+    name: "strategia-pułapka bez dostępu do przyszłej ceny: błąd silnika w 100% przypadków; bufor = MarketView(as_of=t) (F-23)"
+    run: make -s backtest-lookahead-test
+  - id: stops
+    name: "świeca dotykająca SL i TP rozliczona jako SL; luka przez SL po otwarciu, TP po cenie TP"
+    run: make -s backtest-stops-test
+  - id: signal
+    name: "strategia oceny E9 tylko z ocen znanych w chwili decyzji; walidacja konfiguracji JSON (bez kodu użytkownika)"
+    run: make -s backtest-signal-test
+  - id: performance
+    name: "1 aktywo, świece 1 h, 5 lat (43 824 świece) ≤ 10 s: 5 strategii referencyjnych i strategia z wszystkimi blokami DSL, z raportem per reżim i CSV"
+    run: make -s backtest-performance-g11-test
+  - id: api
+    name: "POST /v1/backtests: wynik = silnik, krzywa, uwagi opisowe, limity (zakres, 2 naraz, czas, 4096 B), CORS POST"
+    run: make -s backtest-api-test
+  - id: dsl-api
+    name: "API z pełnym DSL: bloki = silnik, niespójne bloki 422, szablony (GET /v1/strategies/templates), wyniki per reżim, eksport CSV, cache; fuzzing DSL (Hypothesis): 0 błędów 500"
+    run: make -s backtest-dsl-api-test
+  - id: db
+    name: "dane backtestu z Postgresa z Timescale = dane w pamięci; replay z known_at na wersjach świec; plan bez fragmentów spoza zakresu; konto tylko do odczytu z limitem 5 s"
+    run: make -s backtest-db-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera; sprawdzenie działa na ubuntu-latest"
+  - id: coverage
+    name: "pokrycie modułu backtest ≥ 95% (testy.md, definicja ukończenia: moduły obliczeniowe)"
+    run: make -s backtest-coverage-test
+  - id: overfit
+    name: "DSR i PBO: ≥ 20 strategii szumowych oznaczonych jako przeuczone w 100%, 0 z 5 referencyjnych (F-36; przejęte przez M3 Mózgu AI)"
+    run: make -s backtest-overfit-test
+reports:
+  - docs/gates/G11.md

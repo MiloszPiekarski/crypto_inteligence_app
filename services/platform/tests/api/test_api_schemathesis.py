@@ -35,6 +35,8 @@ from api_data import (
     signals,
     validate,
 )
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from hypothesis import HealthCheck, settings
 from test_api_brain import write_sample
 from test_api_chat import MemoryLimits
@@ -67,10 +69,18 @@ APP = create_app(
     alert_users=ad.alert_store(ACCOUNTS),
 )
 APP.state.alerts_unsubscribe_secret = "s" * 40  # wypisanie skonfigurowane (inaczej 503)
+# klucz VAPID skonfigurowany (inaczej `getAlertPushKey` odpowiada 503)
+APP.state.vapid_private_key = (
+    ec.generate_private_key(ec.SECP256R1())
+    .private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    .decode()
+)
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
-E11_OPERATIONS = {"runBacktest"}
+E11_OPERATIONS = {"runBacktest", "exportBacktestCsv", "listStrategyTemplates"}
 E12_OPERATIONS = {"listIndicators"}
 # Poprawki interfejsu 10.12.2026 (E12d): perspektywa ceny na 24 h liczona w API (decyzja D5).
 E12D_OPERATIONS = {"getOutlook"}
@@ -123,6 +133,7 @@ E13_ALERTS = {
     "enableAlertChannel",
     "deleteAlertChannel",
     "createTelegramLinkCode",
+    "getAlertPushKey",
     "getAlertSettings",
     "putAlertSettings",
     "getAlertInbox",
