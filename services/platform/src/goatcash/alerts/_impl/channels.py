@@ -61,6 +61,7 @@ UNSUBSCRIBE_URL_ENV = "GOATCASH_ALERTS_UNSUBSCRIBE_URL"
 # api.goatcash.app prowadzi do procesu api (Caddyfile), app.goatcash.app do panelu bez /v1
 # (recenzja PR 2, W3)
 DEFAULT_UNSUBSCRIBE_URL = "https://api.goatcash.app/v1/alerts/unsubscribe"
+PANEL_UNSUBSCRIBE_URL = "https://app.goatcash.app/alerty?wypisz="  # widok Alerty (PR 3)
 RESEND_URL = "https://api.resend.com/emails"
 RETRY_HTTP = frozenset({429, 500, 502, 503, 504})
 PUSH_HOSTS = frozenset(
@@ -191,6 +192,13 @@ def email_sender(
         }
         link = unsubscribe_url(channel) if unsubscribe_url is not None else None
         if link:
+            # widoczny link w treści dla klientów poczty bez RFC 8058 (recenzja PR 2, U5):
+            # strona panelu z przyciskiem (GET API niczego nie zmienia)
+            _, sep, token = link.partition("token=")
+            if sep and token:
+                payload["text"] = (
+                    f"{message.body}\n\nWypisz się z alertów e-mail: {PANEL_UNSUBSCRIBE_URL}{token}"
+                )
             payload["headers"] = {
                 "List-Unsubscribe": f"<{link}>",
                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

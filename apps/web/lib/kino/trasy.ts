@@ -48,6 +48,8 @@ const ZAKLADKI: Readonly<Record<string, Exclude<Miejsce, "intro" | "obserwatoriu
   "/konto": "konto",
   // Polityka prywatności: panele na tle Konta (audyt końcowy rozszerzenia, K1)
   "/prywatnosc": "konto",
+  // Alerty (E13, rozmowa 08): ustawienia konta, panele na tle Konta (bez nowego tła)
+  "/alerty": "konto",
 };
 
 function bezUkosnika(sciezka: string): string {
