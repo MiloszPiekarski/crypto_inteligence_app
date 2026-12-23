@@ -37,7 +37,14 @@ ADAPTER: TypeAdapter[StrategyConfig] = TypeAdapter(StrategyConfig)
         {"type": "ema_cross", "code": "import os"},
         {"type": "buy_and_hold", "stop_loss": 0.05},
         {"type": "assessment_threshold", "enter_above": 0.4, "exit_below": 0.5},
-        {"type": "rsi"},
+        {"type": "macd"},
+        {"type": "rsi", "oversold": 70, "overbought": 30},
+        {"type": "rsi", "period": 1},
+        {"type": "rsi", "direction": "both"},
+        {"type": "rebalance", "weight": 0},
+        {"type": "rebalance", "weight": 1.5},
+        {"type": "rebalance", "every_hours": 0},
+        {"type": "rebalance", "band": 1},
         {"type": "python", "source": "print(1)"},
         {},
         {"fast": 12},
@@ -77,6 +84,8 @@ def test_valid_configs_and_defaults() -> None:
         "buy_and_hold",
         "ema_cross",
         "assessment_threshold",
+        "rsi",
+        "rebalance",
     }
     # `type` wybiera strategię, więc schemat go wymaga (choć w Pythonie ma wartość domyślną);
     # bez tego OpenAPI dopuszcza ciało, które walidacja odrzuca (znalazł to Schemathesis)
