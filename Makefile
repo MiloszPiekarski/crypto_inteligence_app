@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test events-study-test events-memory-test events-verifier-test events-calibration-test events-extraction-test events-persons-test events-latency-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test backtest-dsl-reference-test backtest-dsl-api-test backtest-performance-g11-test backtest-overfit-test
+.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test features-perf-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test events-study-test events-memory-test events-verifier-test events-calibration-test events-extraction-test events-persons-test events-latency-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test backtest-dsl-reference-test backtest-dsl-api-test backtest-performance-g11-test backtest-overfit-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -74,6 +74,12 @@ marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie, awari
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
 
+marketdata-g4-test: ## Test kontraktowy API, weryfikacja z giełdą, limit zapytań, dane makro (G4)
+	uv run pytest --no-cov services/platform/tests/marketdata/test_contract.py services/platform/tests/marketdata/test_verify.py services/platform/tests/marketdata/test_ratelimit.py services/platform/tests/marketdata/test_macro.py services/platform/tests/marketdata/test_runtime.py
+
+marketdata-universe-g4: ## Uniwersum zgodne z kryterium G4: ≥ 150 par i 4 giełdy (G4)
+	uv run python -c "from goatcash.marketdata.api import SOURCES, load_universe as l; u = l(); n, g = len(set(u.symbols)), set(u.exchanges); print(f'uniwersum: {n} par, giełdy {sorted(g)}'); raise SystemExit(0 if n >= 150 and len(g) >= 4 and g <= set(SOURCES) else 1)"
+
 marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest z jawnymi uprawnieniami (Docker; G4p)
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_read_timeout_db.py
@@ -93,6 +99,9 @@ features-determinism-test: ## Dwa pełne przeliczenia historii bit w bit, wersja
 
 features-db-test: ## Cechy w Postgresie z Timescale i Valkey: zapis bit w bit, outbox, konsument (Docker; G5p)
 	uv run pytest --no-cov -m db services/platform/tests/features/test_feature_db.py
+
+features-perf-test: ## Cykl fs-1 dla 150 par <= 60 s, okno zakotwiczone, odczyt z oknem = pełny (Docker; E5-5)
+	uv run pytest --no-cov -m db -s services/platform/tests/features/test_feature_perf_db.py
 
 api-schema-test: ## Schemathesis: API v1 zgodne z OpenAPI, 0 odpowiedzi niezgodnych, 0 błędów 5xx (G6p, F-09)
 	uv run pytest --no-cov services/platform/tests/api/test_api_schemathesis.py
@@ -531,7 +540,7 @@ web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2
 # („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
 web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (G12p3, F-44)
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts
+	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts e2e/kino-skaner.spec.ts
 	uv run python scripts/web_text_check.py --kino
 
 web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)
@@ -573,7 +582,13 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
-	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots=all
+
+web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
+	$(PLAYWRIGHT) e2e/animacje.spec.ts
+
+web-kino-scena-test: ## [E12] scena: renderer bez GPU = tryb bez WebGL (E12-10); bez kozy nad granią (P20) (G12)
+	$(PLAYWRIGHT) e2e/kino-bez-gpu.spec.ts e2e/kino-bez-kozy.spec.ts
 
 web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
 	$(PLAYWRIGHT) e2e/animacje.spec.ts

@@ -338,7 +338,7 @@ def test_email_request_has_idempotency_key_and_unsubscribe() -> None:
         "GoatCash <alerty@goatcash.app>",
         opener=rec,
         unsubscribe_url=lambda ch: (
-            f"https://app.goatcash.app/v1/alerts/unsubscribe?c={ch.channel_id}"
+            f"https://api.goatcash.app/v1/alerts/unsubscribe?token=t{ch.channel_id}"
         ),
     )
     send(Channel(7, "u", "email", "ja@example.com"), MSG, "delivery:15")
@@ -350,7 +350,14 @@ def test_email_request_has_idempotency_key_and_unsubscribe() -> None:
     body = json.loads(req.data)
     assert body["to"] == ["ja@example.com"]
     assert body["subject"] == MSG.title
-    assert body["text"].endswith("To nie jest porada inwestycyjna.")
+    assert "To nie jest porada inwestycyjna." in body["text"]
+    # widoczny link do strony panelu (U5) obok nagłówka one-click do API
+    assert body["text"].endswith("e-mail: https://app.goatcash.app/alerty?wypisz=t7")
+    no_token = email_sender(
+        RESEND_KEY, "a@b", opener=rec, unsubscribe_url=lambda ch: "https://x/bez-tokenu"
+    )
+    no_token(Channel(7, "u", "email", "ja@example.com"), MSG, "k")  # bez wyjątku, bez linku
+    assert json.loads(rec.requests[-1].data)["text"] == MSG.body
     assert body["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
     for code, kind in (
         (409, TransientError),

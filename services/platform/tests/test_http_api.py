@@ -94,6 +94,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/alerts/settings",
         "/v1/alerts/inbox",
         "/v1/alerts/unsubscribe",
+        "/v1/alerts/push-key",  # PR 3: Web Push w panelu
     }
 
 

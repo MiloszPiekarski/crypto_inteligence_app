@@ -12,9 +12,13 @@ import pytest
 
 from goatcash.brain.api import (
     EnsembleConfig,
+    FamilyEpisodes,
     ScanParams,
     StudyConfig,
     difference_lower_bound,
+    evaluate_episodes,
+    family_episodes,
+    pool_episodes,
     regime_labels,
     study_family,
 )
@@ -138,3 +142,37 @@ def test_study_applies_cost_floor_and_reports_rejected() -> None:
     assert out["candidates_raw"] > 0
     assert out["candidates"] == 0
     assert out["status"] == "brak epizodów"
+
+
+def test_pooled_single_pair_equals_study_family() -> None:
+    """Rozdzielenie na epizody i ocenę nie zmienia wyniku pary (M59)."""
+    df = candles(80, 1)
+    cfg = StudyConfig(
+        family="mean_reversion",
+        t_calib=T0 + 40 * 1440 * M,
+        t_proof=T0 + 60 * 1440 * M,
+        embargo_ms=12 * 3_600_000,
+        ensemble=EnsembleConfig(n_models=5, rounds=40, min_data_in_leaf=20),
+    )
+    ep = family_episodes(df, cfg)
+    assert evaluate_episodes(pool_episodes([ep]), cfg) == study_family(df, cfg)
+
+
+def _ep(decided: list[int], y: list[float], raw: int) -> FamilyEpisodes:
+    d = np.array(decided, dtype=np.int64)
+    return FamilyEpisodes(
+        np.array([[float(v)] for v in y]), np.array(y), d, d + 65_000, raw, len(y)
+    )
+
+
+def test_pool_episodes_orders_by_decision_time_and_sums_counts() -> None:
+    a = _ep([10, 30, 50], [1.0, 3.0, 5.0], 7)
+    b = _ep([20, 30, 40], [2.0, 3.5, 4.0], 5)
+    pooled = pool_episodes([a, b])
+    assert pooled.decided.tolist() == [10, 20, 30, 30, 40, 50]
+    assert pooled.y.tolist() == [1.0, 2.0, 3.0, 3.5, 4.0, 5.0]  # remis: kolejność par
+    assert pooled.x[:, 0].tolist() == pooled.y.tolist()  # cechy idą z wynikiem
+    assert pooled.known.tolist() == [t + 65_000 for t in pooled.decided.tolist()]
+    assert (pooled.candidates_raw, pooled.candidates, pooled.pairs) == (12, 6, 2)
+    with pytest.raises(ValueError, match="brak par"):
+        pool_episodes([])
