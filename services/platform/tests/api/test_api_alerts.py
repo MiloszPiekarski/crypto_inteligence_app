@@ -11,6 +11,7 @@ w `http_api.alerts`) muszą zostać wykryte tym samym sprawdzeniem. Testy z baz�
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Iterator
 from datetime import timedelta
@@ -500,6 +501,28 @@ def inbox_items(client: ad.Api, who: dict[str, str]) -> list[dict[str, Any]]:
 )
 def test_inbox_read_needs_ids_or_all(client: ad.Api, body: dict[str, Any]) -> None:
     assert client.post("/v1/alerts/inbox/read", json=body, headers=A).status_code == 422
+
+
+@pytest.mark.parametrize("value", [0, 1, "true", "no"])
+def test_booleans_are_not_coerced(client: ad.Api, value: Any) -> None:
+    """Specyfikacja mówi `boolean`, więc 0, 1 i napisy to 422, a nie po cichu fałsz i prawda."""
+    r = client.post("/v1/alerts/inbox/read", json={"all": value, "ids": []}, headers=A)
+    assert r.status_code == 422
+    assert "all" in r.json()["detail"]
+    r = client.put("/v1/alerts/settings", json={"digest": value}, headers=A)
+    assert r.status_code == 422
+    assert "digest" in r.json()["detail"]
+
+
+def test_id_limit_survives_json(client: ad.Api) -> None:
+    """Limit z opublikowanej specyfikacji (liczba zmiennoprzecinkowa w JSON) jest dokładnie tym,
+    który sprawdza API: największy dozwolony identyfikator przechodzi, następny nie."""
+    spec = json.loads(json.dumps(client.get("/openapi.json").json()))
+    ids = spec["components"]["schemas"]["InboxReadInput"]["properties"]["ids"]["anyOf"][0]
+    limit = int(ids["items"]["maximum"])
+    for value, status in ((limit, 200), (limit + 1, 422)):
+        r = client.post("/v1/alerts/inbox/read", json={"ids": [value]}, headers=A)
+        assert r.status_code == status
 
 
 # --- wypisanie ------------------------------------------------------------------------------

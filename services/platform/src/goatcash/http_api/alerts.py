@@ -55,7 +55,7 @@ from goatcash.alerts.api import (
     verify_unsubscribe_token,
 )
 from goatcash.http_api.alerts_schemas import (
-    BIGINT_MAX,
+    ID_MAX,
     AlertRule,
     AlertRuleList,
     AlertSettingsBody,
@@ -395,7 +395,7 @@ def inbox(
     user: CurrentUser,
     alerts: Store,
     limit: Annotated[int, Query(ge=1, le=MAX_INBOX_PAGE)] = 50,
-    before: Annotated[int | None, Query(ge=1, le=BIGINT_MAX, description=BEFORE_DOC)] = None,
+    before: Annotated[int | None, Query(ge=1, le=ID_MAX, description=BEFORE_DOC)] = None,
 ) -> Inbox:
     """Alerty użytkownika od najnowszego, treść w języku profilu."""
     items = alerts.inbox(user.user_id, before, limit)

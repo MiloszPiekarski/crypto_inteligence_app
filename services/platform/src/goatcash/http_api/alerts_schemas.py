@@ -43,21 +43,24 @@ Cooldown = Field(
 )
 
 
-BIGINT_MAX = 2**63 - 1  # identyfikatory zdarzeń (bigint w Postgresie)
+# Identyfikatory zdarzeń: bigint w Postgresie, ale limit w API to największa liczba całkowita,
+# którą JSON i JavaScript zapisują dokładnie. 2**63 - 1 w specyfikacji OpenAPI (liczba
+# zmiennoprzecinkowa) zaokrągla się do 2**63, więc opis dopuszczał liczbę odrzucaną przez API.
+ID_MAX = 2**53 - 1
 
 
 class RuleInput(Model):
     asset: str | None = Asset
     condition: dict[str, Any] = Field(description=CONDITION_DOC)
     cooldown_s: int = Cooldown
-    active: bool = True
+    active: bool = Field(default=True, strict=True)
 
 
 class RulePatch(Model):
     """Zmiana reguły: tylko podane pola (`null` niedozwolone). Zmiana warunku zeruje stan
     reguły (histereza zaczyna od nowa)."""
 
-    active: bool | None = None
+    active: bool | None = Field(default=None, strict=True)
     condition: dict[str, Any] | None = Field(default=None, description=CONDITION_DOC)
     cooldown_s: int | None = Field(
         default=None, ge=MIN_COOLDOWN_S, le=MAX_COOLDOWN_S, description="sekundy"
@@ -137,7 +140,7 @@ class AlertSettingsBody(Model):
     quiet_from: int | None = Field(default=None, ge=0, le=23)
     quiet_to: int | None = Field(default=None, ge=0, le=23)
     hourly_limit: int = Field(default=10, ge=1, le=60)
-    digest: bool = False
+    digest: bool = Field(default=False, strict=True)
     digest_hour: int = Field(default=7, ge=0, le=23)
 
     @field_validator("timezone")
@@ -179,10 +182,10 @@ class InboxReadInput(Model):
     """Oznaczenie jako przeczytane: lista identyfikatorów albo `all: true`."""
 
     # identyfikatory bigint: większa liczba to 422, nie błąd bazy 500 (recenzja PR 2, U1)
-    ids: list[Annotated[int, Field(ge=1, le=BIGINT_MAX)]] | None = Field(
+    ids: list[Annotated[int, Field(ge=1, le=ID_MAX)]] | None = Field(
         default=None, max_length=MAX_INBOX_PAGE
     )
-    all: bool = False
+    all: bool = Field(default=False, strict=True)  # 0 i "no" to nie wartość logiczna
 
     @model_validator(mode="after")
     def _one(self) -> Self:
