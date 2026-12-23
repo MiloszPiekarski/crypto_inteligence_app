@@ -235,7 +235,10 @@ def load_vapid_key(value: str) -> ec.EllipticCurvePrivateKey:
     odrzuca wartości wielolinijkowe, a PEM ma nowe linie."""
     text = value.strip()
     if text.startswith("-----BEGIN"):
-        key = serialization.load_pem_private_key(text.encode(), password=None)
+        try:
+            key = serialization.load_pem_private_key(text.encode(), password=None)
+        except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
+            raise ValueError("klucz VAPID: niepoprawny PEM") from exc
     else:
         try:
             der = base64.b64decode(text, validate=True)
