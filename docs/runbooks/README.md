@@ -15,5 +15,6 @@ istnieć (pilnuje `scripts/tests/test_runbooks.py`, cel `runbooks-test` w bramce
 | [wymiana-serwera.md](wymiana-serwera.md)               | utrata albo wymiana VM staging                            | E3, E15-7      |
 | [logowanie-i-ai-staging.md](logowanie-i-ai-staging.md) | włączenie logowania Google i funkcji AI                   | E6, E10        |
 | [sygnaly-telegram.md](sygnaly-telegram.md)             | powiadomienia o sygnałach na Telegram                     | E19c           |
+| [alerty-staging.md](alerty-staging.md)                 | włączenie alertów i powiadomień użytkowników na stagingu  | E13            |
 
 Tabela zachowania przy awarii każdej zależności: `docs/bezpieczenstwo/degradacja.md`.

@@ -141,6 +141,29 @@ if has_format env/telegram.env GOATCASH_TELEGRAM_BOT_TOKEN '^[0-9]{5,}:[A-Za-z0-
 else
   echo "powiadomienia Telegram: wyłączone (brak GOATCASH_TELEGRAM_BOT_TOKEN i GOATCASH_TELEGRAM_CHAT_ID w env/telegram.env)"
 fi
+# Alerty i powiadomienia użytkowników (E13, runbook docs/runbooks/alerty-staging.md): tylko przy
+# logowaniu (konta i baza kont są w compose.login.yaml) i przy sekcji `alerts` w SOPS z flagą
+# i sekretem linków wypisania. Konto bazy goatcash_alerts i jego hasło powstają tylko wtedy:
+# bez sekcji wdrożenie niczego nie zmienia (tydzień pomiaru G20a, decyzja rozmowy 01).
+ALERTS_ON=0
+if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \
+  && has_format env/alerts.env GOATCASH_ALERTS_ENABLED '^1$' \
+  && has_format env/alerts.env GOATCASH_ALERTS_UNSUBSCRIBE_SECRET '^[A-Za-z0-9_-]{32,}$'; then
+  ALERTS_ON=1
+  FILES+=(-f compose.alerts.yaml)
+  db_secret env/alerts-db.env alerts
+  ALERTS_PASS="$(sed -n 's/^PGPASSWORD=//p' env/alerts-db.env | head -n 1)"
+  private_env env/worker-alerts.env \
+    "GOATCASH_ALERTS_DATABASE_URL=postgresql://goatcash_alerts:$ALERTS_PASS@postgres:5432/postgres"
+  unset ALERTS_PASS
+  echo "alerty użytkowników: włączone (compose.alerts.yaml)"
+  if [[ " ${FILES[*]} " == *" compose.mail.yaml "* ]]; then
+    FILES+=(-f compose.alerts-mail.yaml)
+    echo "alerty e-mailem: włączone (compose.alerts-mail.yaml)"
+  fi
+else
+  echo "alerty użytkowników: wyłączone (wymaga logowania i env/alerts.env z GOATCASH_ALERTS_ENABLED=1 oraz GOATCASH_ALERTS_UNSUBSCRIBE_SECRET)"
+fi
 # Plik lokalny serwera albo testu (G3: repozytorium kopii w teście); na serwerze go nie ma
 # (rsync --delete). Przy jawnym -f Compose sam go nie dołącza (recenzja wdrożenia logowania, R1).
 [ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)
@@ -296,6 +319,7 @@ compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-writer-role.sh worker "$TAG"
 ./ensure-writer-role.sh users "$TAG"
 ./ensure-writer-role.sh panel "$TAG"
+[ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"
 if [ "$NEW_AUTH_SECRET" = 1 ]; then
   compose "$TAG" exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
     -c 'BEGIN; DELETE FROM jwks; DELETE FROM session; DELETE FROM verification; COMMIT;'
