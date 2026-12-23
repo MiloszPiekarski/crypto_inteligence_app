@@ -10,6 +10,8 @@ import { KartaOceny } from "@/components/KartaOceny";
 import { KartyNarracji } from "@/components/KartyNarracji";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pracownia } from "@/components/kino/Pracownia";
+import { Spis } from "@/components/kino/Spis";
 import { StozekKino } from "@/components/kino/StozekKino";
 import { LinaAgentow } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
@@ -225,6 +227,14 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             </FormularzKonta>
           ) : null}
         </header>
+        <Spis
+          sekcje={[
+            ["scenariusze-tytul", "Scenariusze"],
+            ["narracja-tytul", "Ocena słowami"],
+            ["dlaczego-tytul", "Wyjaśnienie"],
+            ["agenci-tytul", "Agenci"],
+          ]}
+        />
 
         {sygnal.ok ? (
           <PlanTransakcji dane={sygnal.data} strefa={strefa} kapital={kapital} />
@@ -422,6 +432,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           ) : (
             <>
               <LinaAgentow dowody={dowody.data.items} ocena={aktualna} />
+              <Pracownia />
               <div className="karty-agentow">
                 {KOLEJNOSC_AGENTOW.map((nazwa, i) => {
                   const m = metryki[i];

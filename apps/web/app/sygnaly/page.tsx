@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Spis } from "@/components/kino/Spis";
+import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu } from "@/components/Stany";
 import {
   pobierzAktywa,
@@ -120,7 +122,7 @@ function TabelaTypow({ t }: { t: SignalsNow }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Tabela typów sygnałów, przewijana">
-      <table data-testid="tabela-typow">
+      <Tabela data-testid="tabela-typow">
         <caption>
           Typ: horyzont i odległość celu i stopu (H24_k1 = 24 h, cel i stop o jedną typową zmianę
           ceny). Test: wynik poza próbą od {dataDnia(t.walk_forward_from)} do{" "}
@@ -167,7 +169,7 @@ function TabelaTypow({ t }: { t: SignalsNow }) {
             );
           })}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -235,7 +237,7 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
             {h.recent.length > 0 ? (
               // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
               <section className="przewijanie" tabIndex={0} aria-label="Decyzje w cieniu">
-                <table data-testid="tabela-cienia">
+                <Tabela data-testid="tabela-cienia">
                   <caption>
                     Rozliczone decyzje od najnowszej; wynik po kosztach. To nie były sygnały.
                   </caption>
@@ -270,7 +272,7 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Tabela>
               </section>
             ) : null}
           </li>
@@ -297,7 +299,7 @@ function DziennikKwartalny({ d, strefa }: { d: QuarterlyLedger; strefa: string }
       {d.entries.length > 0 ? (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
         <section className="przewijanie" tabIndex={0} aria-label="Wpisy dziennika kontraktów">
-          <table data-testid="tabela-kwartalna">
+          <Tabela data-testid="tabela-kwartalna">
             <caption>Wpisy od najnowszego; wynik po kosztach na nominał jednej nogi.</caption>
             <thead>
               <tr>
@@ -331,7 +333,7 @@ function DziennikKwartalny({ d, strefa }: { d: QuarterlyLedger; strefa: string }
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       ) : null}
     </>
@@ -381,6 +383,18 @@ export default async function Sygnaly() {
             Następne sprawdzenie: {czas(t.next_check, strefa)}. {t.note}
           </p>
         </Naglowek>
+        <Spis
+          sekcje={[
+            ["teraz-tytul", "Teraz"],
+            ["kwartalne-tytul", "Kontrakty"],
+            ["carry-tytul", "Carry"],
+            ["dziennik-tytul", "Dziennik"],
+            ["kwartalny-tytul", "Rozliczenia"],
+            ["cien-tytul", "Tryb cienia"],
+            ["badania-tytul", "Badania"],
+            ["typy-tytul", "Typy"],
+          ]}
+        />
 
         <section className="kino-panel stos" data-kino-panel aria-labelledby="teraz-tytul">
           <h2 id="teraz-tytul" className="kino-h3">
@@ -531,7 +545,7 @@ export default async function Sygnaly() {
           {d && d.signals.length > 0 ? (
             // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
             <section className="przewijanie" tabIndex={0} aria-label="Dziennik, przewijany">
-              <table data-testid="tabela-dziennika">
+              <Tabela data-testid="tabela-dziennika">
                 <caption>Sygnały od najnowszego; wynik po prowizji i poślizgu.</caption>
                 <thead>
                   <tr>
@@ -557,13 +571,13 @@ export default async function Sygnaly() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Tabela>
             </section>
           ) : null}
           {d && d.carry.length > 0 ? (
             // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
             <section className="przewijanie" tabIndex={0} aria-label="Dziennik carry, przewijany">
-              <table data-testid="tabela-carry">
+              <Tabela data-testid="tabela-carry">
                 <caption>
                   Sygnały carry od najnowszego; wynik po kosztach zleceń z limitem, na nominał
                   jednej nogi.
@@ -590,7 +604,7 @@ export default async function Sygnaly() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Tabela>
             </section>
           ) : null}
         </section>

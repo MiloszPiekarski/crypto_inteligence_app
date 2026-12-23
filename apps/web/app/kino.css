@@ -1824,3 +1824,65 @@ body:has(> main .kino) > .baner-porady {
   gap: 8px 22px;
   font-size: 14px;
 }
+
+/* Atlas. Elementy są widoczne także bez obserwatora przewijania. */
+@keyframes osadzenie {
+  from {
+    opacity: 0.05;
+    transform: translate3d(0, 32px, -120px) rotateX(-9deg);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rozdzial {
+  from {
+    opacity: 0.48;
+    translate: 0 30px;
+    scale: 0.975;
+  }
+  to {
+    opacity: 1;
+    translate: 0;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animacje="wyl"])
+    .kino[data-kino-etap="spoczynek"]
+    .kino-start__hero
+    > :is(.kino-h1, .kino-lead, .kino-start__przyciski, .notowania) {
+    animation: osadzenie 0.56s cubic-bezier(0.22, 0.74, 0.22, 1) var(--wejscie, 0s) backwards;
+  }
+  .kino-start__hero > .kino-lead {
+    --wejscie: 90ms;
+  }
+  .kino-start__hero > .kino-start__przyciski {
+    --wejscie: 170ms;
+  }
+  .kino-start__hero > .notowania {
+    --wejscie: 240ms;
+  }
+  html:not([data-animacje="wyl"]) .kino-start [data-wejscie]:not(.pokaz) {
+    animation: rozdzial 0.44s cubic-bezier(0.2, 0.74, 0.22, 1) backwards;
+  }
+  html:not([data-animacje="wyl"]) .kino-start .pokaz[data-wejscie] > button {
+    animation: osadzenie 0.5s cubic-bezier(0.2, 0.74, 0.22, 1) 0.1s backwards;
+  }
+  .kino .kino-start .pokaz[data-wejscie] > button:nth-child(3) {
+    animation-delay: 0.25s;
+  }
+  .kino .kino-start .pokaz[data-wejscie] > button:nth-child(4) {
+    animation-delay: 0.4s;
+  }
+}
+@media (max-width: 680px) {
+  .kino .kino-start__hero {
+    perspective: 1600px;
+  }
+}

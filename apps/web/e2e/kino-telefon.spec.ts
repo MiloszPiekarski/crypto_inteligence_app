@@ -361,3 +361,69 @@ test("telefon 390 px: wykres „Możliwe ceny za 24 h” bez ściśniętych i na
     0.66,
   );
 });
+
+test("menu telefonu, klawiatura i podpisy komórek po filtrowaniu", async ({ page }) => {
+  await scenariusz("dane");
+  await page.goto("/?intro=0");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.tap();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await menu.tap();
+  await page.locator(".kino-nawigacja").getByRole("link", { name: "Przegląd rynku" }).tap();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  const tabela = page.getByTestId("tabela-przegladu");
+  await page.getByLabel("Filtr tabeli").fill("btc");
+  const wiersz = tabela.locator("tbody tr").first();
+  await expect(wiersz).toContainText("BTC");
+  await expect(wiersz.locator("th")).toHaveAttribute("data-kolumna", "Aktywo");
+  await expect(wiersz.locator("td").first()).toHaveAttribute("data-kolumna", "Sygnał");
+  await bezPrzewijaniaWPoziomie(page, "filtr BTC");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(tabela).not.toHaveAttribute("data-pion", "");
+  await expect(wiersz).toContainText("BTC");
+});
+
+for (const width of [390, 1440]) {
+  test(`Skróty do sekcji i stanowiska agentów przy ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await scenariusz("dane");
+    for (const adres of ["/metody", "/sygnaly", "/mozg", "/prywatnosc", `/aktywa/${BTC}`]) {
+      await page.goto(adres);
+      const links = page.locator(".spis a, .pracownia a");
+      await expect(links.first()).toBeVisible();
+      const bledne = await links.evaluateAll((list) =>
+        list
+          .map((a) => a.getAttribute("href"))
+          .filter((href) => !href || document.querySelectorAll(href).length !== 1),
+      );
+      expect(bledne, adres).toEqual([]);
+    }
+    const stanowiska = page.locator(".pracownia a");
+    await expect(stanowiska).toHaveCount(5);
+    await stanowiska.first().click();
+    await expect(page.locator(".karta-agenta:target")).toBeInViewport();
+  });
+}
+
+test("podglądy na stronie startowej działają dotykiem również przy ograniczeniu ruchu", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  for (const typ of ["laboratorium", "stacja", "rozmowa"]) {
+    const pokaz = page.locator(`.pokaz--${typ}`);
+    const opis = pokaz.locator("p");
+    const poczatek = await opis.innerText();
+    const wybor = pokaz.getByRole("button").last();
+    await wybor.tap();
+    await expect(wybor).toHaveAttribute("aria-pressed", "true");
+    await expect(opis).not.toHaveText(poczatek);
+    await expect(pokaz).toHaveCSS("animation-name", "none");
+  }
+  await bezPrzewijaniaWPoziomie(page, "pokazy");
+});

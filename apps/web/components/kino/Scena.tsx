@@ -99,6 +99,7 @@ import {
   wiatr,
 } from "@/lib/kino/uklad";
 import { type Napisy, wstaw } from "@/lib/napisy";
+import { Ikona } from "./Ikona";
 
 /**
  * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
@@ -162,20 +163,20 @@ const KADRY_FALI = {
 const PARALAKSA = 0.15;
 const PARALAKSA_MAKS = 0.18;
 // Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
-const INTRO_ZLOZ_OD = 0.3;
-const INTRO_ZLOZ_CZAS = 2.4;
-const INTRO_NAPIS_OD = 2.5;
-const INTRO_ROZWIEJ_OD = 3.8;
-const INTRO_ROZWIEJ_CZAS = 1.7;
+const INTRO_ZLOZ_OD = 0.04;
+const INTRO_ZLOZ_CZAS = 0.65;
+const INTRO_NAPIS_OD = 0.34;
+const INTRO_ROZWIEJ_OD = 1.15;
+const INTRO_ROZWIEJ_CZAS = 0.55;
 // Przejście między zakładkami (s): rozpad w chmurę, złożenie nowego widoku; przy
 // ograniczonym ruchu samo przenikanie. Cząstki paneli gasną po złożeniu widoku.
 const ODLOT_CZAS = 0.6;
 const PRZYLOT_CZAS = 0.95;
 /** Przejście z wiatrem (fala 3, 11.12.2026): rozwianie widoku w znak zakładki docelowej,
  * znak trwa co najmniej `PRZEDMIOT_TRZYMA`, potem rozwianie znaku w nowy widok (s). */
-const ODLOT_WIATR_CZAS = 1.0;
-const PRZEDMIOT_TRZYMA = 0.35;
-const PRZYLOT_WIATR_CZAS = 1.2;
+const ODLOT_WIATR_CZAS = 0.45;
+const PRZEDMIOT_TRZYMA = 0.21;
+const PRZYLOT_WIATR_CZAS = 0.56;
 /** Część cząstek, która składa się w znak zakładki (reszta to pył rozwiany po ekranie). */
 const UDZIAL_PRZEDMIOTU = 0.36;
 /** Najwięcej cząstek z obrazu tła w kształcie zakładki (ułamek wszystkich). */
@@ -921,7 +922,7 @@ export function Scena({
       biezaca = start;
       if (start.intro) {
         introOd = spokojnie
-          ? { rozwiej: 1.5, napis: 0 }
+          ? { rozwiej: 0.45, napis: 0 }
           : { rozwiej: INTRO_ROZWIEJ_OD, napis: INTRO_NAPIS_OD };
         etap = { rodzaj: "intro", start: ostatniCzas };
         setWIntro(true);
@@ -1330,16 +1331,24 @@ export function Scena({
   // Skaner Solana (E18) stoi na tle Zapytaj rynek (miejsce „rozmowa”)
   const naSkanerze = klucz?.split("?")[0] === "/skaner";
 
-  // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
+  // Pierwszy render bez JS zachowuje wszystkie odnośniki. Po zmianie trasy
+  // zwijamy menu również przy przejściu wstecz.
+  const [menu, setMenu] = useState(false);
+  const przyciskMenu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (klucz === null) return;
-    const lista = naglowek.current?.querySelector<HTMLElement>(".kino-nawigacja");
-    const biezacy = lista?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!lista || !biezacy || lista.scrollWidth <= lista.clientWidth) return;
-    const l = lista.getBoundingClientRect();
-    const b = biezacy.getBoundingClientRect();
-    lista.scrollLeft += b.left - l.left - (l.width - b.width) / 2;
+    if (klucz !== null) setMenu(false);
   }, [klucz]);
+  useEffect(() => {
+    if (!menu) return;
+    const zamknij = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && przyciskMenu.current?.offsetWidth) {
+        setMenu(false);
+        przyciskMenu.current.focus();
+      }
+    };
+    window.addEventListener("keydown", zamknij);
+    return () => window.removeEventListener("keydown", zamknij);
+  }, [menu]);
 
   return (
     <Kontekst.Provider value={kontekst}>
@@ -1389,27 +1398,56 @@ export function Scena({
           Wczytywanie zakładki…
         </p>
 
-        <header className="kino-naglowek" ref={naglowek} inert={wIntro}>
+        <header
+          className="kino-naglowek"
+          ref={naglowek}
+          inert={wIntro}
+          data-menu={menu ? "otwarte" : "zamkniete"}
+        >
           <Link href="/" className="kino-marka">
             <Image src="/logo-maly.png" alt="" width={54} height={36} priority />
             <span>GoatCash</span>
           </Link>
-          <nav aria-label={t.nawigacja}>
+          <button
+            type="button"
+            ref={przyciskMenu}
+            className="kino-menu"
+            aria-controls="zakladki-kina ustawienia-kina"
+            aria-expanded={menu === true}
+            onClick={() => setMenu(!menu)}
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            >
+              <path d={menu ? "M4 4L16 16M4 16L16 4" : "M2 5h16M2 10h16M2 15h16"} />
+            </svg>
+            Menu
+          </button>
+          <nav aria-label={t.nawigacja} id="zakladki-kina">
             <ul className="kino-nawigacja">
               {/* nazwy zakładek bez metafor sceny (poprawki interfejsu 10.12.2026) */}
               <li>
                 <Link href="/" aria-current={miejsce === "start" ? "page" : undefined}>
+                  <Ikona nazwa="start" />
                   <span className="kino-nawigacja__zakladka">{t.start}</span>
                 </Link>
               </li>
               <li>
                 <Link href="/rynek" aria-current={miejsce === "panorama" ? "page" : undefined}>
+                  <Ikona nazwa="rynek" />
                   <span className="kino-nawigacja__zakladka">{t.rynek}</span>
                 </Link>
               </li>
               {miejsce === "obserwatorium" && obecna ? (
                 <li>
                   <Link href={obecna.klucz} aria-current="page">
+                    <Ikona nazwa="aktywo" />
                     <span className="kino-nawigacja__zakladka">
                       {obecna.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
                     </span>
@@ -1421,6 +1459,7 @@ export function Scena({
                   href="/laboratorium"
                   aria-current={miejsce === "laboratorium" ? "page" : undefined}
                 >
+                  <Ikona nazwa="laboratorium" />
                   <span className="kino-nawigacja__zakladka">{t.laboratorium}</span>
                 </Link>
               </li>
@@ -1429,6 +1468,7 @@ export function Scena({
                   href="/sygnaly"
                   aria-current={miejsce === "stacja" && naSygnalach ? "page" : undefined}
                 >
+                  <Ikona nazwa="sygnaly" />
                   <span className="kino-nawigacja__zakladka">{t.sygnaly}</span>
                 </Link>
               </li>
@@ -1439,6 +1479,7 @@ export function Scena({
                     miejsce === "stacja" && !naSygnalach && !naMozgu ? "page" : undefined
                   }
                 >
+                  <Ikona nazwa="metody" />
                   <span className="kino-nawigacja__zakladka">{t.metody}</span>
                 </Link>
               </li>
@@ -1447,6 +1488,7 @@ export function Scena({
                   href="/mozg"
                   aria-current={miejsce === "stacja" && naMozgu ? "page" : undefined}
                 >
+                  <Ikona nazwa="mozg" />
                   <span className="kino-nawigacja__zakladka">{t.mozg}</span>
                 </Link>
               </li>
@@ -1455,6 +1497,7 @@ export function Scena({
                   href="/zapytaj"
                   aria-current={miejsce === "rozmowa" && !naSkanerze ? "page" : undefined}
                 >
+                  <Ikona nazwa="zapytaj" />
                   <span className="kino-nawigacja__zakladka">{t.zapytaj}</span>
                 </Link>
               </li>
@@ -1463,13 +1506,14 @@ export function Scena({
                   href="/skaner"
                   aria-current={miejsce === "rozmowa" && naSkanerze ? "page" : undefined}
                 >
+                  <Ikona nazwa="skaner" />
                   <span className="kino-nawigacja__zakladka">{t.skaner}</span>
                 </Link>
               </li>
             </ul>
           </nav>
           <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} />
-          <div className="kino-animacje">
+          <div className="kino-animacje" id="ustawienia-kina">
             <PrzelacznikAnimacji napisy={napisy.animacje} />
             <PrzelacznikJezyka jezyk={jezyk} napisy={napisy.jezyk} />
           </div>

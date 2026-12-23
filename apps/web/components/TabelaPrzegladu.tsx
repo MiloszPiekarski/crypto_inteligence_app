@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Tabela } from "@/components/kino/Tabela";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { useStrefa } from "@/components/Strefa";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
@@ -182,7 +183,7 @@ export function TabelaPrzegladu({
           </p>
         </div>
       </div>
-      <table data-testid="tabela-przegladu">
+      <Tabela data-testid="tabela-przegladu">
         <thead>
           <tr>
             {KOLUMNY.map((k) => (
@@ -298,7 +299,7 @@ export function TabelaPrzegladu({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Tabela>
       {widoczne.length === 0 ? (
         <p role="status">
           {tylkoSygnaly

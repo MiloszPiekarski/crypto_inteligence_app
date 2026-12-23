@@ -3,6 +3,8 @@ import Link from "next/link";
 import type { DaneSceny } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
+import { Spis } from "@/components/kino/Spis";
+import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
@@ -150,6 +152,14 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
         </div>
       ) : (
         <>
+          <Spis
+            sekcje={[
+              ["porownanie-tytul", "Porównanie"],
+              ["kalibracja-tytul", "Kalibracja"],
+              ["brier-tytul", "Brier"],
+              ["metody-tytul", "Metody"],
+            ]}
+          />
           <div className="kino-panel kino-stacja" data-kino-panel data-kino-wyscig>
             <PrzyrzadStacji wiersze={wiersze} />
           </div>
@@ -175,7 +185,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                 wzrostów z historii).
               </li>
             </ul>
-            <table data-testid="tabela-metod">
+            <Tabela data-testid="tabela-metod">
               <thead>
                 <tr>
                   <th scope="col">Agent</th>
@@ -244,7 +254,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Tabela>
             <details className="szczegoly-zaawansowane">
               <summary>Szczegóły dla zaawansowanych</summary>
               <p className="drugorzedny">
@@ -290,7 +300,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               {blok && blok.by_regime.length > 0 ? (
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
                 <section className="przewijanie" tabIndex={0} aria-label="Stany rynku, przewijane">
-                  <table data-testid="tabela-rezimow">
+                  <Tabela data-testid="tabela-rezimow">
                     <caption>
                       Jak wypada model {wybrany ? agent(wybrany.nazwa) : ""} w różnych stanach
                       rynku. Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE:
@@ -325,7 +335,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Tabela>
                 </section>
               ) : null}
             </section>

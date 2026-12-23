@@ -1,5 +1,6 @@
 "use client";
 import { useMemo } from "react";
+import { Tabela } from "@/components/kino/Tabela";
 import { useWykres } from "@/components/useWykres";
 import { dzienDanych, liczba, procent } from "@/lib/format";
 import { kolor, RODZINA } from "@/lib/tokeny";
@@ -87,7 +88,7 @@ export function WykresKalibracji({
         <summary className="przycisk przycisk--maly">Pokaż dane (tabela koszyków)</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
         <section className="przewijanie" tabIndex={0} aria-label="Koszyki, przewijane">
-          <table>
+          <Tabela>
             <thead>
               <tr>
                 <th scope="col">Koszyk</th>
@@ -114,7 +115,7 @@ export function WykresKalibracji({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       </details>
     </div>
@@ -199,7 +200,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
         <summary className="przycisk przycisk--maly">Pokaż dane (Brier dziennie)</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
         <section className="przewijanie" tabIndex={0} aria-label="Brier dziennie, przewijany">
-          <table>
+          <Tabela>
             <thead>
               <tr>
                 <th scope="col">Dzień (UTC)</th>
@@ -232,7 +233,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       </details>
     </div>

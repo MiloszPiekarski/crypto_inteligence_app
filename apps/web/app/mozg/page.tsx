@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Spis } from "@/components/kino/Spis";
+import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzDaneMozgu } from "@/lib/api";
 import { cenaZLiczby, czas, liczba } from "@/lib/format";
@@ -44,7 +46,7 @@ function Polaczenia({ s }: { s: BrainDataStatus }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Połączenia z giełdami, przewijane">
-      <table data-testid="tabela-polaczen">
+      <Tabela data-testid="tabela-polaczen">
         <thead>
           <tr>
             <th scope="col">Giełda</th>
@@ -63,7 +65,7 @@ function Polaczenia({ s }: { s: BrainDataStatus }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -80,7 +82,7 @@ function Rynki({ s }: { s: BrainDataStatus }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Ceny i kontrakty, przewijane">
-      <table data-testid="tabela-rynkow-mozgu">
+      <Tabela data-testid="tabela-rynkow-mozgu">
         <thead>
           <tr>
             <th scope="col">Para</th>
@@ -109,7 +111,7 @@ function Rynki({ s }: { s: BrainDataStatus }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -128,7 +130,7 @@ function Likwidacje({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
         <section className="przewijanie" tabIndex={0} aria-label="Ostatnie likwidacje, przewijane">
-          <table data-testid="tabela-likwidacji">
+          <Tabela data-testid="tabela-likwidacji">
             <thead>
               <tr>
                 <th scope="col">Kiedy</th>
@@ -159,7 +161,7 @@ function Likwidacje({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       )}
     </>
@@ -242,6 +244,14 @@ export default async function MozgAI() {
 
         {s.available ? (
           <>
+            <Spis
+              sekcje={[
+                ["mozg-polaczenia", "Połączenia"],
+                ["mozg-rynki", "Ceny"],
+                ["mozg-likwidacje", "Likwidacje"],
+                ["mozg-newsy", "Wiadomości"],
+              ]}
+            />
             <section className="kino-panel stos" data-kino-panel aria-labelledby="mozg-polaczenia">
               <h2 id="mozg-polaczenia" className="kino-h3">
                 Połączenia z giełdami

@@ -258,6 +258,8 @@ export async function otworzWidok(page: Page, widok: Widok, stan: string): Promi
   // w toku i przejście czekało na dane bez szkieletu (E12d, PR #238; raport G12p3). Test
   // odpowiada użytkownikowi, który widzi odnośnik, zanim go kliknie.
   const odnosnik = widok.ladowanieZ.odnosnik(page);
+  const menu = naglowekKina(page).getByRole("button", { name: "Menu", exact: true });
+  if (!(await odnosnik.isVisible()) && (await menu.isVisible())) await menu.click();
   await odnosnik.scrollIntoViewIfNeeded();
   await ciszaSieci(page);
   await scenariusz(stan);

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Horyzont } from "@/components/kino/Horyzont";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokaz } from "@/components/kino/Pokaz";
+import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
@@ -299,8 +302,11 @@ export default async function StronaGlowna({
     <>
       <div className="kino-tresc kino-start">
         <header className="kino-tytul kino-start__hero">
+          <Horyzont />
           <p className="kino-kicker">GoatCash · darmowa analiza rynku kryptowalut</p>
-          <h1 className="kino-h1">Zrozum rynek kryptowalut, zanim podejmiesz decyzję</h1>
+          <h1 className="kino-h1">
+            Zrozum rynek kryptowalut, <span>zanim podejmiesz decyzję</span>
+          </h1>
           <p className="kino-lead">
             Co godzinę sprawdzamy kryptowaluty z giełd OKX i Bybit i mówimy zwykłymi słowami, co
             może się stać z ceną w ciągu doby, jak duże jest ryzyko i jak często nasze modele miały
@@ -314,6 +320,20 @@ export default async function StronaGlowna({
               Zapytaj rynek
             </Link>
           </p>
+          {p ? (
+            <div className="notowania">
+              {paryKarty(w, 2).map((x) => (
+                <Link key={x.id} href={`/aktywa/${x.id}`}>
+                  <strong>{x.symbol}</strong> <span className="liczby">{cena(x.cena)} USDT</span>
+                  {x.zmiana !== null && !x.wyszarzony ? (
+                    <span className={`kierunek-${zmiana(x.zmiana).kierunek}`}>
+                      {zmiana(x.zmiana).tekst} <span className="tylko-czytnik">w 24 h</span>
+                    </span>
+                  ) : null}
+                </Link>
+              ))}
+            </div>
+          ) : null}
         </header>
 
         <ul className="kino-start__fakty" aria-label="GoatCash w skrócie">
@@ -424,7 +444,9 @@ export default async function StronaGlowna({
                 </Link>
               </p>
             </div>
-            <div className={`kino-start__obraz kino-start__obraz--${x.obraz}`} aria-hidden="true" />
+            <div className={`kino-start__obraz kino-start__obraz--${x.obraz}`}>
+              <Pokaz typ={x.obraz} />
+            </div>
           </section>
         ))}
 
@@ -453,7 +475,7 @@ export default async function StronaGlowna({
           {!przeglad.ok ? (
             <StanBledu blad={przeglad.blad} sekcja="Rynki teraz" />
           ) : tabela.length > 0 ? (
-            <table className="kino-start__tabela">
+            <Tabela className="kino-start__tabela">
               <caption className="tylko-czytnik">
                 {RYNKI.find((r) => r.id === zakladka)?.opis}
               </caption>
@@ -470,7 +492,7 @@ export default async function StronaGlowna({
                   <WierszRynku key={x.id} w={x} />
                 ))}
               </tbody>
-            </table>
+            </Tabela>
           ) : (
             <p className="drugorzedny">{RYNKI.find((r) => r.id === zakladka)?.pusto}</p>
           )}
