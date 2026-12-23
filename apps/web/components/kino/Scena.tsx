@@ -305,13 +305,29 @@ export function Scena({
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     silnik?.rozmiar(szer, wys, dpr);
     let biuro: ReturnType<typeof kamera>;
-    void import("@/lib/kino/kamera")
-      .then(({ kamera }) => {
-        if (zyje && korzen.current) biuro = kamera(korzen.current);
-      })
-      .catch(() => {
-        /* Zostaje kadr pokoju i natywny dialog. */
-      });
+    // Bez akceleracji początkowo wystarczy statyczny kadr. Otwieranie
+    // drugiego kontekstu WebGL przy ładowaniu blokuje dane na wolnym CPU.
+    const sygnal = new AbortController();
+    const uruchomBiuro = (poInterakcji = false) => {
+      sygnal.abort();
+      void import("@/lib/kino/kamera")
+        .then(({ kamera }) => {
+          if (zyje && korzen.current) biuro = kamera(korzen.current, poInterakcji);
+        })
+        .catch(() => {
+          /* Zostaje kadr pokoju i natywny dialog. */
+        });
+    };
+    if (silnik || szer > 860 || spokojnie) uruchomBiuro();
+    else {
+      const obudz = (e: Event) => {
+        if (e.target instanceof Element && e.target.closest(".sala, #plan-biura"))
+          uruchomBiuro(true);
+      };
+      for (const typ of ["focusin", "pointermove", "pointerdown", "click"]) {
+        korzen.current?.addEventListener(typ, obudz, { signal: sygnal.signal });
+      }
+    }
 
     // przejście z wiatrem: tylko z cząstkami i bez ograniczenia ruchu
     const lotWiatru = () => silnik !== null && !spokojnie;
@@ -1068,7 +1084,7 @@ export function Scena({
 
     (async () => {
       try {
-        probki = await probkujLogo("/logo.png", n * 0.9);
+        if (silnik) probki = await probkujLogo("/logo.png", n * 0.9);
       } catch {
         probki = null;
       }
@@ -1101,6 +1117,7 @@ export function Scena({
       window.removeEventListener("keydown", naKlawisz);
       window.removeEventListener("pointerdown", naWskazanie);
       sterowanie.current.rejestruj = null;
+      sygnal.abort();
       biuro?.koniec();
       silnik?.zniszcz();
       delete window.__kino;

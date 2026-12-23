@@ -114,8 +114,13 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     if (!biuro) {
       if (Math.abs(x) < 0.0001) x = 0;
       if (Math.abs(y) < 0.0001) y = 0;
-      obszar?.style.setProperty("--ox", x * 22 + "px");
-      obszar?.style.setProperty("--oy", y * 18 + "px");
+      obszar?.style.setProperty("--ox", `${x * 22}px`);
+      obszar?.style.setProperty("--oy", `${y * 18}px`);
+      if (!gotowy) {
+        obszar?.style.setProperty("--swiatlo-x", `${(x + 0.5) * 100}%`);
+        obszar?.style.setProperty("--swiatlo-y", `${(y + 0.5) * 100}%`);
+        obszar?.style.setProperty("--swiatlo", String(Math.min(1, Math.hypot(x, y) * 12)));
+      }
     }
     if (!gotowy || !gl) return;
     if (!biuro && !spokoj && kino && kino.dataset.kinoEtap !== "spoczynek") return;
@@ -207,6 +212,7 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
   pole.addEventListener("pointermove", wskaz);
   pole.addEventListener("pointerdown", wskaz);
   pole.addEventListener("pointerleave", wroc);
+  pole.addEventListener("pointercancel", wroc);
   ekran.addEventListener("webglcontextlost", utrata);
   ekran.addEventListener("webglcontextrestored", przywroc);
   return {
@@ -260,6 +266,7 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
       pole.removeEventListener("pointermove", wskaz);
       pole.removeEventListener("pointerdown", wskaz);
       pole.removeEventListener("pointerleave", wroc);
+      pole.removeEventListener("pointercancel", wroc);
       ekran.removeEventListener("webglcontextlost", utrata);
       ekran.removeEventListener("webglcontextrestored", przywroc);
       if (bufor) gl?.deleteBuffer(bufor);

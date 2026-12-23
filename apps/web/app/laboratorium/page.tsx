@@ -4,6 +4,7 @@ import { GeneratorStrategii } from "@/components/GeneratorStrategii";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
 import { StolReliefowy, type TerenStartowy } from "@/components/kino/StolReliefowy";
+import { Karta } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzAktywa, pobierzPrzeglad, pobierzSwiece } from "@/lib/api";
 import { logowanieDostepne } from "@/lib/auth";
@@ -51,7 +52,22 @@ export default async function StolReliefowyStrona() {
         <Pokoj typ="laboratorium" />
         <p className="kino-kicker">Test strategii na historii cen</p>
         <h1 className="kino-h1">Laboratorium strategii</h1>
-        <p className="kino-lead">
+        <div className="wynik-siatka wynik-kroki">
+          <Karta ikona="aktywo" tytul="Wybierz aktywo">
+            {aktywa.ok ? (
+              <>
+                Dostępne aktywa <b className="liczby">{lista.length}</b>
+              </>
+            ) : null}
+          </Karta>
+          <Karta ikona="laboratorium" tytul="Ustaw strategię">
+            Okres testu i parametry
+          </Karta>
+          <Karta ikona="metody" tytul="Porównaj wyniki">
+            Strategia i kupno po kosztach
+          </Karta>
+        </div>
+        <p className="kino-drugorzedny">
           Tu widać, ile zarobiłaby albo straciła prosta strategia na prawdziwych cenach z
           przeszłości, po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.
         </p>

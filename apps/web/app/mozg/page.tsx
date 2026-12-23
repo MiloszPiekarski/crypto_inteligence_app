@@ -4,6 +4,7 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
+import { Porownanie } from "@/components/kino/Wskazniki";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzDaneMozgu } from "@/lib/api";
 import { cenaZLiczby, czas, liczba } from "@/lib/format";
@@ -248,7 +249,7 @@ export default async function MozgAI() {
               <div>
                 <dt>Opóźnienie p99</dt>
                 <dd>
-                  {s.latency_p99_ms == null ? "—" : liczba(s.latency_p99_ms, 0, true) + " ms"}
+                  {s.latency_p99_ms == null ? "—" : `${liczba(s.latency_p99_ms, 0, true)} ms`}
                 </dd>
               </div>
             </dl>
@@ -284,6 +285,16 @@ export default async function MozgAI() {
                   ? ""
                   : ` 99% wiadomości dociera w mniej niż ${liczba(s.latency_p99_ms, 0, true)} ms.`}
               </p>
+              <Porownanie
+                wiersze={[
+                  { nazwa: "OKX · wiadomości / min", liczba: m.okx, tekst: duzaLiczba(m.okx) },
+                  {
+                    nazwa: "Bybit · wiadomości / min",
+                    liczba: m.bybit,
+                    tekst: duzaLiczba(m.bybit),
+                  },
+                ]}
+              />
               <Polaczenia s={s} />
             </section>
 

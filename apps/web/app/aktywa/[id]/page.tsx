@@ -14,6 +14,7 @@ import { Pokoj } from "@/components/kino/Pokoj";
 import { Pracownia } from "@/components/kino/Pracownia";
 import { Spis } from "@/components/kino/Spis";
 import { StozekKino } from "@/components/kino/StozekKino";
+import { LiniaCen } from "@/components/kino/Wskazniki";
 import { LinaAgentow } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { PerspektywaCeny } from "@/components/PerspektywaCeny";
@@ -198,18 +199,33 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             {a.symbol} <span className="kino-h1__dopisek">{a.name}</span>
           </h1>
           {wiersz ? (
-            <>
-              <p className="kino-lead liczby">
-                <span data-testid="cena-aktywa">{cena(wiersz.close)} USDT</span>{" "}
-                <span className="kino-drugorzedny">
-                  · zmiana 24 h <ZmianaProcentowa wartosc={wiersz.change_24h} />
-                </span>
-              </p>
-              <p className="kino-drugorzedny">
-                Dane: {jakoscDanych(wiersz.dq_status)} · cena z godziny {czas(wiersz.ts, strefa)}–
-                {godzina(koniecSwiecy(wiersz.ts), strefa)}
-              </p>
-            </>
+            <dl className="wynik-notowanie liczby">
+              <div>
+                <dt>Cena</dt>
+                <dd data-testid="cena-aktywa">{cena(wiersz.close)} USDT</dd>
+              </div>
+              <div>
+                <dt>zmiana 24 h</dt>
+                <dd>
+                  <ZmianaProcentowa wartosc={wiersz.change_24h} />
+                </dd>
+              </div>
+              <div>
+                <dt>Dane: {jakoscDanych(wiersz.dq_status)}</dt>
+                <dd>
+                  cena z godziny {czas(wiersz.ts, strefa)}–
+                  {godzina(koniecSwiecy(wiersz.ts), strefa)}
+                </dd>
+              </div>
+              {historia && historia.length > 1 ? (
+                <div>
+                  <dt>Historia do oceny · {historia.length} świec 1 h</dt>
+                  <dd>
+                    <LiniaCen ceny={historia.map((s) => s.close)} />
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
           ) : (
             <p className="kino-drugorzedny">
               Cena chwilowo niedostępna (brak danych z przeglądu rynku).

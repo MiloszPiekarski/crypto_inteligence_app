@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GranZmian } from "@/components/kino/GranZmian";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
+import { Karta } from "@/components/kino/Wskazniki";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
@@ -70,13 +71,29 @@ export default async function PrzegladRynku({
         <h1 className="kino-h1">Przegląd rynku</h1>
         {p ? (
           <>
-            <p className="kino-lead" data-testid="zdanie-odpowiedz">
-              {zdaniaRynku(p, p.rezimBtc ? rezim(p.rezimBtc) : null).map((z) => (
-                <span key={z} className="zdanie-rynku">
-                  {z}{" "}
-                </span>
-              ))}
-            </p>
+            <div className="wynik-siatka wynik-rynek" data-testid="zdanie-odpowiedz">
+              {zdaniaRynku(p, p.rezimBtc ? rezim(p.rezimBtc) : null).map((z, i) => {
+                const kierunek = p.rosnace + p.spadajace + p.bezZmiany > 0;
+                const ruch = kierunek && i === 0;
+                const ryzyko = zOcena > 0 && i === (kierunek ? 1 : 0);
+                return (
+                  <Karta
+                    key={z}
+                    ikona={ruch ? "rynek" : ryzyko ? "skaner" : "sygnaly"}
+                    tytul={ruch ? "Kierunek · 24 h" : ryzyko ? "Ryzyko" : "Bitcoin"}
+                  >
+                    {z}{" "}
+                    {ruch ? (
+                      <Pasek proporcje={[p.rosnace, 0, p.spadajace, p.bezZmiany]} />
+                    ) : ryzyko ? (
+                      <Pasek
+                        proporcje={[p.ryzyko.niskie, p.ryzyko.podwyższone, p.ryzyko.wysokie, 0]}
+                      />
+                    ) : null}
+                  </Karta>
+                );
+              })}
+            </div>
             <p className="kino-drugorzedny">
               Dane na{" "}
               {ostatniaSwieca

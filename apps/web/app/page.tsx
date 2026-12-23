@@ -7,6 +7,7 @@ import { Pokoj } from "@/components/kino/Pokoj";
 import { PoleGwiazd } from "@/components/kino/PoleGwiazd";
 import { Tabela } from "@/components/kino/Tabela";
 import { WirtualneBiuro } from "@/components/kino/WirtualneBiuro";
+import { Udzial } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
@@ -209,7 +210,7 @@ function SygnalyTeraz({
       {sygnaly === null ? (
         <p className="drugorzedny">Sygnały są chwilowo niedostępne.</p>
       ) : sygnaly.signals.length > 0 ? (
-        <ul className="stos">
+        <ul className="stos wynik-sygnaly">
           {sygnaly.signals.map((s) => (
             <li key={s.signal_id}>
               <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
@@ -221,8 +222,17 @@ function SygnalyTeraz({
                   (typ testowy: {OPIS_TESTOWEGO}){" "}
                 </span>
               ) : null}
-              w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}, pewność{" "}
-              <span className="liczby">{procent(s.confidence, 0)}</span>.{" "}
+              <span>
+                w strefie{" "}
+                <b className="liczby">
+                  {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
+                </b>
+                ,
+              </span>{" "}
+              <span>
+                pewność <b className="liczby">{procent(s.confidence, 0)}</b>.
+                <Udzial ile={s.confidence} razem={1} />
+              </span>{" "}
               {ids[s.asset] ? (
                 <Link href={`/aktywa/${ids[s.asset]}`}>Plan krok po kroku</Link>
               ) : null}

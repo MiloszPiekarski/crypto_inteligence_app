@@ -1,3 +1,4 @@
+import { nazwaRenderera, rendererProgramowy } from "./gpu";
 import { fragment, geometria, vertex } from "./parkiet";
 import { pokoje } from "./pokoje";
 
@@ -39,6 +40,7 @@ export function renderer(canvas: HTMLCanvasElement) {
   );
   const modele = new Map<number, ReturnType<typeof geometria> & { vao: WebGLVertexArrayObject }>();
   return {
+    programowy: rendererProgramowy(nazwaRenderera(gl)),
     draw(w: number, h: number, t: number, tilt: number, mouse: number, rooms: number[][]) {
       const dpr = Math.min(devicePixelRatio, 2, 1660 / w, 1150 / h);
       const width = Math.round(w * dpr),

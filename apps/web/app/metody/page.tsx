@@ -6,6 +6,7 @@ import { Pokoj } from "@/components/kino/Pokoj";
 import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
+import { Pierscien } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
@@ -111,6 +112,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
         {bezRozliczen(wiersze) ? null : (
           <p className="kino-lead" data-testid="zdanie-odpowiedz">
             <span className="miara-modeli">
+              <Pierscien ile={p.lepsi} razem={p.oceniani} />
               <strong>
                 {p.lepsi} / {p.oceniani}
               </strong>{" "}

@@ -9,6 +9,7 @@ import {
 } from "@/components/AlertyPanel";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
+import { Karta } from "@/components/kino/Wskazniki";
 import { kursorSkrzynki, tokenWypisania } from "@/lib/alerty";
 import { logowanieDostepne } from "@/lib/auth";
 import { czasDanychSceny } from "@/lib/kino/czas";
@@ -58,11 +59,16 @@ export default async function Alerty({ searchParams }: Props) {
         <h1 className="kino-h1" id="tytul-alertow">
           Alerty
         </h1>
-        <p className="kino-drugorzedny">
-          Alert to wiadomość o fakcie z danych platformy, na przykład że cena przekroczyła ustawiony
-          próg albo zmienił się stan rynku. Nie mówi, co zrobić. Alerty trafiają do skrzynki w
-          panelu i do wybranych kanałów: e-mail, Telegram, przeglądarka.
-        </p>
+        <div className="wynik-siatka">
+          <Karta ikona="alerty" tytul="Kiedy dostaniesz alert">
+            Alert to wiadomość o fakcie z danych platformy, na przykład że cena przekroczyła
+            ustawiony próg albo zmienił się stan rynku. Nie mówi, co zrobić.
+          </Karta>
+          <Karta ikona="zapytaj" tytul="Gdzie go odbierzesz">
+            Alerty trafiają do skrzynki w panelu i do wybranych kanałów: e-mail, Telegram,
+            przeglądarka.
+          </Karta>
+        </div>
       </header>
 
       {wypisanie !== undefined ? (

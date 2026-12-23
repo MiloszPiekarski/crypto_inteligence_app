@@ -4,6 +4,7 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
+import { Karta } from "@/components/kino/Wskazniki";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { strefaZadania } from "@/lib/strefa-serwer";
 
@@ -47,25 +48,25 @@ export default async function Prywatnosc() {
         aria-labelledby="pr-skrot"
       >
         <h2 id="pr-skrot">W skrócie</h2>
-        <ul className="lista">
-          <li>
+        <div className="wynik-siatka wynik-prawa">
+          <Karta ikona="rynek" tytul="Bez konta">
             Przegląd rynku, strony aktywów, laboratorium i metody działają bez konta i bez zbierania
             danych osobowych.
-          </li>
-          <li>
+          </Karta>
+          <Karta ikona="aktywo" tytul="Co zapisuje konto">
             Konto jest potrzebne tylko do funkcji AI (czat z pytaniami o rynek i opis strategii
             słowami). Przechowuje adres e-mail, nazwę, sesje logowania, obserwowane aktywa i
             zapisane strategie.
-          </li>
-          <li>
+          </Karta>
+          <Karta ikona="mozg" tytul="Dostęp modelu AI">
             Model językowy nie dostaje adresu e-mail, nazwy ani identyfikatora konta. Pytania z
             czatu nie są zapisywane w bazie.
-          </li>
-          <li>
+          </Karta>
+          <Karta ikona="skaner" tytul="Kontrola nad danymi">
             Bez reklam, bez analityki i bez przekazywania danych reklamodawcom. Kopię danych konta
             można pobrać, a konto usunąć w każdej chwili w zakładce „Moje konto”.
-          </li>
-        </ul>
+          </Karta>
+        </div>
       </section>
 
       <section

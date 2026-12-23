@@ -2,7 +2,7 @@ import { pokoje } from "./pokoje";
 import { renderer } from "./wnetrza";
 
 // Jedno płótno dla górnego pasa i planu. Nie przechwytuje przewijania strony.
-export function kamera(kino: HTMLElement) {
+export function kamera(kino: HTMLElement, poInterakcji = false) {
   const plan = kino.querySelector<HTMLElement>("[data-plan]");
   const dialog = kino.querySelector<HTMLDialogElement>("#plan-biura");
   if (!plan || !dialog) return;
@@ -34,6 +34,15 @@ export function kamera(kino: HTMLElement) {
     canvas.hidden = !gpu;
     ostatnio = "";
   });
+  // Przy renderowaniu 3D na procesorze nie zajmujemy wątku stale.
+  // Wznawiamy ruch podczas oglądania pokoju lub planu.
+  let ruchDo = poInterakcji ? performance.now() + 3200 : 0;
+  const ozyw = (e: PointerEvent) => {
+    if (gpu?.programowy && e.target instanceof Element && e.target.closest(".sala, [data-plan]"))
+      ruchDo = performance.now() + 3200;
+  };
+  kino.addEventListener("pointermove", ozyw);
+  kino.addEventListener("pointerdown", ozyw);
   const sala = () => kino.querySelector<HTMLElement>("[data-sala][data-gotowa]");
   return {
     klatka(t: number, spokoj: boolean, mysz: number) {
@@ -48,6 +57,8 @@ export function kamera(kino: HTMLElement) {
       if (!w || !h) return;
       const nr = Number(el.dataset.sala ?? 0);
       const klucz = [w, h, nr, spokoj].join("/");
+      if (gpu.programowy && klucz === ostatnio && (performance.now() > ruchDo || t - czas < 0.1))
+        return;
       if (klucz === ostatnio && (spokoj || t - czas < (w < 510 || mapa ? 0.032 : 0.016))) return;
       ostatnio = klucz;
       czas = t;
@@ -76,6 +87,8 @@ export function kamera(kino: HTMLElement) {
       gpu.draw(w, h, sekundy, 0.16, 0, rooms);
     },
     koniec() {
+      kino.removeEventListener("pointermove", ozyw);
+      kino.removeEventListener("pointerdown", ozyw);
       obserwator.disconnect();
       canvas.remove();
       gpu?.destroy();

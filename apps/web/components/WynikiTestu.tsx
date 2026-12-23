@@ -1,6 +1,7 @@
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { KrzywaKapitalu } from "@/components/KrzywaKapitalu";
 import { Tabela } from "@/components/kino/Tabela";
+import { Porownanie } from "@/components/kino/Wskazniki";
 import { powodWyjscia } from "@/lib/etykiety";
 import { cenaZLiczby, czas, czasTrwania, dzienDanych, liczba, procent } from "@/lib/format";
 import { NAZWA_STRATEGII } from "@/lib/laboratorium";
@@ -111,6 +112,20 @@ export function WynikiTestu({ wynik, strefa }: { wynik: Backtest; strefa?: strin
   const [zdanie, porownanie] = podsumowanieTestu(wynik);
   return (
     <div className="stos" data-testid="wyniki-testu">
+      <Porownanie
+        wiersze={[
+          {
+            nazwa: "Strategia · zwrot po kosztach",
+            liczba: r.metrics.total_return,
+            tekst: procent(r.metrics.total_return, 1),
+          },
+          {
+            nazwa: "Kup i trzymaj · zwrot po kosztach",
+            liczba: b.metrics.total_return,
+            tekst: procent(b.metrics.total_return, 1),
+          },
+        ]}
+      />
       <p className="kino-lead" data-testid="wyniki-podsumowanie">
         {zdanie} {porownanie}
       </p>

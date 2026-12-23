@@ -3,17 +3,23 @@
 const kamera = `
 uniform vec4 u; // czas, przesunięcie kamery x/y, faza przewijania
 uniform vec4 v; // proporcje, skala, czas od dotknięcia, liczba kolumn
-float impuls(){return exp(-v.z*2.5)*sin(v.z*7.);}
+// Stała kamera. Wskaźnik porusza wyłącznie materię tuż pod kursorem.
+float pole(vec2 delta){
+  float d=length(delta*vec2(v.x,1.));
+  float lokalnie=exp(-d*d*15.)*smoothstep(0.,.05,length(u.yz));
+  float impuls=exp(-v.z*2.6)*exp(-pow(abs(d-v.z*.52)*7.,2.));
+  return lokalnie+.54*impuls;
+}
 float skala(){
   float z=v.w<200.?min(1.,v.x*.65):min(1.,v.x*.52);
-  return z*(.735+.032*sin(.8*u.x)+.4*exp(-4.*u.x)+.22*impuls()+.34*u.w);
+  return z*.735;
 }
 vec2 srodek(){
-  return vec2(v.w<200.?0.:.435,-.01)+vec2(.09,-.12)*u.yz+vec2(0.,.25*u.w);
+  return vec2(v.w<200.?0.:.435,-.01);
 }
 mat2 obrot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
-float kat(){return .19+.057*sin(u.x*.61)-.19*u.z+.19*impuls();}
-float nachylenie(){return .22+.05*sin(.52*u.x)+.16*u.z;}
+float kat(){return .19;}
+float nachylenie(){return .22;}
 float szczyt(float x){return exp(-x*x);}
 `;
 
@@ -33,7 +39,7 @@ void main(){
     return;
   }
   float i=float(gl_VertexID), a=hash(i), b=hash(i+77.), c=hash(i+1243.);
-  float t=u.x, z=fract(b+t*(.09+.09*a)+.68*(1.-exp(-u.x*3.))+.22*(1.-exp(-v.z*3.)));
+  float t=u.x*.24, z=fract(b+t*(.09+.09*a));
   float r=1.+(1.-z)*(1.-z)*3.6;
   float phi=a*6.283+z*z*4.8+t*.18;
   vec2 p=r*vec2(cos(phi),sin(phi));
@@ -54,9 +60,8 @@ void main(){
   }
   poz=srodek()+obrot(kat())*p*skala()/vec2(v.x,1.);
   vec2 delta=poz-vec2(2.*u.y,-2.*u.z);
-  float d=length(delta*vec2(v.x,1.));
-  float fala=szczyt((d-v.z*1.4)*8.)*exp(-v.z*1.5)+szczyt(d*4.)*smoothstep(0.,.1,length(u.yz));
-  poz-=delta*min(.85,fala*.75);
+  float fala=pole(delta);
+  poz-=delta*min(.48,fala*.36);
   kolor*=smoothstep(.0,.09,z)*(1.-smoothstep(.9,1.,z))*(1.+4.*fala);
   gl_Position=vec4(poz,0.,1.);
   gl_PointSize=max(1.,size*v.y)*(2.+blask*8.);
@@ -98,7 +103,8 @@ void main(){
   }
   vec2 p=obrot(-kat())*((poz-srodek())*vec2(v.x,1.))/skala();
   float r=max(.001,length(p));
-  float t=u.x+.8*(1.-exp(-u.x*4.))+.8*(1.-exp(-v.z*3.));
+  float t=u.x*.16;
+  float lokalnie=pole(poz-vec2(2.*u.y,-2.*u.z));
   float d=abs(r-1.);
   float a=atan(p.y,p.x);
   float jasnosc=.6+.33*p.x/r+.14*sin(3.*a+2.*t);
@@ -113,14 +119,14 @@ void main(){
   vec2 q=vec2(p.x,p.y/nachylenie());
   float R=max(.01,length(q));
   float theta=atan(q.y,q.x)-1.75*t/pow(max(R,1.),1.5);
-  float pas=plazma(R,theta,t);
+  float pas=plazma(R,theta+.16*lokalnie,t);
   float front=1.-smoothstep(-.04,.12,p.y)*(1.-smoothstep(1.,1.16,r));
   float goracy=exp(-abs(R-1.28)*1.32)*smoothstep(.94,1.25,R);
   energia+=(pas+.25)*front*goracy*(1.65+.7*p.x/R);
   energia+=.19*exp(-abs(p.y+.2)*5.)*exp(-abs(p.x)*.5);
   energia+=.28*exp(-abs(R-1.19)*26.)*front;
   energia+=.1*szum(p*8.+t*.15)*smoothstep(.96,1.5,r)*exp(-d*.8);
-  energia*=1.+.85*impuls();
+  energia*=1.+.31*lokalnie;
   vec3 kolorGaz=1.-exp(-vec3(2.8,1.02,.41)*energia);
   kolorGaz+=vec3(.42,.63,.78)*smoothstep(1.6,5.,energia);
   pixel=vec4(kolorGaz,1.);

@@ -14,6 +14,7 @@ import {
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
+import { Karta } from "@/components/kino/Wskazniki";
 import { LogowaniePasskey } from "@/components/konto/DrugiSkladnik";
 import { SekcjaBezpieczenstwo, SekcjaDane, SekcjaProfil } from "@/components/konto/Sekcje";
 import {
@@ -144,10 +145,14 @@ export default async function Konto({ searchParams }: Props) {
         <h1 className="kino-h1" id="tytul-konta">
           Moje konto
         </h1>
-        <p className="kino-drugorzedny">
-          Konto daje dostęp do funkcji AI: czatu z pytaniami o rynek i opisu strategii słowami.
-          Przegląd rynku, strony aktywów, laboratorium i metody działają bez logowania.
-        </p>
+        <div className="wynik-siatka">
+          <Karta ikona="mozg" tytul="Z kontem">
+            Konto daje dostęp do funkcji AI: czatu z pytaniami o rynek i opisu strategii słowami.
+          </Karta>
+          <Karta ikona="rynek" tytul="Bez logowania">
+            Przegląd rynku, strony aktywów, laboratorium i metody działają bez logowania.
+          </Karta>
+        </div>
       </header>
 
       {jeden(p.usuniete) ? (
