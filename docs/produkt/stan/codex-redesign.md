@@ -36,7 +36,60 @@ były niedostępne w podglądzie. Punktem odniesienia dla sterowania był załą
 Na ekranach roboczych pierwszeństwo mają dane i czytelność. Wirtualne stanowiska
 służą do odnalezienia wyników modeli przy konkretnym aktywie.
 
-## Jak zobaczyć ruch w trzeciej wersji
+## Wersja czwarta · plan biura
+
+Na każdej głównej zakładce pojawia się inne pomieszczenie. Wybierz **Plan biura**
+w rogu ilustracji albo dotknij samego pokoju. Okno pokazuje wszystkie pomieszczenia
+i zaznacza bieżące. Escape zamyka okno i przywraca fokus. Na telefonie są dwie
+kolumny, na komputerze cztery. Zwykłe menu i odnośniki działają niezależnie od planu.
+
+| Nr  | Adres           | Pomieszczenie                                                          | Kontrola 1440 / 390 px |
+| --- | --------------- | ---------------------------------------------------------------------- | ---------------------- |
+| 01  | `/`             | Centrala z hologramem Ziemi, interaktywna fala i dwa notowania         | OK / OK                |
+| 02  | `/rynek`        | Sala notowań, podsumowanie i mapa zmian cen                            | OK / OK                |
+| 03  | `/sygnaly`      | Radar sygnałów, dziennik i wyniki po kosztach                          | OK / OK                |
+| 04  | `/aktywa/[id]`  | Stanowisko analizy pary, ocena, ryzyko i ostrzeżenia przed szczegółami | OK / OK                |
+| 05  | `/laboratorium` | Laboratorium testów strategii                                          | OK / OK                |
+| 06  | `/metody`       | Archiwum trafności, rozwijana legenda tabeli                           | OK / OK                |
+| 07  | `/mozg`         | Serwerownia i stan źródeł danych                                       | OK / OK                |
+| 08  | `/zapytaj`      | Pokój rozmów                                                           | OK / OK                |
+| 09  | `/skaner`       | Pracownia skanowania tokenów                                           | OK / OK                |
+| 10  | `/alerty`       | Dyspozytornia alertów                                                  | OK / OK                |
+| 11  | `/konto`        | Sejf konta                                                             | OK / OK                |
+| 12  | `/prywatnosc`   | Ochrona danych                                                         | OK / OK                |
+
+Status dotyczy otwarcia zakładki z planu, jej pokoju, fokusu i szerokości strony w Chromium
+z atrapą API. Nie jest potwierdzeniem wszystkich kombinacji uprawnień, odpowiedzi API i urządzeń.
+Z planu do analizy prowadzi adres BTC albo pierwszej dostępnej pary. Przy braku aktywów
+ten skrót jest wyłączony. Zwykłe linki do innych par nadal otwierają wskazane aktywo.
+Zmiana filtra, zakładki konta lub interwału w tym samym pokoju nie uruchamia przelotu.
+Wyszukiwanie i przejścia między głównymi zakładkami korzystają z tej samej kamery.
+Ekran błędu 404, ładowanie i tryb offline zachowują swoje odrębne stany.
+
+### Wykonanie i ograniczenia
+
+- `lib/kino/pokoje.ts` wiąże trasę z teksturą i akcentem. `components/kino/Pokoj.tsx`
+  oraz `Plan.tsx` zapewniają przycisk i okno dialogowe. Układ określa `app/biuro.css`.
+- `lib/kino/kamera.ts` korzysta z zegara `Scena.tsx`. Przy pełnym ruchu
+  następuje oddalenie, przelot po planie i zbliżenie. Przy wolnej odpowiedzi serwera
+  kamera czeka na planie. Nie ma dodatkowego oczekiwania przed wysłaniem żądania.
+- `lib/kino/wnetrza.ts` renderuje podłogę, ścianę i trzy ruchome postacie
+  na pokój w WebGL2. Trzy arkusze WebP powstały w ImageGen. Wyposażenie jest
+  częścią tekstur. Roboty mają geometrię 3D, ruch kończyn, obrót głowy, mruganie,
+  cienie i połysk. Shadery animują ekrany i oświetlenie. Postacie i monitory są
+  ilustracją. Źródłem wyników pozostaje API. Osobne pięć stanowisk przy analizie
+  nadal objaśnia konkretne modele.
+- Płótno przenosi się między nagłówkiem, planem i przelotem. W oddaleniu używa
+  uproszczonej geometrii. Poza widocznym obszarem rysowanie pokoju ustaje.
+  Tryb spokojny pozostawia nieruchomy kadr. Bez WebGL2 zostają wnętrza i sterowanie.
+  Nie dodano bibliotek. Łączna wielkość `public/kino` wynosi 1 006 114 bajtów.
+- W Sygnałach pełne objaśnienia kontraktów, carry i treningu są w elementach
+  `details`. Widoczne są statusy i ostrzeżenia. Po osiągnięciu dotychczasowego
+  minimum próby liczba rozliczeń, trafność i wynik są w trzech polach.
+- Testy przejść są w `e2e/biuro.spec.ts`. Film demonstracyjny powstał przez
+  renderowanie klatek zegarem nagraniowym aplikacji. Nie mierzy wydajności urządzenia.
+
+## Jak zobaczyć pozostałe animacje
 
 1. Otwórz stronę główną. Intro z logo można pominąć. Adres `/?intro=0` otwiera bezpośrednio falę.
 2. W trybie pełnego ruchu po zakończeniu intro nagłówek, opis i przyciski wchodzą w odstępach 255 ms.
@@ -54,13 +107,13 @@ służą do odnalezienia wyników modeli przy konkretnym aktywie.
 ## Układ po przeglądzie z właścicielem
 
 Pierwsza wersja z c62fade4 zachowała poziomy układ nawigacji i centralne hasło.
-Właściciel poprosił o głębszą zmianę kompozycji. Poniżej opisano układ po dodaniu scen 3D w trzeciej wersji.
+Właściciel poprosił o głębszą zmianę kompozycji. Poniżej opisano układ po dodaniu planu biura.
 
 | Obszar                               | Układ na dużym ekranie                                                                               | Układ dotykowy                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Start                                | Wyśrodkowany nagłówek, lot nad falą punktów, notowania i biuro                                       | Niższa fala, dwa notowania, powtórka i wybór modelu dotykiem             |
+| Start                                | Hasło po lewej, centrala po prawej, interaktywna fala i notowania                                    | Niższa fala, dwa notowania, powtórka i wybór modelu dotykiem             |
 | Aplikacja                            | Boczna nawigacja, wyszukiwarka i konto w górnym pasku                                                | Cztery skróty przy dolnej krawędzi, pozostałe widoki i ustawienia w Menu |
-| Rynek                                | Podsumowanie obok klikalnej mapy, pięć kolumn zmian cen                                              | Cztery kolumny pod podsumowaniem, krótszy kadr panoramy                  |
+| Rynek                                | Podsumowanie obok sali notowań, pod nim mapa zmian cen                                               | Cztery kolumny pod podsumowaniem, krótszy kadr panoramy                  |
 | Aktywo                               | Skróty do rozdziałów i pięć połączonych stanowisk przy wynikach modeli                               | Stanowiska w dwóch kolumnach z linkami do kart                           |
 | Laboratorium                         | Od 1250 px wykres i ustawienia obok siebie do otrzymania wyniku                                      | Najpierw wykres, potem pełna szerokość dla parametrów i wyniku           |
 | Sygnały, metody, Mózg AI, prywatność | Spis z prawej od 1250 px. Instrukcje carry i kontraktów mają numerowane kroki. Ryzyko ma osobny blok | Skróty przed treścią, pionowe karty z etykietami tabel                   |
@@ -153,15 +206,32 @@ Sprawdzenie stanów z danymi testowymi nie obejmuje operacji na kontach produkcy
 
 ## Zrzuty i kontrola jakości
 
-Dane na zrzutach pochodzą z atrapy API w repo. Start, biuro i zbliżenia pokazano z ruchem włączonym. Pozostałe kadry wykonano przy ograniczeniu ruchu. Liczby są testowe.
+Dane na zrzutach pochodzą z atrapy API w repo. Start, plan biura, rynek i alerty pokazano przy ograniczeniu ruchu. Stanowiska agentów i zbliżenie na ryzyko pochodzą z trzeciej wersji z włączonym ruchem. Liczby są testowe.
 
 | Fragment            | Chromium 1440 × 900                                        | Chromium 390 × 844                                       |
 | ------------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
 | Start               | [Komputer](../../praca/gui/codex-redesign/start-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/start-390.jpg)  |
+| Plan biura          | [Komputer](../../praca/gui/codex-redesign/plan-1440.jpg)   | [Telefon](../../praca/gui/codex-redesign/plan-390.jpg)   |
 | Rynek               | [Komputer](../../praca/gui/codex-redesign/rynek-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/rynek-390.jpg)  |
 | Skrzynka alertów    | [Komputer](../../praca/gui/codex-redesign/alerty-1440.jpg) | [Telefon](../../praca/gui/codex-redesign/alerty-390.jpg) |
 | Stanowiska agentów  | [Komputer](../../praca/gui/codex-redesign/agenci-1440.jpg) | [Telefon](../../praca/gui/codex-redesign/agenci-390.jpg) |
 | Zbliżenie na ryzyko | [Komputer](../../praca/gui/codex-redesign/model-1440.jpg)  | [Telefon](../../praca/gui/codex-redesign/model-390.jpg)  |
+
+### Kontrole czwartej wersji
+
+- Kompilacja produkcyjna, TypeScript i Biome przeszły. Vitest zaliczył 749 testów i pominął dwa.
+- W Chromium sprawdzono 12 adresów przy 1440 × 900 i 390 × 844. W 24 kadrach
+  szerokość dokumentu mieściła się w oknie. Podczas zapisu nie wystąpiły wyjątki strony.
+- Na macOS przeszły 43 wybrane testy Chromium, w tym sprawdzenia dostępności,
+  nawigacji, wyłączenia animacji, działania bez WebGL oraz budżetu zasobów.
+  Na Linuksie przeszło 28 testów Chromium, w tym ponowna kontrola 12 wzorców
+  po ich odświeżeniu. Zestawy częściowo się pokrywają.
+- W WebKit na Linuksie dotknięcie planu w Rynku, wybór Mózgu AI i przeniesienie
+  fokusu na nagłówek zadziałały przy obu szerokościach. W tym teście nie było
+  aktywnego płótna 3D. Przelot WebGL2 sprawdzono w Chromium.
+- Porównanie słów ze statycznych tekstów JSX i literałów w 12 plikach stron z 510cb2d9
+  nie wykazało ubytków. Pominięto importy i atrybuty. Test nie ocenia kolejności
+  słów ani treści zależnych od odpowiedzi API.
 
 ### Kontrole trzeciej wersji
 
@@ -241,6 +311,7 @@ portów testowych, z katalogu głównego projektu można wykonać poniższe pole
 Zestawy Playwright uruchamiać kolejno. Wzorce wymagają Linuksa.
 
 ```sh
+pnpm -C apps/web exec playwright test e2e/biuro.spec.ts
 pnpm -C apps/web typecheck
 pnpm -C apps/web test
 pnpm -C apps/web exec playwright test e2e/kino-telefon.spec.ts e2e/dostepnosc.spec.ts
@@ -257,6 +328,7 @@ pnpm -C apps/web exec playwright test e2e/wizualne.spec.ts
 Gałąź `codex/E12d-redesign` jest niezależna od PR #414. Na czas pracy użyto
 oddzielnego worktree, innych portów na Macu oraz kontenerów z kopiami frontendu.
 Nie zmieniono backendu, kontraktów, migracji ani konfiguracji wdrożenia.
+Próbne scalenie 1913a626 z main 8a7440cb przebiegło bez konfliktów.
 Przed połączeniem z [PR #491](https://github.com/MiloszPiekarski/crypto_inteligence_app/pull/491)
 trzeba uzgodnić 11 wspólnych wzorców PNG. Próba scalenia z b22f4741 po uzgodnieniu
 kolejności tras testowych nie wykazała konfliktów w kodzie. Po wejściu jednej z gałęzi do main druga wymaga
