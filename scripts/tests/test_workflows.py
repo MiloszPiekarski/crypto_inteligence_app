@@ -1567,7 +1567,7 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
     assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
 
 
-@pytest.mark.parametrize("name", ["brain-study.yml", "brain-frozen.yml"])
+@pytest.mark.parametrize("name", ["brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"])
 def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     """Badanie M3 (krok M3 c) i jedna próba na zamrożonym okresie (dowód G20c): ten sam
     kontener co lab-report, polecenie brain study, pipefail (błąd ssh nie znika za `tee`)."""
@@ -1593,11 +1593,14 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     assert "${{" not in runs
     assert steps[-1].get("if") == "always()"
     assert ("--frozen" in runs) == (name == "brain-frozen.yml")
+    assert ("--entry limit" in runs) == (name == "brain-study-limit.yml")  # M61
     for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
         assert forbidden not in text
 
 
-@pytest.mark.parametrize("name", ["lab-report.yml", "brain-study.yml", "brain-frozen.yml"])
+@pytest.mark.parametrize(
+    "name", ["lab-report.yml", "brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"]
+)
 def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
     """Recenzja G20c (Ś10, P1): jeden przebieg naraz pisze do rejestru prób (wspólna grupa,
     plus `flock` w rejestrze), a raport trafia do artefaktu także przy błędzie."""
