@@ -88,6 +88,29 @@ def chosen_periods(decided: IntArray, chosen: npt.NDArray[np.bool_]) -> int:
     return int(np.unique((decided[chosen] - t0) // (BLOCK_DAYS * DAY_MS)).size)
 
 
+DEPENDENCE_DAYS = (21, 63)  # okresy współczynnika wariancji (M63, diagnostyka)
+
+
+def variance_ratio(decided: IntArray, y: FloatArray, days: int) -> float | None:
+    """Współczynnik wariancji średniej (M63): wariancja sum okresów `days` dni wokół średniej
+    względem wariancji przy niezależnych epizodach, Σ_k (S_k − m·C_k)² / Σ_i (y_i − m)².
+    Około 1: brak zależności w czasie; > 1: wyniki w tym samym okresie są skorelowane (wspólny
+    reżim), więc niezależny bootstrap krótkich bloków zaniża odchylenie średniej. None przy
+    mniej niż 10 okresach z epizodami albo stałych wynikach."""
+    if len(y) < 2:  # noqa: PLR2004
+        return None
+    period = (decided - int(decided.min())) // (days * DAY_MS)
+    counts = np.bincount(period).astype(float)
+    sums = np.bincount(period, weights=y)
+    if int((counts > 0).sum()) < 10:  # noqa: PLR2004
+        return None
+    m = float(y.mean())
+    den = float(((y - m) ** 2).sum())
+    if den <= 0:
+        return None
+    return float(((sums - m * counts) ** 2).sum()) / den
+
+
 def _year(ms: int) -> int:
     return datetime.fromtimestamp(ms / 1000, tz=UTC).year
 
@@ -304,6 +327,11 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
         **out,
         "status": "ok",
         "block": round(block, 2),
+        # zależność w czasie z okna treningu (bez zaglądania w dowód), M63
+        "dependence": {
+            f"vr_{d}": _round_or_none(variance_ratio(dec[w.train], y[w.train], d))
+            for d in DEPENDENCE_DAYS
+        },
         **({"ml_periods": ml_periods} if ml_periods is not None else {}),
         "coverage_80": round(float(np.mean(hits)), 4),
         # podzbiory z decyzją Holma w obrębie tej rodziny i pary; `cli` liczy jeden Holm
@@ -314,6 +342,10 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
         "years": _rounded(by_year),
         "regimes": _rounded(by_regime),
     }
+
+
+def _round_or_none(v: float | None) -> float | None:
+    return None if v is None else round(v, 3)
 
 
 def regime_labels(train_rv: FloatArray, proof_rv: FloatArray) -> npt.NDArray[np.str_]:

@@ -127,8 +127,14 @@ Próg kosztu (M57) z kosztem wejścia maker, odrzucone:
 
 1. **M63, wnioskowanie odporne na dryf reżimu** (przed kandydatem i próbą `--frozen`): test
    szumu z dryfem reżimu (w ∈ {0,02, 0,05}, korelacja 21 dni) jako warunek, estymator, który
-   go spełnia przy rozsądnej mocy (np. średnie okresów kalendarzowych z rozkładem t, HAC na
-   sumach dziennych albo dłuższe bloki), symulacja i niezależna recenzja.
+   go spełnia przy rozsądnej mocy, symulacja i niezależna recenzja. Wstępna symulacja (okno
+   500 dni, 48 epizodów dziennie, 1000 przebiegów, odsetek p ≤ 0,005 bez przewagi) pokazuje
+   kompromis: średnie okresów 21 dni z rozkładem t 5,9–6,2%, 42 dni 2,0–2,8%, 63 dni 1,0–1,7%;
+   Newey–West na sumach dziennych z oknem 63 dni 1,3–1,9%, z oknem 126 dni 0,1–0,4% (rozmiar
+   trzyma, ale przy ok. 3 stopniach swobody moc jest bliska zera). Wybór zależy od tego, jak
+   silna jest zależność w prawdziwych wynikach, więc najpierw pomiar: od tego PR raport
+   `brain-study` podaje dla każdej rodziny współczynnik wariancji średniej okresów 21 i 63 dni
+   z okna treningu (`variance_ratio`, ok. 1 = brak wspólnego reżimu).
 2. **Okno dowodu w próbie `--frozen` (uwaga P2-b recenzji):** zamrożony okres ma ok. 182 dni,
    czyli ok. 8,6 okresu 21 dni < `MIN_BLOCKS` = 20, więc obecnie żaden podzbiór nie może tam
    być „dość danych” i jedyna próba zawsze kończyłaby się „nie”. Decyzja razem z M63, przed

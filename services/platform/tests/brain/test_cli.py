@@ -282,3 +282,18 @@ def test_limit_entry_is_a_separate_trial_family_with_maker_cost_floor(tmp_path: 
     run(tmp_path, "--families", "breakout", "--pooled", "--entry", "limit", "--bar-minutes", "60")
     entries = TrialRegistry(tmp_path / "r.jsonl").entries()
     assert [e["family"] for e in entries] == ["m3-breakout-limit", "m3-breakout-1h-limit"]
+
+
+def test_dependence_lines_render_pooled_families() -> None:
+    report = {
+        "pooled": {
+            "families": {
+                "breakout": {"dependence": {"vr_21": 1.234, "vr_63": None}},
+                "carry": {"status": "za mało epizodów w oknach"},
+            }
+        }
+    }
+    text = "\n".join(cli.dependence_lines(report))
+    assert "| breakout | 1.23 | — |" in text
+    assert "carry" not in text
+    assert cli.dependence_lines({"pairs": {}}) == []

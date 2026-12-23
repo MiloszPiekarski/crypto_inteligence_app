@@ -23,6 +23,7 @@ from goatcash.brain.api import (
     pool_episodes,
     regime_labels,
     study_family,
+    variance_ratio,
 )
 from goatcash.features.api import MINUTE_FEATURES
 
@@ -232,3 +233,27 @@ def test_chosen_periods_counts_distinct_21_day_periods() -> None:
     assert chosen_periods(decided, chosen) == 3
     assert chosen_periods(decided, np.zeros(8, dtype=bool)) == 0
     assert chosen_periods(decided[:0], chosen[:0]) == 0
+
+
+def test_variance_ratio_matches_hand_example_and_detects_regime() -> None:
+    day = 86_400_000
+    # dwa okresy 21 dni: [1, 3] i [2, 2, 5]; m = 13/5 = 2,6
+    decided = np.array([0, 5, 21, 30, 40], dtype=np.int64) * day + T0
+    y = np.array([1.0, 3.0, 2.0, 2.0, 5.0])
+    num = (4.0 - 2.6 * 2) ** 2 + (9.0 - 2.6 * 3) ** 2
+    den = float(((y - 2.6) ** 2).sum())
+    assert variance_ratio(decided[:5], y, 21) is None  # < 10 okresów: brak oceny
+    many = np.concatenate([decided + k * 42 * day for k in range(5)])
+    ys = np.tile(y, 5)
+    assert variance_ratio(many, ys, 21) == pytest.approx(5 * num / (5 * den), rel=1e-12)
+    rng = np.random.default_rng(1)
+    days = np.sort(rng.integers(0, 600, size=20_000)).astype(np.int64)
+    iid = rng.normal(size=days.size)
+    vr_iid = variance_ratio(days * day + T0, iid, 21)
+    assert vr_iid is not None
+    assert 0.6 < vr_iid < 1.5
+    regime = np.repeat(rng.normal(size=600 // 21 + 1), 21)[days] * 0.3 + iid
+    vr_regime = variance_ratio(days * day + T0, regime, 21)
+    assert vr_regime is not None
+    assert vr_regime > 5
+    assert variance_ratio(days * day + T0, np.ones(days.size), 21) is None

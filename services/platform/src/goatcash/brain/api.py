@@ -68,6 +68,7 @@ from goatcash.brain._impl.study import (
     pool_episodes,
     regime_labels,
     study_family,
+    variance_ratio,
 )
 from goatcash.brain._impl.windows import Windows, three_windows
 
@@ -135,4 +136,5 @@ __all__ = [
     "study_from_args",
     "subset_stat",
     "three_windows",
+    "variance_ratio",
 ]
