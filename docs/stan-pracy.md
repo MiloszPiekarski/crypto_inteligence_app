@@ -15,9 +15,10 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
 
 - **Znalezione:** M4 (strażnik ryzyka) stoi w pętli: `E21a` → G20c → próba na zamrożonym
   okresie → M56 wymaga kandydata z przewagą, którego nie ma.
-- **Czeka na właściciela:** D1 (M4 bez czekania na G20c) i D2 (biurko papierowe w trybie
-  cienia), ADR-0014.
-- **Bez zgód można robić:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
+- **Zgoda właściciela 23.12.2026 („Zaczynaj oba”):** D1 (M4 bez czekania na G20c, `E21a`
+  przejściowo [G19a]) i D2 (biurko papierowe w trybie cienia po M4), ADR-0014. Karty A i B
+  nadal tylko z dowodem G20c (`PROVEN_FAMILIES` puste). **Następne:** BA1, strażnik ryzyka.
+- **Równolegle:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
   laboratorium (BA5).
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
@@ -276,7 +277,7 @@ jest zgoda ode mnie”. Etykiety `E20b` (M2, laboratorium) i `E20c` (M3, modele)
 przejściowy [G19a] w obu mapach `gates/requirements.yaml`; wracają do [G20a] i [G20b] po
 dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal tylko z jego
 bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
-wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
+wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B dalej wymagają G20c (od 23.12.2026 sam start `E21a` nie: ADR-0014). Odnośniki do M51:
 roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
 Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione), PR #434.
 

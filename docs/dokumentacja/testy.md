@@ -348,7 +348,7 @@ decyzją zapisaną w roadmapie, nigdy po wyniku na zamrożonym okresie.
 ### Testy kroków biurka AI (BA3, BA4, BA5, BA7; ADR-0014)
 
 Kroki BA nie mają własnych bramek. Ich testy dochodzą do bramki kroku, do którego należą (plan
-i status: [`../mozg-ai/biurko-ai.md`](../mozg-ai/biurko-ai.md)); start BA4 wymaga zgody D2.
+i status: [`../mozg-ai/biurko-ai.md`](../mozg-ai/biurko-ai.md)); start BA4 przed dowodem przewagi: zgoda D2 z 23.12.2026.
 
 | Krok                       | Co sprawdzamy                                                                              | Wynik poprawny                                                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

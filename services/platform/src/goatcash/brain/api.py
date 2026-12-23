@@ -48,6 +48,7 @@ from goatcash.brain._impl.labels import (
     label_r,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
+from goatcash.brain._impl.proven import PROVEN_FAMILIES
 from goatcash.brain._impl.scanners import (
     FAMILIES,
     HOURLY,
@@ -83,6 +84,7 @@ __all__ = [
     "LEVELS",
     "MIN_BLOCKS",
     "MIN_N",
+    "PROVEN_FAMILIES",
     "AdaptiveConformal",
     "Assessment",
     "Candidate",

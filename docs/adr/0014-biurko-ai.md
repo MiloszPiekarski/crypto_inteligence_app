@@ -1,7 +1,8 @@
 # ADR-0014: Biurko AI: strażnik i mózg na żywo przed dowodem przewagi
 
-- **Status:** PROPOZYCJA (23.12.2026). D1 i D2 czekają na „tak” właściciela; do tego czasu
-  obowiązuje ADR-0012 bez zmian (M4 po G20c, tryb Paper po części ekonomicznej G20c).
+- **Status:** przyjęta 23.12.2026. Właściciel, pytany o D1 i D2 („Czy zaczynam strażnika ryzyka
+  i biurko na wirtualnych pieniądzach, zanim mamy dowód przewagi?”): „Zaczynaj oba”. Zmienia
+  ADR-0012 tylko w kolejności startu M4 i w trybie cienia; reszta ADR-0012 bez zmian.
 - **Data:** 2026-12-23
 - **Etap:** E21 (M4–M6), pośrednio E20b, E20c i E14
 - **Źródło:** prośba właściciela z 23.12.2026 ze zdjęciami; opis, mapa i plan BA0–BA9:
@@ -25,9 +26,9 @@ Większość części jest w specyfikacji Mózgu AI, ale dwa zapisy zatrzymują 
 
 Polecenie właściciela z 20.12.2026 („nie czekamy aż jakieś bramki się zrobią”) zapisano jako
 wyjątek tylko dla M2 i M3 (M51), a M4 świadomie zostawiono za G20c. Rozszerzenie wyjątku jest
-osłabieniem kontroli bramek, więc asystent nie wprowadza go sam, tylko pyta.
+osłabieniem kontroli bramek, więc asystent nie wprowadził go sam, tylko zapytał właściciela.
 
-## Decyzje do zgody właściciela
+## Decyzje właściciela (zgoda 23.12.2026)
 
 | Nr  | Decyzja                                                                                                                                                   | Rekomendacja asystenta                                                                         | Co się nie zmienia                                                                                                           |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -50,18 +51,21 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
 - **BA-4:** wyników ze zdjęć nie zapisujemy jako celów. Cele to tabela „Oczekiwany wynik”
   ze specyfikacji.
 
+- **BA-5:** kolejność bramek przestaje sama chronić przed kartą A/B bez dowodu, więc robi to
+  kod: `PROVEN_FAMILIES` w `goatcash.brain` jest puste, dopóki nie ma `G20c.passed.json` (test),
+  a silnik decyzji daje klasę A albo B tylko rodzinie z tej listy.
+- **BA-6:** kod BA4 idzie pod etykietą `E21a` (D2). Wpisy `E21b`, `E21c` i `E14a–c` zostają pełne.
+
 ## Skutki
 
-- Bez zgody: praca idzie dalej tylko tam, gdzie wolno (koszty ×2 w laboratorium, krytyk na
-  wynikach laboratorium, M63), a strażnik i mózg na żywo czekają na kandydata z przewagą.
-- Ze zgodą: pierwszy PR zmienia wpis bramki (niezależny recenzent, symulacja `gate_guard` dla
-  otwartych PR-ów), drugi to strażnik (BA1).
+- Pierwszy PR zmienia wpis bramki (niezależny recenzent, symulacja `gate_guard` dla otwartych
+  PR-ów), drugi to strażnik (BA1).
 - Ryzyko D2: ktoś weźmie wynik wirtualny za obietnicę. Ogranicza je podpis przy każdej
   liczbie i brak sygnałów z trybu cienia.
 
 ## Rozważone warianty
 
-- **Czekać na przewagę (stan obecny):** najostrożniej dla kart, ale strażnik i pętla mogą nie
+- **Czekać na przewagę (stan do 23.12.2026):** najostrożniej dla kart, ale strażnik i pętla mogą nie
   powstać nigdy (ten sam powód co M16).
 - **Uruchomić `brain-frozen` tylko po to, żeby zaliczyć G20c:** odrzucone, spala jedyną próbę
   na zamrożonych danych (M55, M56).
