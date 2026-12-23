@@ -153,3 +153,123 @@ def test_threshold_with_preposition_after_has_no_direction_doubt() -> None:
         exit_below_pct=45,
     )  # fmt: skip
     assert problems(d, sentence) == []
+
+
+# --- recenzja #293/#295 (docs/recenzje/E10-generator-role.md): etykiety, progi EN, liczby
+# bez roli, „obce” słowo przed liczbą, przeczenie i zaimek za przyimkiem
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        # etykieta z „:” i nowa linia: fraza należy do następnej liczby (ustalenie 1)
+        ("Buy and hold ETH. Fee: 0.1% slippage: 0.05%", [("0.1%", None), ("0.05%", None)]),
+        ("Stop loss: 3% take profit: 6%", [("3%", None), ("6%", None)]),
+        ("SL: 3% TP: 6%", [("3%", None), ("6%", None)]),
+        ("Stop loss\n3%\nTake profit\n6%", [("3%", None), ("6%", None)]),
+        # próg EN z własnym kierunkiem nie bierze słowa kosztu (ustalenie 2)
+        (
+            "Threshold on ETH: enter above 60% and exit below 45% fee 0.1%",
+            [("60%", None), ("45%", None), ("0.1%", "fee")],
+        ),
+        # bez liczby za słowem kosztu: kierunek progu i tak chroni 45% (ustalenie 2)
+        (
+            "Threshold on ETH: enter above 60% and exit below 45% fees included",
+            [("60%", None), ("45%", None)],
+        ),
+        # liczba bez roli przed frazą następnej liczby (ustalenie 3)
+        (
+            "EMA 9/21 on BTC, risk 2% take profit 6%",
+            [("9", "ema"), ("21", "ema"), ("2%", None), ("6%", "take")],
+        ),
+        ("ryzyko 2% stop loss 1%", [("2%", None), ("1%", "stop")]),
+        ("max drawdown 10% stop loss 3%", [("10%", None), ("3%", "stop")]),
+        # „obce” słowo przed liczbą i brak słowa za nią: bez roli (ustalenie 4)
+        (
+            "Threshold on ETH enter above 60% with a 0.1% fee and exit below 45%",
+            [("60%", None), ("0.1%", "fee"), ("45%", None)],
+        ),
+        # lista bez spójnika ze słowami za liczbami dalej działa
+        ("3% stop loss 6% take profit", [("3%", "stop"), ("6%", "take")]),
+        ("3% stop-loss and 6% take profit", [("3%", "stop"), ("6%", "take")]),
+        # bez odstępu „3%stop” to nie fraza za liczbą
+        ("3%stop loss", [("3%", None)]),
+    ],
+)
+def test_review_role_cases(sentence: str, expected: list[tuple[str, str | None]]) -> None:
+    assert roles(sentence) == expected
+
+
+@pytest.mark.parametrize(
+    ("sentence", "d"),
+    [
+        (
+            "Kup i trzymaj ETH. Prowizja: 0,1% poślizg: 0,05%",
+            draft("buy_and_hold", asset="ETH", asset_text="ETH", taker_fee_pct=0.1,
+                  slippage_pct=0.05),
+        ),
+        (
+            "Threshold on ETH: enter above 60% and exit below 45% fee 0.1%",
+            draft("assessment_threshold", asset="ETH", asset_text="ETH", enter_above_pct=60,
+                  exit_below_pct=45, taker_fee_pct=0.1),
+        ),
+        (
+            "EMA 9/21 on BTC, risk 2% take profit 6%",
+            draft("ema_cross", asset="BTC", asset_text="BTC", ema_fast=9, ema_slow=21,
+                  take_profit_pct=6),
+        ),
+        (
+            "Threshold on ETH enter above 60% with a 0.1% fee and exit below 45%",
+            draft("assessment_threshold", asset="ETH", asset_text="ETH", enter_above_pct=60,
+                  exit_below_pct=45, taker_fee_pct=0.1),
+        ),
+    ],
+)  # fmt: skip
+def test_review_drafts_pass(sentence: str, d: dict[str, Any]) -> None:
+    """Poprawne szkice zdań z ustaleń 1–4 przechodzą (przed poprawką: naruszenie)."""
+    assert violations(d, sentence) == []
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        ("nie wchodź przy 60% lub powyżej", [("60%", None)]),  # przeczenie (ustalenie 5)
+        ("don't enter at 60% or above", [("60%", None)]),
+        (  # zaimek za przyimkiem (ustalenie 6)
+            "enter at 60% and below that exit at 45%",
+            [("60%", "enter"), ("45%", "exit")],
+        ),
+        (  # spójnik „and” zużywa przyimek (ustalenie 7, M12)
+            "enter at 60% and above and exit at 45%",
+            [("60%", "enter"), ("45%", None)],
+        ),
+    ],
+)
+def test_review_direction_cases(sentence: str, expected: list[tuple[str, str | None]]) -> None:
+    assert directions(sentence) == expected
+
+
+_SWAP = {"stop": "take", "take": "stop", "fee": "slip", "slip": "fee"}
+_FIELD = {"stop": "stop_loss_pct", "take": "take_profit_pct", "fee": "taker_fee_pct",
+          "slip": "slippage_pct"}  # fmt: skip
+
+
+@given(
+    st.sampled_from([("stop", "take"), ("fee", "slip")]),
+    st.tuples(st.integers(1, 9), st.integers(11, 19)),
+    st.sampled_from(["before", "after", "mixed"]),
+)
+def test_swapped_pair_is_always_a_violation(
+    pair: tuple[str, str], values: tuple[int, int], order: str
+) -> None:
+    """Każdy szyk (słowa przed liczbami, za nimi albo mieszany): szkic z zamienionymi
+    wartościami pary ma naruszenie, a poprawny go nie ma."""
+    (a, b), (x, y) = pair, values
+    first = f"{_ROLE_WORD[a]} {x}%" if order != "after" else f"{x}% {_ROLE_WORD[a]}"
+    second = f"{y}% {_ROLE_WORD[b]}" if order != "before" else f"{_ROLE_WORD[b]} {y}%"
+    sentence = f"EMA 12/26 on BTC, {first} and {second}"
+    base = {"asset": "BTC", "asset_text": "BTC", "ema_fast": 12, "ema_slow": 26}
+    good = draft("ema_cross", **base, **{_FIELD[a]: x, _FIELD[b]: y})
+    swapped = draft("ema_cross", **base, **{_FIELD[a]: y, _FIELD[b]: x})
+    assert violations(good, sentence) == []
+    assert violations(swapped, sentence)
