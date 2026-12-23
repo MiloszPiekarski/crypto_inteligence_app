@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { preload } from "react-dom";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
@@ -281,6 +282,9 @@ export default async function StronaGlowna({
   searchParams: Promise<{ intro?: string | string[]; rynki?: string | string[] }>;
 }) {
   const { intro, rynki } = await searchParams;
+  // tło strony głównej jest elementem LCP (Lighthouse, E12-10): przeglądarka pobiera je od razu
+  // z HTML, a nie dopiero po wczytaniu CSS sceny
+  preload("/kino/start.webp", { as: "image", fetchPriority: "high" });
   const teraz = new Date();
   const strefa = await strefaZadania();
   const [przeglad, sygnaly, dziennik] = await Promise.all([

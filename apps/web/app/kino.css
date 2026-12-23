@@ -1148,6 +1148,12 @@ body:has(> main .kino) > .baner-porady {
     flex-wrap: wrap;
     gap: 10px 12px;
   }
+  /* logo w pierwszym rzędzie, czas danych i konto zawsze w drugim: czas z „Dane do —”
+     (przed hydratacją) na „Dane do 21.12.2026, 10:00 GMT-8” zmieniał rząd i przesuwał całą
+     treść o 46 px (CLS 0,13–0,19 w Lighthouse na telefonie, E12-10) */
+  .kino-marka {
+    flex: 1 1 100%;
+  }
   .kino-czas {
     order: 1;
     margin-left: auto;

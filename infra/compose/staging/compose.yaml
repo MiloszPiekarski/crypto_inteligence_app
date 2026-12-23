@@ -546,6 +546,8 @@ networks:
   ai-egress: {}
   # E19c (ADR-0011): wyjście workera do api.telegram.org (nakładka compose.telegram.yaml)
   telegram-egress: {}
+  # E13 (rozmowa 08): wyjście workera do Telegrama, Resend i usług push (nakładka compose.alerts.yaml)
+  alerts-egress: {}
   # E20a (decyzja M30): wyjście procesu stream do WebSocketów giełd, bez innych usług w sieci
   stream-egress: {}
   # E20a (decyzja M38): kompaktacja archiwum bez żadnego wyjścia i bez innych usług w sieci

@@ -37,8 +37,12 @@ test("animacje wejścia najwyżej 1,5 s, w pętli tylko koza reżimu i szkielet 
   for (const adres of STRONY) {
     await page.goto(adres);
     kropkiLiny += await page.locator(".lina__kropka").count();
+    // od razu po wejściu (jednorazowe animacje wejścia jeszcze trwają) i po `networkidle`:
+    // ECharts i tła innych zakładek wczytują się po pierwszym malowaniu (E12-10), więc
+    // `networkidle` przychodzi, gdy animacje wejścia już się skończyły
+    const zaraz = await animacje(page);
     await page.waitForLoadState("networkidle");
-    for (const a of await animacje(page)) {
+    for (const a of [...zaraz, ...(await animacje(page))]) {
       widziane.add(a.nazwa);
       if (a.koniec === null) {
         expect(a.klasa, `animacja w pętli ${a.nazwa} na ${adres}`).toMatch(W_PETLI);
