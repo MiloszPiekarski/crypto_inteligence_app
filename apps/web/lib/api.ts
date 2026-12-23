@@ -162,12 +162,16 @@ async function zLimitem<T>(ms: number, za: Blad, f: (s: AbortSignal) => Promise<
   return !wynik.ok && limit.aborted ? { ok: false as const, blad: za } : wynik;
 }
 
-export function zapytajRynek(pytanie: string, konto: { token: string; ip: string | null }) {
+export function zapytajRynek(
+  pytanie: string,
+  konto: { token: string; ip: string | null },
+  kontekst: string | null = null,
+) {
   return zLimitem(LIMIT_AI_MS, AI_ZA_DLUGO, (signal) =>
     wywolaj(() =>
       klient().POST("/v1/chat", {
         ...bezCache,
-        body: { question: pytanie },
+        body: kontekst === null ? { question: pytanie } : { question: pytanie, context: kontekst },
         headers: naglowkiKonta(konto),
         signal,
       }),
