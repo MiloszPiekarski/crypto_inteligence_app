@@ -2912,6 +2912,18 @@
             "title": "Answer",
             "type": "string"
           },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "token pamięci rozmowy do odesłania z następnym pytaniem (ostatnie 3 tury, ważny 30 min); null: pamięć rozmów wyłączona",
+            "title": "Context"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -3009,8 +3021,22 @@
       },
       "ChatQuestion": {
         "additionalProperties": false,
-        "description": "Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).",
+        "description": "Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane,\npoprzednie tury wraca klient w podpisanym tokenie `context`).",
         "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "maxLength": 1900,
+                "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. Podpisany przez serwer, ważny 30 min, tylko dla tego konta; serwer go nie zapisuje",
+            "title": "Context"
+          },
           "question": {
             "description": "pytanie po polsku",
             "maxLength": 500,
