@@ -104,6 +104,7 @@ def test_optional_section_removed_from_sops_removes_env_file(
         "google": {"GOOGLE_CLIENT_ID": "x"},
         "llm": {"ANTHROPIC_API_KEY": "k"},
         "mail": {"RESEND_API_KEY": "k", "GOATCASH_MAIL_FROM": "k"},
+        "alerts": {"GOATCASH_ALERTS_ENABLED": "1"},
     }
     mod = load(tmp_path, with_optional, monkeypatch)
     assert mod.main() == 0
@@ -111,6 +112,7 @@ def test_optional_section_removed_from_sops_removes_env_file(
     assert (env / "google.env").exists()
     assert (env / "llm.env").exists()
     assert (env / "mail.env").exists()
+    assert (env / "alerts.env").exists()
     (env / "worker-db.env").write_text("PGPASSWORD=ab\n")  # plik deploy.sh, nie z SOPS
     out = subprocess.CompletedProcess[str](args=[], returncode=0, stdout=json.dumps(SECRETS))
 
@@ -123,8 +125,9 @@ def test_optional_section_removed_from_sops_removes_env_file(
     assert not (env / "google.env").exists()
     assert not (env / "llm.env").exists()
     assert not (env / "mail.env").exists()
+    assert not (env / "alerts.env").exists()
     assert (env / "worker-db.env").exists()
     assert (env / "postgres.env").exists()
     printed = capsys.readouterr().out
-    assert "usunięto (brak sekcji w SOPS) env/google.env, env/llm.env, env/mail.env" in printed
+    assert "usunięto (brak sekcji w SOPS) env/google.env, env/llm.env, env/mail.env, env/alerts.env" in printed
     assert "x" not in printed.replace("env", "")  # bez wartości w wyjściu
