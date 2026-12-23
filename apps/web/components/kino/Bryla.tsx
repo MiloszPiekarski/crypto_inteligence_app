@@ -1,5 +1,6 @@
 // Ryciny identyfikujące obszary aplikacji. To dekoracje, bez osi i danych rynkowych.
 const ksztalty = {
+  alerty: [68, 43, 3, 80],
   brak: [62, 35, 7, 200],
   aktywa: [68, 37, 3, 110],
   laboratorium: [55, 34, 2, 180],

@@ -7,6 +7,7 @@ import {
   SekcjaSkrzynka,
   SekcjaUstawienia,
 } from "@/components/AlertyPanel";
+import { Bryla } from "@/components/kino/Bryla";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { kursorSkrzynki, tokenWypisania } from "@/lib/alerty";
 import { logowanieDostepne } from "@/lib/auth";
@@ -50,8 +51,9 @@ export default async function Alerty({ searchParams }: Props) {
     : "skrzynka";
 
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="alerty" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Bryla typ="alerty" />
         <p className="kino-kicker">Powiadomienia · Konto</p>
         <h1 className="kino-h1" id="tytul-alertow">
           Alerty

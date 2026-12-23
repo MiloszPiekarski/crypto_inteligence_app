@@ -1413,6 +1413,10 @@ body:has(> main .kino) > .baner-porady {
     padding-top: 18px;
     border-top: 1px solid var(--linia);
   }
+  .kino:has(.kino-start) :is(.kino-marka, .kino-przycisk, .kino-szukaj) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   .kino:has(.kino-start) .kino-naglowek {
     flex-wrap: nowrap;
     gap: clamp(10px, 1.35vw, 26px);
@@ -1463,7 +1467,7 @@ body:has(> main .kino) > .baner-porady {
     scroll-margin-top: 112px;
   }
 }
-@media (min-width: 861px) and (max-width: 1279px) {
+@media (min-width: 861px) and (max-width: 1380px) {
   .kino:has(.kino-start) .kino-naglowek {
     flex-wrap: wrap;
     gap: 8px 14px;
@@ -2269,12 +2273,15 @@ body:has(> main .kino) > .baner-porady {
 .kino [data-testid="lista-newsow"] > li .drugorzedny {
   color: #e0ccfc;
 }
-.kino [data-stan="zalogowany"] [aria-label="Sekcje konta"] {
+.kino [data-stan="zalogowany"] :is([aria-label="Sekcje konta"], [aria-label="Sekcje alertów"]) {
   gap: 6px;
   padding-block: 0 16px;
   border-bottom: 1px solid var(--linia);
 }
-.kino [data-stan="zalogowany"] [aria-label="Sekcje konta"] .przycisk {
+.kino
+  [data-stan="zalogowany"]
+  :is([aria-label="Sekcje konta"], [aria-label="Sekcje alertów"])
+  .przycisk {
   background: none;
   border-color: transparent;
   color: #ddd4ec;
@@ -2282,14 +2289,15 @@ body:has(> main .kino) > .baner-porady {
 }
 .kino
   [data-stan="zalogowany"]
-  [aria-label="Sekcje konta"]
+  :is([aria-label="Sekcje konta"], [aria-label="Sekcje alertów"])
   .przycisk:is([aria-current], :hover, :focus-visible) {
   background: #392d4f;
   color: #faf4ff;
   border-color: #8b70b6;
 }
 @media (min-width: 1180px) {
-  .kino [data-stan="zalogowany"] > [aria-labelledby="tytul-sekcji"] {
+  .kino [data-stan="zalogowany"] > [aria-labelledby="tytul-sekcji"],
+  .kino [data-widok="alerty"] > [data-stan="zalogowany"] {
     display: grid;
     grid-template-columns: 180px minmax(0, 1fr);
     align-items: start;
@@ -2299,7 +2307,7 @@ body:has(> main .kino) > .baner-porady {
   .kino [data-stan="zalogowany"] > [aria-labelledby="tytul-sekcji"] > .rzad--miedzy {
     grid-column: 1 / -1;
   }
-  .kino [data-stan="zalogowany"] [aria-label="Sekcje konta"] {
+  .kino [data-stan="zalogowany"] :is([aria-label="Sekcje konta"], [aria-label="Sekcje alertów"]) {
     grid-column: 1;
     grid-row: 2 / span 20;
     display: grid;
@@ -2311,13 +2319,73 @@ body:has(> main .kino) > .baner-porady {
     margin-top: 22px;
     border-right: 1px solid var(--linia);
   }
-  .kino [data-stan="zalogowany"] [aria-label="Sekcje konta"] .przycisk {
+  .kino
+    [data-stan="zalogowany"]
+    :is([aria-label="Sekcje konta"], [aria-label="Sekcje alertów"])
+    .przycisk {
     text-align: left;
     justify-content: start;
   }
-  .kino [data-stan="zalogowany"] [aria-label="Sekcje konta"] ~ * {
+  .kino
+    [data-stan="zalogowany"]
+    :is([aria-label="Sekcje konta"], [aria-label="Sekcje alertów"])
+    ~ * {
     grid-column: 2;
     min-width: 0;
     margin-top: 22px;
+  }
+}
+
+/* Alerty. Wyróżnienie uzupełnia informację tekstową o stanie wiadomości. */
+.kino [data-widok="alerty"] {
+  max-width: 1220px;
+}
+.kino #tytul-sekcji-alertow {
+  grid-column: 1 / -1;
+}
+.kino [data-widok="alerty"] [data-testid="nieprzeczytane"] {
+  font-weight: 630;
+  color: var(--swit);
+}
+.kino [data-widok="alerty"] .lista-kart {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kino [data-widok="alerty"] .lista-kart .karta {
+  padding: 18px 20px;
+  min-width: 0;
+}
+.kino [data-widok="alerty"] .lista-kart [data-przeczytany="nie"] {
+  background: linear-gradient(105deg, #33263c, #211b31);
+  border-left: 3px solid var(--swit);
+}
+.kino [data-widok="alerty"] .plakietka {
+  border-radius: 30px;
+  background: #f7c09e;
+  color: #2a1524;
+  padding: 3px 9px;
+  font-size: 13px;
+}
+.kino [data-widok="alerty"] :is([data-testid="kanaly"], [data-testid="reguly"]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  align-items: start;
+}
+.kino [data-widok="alerty"] [data-testid="ustawienia-teraz"] {
+  border: 1px solid var(--linia);
+  padding: 16px 20px;
+  background: var(--szron);
+  border-radius: 16px;
+}
+@media (max-width: 600px) {
+  .kino [data-widok="alerty"] [aria-label="Sekcje alertów"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kino [data-widok="alerty"] .lista-kart .karta {
+    padding: 14px;
   }
 }

@@ -1514,6 +1514,7 @@ export function Scena({
               </li>
               <li>
                 <Link href="/alerty" aria-current={naAlertach ? "page" : undefined}>
+                  <Ikona nazwa="alerty" />
                   <span className="kino-nawigacja__zakladka">{t.alerty}</span>
                 </Link>
               </li>
