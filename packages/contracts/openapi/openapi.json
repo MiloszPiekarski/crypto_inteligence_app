@@ -7879,6 +7879,18 @@
             "title": "Note",
             "type": "string"
           },
+          "period_skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "okres ze zdania spoza listy obsługiwanych okresów testu, np. „50 dni”, gdy podgląd liczy okres domyślny (tylko przy status ready). Obsługiwane okresy: 1, 3 i 6 miesięcy oraz 1, 2 i 3 lata (kody generatora: 1m, 3m, 6m, 1y, 2y, 3y); null: zdanie nie podaje okresu spoza listy",
+            "title": "Period Skipped"
+          },
           "request": {
             "anyOf": [
               {

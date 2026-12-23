@@ -760,12 +760,15 @@ class SentencePeriod:
 
     periods: frozenset[str]
     other: bool
+    # tekst okresów spoza listy z liczbą („50 dni”, „5 lat”), w kolejności ze zdania (#291)
+    other_texts: tuple[str, ...] = ()
 
 
 def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> SentencePeriod:
     norm = unicodedata.normalize("NFKC", sentence)
     found: set[str] = set()
     other = False
+    other_texts: list[str] = []
     ema_days = {v for n in numbers if n.plain_ema for v in n.values}
     for m in _PERIOD_RE.finditer(norm):
         unit = m.group("u").lower()
@@ -784,13 +787,55 @@ def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> Sente
             p = "1y" if n is None else _YEARS.get(n)
         elif unit in ("dni", "dzień", "day", "days"):
             if n is not None and Decimal(n) in ema_days:
-                continue  # „EMA 50 dni”: okres średniej, nie testu
+                # „EMA 50 dni”: okres średniej, nie testu; „EMA 12/26 przez 26 dni” ze słowem
+                # okresu: tylko tekst pominiętego okresu (#291, recenzja, ustalenie 2)
+                if _DAYS.get(n) is None and (t := _skipped_text(norm, m, n)) is not None:
+                    other_texts.append(t)
+                continue
             p = None if n is None else _DAYS.get(n)
         if p is None:
             other = True
+            if (t := _skipped_text(norm, m, n)) is not None:
+                other_texts.append(t)
         else:
             found.add(p)
-    return SentencePeriod(frozenset(found), other)
+    return SentencePeriod(frozenset(found), other, tuple(other_texts))
+
+
+# Tekst pominiętego okresu dla `period_skipped` (#291, recenzja `E10-generator-okres.md`): tylko
+# okres ze słowem okresu przed nim („przez 45 dni”, „over 45 days”, „przez tydzień”), bo „trzymaj
+# 5 dni” albo „RSI 14 dni” to nie okres testu; pełna liczba („1,5 roku”, „1 000 dni”), tekst
+# w stałej postaci (pojedyncze spacje, cyfry ASCII) i najwyżej `MAX_SKIPPED` znaków.
+MAX_SKIPPED = 32
+_NUMBER_BACK = re.compile(r"\d[\d.,\u00a0\u202f ]*$")
+_PERIOD_WORD = re.compile(
+    r"(?:\bprzez|\bw\s+ci[aą]gu|\bostatni\w*|\bover(?:\s+the\s+(?:last|past))?"
+    r"|\b(?:for|in|during)\s+the\s+(?:last|past)|\bfor|\blast|\bpast)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _skipped_text(norm: str, m: re.Match[str], n: int | None) -> str | None:
+    unit = m.group("u")
+    if n is None and unit.lower() in ("dni", "days"):
+        return None  # samo „dni” bez liczby („z ostatnich dni”) zostaje bez tekstu
+    if m.group("n"):
+        start = m.start("n")
+        if (back := _NUMBER_BACK.search(norm, 0, start)) is not None:
+            start = back.start()  # „1,5 roku”: liczba od pierwszej cyfry, nie od „5”
+        number = re.sub(r"[\u00a0\u202f ]+", " ", norm[start : m.start("u")]).strip()
+        number = "".join(str(int(c)) if c.isdigit() else c for c in number)
+    elif m.group("w"):
+        start, number = m.start("w"), m.group("w")
+    else:
+        start, number = m.start("u"), ""
+    if not _PERIOD_WORD.search(norm, 0, start):
+        return None
+    text = re.sub(r"\s+", " ", f"{number} {unit}").strip()
+    if len(text) > MAX_SKIPPED:  # bardzo długa liczba: skrót, ale z jednostką
+        head = text[: MAX_SKIPPED - len(unit) - 2].rstrip()
+        text = f"{head}… {unit}"[:MAX_SKIPPED]
+    return text
 
 
 # Nazwy strategii, także po angielsku (ADR-0009 (43): „assessment threshold … on ETH” nie
@@ -1788,6 +1833,17 @@ def _paths(prefix: str, error: pydantic.ValidationError, given: Mapping[str, Any
 Status = Literal["ready", "declined", "invalid", "unavailable"]
 
 
+def period_skipped(sentence: str, result: BacktestDraft) -> str | None:
+    """Okres ze zdania spoza listy, gdy podgląd liczy okres domyślny (#291): tekst pierwszego
+    takiego okresu („przez 50 dni” → „50 dni”), inaczej None. `defaults` z „period” ma tylko
+    podgląd (odmowa i komunikat mają pustą krotkę), a szkic bez okresu przy okresie z listy
+    w zdaniu nie przechodzi `check_draft`, więc innych warunków nie trzeba."""
+    if "period" not in result.defaults:
+        return None
+    texts = parse_period(sentence, parse_numbers(sentence)).other_texts
+    return texts[0] if texts else None
+
+
 @dataclass(frozen=True, slots=True)
 class BacktestDraft:
     """Wynik generatora dla API: JSON E11 do podglądu albo stały tekst odmowy/komunikatu."""
@@ -1802,6 +1858,10 @@ class BacktestDraft:
     attempts: int
     # uwagi kontroli do pierwszej odpowiedzi modelu, gdy była druga próba (ewaluacja, W7)
     retried: tuple[str, ...] = ()
+    # powód nieudanej drugiej próby, po której został szkic z wątpliwością (#295 N12)
+    kept_after: str | None = None
+    # okres ze zdania spoza listy (np. „50 dni”), gdy podgląd liczy okres domyślny (#291)
+    period_skipped: str | None = None
 
 
 @dataclass
@@ -1833,7 +1893,13 @@ class Generator:
         o = self.gateway.structured(
             ROLE, data, StrategyDraft, lambda d: check_draft(d, ctx), owner=owner
         )
-        return replace(self._result(o, ctx, asset_ids, end), retried=o.retried)
+        result = self._result(o, ctx, asset_ids, end)
+        return replace(
+            result,
+            retried=o.retried,
+            kept_after=o.kept_after,
+            period_skipped=period_skipped(text, result),
+        )
 
     def _result(
         self,

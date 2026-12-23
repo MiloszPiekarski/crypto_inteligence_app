@@ -4863,6 +4863,11 @@ export interface components {
              * @description skąd pochodzi konfiguracja i jak jest sprawdzana
              */
             note: string;
+            /**
+             * Period Skipped
+             * @description okres ze zdania spoza listy obsługiwanych okresów testu, np. „50 dni”, gdy podgląd liczy okres domyślny (tylko przy status ready). Obsługiwane okresy: 1, 3 i 6 miesięcy oraz 1, 2 i 3 lata (kody generatora: 1m, 3m, 6m, 1y, 2y, 3y); null: zdanie nie podaje okresu spoza listy
+             */
+            period_skipped?: string | null;
             /** @description konfiguracja backtestu E11 (ciało `POST /v1/backtests`), gdy status ready */
             request: components["schemas"]["BacktestRequest"] | null;
             /**
