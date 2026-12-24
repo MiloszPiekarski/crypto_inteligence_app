@@ -223,6 +223,13 @@ source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata",
 forbidden_modules = ["goatcash.bot_core._impl"]
 
 [[tool.importlinter.contracts]]
+name = "strażnik ryzyka bez modeli AI: bot_core nie importuje żadnego modułu domenowego (M4, ADR-0012 M2)"
+type = "forbidden"
+allow_indirect_imports = false
+source_modules = ["goatcash.bot_core"]
+forbidden_modules = ["goatcash.brain", "goatcash.ml", "goatcash.signals", "goatcash.llm", "goatcash.events", "goatcash.agents", "goatcash.fusion", "goatcash.features", "goatcash.backtest", "goatcash.stream", "goatcash.marketdata", "goatcash.onchain", "goatcash.ledger", "goatcash.alerts", "goatcash.users", "goatcash.http_api"]
+
+[[tool.importlinter.contracts]]
 name = "common: tylko przez goatcash.common.api"
 type = "forbidden"
 allow_indirect_imports = true
