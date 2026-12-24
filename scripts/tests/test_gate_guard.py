@@ -308,6 +308,23 @@ def test_repo_requirements_follow_adr_0013() -> None:
     assert set(TARGET) == set(TRANSITIONAL)
 
 
+def test_mozg_ai_full_labels_need_their_step_gates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """E20b wymaga dokładnie G20a, a E20c dokładnie G20b (pełne wpisy od 24.12.2026, koniec
+    wyjątku M51; recenzja G20a, uwaga 6): z dowodem przechodzą, bez niego są czerwone."""
+    passed: set[str] = set()
+
+    def only_passed(gate: str, *_args: str) -> list[str]:
+        return [] if gate in passed else ["brak dowodu"]
+
+    monkeypatch.setattr(gate_guard, "check_gate", only_passed)
+    for label, gate in (("E20b", "G20a"), ("E20c", "G20b")):
+        passed.clear()
+        passed.update({"G19a", "G19b", "G20a", "G20b"} - {gate})
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+        passed.add(gate)
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
+
+
 def test_transitional_entries_end_when_targets_pass() -> None:
     """Wpis przejściowy nie może zostać dłużej niż trzeba: gdy wszystkie pełne bramki docelowe
     mają dowód w repo, test pada i przypomina o powrocie do pełnego wpisu (ADR-0013 pkt 4)."""
@@ -757,6 +774,9 @@ def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.Monk
     ):
         assert gate_guard.main(["g", "--labels", label]) == 0, label
     for label in ("E14a", "E14b", "E14c", "E21b", "E21c"):  # bot i M5+: pełne bramki
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+    # E20b i E20c od 24.12.2026 pełne: sam dowód G19a już nie wystarcza (koniec wyjątku M51).
+    for label in ("E20b", "E20c"):
         assert gate_guard.main(["g", "--labels", label]) == 1, label
     passed.discard("G6")
     for label in ("E12b", "E13", "E16"):
