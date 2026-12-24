@@ -196,6 +196,8 @@ def test_requirements_cover_every_stage_label() -> None:
 # Mózg AI (ADR-0012, decyzja M11; tabela „Ścieżka Mózgu AI”): pełne bramki w obu mapach.
 MOZG_AI = {
     "E20a": ["G19a"],
+    "E20b": ["G20a"],  # pełne od dowodu G20a (24.12.2026; wcześniej przejściowo [G19a], M51)
+    "E20c": ["G20b"],  # pełne od dowodu G20b (24.12.2026; wcześniej przejściowo [G19a], M51)
     "E21b": ["G21a"],
     "E21c": ["G21b"],
 }
@@ -206,8 +208,8 @@ WORK_STAGES = {
     *("E19a", "E19b", "E19c"),
     # Mózg AI (ADR-0012, decyzja M11): w obu mapach, bo aktywna jest `produkt`.
     *MOZG_AI,
-    # wpisy przejściowe decyzji M51 i ADR-0014 (D1), też w obu mapach
-    *("E20b", "E20c", "E21a"),
+    # wpis przejściowy ADR-0014 (D1), też w obu mapach
+    "E21a",
 }
 
 
@@ -221,9 +223,6 @@ TRANSITIONAL = {
     "E12d": ["G19b"],  # pełne: G6, G9, G10, G11 (G19b wymagała G12p3; G12p3: G6p2, G12p, G12p2)
     "E19a": ["G19a"],  # pełne: G9, G11
     "E19b": ["G19a", "G19b"],  # pełne: G12, G19a
-    # Mózg AI, decyzja M51 (polecenie właściciela 20.12.2026: M2 i M3 bez czekania na bramki)
-    "E20b": ["G19a"],  # pełne: G20a
-    "E20c": ["G19a"],  # pełne: G20b
     # Mózg AI, ADR-0014 D1 (zgoda właściciela 23.12.2026: M4 bez czekania na G20c)
     "E21a": ["G19a"],  # pełne: G20c
     # Reguła przyspieszenia (ADR-0013 „Zmiany” 20.12.2026, decyzja właściciela „nie czekamy az
@@ -250,8 +249,6 @@ TARGET = {
     "E12d": ["G6", "G9", "G10", "G11"],
     "E19a": ["G9", "G11"],
     "E19b": ["G12", "G19a"],
-    "E20b": ["G20a"],
-    "E20c": ["G20b"],
     "E21a": ["G20c"],
     "E5": ["G4"],
     "E7": ["G5"],
@@ -290,7 +287,7 @@ def test_mozg_ai_entries_are_identical_in_both_maps() -> None:
     for stage, gates in MOZG_AI.items():
         assert reqs.maps["praca"][stage] == gates, stage
         assert reqs.maps["produkt"][stage] == gates, stage
-    for stage in ("E20b", "E20c", "E21a"):  # przejściowe (M51, D1): ten sam wpis w obu mapach
+    for stage in ("E21a",):  # przejściowy (ADR-0014, D1): ten sam wpis w obu mapach
         assert reqs.maps["praca"][stage] == reqs.maps["produkt"][stage] == ["G19a"], stage
 
 
@@ -414,9 +411,9 @@ def test_stage_gate_not_before_its_targets() -> None:
 
 def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
     """Bramka przejściowa poświadcza bramki pracy etapu: każda bramka pracy z mapy `praca`
-    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej. Dla E20b, E20c
-    (M51) i E21a (ADR-0014) test jest trywialny (w `praca` też [G19a]): ich wpis uzasadnia polecenie
-    właściciela, nie poświadczenie bramek pracy."""
+    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej. Dla E21a (ADR-0014)
+    test jest trywialny (w `praca` też [G19a]): jego wpis uzasadnia polecenie właściciela, nie
+    poświadczenie bramek pracy (tak samo było z E20b i E20c, decyzja M51, do dowodów G20a i G20b)."""
     reqs = gate_guard.requirements()
 
     def recorded(gate: str) -> str:
