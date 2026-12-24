@@ -276,7 +276,7 @@ def create_channel(body: ChannelInput, user: CurrentUser, alerts: Store) -> Noti
     "/channels/{channel_id}/enable",
     summary="Ponowne włączenie wyłączonego kanału",
     operation_id="enableAlertChannel",
-    responses=responses(401, 403, 404, 422, 429, 503),
+    responses=responses(401, 403, 404, 413, 422, 429, 503),
     dependencies=WRITE_LIMIT,
 )
 def enable_channel(channel: OwnedChannel, user: CurrentUser, alerts: Store) -> NotificationChannel:
@@ -306,7 +306,7 @@ def delete_channel(channel: OwnedChannel, user: CurrentUser, alerts: Store) -> R
     summary="Jednorazowy kod powiązania czatu Telegrama (10 min)",
     operation_id="createTelegramLinkCode",
     status_code=201,
-    responses=responses(401, 403, 409, 429, 503),
+    responses=responses(401, 403, 409, 413, 429, 503),
     dependencies=WRITE_LIMIT,
 )
 def telegram_link_code(request: Request, user: CurrentUser, alerts: Store) -> TelegramLinkCode:
@@ -484,7 +484,7 @@ def _verified_channel(token: str, request: Request, alerts: AlertUserStore) -> U
     return public_id
 
 
-UNSUBSCRIBE_RESPONSES = responses(400, 403, 404, 422, 429, 503)
+UNSUBSCRIBE_RESPONSES = responses(400, 403, 404, 413, 422, 429, 503)
 
 
 @router.get(

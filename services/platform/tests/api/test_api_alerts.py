@@ -487,6 +487,11 @@ def test_settings_defaults_and_roundtrip(client: ad.Api) -> None:
         ({"hourly_limit": 61}, "najwyżej 60"),
         ({"digest_hour": -1}, "co najmniej 0"),
         ({"digest": "tak"}, "true albo false"),
+        # typy jak w schemacie (Schemathesis, ST201; zgłoszenie rozmowy 05): bez rzutowania
+        ({"digest_hour": False}, "liczbą całkowitą"),
+        ({"hourly_limit": True}, "liczbą całkowitą"),
+        ({"quiet_from": False, "quiet_to": 7}, "liczbą całkowitą"),
+        ({"digest": 0}, "true albo false"),
     ],
 )
 def test_invalid_settings_are_422(client: ad.Api, body: dict[str, Any], fragment: str) -> None:
@@ -549,7 +554,16 @@ def inbox_items(client: ad.Api, who: dict[str, str]) -> list[dict[str, Any]]:
 
 
 @pytest.mark.parametrize(
-    "body", [{}, {"ids": [1], "all": True}, {"all": False}, {"ids": "1"}, {"ids": None}]
+    "body",
+    [
+        {},
+        {"ids": [1], "all": True},
+        {"all": False},
+        {"ids": "1"},
+        {"ids": None},
+        {"all": 1},
+        {"ids": [True]},
+    ],
 )
 def test_inbox_read_needs_ids_or_all(client: ad.Api, body: dict[str, Any]) -> None:
     assert client.post("/v1/alerts/inbox/read", json=body, headers=A).status_code == 422
@@ -764,3 +778,18 @@ def test_email_channel_follows_account_address(client: ad.Api) -> None:
     emails = [c for c in items if c["kind"] == "email"]
     assert len(emails) == 1
     assert emails[0]["id"] == second["id"] != first["id"]
+
+
+def test_rule_types_follow_schema(client: ad.Api) -> None:
+    """Liczba całkowita z JSON-a może mieć postać `60.0` (JSON Schema `integer`), ale nie
+    `false`; `active` tylko jako true albo false (Schemathesis, ST201 i ST202)."""
+    body = {"asset": "BTC", "condition": PRICE, "cooldown_s": 600.0}
+    created = client.post("/v1/alerts/rules", json=body, headers=A)
+    assert created.status_code == 201, created.text
+    assert created.json()["cooldown_s"] == 600
+    for bad in ({"cooldown_s": True}, {"active": 1}):
+        r = client.post("/v1/alerts/rules", json={**body, **bad}, headers=A)
+        assert r.status_code == 422, r.text
+    path = f"/v1/alerts/rules/{created.json()['id']}"
+    for bad in ({"cooldown_s": False}, {"active": 0}):
+        assert client.patch(path, json=bad, headers=A).status_code == 422
