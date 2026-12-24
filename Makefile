@@ -254,12 +254,24 @@ brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, bada
 
 # Mózg AI, krok M4 (E21a, ADR-0014): część bramki G21a (testy.md 3c). Plik gates/G21a.yaml
 # powstanie z ostatnią częścią M4, żeby niepełna bramka nie dała się zaliczyć.
-.PHONY: brain-guard-test brain-class-test
+.PHONY: brain-guard-test brain-class-test brain-decision-test brain-live-test brain-store-test brain-desk-test
 brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i ponad, 1000 losowych ciągów kart i cen, zatrzaski, 24 h) (G21a)
 	uv run pytest --no-cov services/platform/tests/bot_core/test_guard.py services/platform/tests/bot_core/test_guard_sequences.py services/platform/tests/bot_core/test_limits.py
 
 brain-class-test: ## Mózg AI M4: klasa A/B tylko dla rodziny po części ekonomicznej G20c (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_proven.py
+
+brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, łańcuch dziennika, detektor reżimu (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_decision_engine.py services/platform/tests/brain/test_ledger.py services/platform/tests/brain/test_regime.py
+
+brain-live-test: ## Mózg AI M4: dane z giełd co minutę, okazje jak w laboratorium, pętla, pomiar detektora na historii (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_feed.py services/platform/tests/brain/test_live.py services/platform/tests/brain/test_service.py services/platform/tests/brain/test_regime_cli.py
+
+brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, koszty ×2 co do grosza, strażnik w sztucznych krachach (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py
+
+brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
+	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030.py
 
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 

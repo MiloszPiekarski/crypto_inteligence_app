@@ -80,6 +80,160 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - zdjęcie ręcznego zatrzymania nie kasuje obsunięcia; szczyt kapitału liczy się od nowa tylko
     po świadomej zgodzie właściciela w trybie Obserwacja.
 
+- **BA-9 (silnik decyzji, liczby i zasady, których specyfikacja nie podaje):**
+  - plan karty jest taki, jaki mierzy laboratorium (M61): limit po cenie odniesienia ważny 60 min,
+    stop skanera, jeden cel. Cele częściowe i stop odsunięty od oczywistego poziomu (specyfikacja,
+    moduł 7) wejdą dopiero razem z etykietą w laboratorium: inaczej dolna granica wyniku na karcie
+    dotyczyłaby innej transakcji. To odłożona część M4, nie rezygnacja;
+  - reżimy dozwolone dla rodziny i kierunku: tabela `ALLOWED_REGIMES`; w panice żadnej nowej
+    pozycji, nieznany reżim = odmowa, dopasowanie reżimu poniżej 0,90 = połowa ryzyka (liczona
+    od ryzyka przyciętego do limitu), reżim starszy niż 2 h = odmowa. Wartości startowe ustalone
+    przed pomiarem, nie dobrane na danych;
+  - zgoda nie działa wstecz: limit może się wypełnić najwcześniej w pierwszej pełnej minucie po
+    decyzji, także gdy okazja jest o 2 minuty starsza;
+  - okazja starsza niż 3 min jest odrzucana, tak samo short i zbieranie fundingu na rynku spot
+    oraz plan, w którym krok ceny giełdy zmienia ryzyko albo zysk w R o ponad 5%;
+  - dowód przewagi dotyczy rodziny razem z horyzontem i sposobem wejścia (np.
+    `breakout/1h/limit`), a ocena niesie wersję modelu, który ją policzył. Dowód z innego
+    wariantu nie odblokowuje karty A/B;
+  - **osobny portfel cienia:** transakcje w cieniu nie mogą zajmować miejsc ani limitów kartom
+    A i B. Dopóki lista dowodów jest pusta, istnieje tylko portfel cienia. Zanim trafi na nią
+    pierwszy wpis, portfel papierowy A/B dostaje własny stan strażnika i własne pozycje;
+  - tryb cienia: stałe ryzyko z limitu (połowa po strażniku), bo ¼ Kelly bez przewagi daje zero
+    i niczego byśmy nie zmierzyli. Klasy A i B: ¼ Kelly z dolnej granicy;
+  - okazja odrzucona przez silnik (reżim, wiek, poziomy) trafia do dziennika z powodem, ale nie
+    pyta strażnika; żadna karta bez zgody strażnika nie jest zaakceptowana;
+  - wpis dziennika odtwarza tylko ta wersja silnika, która go zapisała (odcisk reguł we wpisie).
+
+- **BA-10 (detektor reżimu, `brain/_impl/regime.py`; zmieniony 24.12.2026 po drugiej recenzji):**
+  - cztery cechy całego rynku: zwrot 24 h, zmienność 24 h, średnia korelacja par i funding;
+  - **panika to jawna reguła** (mediana coinów straciła co najmniej 8% w dobę), a nie stan modelu.
+    W symulacji recenzenta model gubił rzadką panikę albo dawał jej nazwę innemu stanowi. Pozostałe
+    cztery nazwy daje HMM z agenta Reżim (E7), uczony na godzinach bez paniki;
+  - krok modelu 24 h, odczyt co godzinę, filtr z 30 dni wstecz, wynik to średnia z 6 ostatnich
+    godzin;
+  - nazwa musi mówić prawdę: średnie stanów z odstępem (np. wzrost ≥ +0,3% na dobę, spadek
+    ≤ −0,5%, rynek boczny do ±0,7% i spokojniejszy od obu), a ostatnia doba nie może przeczyć
+    nazwie (wzrost przy dobie ≤ −1%, spadek przy ≥ +1%, bok przy ruchu ≥ 3%) ani leżeć daleko od stanu. Inaczej brak odczytu, czyli odmowa nowych pozycji;
+  - liczba przy stanie to **dopasowanie do modelu, nie pewność**: w symulacji dopasowanie powyżej
+    0,95 dawało trafność ok. 0,8. Poniżej 0,90 stan jest „niepewny” i limit ryzyka spada o połowę.
+    Karta pokazuje tylko słowo „niepewny”, bo jedyną pewnością na karcie jest pewność przewagi (W1);
+  - uczenie wymaga 365 dni obserwacji i 8 startów, model starszy niż 45 dni przestaje działać,
+    a plik modelu ma skrót, który trafia do karty i dziennika;
+  - **progi ustalone na definicjach i symulacji. Detektora nie wolno podłączyć, dopóki nie zostanie
+    zmierzony na prawdziwej historii sprzed 22.06.2026** (odmowy uczenia, krachy, zmiany nazwy).
+    Mierzy workflow `brain-regime` (`python -m goatcash.brain regime`): uczenie co 45 dni na
+    wcześniejszych danych i odczyt następnych 45 dni;
+  - znana słabość: w symulacji przy historii do 2,5 roku uczenie odmówiło 12 razy na 12. Przy
+    dłuższej wynik zależy od symulacji: u asystenta 6 lat dało 35 udanych uczeń na 40 (odczyt
+    przez 85% godzin), a u recenzenta 5 lat dało 2 na 4, a przy fundingu prawie stale równym
+    0,01% wręcz 0 na 4. Odmowa znaczy „nieznany stan”, czyli brak nowych pozycji.
+    Jeśli na prawdziwej historii odmowy będą częste, cztery nazwy przejdą na jawne reguły, tak jak
+    panika;
+  - model na żywo (`regime --live`) uczy się na danych do dziś, także z zamrożonego okresu, bo po
+    45 dniach traci ważność. To uczenie nie ogląda wyniku żadnej rodziny i nie wypisuje żadnych
+    liczb z tego okresu, a progi detektora wolno zmieniać tylko według pomiaru sprzed 22.06.2026.
+    Odmowa modelu na żywo nie jest powodem do zmiany progów, a dowód na zamrożonym okresie używa
+    tylko modeli uczonych krocząco, nigdy modelu na żywo.
+
+- **BA-11 (dziennik w bazie, `brain_ledger`, migracja 0030; domyka warunek N2 z recenzji BA1):**
+  - stan strażnika i limity żyją tylko w dzienniku: każdy wpis (cykl, nowe ceny, wpłata,
+    zatrzymanie, wznowienie, zmiana limitu) wynika z poprzedniego i ma kolejny numer;
+  - **porównaj i zamień:** dwa wpisy o tym samym numerze nie wejdą. Cykl policzony przed
+    zatrzymaniem przepada razem ze zgodami, a zgody wychodzą na zewnątrz dopiero po zapisie;
+  - suma wpisu obejmuje sumę poprzedniego. Bazie nie da się podać wpisu, który z poprzedniego
+    nie wynika, ani zmienić, usunąć lub wyczyścić wpisów. Administrator bazy może to wyłączyć,
+    ale podmianę wykrywa `python -m goatcash.brain replay`, a obciętą końcówkę ten sam
+    program z ostatnią znaną sumą (`--head`);
+  - **zmiana reguł:** decyzji i cen zapisanych dawną wersją silnika nowy kod nie umie policzyć.
+    Dlatego przed wdrożeniem nowych reguł mózg się zatrzymuje, `replay` starej wersji sprawdza cały
+    dziennik i podaje ostatnią sumę, a nowa wersja dostaje ją jako `--trusted`. Łańcuch z tą samą
+    sumą to dokładnie te same wpisy (rodzaj i portfel też są w treści objętej sumą), więc nic więcej
+    nie trzeba o nich zgadywać. Sumę trzeba zapisać poza bazą: ostatnia suma odczytana z tej samej
+    bazy niczego nie dowodzi. Wpis innej wersji
+    poza tą częścią to błąd. Pierwsza wersja sprawdzała takie wpisy „na oko” (co wolno
+    zmienić); recenzje R2, U2 i W1–W3 pokazały, że przepuszcza fałszerstwa i odrzuca prawdziwe
+    wpisy, więc ją usunęliśmy. Zmiana formatu wpisu (nowe albo usunięte pola) tak nie przejdzie: przed nią
+    pozycje się zamyka, a nowa wersja zaczyna nowy portfel od zera, dopóki nie powstanie
+    przenoszenie stanu;
+  - czas płynie tylko naprzód: wpis nie może być wcześniejszy niż poprzedni, a w jednej minucie
+    jest najwyżej jeden cykl. Chwilę polecenia właściciela podaje zegar bazy, nie
+    wywołujący: data wsteczna omijała 24 h czekania na poluzowanie limitu, a data z przyszłości
+    zatrzymywała mózg. Cykl i ceny z zegarem różnym od bazy o ponad minutę nie wchodzą, a `replay`
+    porównuje chwile wpisów z zegarem bazy (różnica do 5 min). Skoku zegara samej bazy to nie
+    wykryje;
+  - `OwnerRestart` (wznowienie) wystawia tylko warstwa właściciela, której jeszcze nie ma; test
+    pilnuje, żeby żaden inny kod go nie użył. Konta procesów nie mają jeszcze praw do tabeli.
+- **BA-12 (dane i pętla na żywo, `brain/_impl/feed.py`, `live.py`, `service.py`):**
+  - strumień M1 zbiera świece spot, a rodziny badano na kontraktach wieczystych. Dlatego mózg co
+    minutę sam pyta publiczne REST OKX (świece 1 min i 1 h, funding, instrumenty, obrót, USDC)
+    i Bybit (obrót do porównania): ok. 25 zapytań na minutę, bez kluczy;
+  - liczą się tylko zamknięte świece, zapisane raz: późniejsza poprawka giełdy ich nie zmienia.
+    Skanery są te same co w laboratorium, a test porównuje je minuta po minucie. Chwila decyzji
+    to koniec świecy, więc historia pobrana po starcie nie udaje nowych okazji;
+  - dane mają termin ważności: obrót 15 min, instrumenty 3 h (sprawdzane co godzinę), USDC
+    według `STABLE_MAX_AGE_MS`. Po terminie są nieznane, czyli odmowa. Funding starszy niż 9 h
+    wyłącza tylko rodzinę `carry`, a detektor przyjmuje stawki do 24 h. Dziura
+    w świecach: całe okno od nowa, a gdy giełda jej nie zna, liczą się tylko świece po dziurze;
+  - gdy giełda milczy, pętla ponawia przez 20 s, a potem i tak zapisuje cykl, w którym strażnik
+    odmawia z powodu starych danych. Przerwa w dzienniku oznacza więc przerwę procesu;
+  - portfel „shadow” zaczyna od wirtualnych 10 000. Kapitał liczy biurko (BA-13);
+  - błąd bazy kosztuje jedną minutę, a zepsuty dziennik zatrzymuje proces. Bez modelu reżimu
+    strażnik odmawia każdej okazji;
+  - gdy w danej minucie nie odpowiedział nawet kurs USDC, stan giełdy jest nieznany: odmowa, ale nie
+    anomalia, bo to może być nasza sieć. Anomalia kasuje zlecenia i zacieśnia stopy na godzinę,
+    więc wyniki zależałyby od jakości łącza. Po przerwie strażnik dostaje największy ruch BTC z okien
+    15 min, których nie widział (z ostatniej godziny), więc krach w czasie awarii i tak jest
+    anomalią;
+  - świece idą przed resztą, a funding, obrót i instrumenty mają razem 6 s na minutę: wiszące
+    zapytanie o funding trzymało świece ponad 30 s i blokowało wszystkie decyzje;
+  - proces nie jest jeszcze wdrożony: brakuje konta bazy, usługi i pomiaru obciążenia serwera.
+
+- **BA-13 (biurko papierowe, `brain/_impl/desk.py`, tryb cienia):**
+  - każda karta ze zgodą strażnika staje się wirtualnym zleceniem w tym samym wpisie dziennika,
+    a strażnik w następnym cyklu widzi je jako pozycję. Innej drogi na biurko nie ma;
+  - wypełnienia, koszty i funding są takie same jak w etykiecie z laboratorium (M61): ta sama
+    okazja na tych samych świecach daje ten sam wynik w R. Inaczej wyniku na żywo nie dałoby się
+    porównać z badaniem. Stawka fundingu poznana po zamknięciu transakcji wchodzi do wyniku
+    jako korekta (czekamy na nią 12 h);
+  - kapitał, na którym strażnik liczy limity, wynika z biurka: gotówka i otwarte pozycje po
+    kosztach zamknięcia. Wyceny nie da się podać z zewnątrz, a jej wiek to wiek najstarszej ceny
+    otwartej pozycji, więc milcząca giełda blokuje nowe pozycje;
+  - zatrzymanie kasuje czekające zlecenia, także te, które wypełniłyby się w minucie
+    zatrzymania, a zatrzymanie z zamknięciem zamyka też pozycje po otwarciu następnej minuty.
+    Rozkaz zostaje zapisany w transakcji, więc szybkie wznowienie go nie cofa. Anomalia rynku od
+    chwili wykrycia też kasuje czekające zlecenia, bo specyfikacja wstrzymuje wtedy nowe pozycje, a stop pozycji raz przesuwa się na połowę drogi
+    do ceny („zacieśnienie stopów” ze specyfikacji; liczba ustalona przed pomiarem). Takie
+    transakcje różnią się od badania celowo i trzeba je w porównaniu liczyć osobno;
+  - okazja sprzed końca poprzedniej transakcji na tym samym coinie przepada (M18), więc ta sama
+    okazja nie wejdzie drugi raz po szybkim stopie;
+  - po przerwie w pracy biurko odtwarza brakujące świece po kolei. Gdy giełda nie ma już świec
+    z przerwy, transakcja kończy się z powodem `gap` i nie wchodzi do oceny strategii. Tak samo
+    kończy się transakcja na coinie bez świec przez 24 h, o ile proces pyta o nie co najmniej
+    godzinę, a świece BTC przychodzą; do tego czasu strażnik nie zgadza się na
+    nowe pozycje, bo nie zna wartości portfela;
+  - **odłożone jawnie:** cele częściowe i przesuwany stop. Wejdą razem z etykietą w laboratorium
+    (BA-9), bo dziś biurko mierzyłoby transakcje, których nikt nie zbadał. Do tego czasu BA4 nie
+    jest ukończone.
+- **BA-14 (koszty ×2 i krachy, BA3; `brain/_impl/results.py`, `crash.py`):**
+  - każdy wynik biurka jest podany dwa razy: zwykłe koszty i te same transakcje z podwojoną
+    prowizją i poślizgiem (funding bez zmian). Zysk, który znika przy kosztach ×2, ma dopisek „nie
+    wytrzymuje kosztów ×2”, osobno dla sumy i dla średniej w R, a całość podpis „wirtualne, bez
+    dowodu przewagi”. Otwarte pozycje wchodzą do sumy, zakończenia strażnika mają własny wynik,
+    a poniżej 100 transakcji raport ostrzega, że średnia nic nie znaczy (próg to decyzja
+    asystenta, zgoda ogólna właściciela 16.12.2026);
+  - `python -m goatcash.brain crash` odtwarza pięć krachów ze specyfikacji na historii 1 min: od
+    początku okna karta na każdą parę co 5 min, poślizg wyjścia ×10, bez fundingu. Każde okno
+    idzie w trzech scenariuszach (szeroki stop, ciasny stop, start tuż przed obsunięciem 10%), bo
+    inaczej limity coina, grupy i rynku nigdy by nie zadziałały. Każdą zgodę sprawdza osobny kod,
+    który liczy ryzyko z ceny i ilości, a kapitał bierze z biurka. Zero naruszeń i pięć naraz
+    otwartych pozycji (szeroki stop) to warunek, obsunięcie jest tylko raportowane (M21). Sumy
+    ryzyka i dźwigni nie da się złamać, dopóki działają pozostałe limity, więc sprawdzają je
+    tylko testy strażnika;
+  - to część G21a „strażnik z wymuszonym strumieniem kart”. Cały potok (skanery i detektor
+    w krachach) oraz koszty ×2 w raporcie `brain-study` to osobne, jeszcze nie zrobione kroki.
+    Historia nie ma cen USDC, więc depeg sprawdzają tylko testy strażnika.
+
 ## Skutki
 
 - Pierwszy PR zmienia wpis bramki (niezależny recenzent, symulacja `gate_guard` dla otwartych

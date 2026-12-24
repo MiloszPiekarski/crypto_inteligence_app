@@ -1598,6 +1598,44 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
         assert forbidden not in text
 
 
+def test_brain_regime_only_reads_history() -> None:
+    """Pomiar detektora (BA2): bez sieci, bez zapisu na serwerze i bez uczenia na zamrożonym
+    okresie (`--live` robi model dla procesu, nie raport)."""
+    text = (WF / "brain-regime.yml").read_text(encoding="utf-8")
+    wf = load_wf("brain-regime.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--cpus 1",
+        "--cpu-shares 128",
+        "--network none",
+        "--read-only",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--pull never",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "set -o pipefail",
+        "python -m goatcash.brain regime",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == 1
+    assert "--live" not in runs
+    assert "${{" not in runs
+    assert steps[-1].get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
+    upload = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert [s.get("if") for s in upload] == ["always()"]
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+
+
 @pytest.mark.parametrize(
     "name", ["lab-report.yml", "brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"]
 )
