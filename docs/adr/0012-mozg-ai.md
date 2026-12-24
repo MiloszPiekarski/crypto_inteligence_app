@@ -254,3 +254,8 @@ M15–M24 (karta E20), w `testy.md` 3c i tutaj (punkty 6, 7, 9 i zasada pewnośc
   (`E21a`) także nie czeka na G20c (wpis przejściowy [G19a]), a biurko papierowe w trybie cienia
   rusza po M4, przed dowodem przewagi. Karty A/B, G21a, G21c i prawdziwe pieniądze: warunki bez
   zmian.
+- **24.12.2026, koniec wyjątku M51:** G20a (tydzień danych ze staging, przebiegi CI_RUN
+  i `stream-report` SR_RUN) i G20b (zebrany 22.12, zapisany po G20a, bo kolejność liczy się
+  według zapisu `recorded_at` przez `gate_pass.py`) mają dowód. `E20b` i `E20c` wróciły do
+  pełnych [G20a] i [G20b] w obu mapach; recenzja `docs/recenzje/G20a-zamkniecie-mapy.md`.
+  `E21a` zostaje przy wpisie przejściowym z ADR-0014.
