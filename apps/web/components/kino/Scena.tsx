@@ -9,7 +9,7 @@
  */
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   type ReactNode,
   useCallback,
@@ -215,6 +215,7 @@ export function Scena({
   aktywa?: readonly AktywoSzukane[];
 }) {
   const router = useRouter();
+  const sciezka = usePathname();
   const t = napisy.rama;
   const [obecna, setObecna] = useState<Rejestracja | null>(null);
   const [poIntro, setPoIntro] = useState(false);
@@ -290,6 +291,28 @@ export function Scena({
   }>({ rejestruj: null, idz: () => {}, pomin: () => {} });
   const routerRef = useRef(router);
   routerRef.current = router;
+
+  // Wysokość przypiętego nagłówka dla `scroll-padding-top` (app/kino.css): przewijanie do
+  // fokusu z klawiatury i do kotwic kończy się pod nagłówkiem, a nie schowane pod nim
+  // (WCAG 2.4.11; nagłówek ma 1 albo 2 rzędy zakładek, zależnie od szerokości)
+  useEffect(() => {
+    const n = naglowek.current;
+    if (!n) return;
+    const html = document.documentElement;
+    // na telefonie nagłówek nie jest przypięty (app/atlas.css, ≤ 860 px): wtedy 0
+    const ustaw = () =>
+      html.style.setProperty(
+        "--wysokosc-naglowka",
+        `${getComputedStyle(n).position === "sticky" ? n.offsetHeight : 0}px`,
+      );
+    ustaw();
+    const obserwator = new ResizeObserver(ustaw);
+    obserwator.observe(n);
+    return () => {
+      obserwator.disconnect();
+      html.style.removeProperty("--wysokosc-naglowka");
+    };
+  }, []);
 
   const rejestruj = useCallback((r: Rejestracja) => {
     setObecna((p) =>
@@ -1449,12 +1472,16 @@ export function Scena({
                   <span className="kino-nawigacja__zakladka">{t.rynek}</span>
                 </Link>
               </li>
-              {miejsce === "obserwatorium" && obecna ? (
+              {/* Zakładka aktywa jest w HTML z serwera (ścieżka `/aktywa/…`), zanim widok się
+                  zarejestruje: dodana dopiero po hydratacji zawijała pasek zakładek do drugiej
+                  linii i przesuwała całą treść (CLS 0,73 na komputerze, Lighthouse, E12-10). */}
+              {miejsce === "obserwatorium" ||
+              (miejsce === null && sciezka.startsWith("/aktywa/")) ? (
                 <li className="zakladka-aktywa">
-                  <Link href={obecna.klucz} aria-current="page">
+                  <Link href={obecna?.klucz ?? sciezka} aria-current="page">
                     <Ikona nazwa="aktywo" />
                     <span className="kino-nawigacja__zakladka">
-                      {obecna.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
+                      {obecna?.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
                     </span>
                   </Link>
                 </li>

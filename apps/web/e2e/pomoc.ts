@@ -472,3 +472,12 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();
 }
+
+/** Przewija do każdego widocznego wykresu na stronie, jak użytkownik: wykresy startują
+ *  dopiero przy zbliżeniu do widoku (`components/useBlisko.ts`, E12-10). Wykres w ukrytym
+ *  panelu (np. zapas stożka w scenie z WebGL) zostaje nienarysowany. */
+export async function przewinDoWykresow(page: Page): Promise<void> {
+  for (const el of await page.locator(".wykres, .wykres-ceny__plotno").all()) {
+    if (await el.isVisible()) await el.scrollIntoViewIfNeeded();
+  }
+}

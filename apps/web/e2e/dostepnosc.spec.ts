@@ -21,6 +21,12 @@ async function sprawdz(page: Page, opis: string, ladowanie = false): Promise<voi
   // także dla sekcji dosłanych strumieniem po pierwszym nagłówku (w stanie ładowania nie
   // czekamy na koniec strumienia, bo szkielet by zniknął)
   if (!ladowanie) await page.waitForLoadState("networkidle");
+  // Przypięty nagłówek sceny (od #501) zakrywa to, co akurat jest pod nim, a Playwright po
+  // `fill`/`click` zostawia stronę w przypadkowej pozycji: axe zgłaszał wtedy pole formularza
+  // jako zasłonięte (`target-size`, raz tak, raz nie). Sprawdzamy stan od góry strony, gdzie
+  // nagłówek niczego nie zakrywa; fokus z klawiatury pod nagłówkiem sprawdza osobny test
+  // (WCAG 2.4.11, „fokus niezasłonięty”).
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await expect
     .poll(() =>
       page.evaluate(
@@ -203,4 +209,54 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
   expect(zadanie?.cialo).toMatchObject({ strategy: { type: "ema_cross" } });
   await sprawdz(page, "laboratorium po pracy samą klawiaturą");
+});
+
+test("fokus z klawiatury w treści nie chowa się pod przypiętym nagłówkiem (WCAG 2.4.11)", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await otworzLaboratorium(page);
+  await page.getByLabel("Przecięcie EMA").check();
+  // w górę formularza (Shift+Tab): przeglądarka przewija wtedy fokus do górnej krawędzi,
+  // tam, gdzie leży nagłówek; w dół fokus trafia do dolnej krawędzi
+  await page.getByRole("button", { name: "Uruchom test na historii" }).focus();
+  const zasloniete: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press("Shift+Tab");
+    const wynik = await page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      // tylko treść zakładki (elementy samego nagłówka są w nim, nie pod nim)
+      if (!a?.closest("#kino-tresc")) return null;
+      const dol = document.querySelector(".kino-naglowek")?.getBoundingClientRect().bottom ?? 0;
+      const gora = a.getBoundingClientRect().top;
+      // choćby część elementu pod nagłówkiem = zasłonięty fokus
+      return gora < dol
+        ? `${a.tagName.toLowerCase()}#${a.id} „${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim().slice(0, 30)}” (góra ${Math.round(gora)} px, nagłówek do ${Math.round(dol)} px)`
+        : null;
+    });
+    if (wynik) zasloniete.push(wynik);
+  }
+  expect(zasloniete).toEqual([]);
+});
+
+test("odstęp przewijania = wysokość przypiętego nagłówka; na telefonie nagłówek nie jest przypięty", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  const odstep = () =>
+    page.evaluate(() => ({
+      odstep: getComputedStyle(document.documentElement).scrollPaddingTop,
+      naglowek: document.querySelector<HTMLElement>(".kino-naglowek")?.offsetHeight ?? 0,
+      pozycja: getComputedStyle(document.querySelector(".kino-naglowek") as Element).position,
+    }));
+  // najpierw komputer także w projektach telefonów (Pixel 7, iPhone 15 startują wąsko)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/rynek");
+  await expect.poll(async () => (await odstep()).odstep).not.toBe("12px");
+  const komputer = await odstep();
+  expect(komputer.pozycja).toBe("sticky");
+  expect(komputer.odstep).toBe(`${komputer.naglowek + 12}px`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await odstep()).odstep).toBe("12px");
+  expect((await odstep()).pozycja).toBe("relative");
 });
