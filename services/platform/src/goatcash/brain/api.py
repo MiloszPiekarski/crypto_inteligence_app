@@ -7,7 +7,6 @@ from goatcash.brain._impl.classes import (
     MetaLabeler,
     Verdict,
     auc,
-    classify,
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
 from goatcash.brain._impl.ensemble import (
@@ -49,6 +48,7 @@ from goatcash.brain._impl.labels import (
     label_r,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
+from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
 from goatcash.brain._impl.scanners import (
     FAMILIES,
     HOURLY,
@@ -97,6 +97,7 @@ __all__ = [
     "MIN_BLOCKS",
     "MIN_ESTIMATION_DAYS",
     "MIN_N",
+    "PROVEN_FAMILIES",
     "AdaptiveConformal",
     "Assessment",
     "Candidate",
@@ -127,7 +128,7 @@ __all__ = [
     "bootstrap_block",
     "bootstrap_p_value",
     "chosen_periods",
-    "classify",
+    "decide_class",
     "dependence_floors",
     "difference_lower_bound",
     "difference_stat",
