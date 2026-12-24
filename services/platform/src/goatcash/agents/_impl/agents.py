@@ -86,6 +86,17 @@ class AgentSpec:
         return self.hyperparameters[key]
 
 
+def finite_facts(facts: Mapping[str, FactValue]) -> dict[str, FactValue]:
+    """Fakty bez liczb nieskończonych i NaN (kontrakt Evidence v1 przyjmuje tylko liczby skończone).
+
+    Cecha z panelu bywa NaN (np. z-score przy płaskiej cenie, okno rozgrzewki), a fakt jest tylko
+    opisem: brakująca wartość nie może unieważnić całego dowodu ani przerwać zdarzenia pary
+    w workerze (raport `agents-report` 24.12.2026 padł na `zscore_close_168h` agenta
+    Mean Reversion). Fakty wpływające na `p_up` agenci sprawdzają sami przed obliczeniem.
+    """
+    return {k: v for k, v in facts.items() if not (isinstance(v, float) and not math.isfinite(v))}
+
+
 class Agent(ABC):
     """Agent analityczny: `run(view, pair) -> Evidence` (roadmapa E7, zakres 1)."""
 
@@ -146,7 +157,7 @@ class Agent(ABC):
             p_up=p_up,
             quantiles=quantiles,
             regime_view=regime_view,
-            facts=dict(facts),
+            facts=finite_facts(facts),
             invalidation=self.invalidation,
             status="active",
         )
