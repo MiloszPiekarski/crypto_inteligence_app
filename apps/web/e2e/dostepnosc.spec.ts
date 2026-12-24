@@ -21,6 +21,12 @@ async function sprawdz(page: Page, opis: string, ladowanie = false): Promise<voi
   // także dla sekcji dosłanych strumieniem po pierwszym nagłówku (w stanie ładowania nie
   // czekamy na koniec strumienia, bo szkielet by zniknął)
   if (!ladowanie) await page.waitForLoadState("networkidle");
+  // Przypięty nagłówek sceny (od #501) zakrywa to, co akurat jest pod nim, a Playwright po
+  // `fill`/`click` zostawia stronę w przypadkowej pozycji: axe zgłaszał wtedy pole formularza
+  // jako zasłonięte (`target-size`, raz tak, raz nie). Sprawdzamy stan od góry strony, gdzie
+  // nagłówek niczego nie zakrywa; fokus z klawiatury pod nagłówkiem sprawdza osobny test
+  // (WCAG 2.4.11, „fokus niezasłonięty”).
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await expect
     .poll(() =>
       page.evaluate(
@@ -203,4 +209,31 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
   expect(zadanie?.cialo).toMatchObject({ strategy: { type: "ema_cross" } });
   await sprawdz(page, "laboratorium po pracy samą klawiaturą");
+});
+
+test("fokus z klawiatury w treści nie chowa się pod przypiętym nagłówkiem (WCAG 2.4.11)", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await otworzLaboratorium(page);
+  await page.getByLabel("Przecięcie EMA").check();
+  // w górę formularza (Shift+Tab): przeglądarka przewija wtedy fokus do górnej krawędzi,
+  // tam, gdzie leży nagłówek; w dół fokus trafia do dolnej krawędzi
+  await page.getByRole("button", { name: "Uruchom test na historii" }).focus();
+  const zasloniete: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press("Shift+Tab");
+    const wynik = await page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      // tylko treść zakładki (elementy samego nagłówka są w nim, nie pod nim)
+      if (!a?.closest("#kino-tresc")) return null;
+      const b = a.getBoundingClientRect();
+      const e = document.elementFromPoint(b.left + b.width / 2, b.top + Math.min(b.height / 2, 10));
+      return e && e !== a && !a.contains(e) && e.closest(".kino-naglowek")
+        ? `${a.id || a.textContent?.trim().slice(0, 30)} (góra ${Math.round(b.top)} px)`
+        : null;
+    });
+    if (wynik) zasloniete.push(wynik);
+  }
+  expect(zasloniete).toEqual([]);
 });
