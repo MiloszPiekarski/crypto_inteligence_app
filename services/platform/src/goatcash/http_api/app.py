@@ -54,6 +54,7 @@ from goatcash.http_api import (
     limits,
     market,
     onchain,
+    paper,
     readlimit,
     security,
     signals,
@@ -409,6 +410,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(analysis.router)
     v1.include_router(backtests.router)
     v1.include_router(account.router)
+    v1.include_router(paper.router)
     v1.include_router(chat.router)
     v1.include_router(generator.router)
     v1.include_router(signals.router)

@@ -127,7 +127,7 @@ export default async function Prywatnosc() {
               </td>
             </tr>
             <tr>
-              <td>Obserwowane aktywa, zapisane strategie</td>
+              <td>Obserwowane aktywa, zapisane strategie (także na koncie papierowym)</td>
               <td>Funkcje konta</td>
               <td>Do usunięcia przez użytkownika albo usunięcia konta</td>
             </tr>

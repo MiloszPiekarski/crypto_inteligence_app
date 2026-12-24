@@ -182,9 +182,13 @@ def test_assessment_with_disabled_ml_agent_has_annotation(
     a = job.run("BTC", "USDT", as_of, evidence, rows, now_ms=as_of + 60_000)
     assert a is not None
     assert sink.saved == [a]
-    assert a.missing_agents == ("ml_forecaster",)
+    # Trend 1.1.0 (E7 pełne, 6 zmiennych) jest wyłączony, dopóki `config/params.json` ma
+    # parametry wersji 1.0.0 (3 zmienne): do ponownej kalibracji (`agents-report.yml`).
+    trend_waits = "trend" in agent_set.disabled
+    missing = ("ml_forecaster", "trend") if trend_waits else ("ml_forecaster",)
+    assert a.missing_agents == missing
     notes = [m.text for m in a.messages if m.id == "brak_agenta"]
-    assert notes == ["Ocena bez agenta ml_forecaster (brak aktualnego dowodu)."]
+    assert notes == [f"Ocena bez agenta {m} (brak aktualnego dowodu)." for m in missing]
 
 
 class _Carry:

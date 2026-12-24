@@ -15,10 +15,12 @@ import yaml
 
 from goatcash.agents._impl.agents import (
     AGENT_CLASSES,
+    TREND_WIDTH,
     Agent,
     AgentSpec,
     HistoricalAgent,
     MlForecasterAgent,
+    TrendAgent,
 )
 from goatcash.agents._impl.evidence import content_hash
 from goatcash.agents._impl.params import AgentParams
@@ -227,6 +229,14 @@ def build_agents(
         if spec.calibrated and (params is None or params.section_json(spec.kind) is None):
             disabled[spec.name] = "brak parametrów kalibracji"
             continue
+        if spec.kind == TrendAgent.kind and params is not None and params.trend is not None:
+            width = len(params.trend.model.coef)
+            if width != TREND_WIDTH:
+                disabled[spec.name] = (
+                    f"parametry kalibracji z innej wersji agenta ({width} zmienne regresji,"
+                    f" wersja {spec.version} ma {TREND_WIDTH}); potrzebna ponowna kalibracja"
+                )
+                continue
         cls = AGENT_CLASSES[spec.kind]
         if cls is HistoricalAgent:
             agents.append(HistoricalAgent(spec, params, universe))
