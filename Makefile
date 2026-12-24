@@ -254,7 +254,7 @@ brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, bada
 
 # Mózg AI, krok M4 (E21a, ADR-0014): część bramki G21a (testy.md 3c). Plik gates/G21a.yaml
 # powstanie z ostatnią częścią M4, żeby niepełna bramka nie dała się zaliczyć.
-.PHONY: brain-guard-test brain-class-test brain-decision-test brain-live-test brain-store-test brain-desk-test
+.PHONY: brain-guard-test brain-class-test brain-decision-test brain-live-test brain-store-test brain-desk-test brain-critic-test
 brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i ponad, 1000 losowych ciągów kart i cen, zatrzaski, 24 h) (G21a)
 	uv run pytest --no-cov services/platform/tests/bot_core/test_guard.py services/platform/tests/bot_core/test_guard_sequences.py services/platform/tests/bot_core/test_limits.py
 
@@ -269,6 +269,9 @@ brain-live-test: ## Mózg AI M4: dane z giełd co minutę, okazje jak w laborato
 
 brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, koszty ×2 co do grosza, strażnik w sztucznych krachach (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py
+
+brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum, prawdziwa poprawka, granice prób (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
 
 brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py

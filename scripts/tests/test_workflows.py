@@ -1598,11 +1598,12 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
         assert forbidden not in text
 
 
-def test_brain_regime_only_reads_history() -> None:
-    """Pomiar detektora (BA2): bez sieci, bez zapisu na serwerze i bez uczenia na zamrożonym
-    okresie (`--live` robi model dla procesu, nie raport)."""
-    text = (WF / "brain-regime.yml").read_text(encoding="utf-8")
-    wf = load_wf("brain-regime.yml")
+@pytest.mark.parametrize("command", ["regime", "critic"])
+def test_brain_reports_only_read_history(command: str) -> None:
+    """Pomiar detektora (BA2) i krytyk (BA5): bez sieci i bez uczenia na zamrożonym okresie
+    (`--live` robi model dla procesu, nie raport); zapis tylko do rejestru prób krytyka."""
+    text = (WF / f"brain-{command}.yml").read_text(encoding="utf-8")
+    wf = load_wf(f"brain-{command}.yml")
     assert wf["on"] == {"workflow_dispatch": None}
     assert wf["permissions"] == {}
     assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
@@ -1622,10 +1623,11 @@ def test_brain_regime_only_reads_history() -> None:
         "--pull never",
         "-v goatcash_streamdata:/data/stream:ro",
         "set -o pipefail",
-        "python -m goatcash.brain regime",
+        f"python -m goatcash.brain {command}",
     ):
         assert flag in runs
-    assert runs.count(" -v ") == 1
+    assert runs.count(" -v ") == (2 if command == "critic" else 1)
+    assert ("-v goatcash_labdata:/data/lab " in runs) == (command == "critic")
     assert "--live" not in runs
     assert "${{" not in runs
     assert steps[-1].get("if") == "always()"

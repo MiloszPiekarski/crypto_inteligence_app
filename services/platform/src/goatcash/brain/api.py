@@ -10,6 +10,7 @@ from goatcash.brain._impl.classes import (
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
 from goatcash.brain._impl.crash import crash_from_args
+from goatcash.brain._impl.critic_cli import critic_from_args
 from goatcash.brain._impl.decision import (
     ALLOWED_REGIMES,
     CycleInput,
@@ -192,6 +193,7 @@ __all__ = [
     "chosen_periods",
     "closed_trades",
     "crash_from_args",
+    "critic_from_args",
     "current_regime",
     "decide_class",
     "decide_cycle",

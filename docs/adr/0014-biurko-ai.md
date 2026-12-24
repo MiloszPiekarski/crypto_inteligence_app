@@ -233,6 +233,27 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - to część G21a „strażnik z wymuszonym strumieniem kart”. Cały potok (skanery i detektor
     w krachach) oraz koszty ×2 w raporcie `brain-study` to osobne, jeszcze nie zrobione kroki.
     Historia nie ma cen USDC, więc depeg sprawdzają tylko testy strażnika.
+- **BA-15 (krytyk, BA5; `brain/_impl/critic.py`):**
+  - **przyczyna:** z 20% najgorszych strat bierze te, które skupiają się po jednej stronie jednej
+    z cech znanych w chwili decyzji i razem tracą. Szansę na przypadek liczy przez przesuwanie
+    wyników w czasie względem cech, dla wszystkich cech i progów naraz; próg 5%;
+  - **zmiana:** jeden filtr „nie wchodź, gdy cecha jest powyżej (poniżej) progu”. Limity strażnika
+    nie są cechami, więc krytyk nie ma jak ich ruszyć;
+  - **sprawdzian:** transakcje od 1.07.2024 do zamrożonego okresu, których krytyk nie widział. Zmiana
+    przechodzi, gdy różnica średnich jest dodatnia w każdym roku i p ≤ 0,001 (0,005 na strategię
+    podzielone przez 5 prób). Podział nie może się cofnąć, próba z błędem też się liczy, a bieżąca
+    wersja strategii wynika z rejestru. Prób nie ma więcej na innej giełdzie;
+  - **odstępstwo od testu laboratorium (M63):** tamten test zakłada, że wspólny ruch rynku nie skraca
+    się w różnicy „z regułą − bez reguły”, i w symulacji nie przyjął żadnej z 36 prawdziwych poprawek.
+    Krytyk liczy więc niepewność z sum całych okresów po 21, 42 i 63 dni i bierze najgorszy wynik.
+    Na szumie z reżimami 60 i 180 dni daje przy progu 0,1% najwyżej 0,16% fałszywych (6 układów
+    po 15 000 przebiegów). Dotyczy to tylko krytyka: dowód przewagi (G20c) liczy się bez zmian;
+  - **słabość:** mała poprawka przejdzie rzadko (w symulacji z ok. 1900 transakcji w sprawdzianie:
+    zysk 0,10–0,17 R przyjęty 8 razy na 8, a 0,05–0,11 R 2 razy na 8). Wolimy przegapić poprawkę
+    niż przyjąć przypadek;
+  - przyjęta reguła niczego nie włącza. Mniejsza strata to nadal strata, a karty A i B wymagają
+    dowodu z G20c. Podłączenie reguł do silnika decyzji to osobna zmiana z niezależnym recenzentem.
+    Horyzont, podział i progi: decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 
 ## Skutki
 
