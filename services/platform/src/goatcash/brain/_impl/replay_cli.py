@@ -25,7 +25,7 @@ def replay_from_args(argv: Sequence[str]) -> int:
     parser.add_argument("--portfolio", choices=PORTFOLIOS, default="shadow")
     parser.add_argument("--head", help="ostatnia znana suma: wykrywa obciętą końcówkę")
     parser.add_argument(
-        "--trusted", help="po zmianie reguł: ostatnia suma z `replay` poprzedniej wersji"
+        "--checked-to", help="po zmianie reguł: ostatnia suma z `replay` poprzedniej wersji"
     )
     args = parser.parse_args(argv)
     url = os.environ.get(URL_VAR, "").replace("postgresql+psycopg://", "postgresql://", 1)
@@ -36,7 +36,7 @@ def replay_from_args(argv: Sequence[str]) -> int:
         with psycopg.connect(url, autocommit=True, connect_timeout=5) as conn:
             conn.read_only = True
             ledger = BrainLedger(conn)
-            done = verify(ledger.rows(args.portfolio), head=args.head, trusted=args.trusted)
+            done = verify(ledger.rows(args.portfolio), head=args.head, checked_to=args.checked_to)
             far = ledger.far_from_clock(args.portfolio)
     except JournalError as exc:
         sys.stdout.write(f"NIEZGODNY: {exc}\n")
@@ -52,7 +52,7 @@ def replay_from_args(argv: Sequence[str]) -> int:
         return 1
     sys.stdout.write(
         f"ZGODNY: {done.state.seq} wpisów, policzone od nowa {done.replayed}, "
-        f"sprawdzone wcześniej starą wersją {done.trusted}\n"
+        f"sprawdzone wcześniej starą wersją {done.checked}\n"
         f"ostatnia suma {done.state.digest}\n"
     )
     return 0

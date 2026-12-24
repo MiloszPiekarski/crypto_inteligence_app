@@ -147,7 +147,7 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
     program z ostatnią znaną sumą (`--head`);
   - **zmiana reguł:** decyzji i cen zapisanych dawną wersją silnika nowy kod nie umie policzyć.
     Dlatego przed wdrożeniem nowych reguł mózg się zatrzymuje, `replay` starej wersji sprawdza cały
-    dziennik i podaje ostatnią sumę, a nowa wersja dostaje ją jako `--trusted`. Łańcuch z tą samą
+    dziennik i podaje ostatnią sumę, a nowa wersja dostaje ją jako `--checked-to`. Łańcuch z tą samą
     sumą to dokładnie te same wpisy (rodzaj i portfel też są w treści objętej sumą), więc nic więcej
     nie trzeba o nich zgadywać. Sumę trzeba zapisać poza bazą: ostatnia suma odczytana z tej samej
     bazy niczego nie dowodzi. Wpis innej wersji

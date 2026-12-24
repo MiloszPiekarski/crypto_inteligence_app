@@ -304,26 +304,28 @@ def _apply(  # noqa: PLR0911
 class Verified:
     state: State | None
     replayed: int  # wpisy policzone od nowa z tym samym wynikiem
-    trusted: int  # wpisy sprzed podanej sumy: sprawdził je `replay` dawnej wersji
+    checked: int  # wpisy sprzed podanej sumy: sprawdził je `replay` dawnej wersji
 
 
-def verify(rows: Iterable[Row], *, head: str | None = None, trusted: str | None = None) -> Verified:
+def verify(
+    rows: Iterable[Row], *, head: str | None = None, checked_to: str | None = None
+) -> Verified:
     """Odtwórz portfel od pierwszego wpisu; każda niezgodność to `JournalError`.
 
     `head` = ostatnia znana suma: wykrywa też obciętą końcówkę.
 
-    `trusted` = ostatnia suma, którą przed zmianą reguł podał `replay` poprzedniej wersji. Tamtych
-    decyzji nowy kod nie umie policzyć, ale łańcuch z tą samą sumą to dokładnie te same wpisy,
-    które stary kod sprawdził. Wpis innej wersji poza tą częścią to zawsze błąd, więc nikt nie
-    dopisze zmiany stanu pod dawną wersją (recenzje R2, U2, W1)."""
+    `checked_to` = ostatnia suma, którą przed zmianą reguł podał `replay` poprzedniej wersji.
+    Tamtych decyzji nowy kod nie umie policzyć, ale łańcuch z tą samą sumą to dokładnie te same
+    wpisy, które stary kod sprawdził. Wpis innej wersji poza tą częścią to zawsze błąd, więc nikt
+    nie dopisze zmiany stanu pod dawną wersją (recenzje R2, U2, W1)."""
     state: State | None = None
     replayed = old = 0
-    waiting = trusted is not None
+    waiting = checked_to is not None
     for row in rows:
         try:
             if waiting:
                 state = _linked(state, row)
-                waiting = row.digest != trusted
+                waiting = row.digest != checked_to
                 old += 1
                 continue
             again, state = _redo(state, row)
@@ -335,7 +337,7 @@ def verify(rows: Iterable[Row], *, head: str | None = None, trusted: str | None 
             raise JournalError(f"wpis {row.seq}: treść, numer albo suma nie zgadza się")
         replayed += 1
     if waiting:
-        raise JournalError("w dzienniku nie ma wpisu z zaufaną sumą")
+        raise JournalError("w dzienniku nie ma wpisu z podaną sumą (`checked_to`)")
     if head is not None and (GENESIS if state is None else state.digest) != head:
         raise JournalError("łańcuch kończy się inną sumą niż oczekiwana")
     return Verified(state, replayed, old)

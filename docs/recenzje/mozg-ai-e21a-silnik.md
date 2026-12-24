@@ -99,7 +99,7 @@ jest niezależny tak, jak opisano. Wszystkie uwagi przyjęte.
 
 | Nr  | Waga             | Uwaga                                                                          | Co zrobiliśmy                                                                                                                        |
 | --- | ---------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| W1  | wysoka, uśpiona  | kontrola wpisów dawnej wersji odrzucała prawdziwe wpisy (60 z ok. 16 tys.)     | cała kontrola usunięta: stare wpisy sprawdza stara wersja i podaje sumę, nowa przyjmuje tylko łańcuch z tą sumą (`--trusted`)        |
+| W1  | wysoka, uśpiona  | kontrola wpisów dawnej wersji odrzucała prawdziwe wpisy (60 z ok. 16 tys.)     | cała kontrola usunięta: stare wpisy sprawdza stara wersja i podaje sumę, nowa przyjmuje tylko łańcuch z tą sumą (`--checked-to`)     |
 | W2  | średnia          | minuta przerwy w naszej sieci kasowała zlecenia i zacieśniała stopy na godzinę | brak odpowiedzi także o USDC = stan nieznany (odmowa), nie anomalia; anomalia kasuje zlecenia od chwili wykrycia, nie wstecz         |
 | W3  | średnia, uśpiona | pięć fałszerstw dawnej wersji nadal przechodziło                               | jak W1; test: żadna zmiana starej części nie przechodzi                                                                              |
 | W4  | średnia          | po restarcie para spoza listy od razu traciła pozycję                          | koniec bez świec zgłasza pętla, dopiero po godzinie pytania o parę                                                                   |

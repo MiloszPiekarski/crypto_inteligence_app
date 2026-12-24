@@ -97,7 +97,7 @@ def test_whole_story_can_be_replayed() -> None:
     rows = story()
     assert {r.kind for r in rows} == {*ledger.KINDS, "cycle"}
     done = verify(rows, head=rows[-1].digest)
-    assert (done.replayed, done.trusted) == (len(rows), 0)
+    assert (done.replayed, done.checked) == (len(rows), 0)
     assert done.state == restore(rows[-1])
     # stan po każdym wpisie da się wczytać bez reszty dziennika
     for n in range(1, len(rows) + 1):
@@ -301,15 +301,15 @@ def _two_engines(monkeypatch: pytest.MonkeyPatch) -> tuple[list[Row], list[Row]]
 def test_new_engine_trusts_only_what_the_old_one_checked(monkeypatch: pytest.MonkeyPatch) -> None:
     old, new = _two_engines(monkeypatch)
     seal = old[-1].digest
-    done = verify([*old, *new], trusted=seal, head=new[-1].digest)
-    assert (done.trusted, done.replayed) == (len(old), len(new))
+    done = verify([*old, *new], checked_to=seal, head=new[-1].digest)
+    assert (done.checked, done.replayed) == (len(old), len(new))
     assert done.state == restore(new[-1])
     with pytest.raises(JournalError, match="innej wersji silnika"):
         verify([*old, *new])
-    with pytest.raises(JournalError, match="zaufaną sumą"):
-        verify([*old, *new], trusted="0" * 64)
-    with pytest.raises(JournalError, match="zaufaną sumą"):
-        verify([], trusted=seal)
+    with pytest.raises(JournalError, match="z podaną sumą"):
+        verify([*old, *new], checked_to="0" * 64)
+    with pytest.raises(JournalError, match="z podaną sumą"):
+        verify([], checked_to=seal)
 
 
 def test_every_field_of_an_old_row_is_protected(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -331,7 +331,7 @@ def test_every_field_of_an_old_row_is_protected(monkeypatch: pytest.MonkeyPatch)
                 continue
             forged = [*old[:i], replace(old[i], **{name: value}), *old[i + 1 :]]
             with pytest.raises(JournalError):
-                verify(forged, trusted=seal)
+                verify(forged, checked_to=seal)
 
 
 def test_nothing_changed_passes_as_an_old_entry(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -342,7 +342,7 @@ def test_nothing_changed_passes_as_an_old_entry(monkeypatch: pytest.MonkeyPatch)
     for forge in FORGERIES:
         for rows in (forge(old), _rechain(forge(old))):
             with pytest.raises(JournalError):
-                verify([*rows, *new], trusted=seal)
+                verify([*rows, *new], checked_to=seal)
     # wpis starej wersji dopisany później, z poprawnym łańcuchem
     with monkeypatch.context() as m:
         m.setattr(journal, "ENGINE", "be-0")
@@ -354,7 +354,7 @@ def test_nothing_changed_passes_as_an_old_entry(monkeypatch: pytest.MonkeyPatch)
         ]
     for row in late:
         with pytest.raises(JournalError, match="innej wersji silnika"):
-            verify([*old, *new, row], trusted=seal)
+            verify([*old, *new, row], checked_to=seal)
 
 
 # --- czas ---------------------------------------------------------------------------------
