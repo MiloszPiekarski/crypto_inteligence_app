@@ -227,10 +227,11 @@ test("fokus z klawiatury w treści nie chowa się pod przypiętym nagłówkiem (
       const a = document.activeElement as HTMLElement | null;
       // tylko treść zakładki (elementy samego nagłówka są w nim, nie pod nim)
       if (!a?.closest("#kino-tresc")) return null;
-      const b = a.getBoundingClientRect();
-      const e = document.elementFromPoint(b.left + b.width / 2, b.top + Math.min(b.height / 2, 10));
-      return e && e !== a && !a.contains(e) && e.closest(".kino-naglowek")
-        ? `${a.id || a.textContent?.trim().slice(0, 30)} (góra ${Math.round(b.top)} px)`
+      const dol = document.querySelector(".kino-naglowek")?.getBoundingClientRect().bottom ?? 0;
+      const gora = a.getBoundingClientRect().top;
+      // choćby część elementu pod nagłówkiem = zasłonięty fokus
+      return gora < dol
+        ? `${a.tagName.toLowerCase()}#${a.id} „${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim().slice(0, 30)}” (góra ${Math.round(gora)} px, nagłówek do ${Math.round(dol)} px)`
         : null;
     });
     if (wynik) zasloniete.push(wynik);

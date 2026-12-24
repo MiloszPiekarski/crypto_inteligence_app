@@ -292,6 +292,23 @@ export function Scena({
   const routerRef = useRef(router);
   routerRef.current = router;
 
+  // Wysokość przypiętego nagłówka dla `scroll-padding-top` (app/kino.css): przewijanie do
+  // fokusu z klawiatury i do kotwic zatrzymuje się pod nagłówkiem, a nie pod nim schowane
+  // (WCAG 2.4.11; nagłówek ma 1 albo 2 rzędy zakładek, zależnie od szerokości)
+  useEffect(() => {
+    const n = naglowek.current;
+    if (!n) return;
+    const html = document.documentElement;
+    const ustaw = () => html.style.setProperty("--wysokosc-naglowka", `${n.offsetHeight}px`);
+    ustaw();
+    const obserwator = new ResizeObserver(ustaw);
+    obserwator.observe(n);
+    return () => {
+      obserwator.disconnect();
+      html.style.removeProperty("--wysokosc-naglowka");
+    };
+  }, []);
+
   const rejestruj = useCallback((r: Rejestracja) => {
     setObecna((p) =>
       p && p.klucz === r.klucz && p.podpis === r.podpis && p.dane === r.dane ? p : r,
