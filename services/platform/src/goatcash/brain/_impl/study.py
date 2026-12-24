@@ -28,6 +28,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
+from goatcash.brain._impl.context import CONTEXT, Context, context_at
 from goatcash.brain._impl.ensemble import EnsembleConfig, QuantileEnsemble
 from goatcash.brain._impl.evidence import (
     MIN_BLOCKS,
@@ -406,9 +407,11 @@ def family_episodes(
     cfg: StudyConfig,
     funding: pl.DataFrame | None = None,
     candidates: Sequence[Candidate] | None = None,
+    context: Context | None = None,
 ) -> FamilyEpisodes:
     """Kroki 1–3: skaner (albo gotowi kandydaci `scan_all`), próg kosztu M57, epizody
-    z etykietami i cechy archiwalne w chwili decyzji."""
+    z etykietami i cechy archiwalne w chwili decyzji (`fm-1`, z `context` także `fc-1`
+    za nimi, decyzja M64)."""
     frame = candles.sort("ts_ms")
     bars = MinuteBars(
         frame["ts_ms"].to_numpy().astype(np.int64),
@@ -438,11 +441,19 @@ def family_episodes(
     if not eps:
         empty = np.zeros(0, dtype=np.int64)
         return FamilyEpisodes(
-            np.zeros((0, len(ARCHIVAL))), np.zeros(0), empty, empty.copy(), len(raw), len(cands)
+            np.zeros((0, len(ARCHIVAL) + (len(CONTEXT) if context is not None else 0))),
+            np.zeros(0),
+            empty,
+            empty.copy(),
+            len(raw),
+            len(cands),
         )
-    joined = features_at(frame, [c.decided_ms for c, _ in eps])
+    decided = [c.decided_ms for c, _ in eps]
+    x = features_at(frame, decided).select(ARCHIVAL).to_numpy().astype(np.float64)
+    if context is not None:
+        x = np.hstack([x, context_at(frame, decided, context)])
     return FamilyEpisodes(
-        joined.select(ARCHIVAL).to_numpy().astype(np.float64),
+        x,
         np.array([lab.r_net for _, lab in eps], dtype=np.float64),
         np.array([c.decided_ms for c, _ in eps], dtype=np.int64),
         np.array([lab.known_ms for _, lab in eps], dtype=np.int64),
@@ -477,10 +488,11 @@ def study_family(
     cfg: StudyConfig,
     funding: pl.DataFrame | None = None,
     candidates: Sequence[Candidate] | None = None,
+    context: Context | None = None,
 ) -> dict[str, Any]:
     """`candles`: ts_ms, open, high, low, close, volume, known_at_ms (jedna para);
     `candidates`: wynik `scan_all` (przed progiem kosztu M57, próg stosowany tutaj)."""
-    return evaluate_episodes(family_episodes(candles, cfg, funding, candidates), cfg)
+    return evaluate_episodes(family_episodes(candles, cfg, funding, candidates, context), cfg)
 
 
 def proof_stats(
