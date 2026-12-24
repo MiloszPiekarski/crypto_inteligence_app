@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -93,102 +93,233 @@ def chosen_periods(decided: IntArray, chosen: npt.NDArray[np.bool_]) -> int:
     return int(np.unique((decided[chosen] - t0) // (BLOCK_DAYS * DAY_MS)).size)
 
 
-DEPENDENCE_DAYS = (21, 63)  # okresy współczynnika wariancji (M63, diagnostyka)
-# M63: horyzonty korelacji wewnątrz okresów (symulacja: z 63 dniami samymi fałszywe „tak”
-# 2–4× ponad α przy dryfie reżimu ~21 dni; maksimum z 63, 91 i 126 dni trzyma poziom)
-DEPENDENCE_HORIZONS = (63, 91, 126)
-MIN_DEPENDENCE_PERIODS = 10  # okresów najdłuższego horyzontu w oknie treningu
+DEPENDENCE_DAYS = (21, 63, 126)  # okresy współczynnika wariancji (M63, diagnostyka)
+# M63 (po recenzji M63, P1-a i P2-a): kowariancja wyników par epizodów odległych o h dni,
+# h = 0..KERNEL_DAYS, z okna treningu i kalibracji (bez dowodu), zsumowana po parach dni okna
+# dowodu; jackknife po JACKKNIFE_BLOCKS blokach okna estymacji daje stopnie swobody rozkładu t
+# (Satterthwaite). Symulacja (reżimy AR(1) 21 i 60 dni, przełączane co 90 i 180 dni):
+# walk-forward α = 0,005 → 0,3–0,7% fałszywych, zamrożony α = 0,05 → 4–6%; bloki 63–126 dni
+# dawały do 5,7% i 11%.
+KERNEL_DAYS = 182
+TRUNCATIONS = (21, 63, 126, KERNEL_DAYS)  # obcięcia jądra (maksimum efektu schematu)
+JACKKNIFE_BLOCKS = 10
+MIN_ESTIMATION_DAYS = 7 * KERNEL_DAYS  # okno estymacji: co najmniej 7 szerokości jądra
+MIN_REGIME_SHARE = 0.1  # reżim z co najmniej 10% wybranych liczy się do granicy „z ML”
+
+
+def lag_products(a: FloatArray, b: FloatArray, lags: int) -> FloatArray:
+    """Σ_d a_d · b_{d+h} dla h = 0..lags (krótsza seria uzupełniona zerami)."""
+    full = np.correlate(b, a, mode="full")
+    out = np.zeros(lags + 1)
+    got = full[a.size - 1 : a.size + lags]
+    out[: got.size] = got
+    return out
+
+
+def kernel_gamma(day: IntArray, y: FloatArray, n_days: int) -> tuple[FloatArray, float] | None:
+    """Kowariancja gamma(h) wyników dwóch różnych epizodów odległych o h dni (h = 0: ten sam dzień)
+    i wariancja σ² pojedynczego wyniku: gamma(0) = (Σ_d e_d² − Σ_i r_i²) / Σ_d C_d(C_d − 1),
+    gamma(h) = Σ_d e_d e_{d+h} / Σ_d C_d C_{d+h}, gdzie r_i = y_i − m, e_d = Σ r_i dnia d, C_d =
+    liczba epizodów dnia d. Reszty wokół średniej okna zaniżają każdą kowariancję o wariancję
+    tej średniej (recenzja M63: 0,7–0,87 prawdziwej), więc dodajemy jej oszacowanie
+    V = (n σ² + Σ_par gamma) / n² w trzech przybliżeniach (gamma poza KERNEL_DAYS = 0). None przy
+    stałych wynikach albo braku par."""
+    n = int(y.size)
+    if n < 2:  # noqa: PLR2004
+        return None
+    m = float(y.mean())
+    r = y - m
+    r2 = float((r**2).sum())
+    if r2 <= 0:
+        return None
+    e = np.bincount(day, weights=r, minlength=n_days).astype(float)
+    c = np.bincount(day, minlength=n_days).astype(float)
+    ee = lag_products(e, e, KERNEL_DAYS)
+    cc = lag_products(c, c, KERNEL_DAYS)
+    same = float((c * (c - 1)).sum())
+    if same <= 0 and cc[1:].sum() <= 0:
+        return None
+    raw = np.zeros(KERNEL_DAYS + 1)
+    raw[0] = (ee[0] - r2) / same if same > 0 else 0.0
+    raw[1:] = ee[1:] / np.maximum(cc[1:], 1.0)
+    s2 = r2 / n
+    gamma = raw.copy()
+    for _ in range(3):
+        pairs = gamma[0] * same + 2.0 * float((gamma[1:] * cc[1:]).sum())
+        gamma = raw + (n * s2 + pairs) / n**2
+    return gamma, s2
+
+
+def _design(gamma: FloatArray, s2: float, counts: FloatArray) -> float:
+    """Efekt schematu z jądra obciętego na każdej z TRUNCATIONS (maksimum): krótkie obcięcia
+    są stabilne, długie chwytają długą pamięć; sam ujemny szum kowariancji przy dużych
+    opóźnieniach nie zbija efektu do 1."""
+    n = float(counts.sum())
+    if n <= 0 or s2 <= 0:
+        return 1.0
+    cc = lag_products(counts, counts, KERNEL_DAYS)
+    terms = gamma * cc
+    terms[0] = gamma[0] * float((counts * (counts - 1)).sum())
+    best = 1.0
+    for lags in TRUNCATIONS:
+        extra = terms[0] + 2.0 * float(terms[1 : lags + 1].sum())
+        best = max(best, 1.0 + extra / (n * s2))
+    return best
 
 
 @dataclass(frozen=True, slots=True)
 class Dependence:
-    """Korelacja wyników wewnątrz okresów każdego horyzontu, zmierzona na oknie treningu."""
+    """Zależność w czasie z okna estymacji (trening i kalibracja): jądro gamma(h) i jego wersje
+    z jackknife (bez kolejnych bloków okna)."""
 
-    rho: dict[int, float]
-    periods: int  # okresy najdłuższego horyzontu z epizodami (stopnie swobody = periods − 1)
+    gamma: FloatArray
+    s2: float
+    jack: tuple[tuple[FloatArray, float], ...]
 
-    @property
-    def df(self) -> int:
-        return self.periods - 1
+    def design_effect(self, counts: FloatArray) -> float:
+        """Efekt schematu dla liczności dziennych `counts` (okno dowodu): Var(Σ y) / (n σ²)
+        z jądra, co najmniej 1. Liczności z okna dowodu, więc inna gęstość niż w treningu
+        (np. rzadkie „z ML”) jest uwzględniona."""
+        return _design(self.gamma, self.s2, counts)
 
-    def design_effect(self, decided: IntArray) -> float:
-        """Efekt schematu dla epizodów `decided` (okno dowodu): max po horyzontach
-        z 1 + rho_H (Σ_k C_k² / n − 1), C_k = liczba epizodów w k-tym okresie H dni; co najmniej
-        1. Liczności z okna dowodu, więc inna gęstość epizodów niż w treningu (np. rzadkie
-        „z ML”) jest uwzględniona."""
-        n = len(decided)
-        if not n:
-            return 1.0
-        t0 = int(decided.min())
-        best = 1.0
-        for days, rho in self.rho.items():
-            counts = np.bincount((decided - t0) // (days * DAY_MS)).astype(float)
-            best = max(best, 1.0 + rho * (float((counts**2).sum()) / n - 1.0))
-        return best
-
-
-def intra_correlation(decided: IntArray, y: FloatArray, days: int) -> tuple[float, int] | None:
-    """Korelacja wyników wewnątrz okresów `days` dni (estymator momentów z modelu efektu
-    losowego okresu): rho = (Σ_k (S_k − m·C_k)² − Σ_i (y_i − m)²) / (σ² Σ_k C_k (C_k − 1)),
-    σ² = Σ_i (y_i − m)² / n. Zwraca (rho, liczba okresów z epizodami); None przy mniej niż
-    MIN_DEPENDENCE_PERIODS okresach albo stałych wynikach."""
-    if len(y) < 2:  # noqa: PLR2004
-        return None
-    period = (decided - int(decided.min())) // (days * DAY_MS)
-    counts = np.bincount(period).astype(float)
-    sums = np.bincount(period, weights=y)
-    k = int((counts > 0).sum())
-    if k < MIN_DEPENDENCE_PERIODS:
-        return None
-    m = float(y.mean())
-    resid = float(((y - m) ** 2).sum())
-    pairs = float((counts * (counts - 1)).sum())
-    if resid <= 0 or pairs <= 0:
-        return None
-    num = float(((sums - m * counts) ** 2).sum())
-    return (num - resid) / (resid / len(y) * pairs), k
+    def df(self, counts: FloatArray) -> int:
+        """Stopnie swobody rozkładu t (Satterthwaite): 2·deff² / wariancja jackknife deff,
+        w przedziale [2, 3·JACKKNIFE_BLOCKS]."""
+        d = self.design_effect(counts)
+        ds = np.array([_design(g, s, counts) for g, s in self.jack])
+        k = ds.size
+        if k < 2:  # noqa: PLR2004 (bez jackknife: górna granica)
+            return 3 * JACKKNIFE_BLOCKS
+        var = (k - 1) / k * float(((ds - ds.mean()) ** 2).sum())
+        top = 3 * JACKKNIFE_BLOCKS
+        if var <= 0:
+            return top
+        return int(min(max(2.0 * d * d / var, 2.0), top))
 
 
 def measure_dependence(decided: IntArray, y: FloatArray) -> Dependence | None:
-    """Zależność w czasie z okna treningu (M63); None, gdy któregoś horyzontu nie da się
-    zmierzyć (wtedy żaden podzbiór nie ma „dość danych”)."""
-    rho: dict[int, float] = {}
-    periods = 0
-    for days in DEPENDENCE_HORIZONS:
-        got = intra_correlation(decided, y, days)
+    """Jądro zależności z okna estymacji (M63); None, gdy okno krótsze niż
+    MIN_ESTIMATION_DAYS albo jądra nie da się policzyć (wtedy żaden podzbiór nie ma „dość
+    danych”)."""
+    if len(y) < 2:  # noqa: PLR2004
+        return None
+    day = (decided - int(decided.min())) // DAY_MS
+    n_days = int(day.max()) + 1
+    if n_days < MIN_ESTIMATION_DAYS:
+        return None
+    full = kernel_gamma(day, y, n_days)
+    if full is None:
+        return None
+    edges = np.linspace(0, n_days, JACKKNIFE_BLOCKS + 1).astype(np.int64)
+    jack: list[tuple[FloatArray, float]] = []
+    for j in range(JACKKNIFE_BLOCKS):
+        keep = (day < edges[j]) | (day >= edges[j + 1])
+        got = kernel_gamma(day[keep], y[keep], n_days)
         if got is None:
             return None
-        rho[days] = got[0]
-        periods = got[1]  # ostatni = najdłuższy horyzont, najmniej okresów
-    return Dependence(rho, periods)
+        jack.append(got)
+    return Dependence(full[0], full[1], tuple(jack))
+
+
+def day_counts(decided: IntArray, t0: int, n_days: int) -> FloatArray:
+    """Liczba epizodów w kolejnych dniach od `t0`."""
+    return np.bincount((decided - t0) // DAY_MS, minlength=n_days).astype(float)
+
+
+def day_counts_of(decided: IntArray) -> FloatArray:
+    """Liczby dzienne od pierwszej decyzji (całe okno)."""
+    t0 = int(decided.min())
+    return day_counts(decided, t0, int((int(decided.max()) - t0) // DAY_MS) + 1)
+
+
+@dataclass(frozen=True, slots=True)
+class DependenceModel:
+    """Jądro całości i jądra w tercylach reżimu zmienności z okna treningu (recenzja M63,
+    P1-b: model może wybierać okresy, w których wspólny reżim waży więcej)."""
+
+    overall: Dependence
+    by_regime: dict[str, Dependence]
 
 
 def dependence_floors(
-    dep: Dependence | None,
+    model: DependenceModel | None,
     decided: IntArray,
     base: FloatArray,
     chosen: npt.NDArray[np.bool_],
-) -> tuple[dict[str, float], int]:
-    """Dolne granice odchylenia średniej (M63) dla „bez ML”, „z ML” i różnicy: klasyczne
-    odchylenie razy √(efekt schematu) z liczności okna dowodu; różnica „wybrane − wszystkie”
-    (wybrane ⊂ wszystkie) ma klasyczną wariancję s²_w (1/n_w − 1/n). Bez pomiaru zależności:
+    regime: npt.NDArray[np.str_],
+) -> tuple[dict[str, float], dict[str, int]]:
+    """Dolne granice odchylenia średniej (M63) i stopnie swobody dla „bez ML”, „z ML”
+    i różnicy: klasyczne odchylenie razy √(efekt schematu) z liczności dziennych okna dowodu.
+    Dla „z ML” i różnicy efekt to maksimum z jądra całości i jąder reżimów, w których jest
+    ≥ MIN_REGIME_SHARE wybranych (stopnie swobody: najmniejsze z użytych). Różnica „wybrane −
+    wszystkie” (wybrane ⊂ wszystkie) ma klasyczną wariancję s²_w (1/n_w − 1/n). Bez pomiaru:
     zera i df = 0 (za mało danych)."""
-    if dep is None or base.size < 2:  # noqa: PLR2004
-        return {"bez ML": 0.0, "z ML": 0.0, "z ML − bez ML": 0.0}, 0
+    keys = ("bez ML", "z ML", "z ML − bez ML")
+    if model is None or base.size < 2:  # noqa: PLR2004
+        return dict.fromkeys(keys, 0.0), dict.fromkeys(keys, 0)
     n = base.size
+    t0 = int(decided.min())
+    n_days = int((int(decided.max()) - t0) // DAY_MS) + 1
+    all_counts = day_counts(decided, t0, n_days)
     floors = {
-        "bez ML": float(base.std(ddof=1)) / math.sqrt(n) * math.sqrt(dep.design_effect(decided))
+        "bez ML": float(base.std(ddof=1))
+        / math.sqrt(n)
+        * math.sqrt(model.overall.design_effect(all_counts))
     }
+    dfs = {"bez ML": model.overall.df(all_counts)}
     n_c = int(chosen.sum())
-    if n_c > 1:
-        picked = base[chosen]
-        deff = math.sqrt(dep.design_effect(decided[chosen]))
-        s = float(picked.std(ddof=1))
-        floors["z ML"] = s / math.sqrt(n_c) * deff
-        floors["z ML − bez ML"] = s * math.sqrt(max(1.0 / n_c - 1.0 / n, 0.0)) * deff
-    else:
+    if n_c < 2:  # noqa: PLR2004
         floors["z ML"] = floors["z ML − bez ML"] = 0.0
-    return floors, dep.df
+        dfs["z ML"] = dfs["z ML − bez ML"] = 0
+        return floors, dfs
+    counts = day_counts(decided[chosen], t0, n_days)
+    used = [model.overall]
+    labels, freq = np.unique(regime[chosen], return_counts=True)
+    for label, k in zip(labels.tolist(), freq.tolist(), strict=True):
+        dep = model.by_regime.get(str(label))
+        if k >= MIN_REGIME_SHARE * n_c and dep is not None:
+            used.append(dep)
+    deff = max(d.design_effect(counts) for d in used)
+    df = min(d.df(counts) for d in used)
+    s = float(base[chosen].std(ddof=1))
+    floors["z ML"] = s / math.sqrt(n_c) * math.sqrt(deff)
+    floors["z ML − bez ML"] = s * math.sqrt(max(1.0 / n_c - 1.0 / n, 0.0)) * math.sqrt(deff)
+    dfs["z ML"] = dfs["z ML − bez ML"] = df
+    return floors, dfs
+
+
+def measure_model(
+    decided: IntArray, y: FloatArray, regime: npt.NDArray[np.str_]
+) -> DependenceModel | None:
+    """Jądro całości (None = za mało danych) i jądra tercyli reżimu, które da się policzyć."""
+    overall = measure_dependence(decided, y)
+    if overall is None:
+        return None
+    by_regime: dict[str, Dependence] = {}
+    for label in ("niska", "średnia", "wysoka"):
+        mask = regime == label
+        dep = measure_dependence(decided[mask], y[mask]) if mask.sum() >= 2 else None  # noqa: PLR2004
+        if dep is not None:
+            by_regime[label] = dep
+    return DependenceModel(overall, by_regime)
+
+
+def years_positive(by_year: dict[str, dict[str, float]], min_n: int = 30) -> dict[str, bool]:
+    """Zasada 12 („decyzja opiera się na najgorszym roku”) i recenzja M63 P1-a: w każdym roku
+    kalendarzowym okna dowodu z co najmniej `min_n` epizodami podzbioru średnia podzbioru > 0
+    (różnica: średnia wybranych > średnia wszystkich). Warunek bez założeń o modelu zależności,
+    przeciw długim reżimom."""
+    ok = {"bez ML": True, "z ML": True, "z ML − bez ML": True}
+    for row in by_year.values():
+        if row["n"] >= min_n and row["sum_r"] <= 0:
+            ok["bez ML"] = False
+        if row["n_ml"] >= min_n:
+            mean_ml = row["sum_r_ml"] / row["n_ml"]
+            if mean_ml <= 0:
+                ok["z ML"] = False
+            if mean_ml <= row["sum_r"] / row["n"]:
+                ok["z ML − bez ML"] = False
+    return ok
 
 
 def variance_ratio(decided: IntArray, y: FloatArray, days: int) -> float | None:
@@ -352,6 +483,47 @@ def study_family(
     return evaluate_episodes(family_episodes(candles, cfg, funding, candidates), cfg)
 
 
+def proof_stats(
+    base: FloatArray, chosen: npt.NDArray[np.bool_], proof_dec: IntArray, mb: int
+) -> tuple[list[SubsetStat], float, int | None]:
+    """Podzbiory okna dowodu przed poprawką zależności: „bez ML”, „z ML” i różnica (blok
+    bootstrapu, liczba okresów 21 dni z wybranymi)."""
+    span_days = max((int(proof_dec.max()) - int(proof_dec.min())) / DAY_MS, 1.0)
+    block = bootstrap_block(base.size, span_days)
+    # rozłożenie wybranych w czasie: ≥ MIN_BLOCKS okresów 21 dni w walk-forward; w zamrożonym
+    # okresie (ok. 9 okresów) ≥ 70% okresów okna z epizodami (recenzja M63, P1-c)
+    windows21 = chosen_periods(proof_dec, np.ones(proof_dec.size, dtype=bool))
+    need = mb if mb > 0 else math.ceil(0.7 * windows21)
+    stats = [subset_stat("bez ML", base.tolist(), block=block, min_blocks=mb)]
+    ml_periods = None
+    if chosen.any():
+        ml_periods = chosen_periods(proof_dec, chosen)
+        values, picks = base.tolist(), chosen.tolist()
+        stats.append(
+            selected_stat(
+                "z ML",
+                values,
+                picks,
+                periods=ml_periods,
+                block=block,
+                min_blocks=mb,
+                min_periods=need,
+            )
+        )
+        stats.append(
+            difference_stat(
+                "z ML − bez ML",
+                values,
+                picks,
+                block=block,
+                min_blocks=mb,
+                periods=ml_periods,
+                min_periods=need,
+            )
+        )
+    return stats, block, ml_periods
+
+
 def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
     """Kroki 4–5: trzy okna z embargiem, zespół, ACI, podzbiory w oknie dowodu."""
     out: dict[str, Any] = {
@@ -400,23 +572,7 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
     # pełnej serii (bloki w czasie kalendarza), „z ML” dodatkowo z warunkiem rozłożenia
     # w czasie: ≥ MIN_BLOCKS różnych okresów 21 dni z wybranymi (M62, recenzja M62 P1)
     proof_dec = dec[w.proof]
-    span_days = max((int(proof_dec.max()) - int(proof_dec.min())) / DAY_MS, 1.0)
-    block = bootstrap_block(base.size, span_days)
-    mb = cfg.min_blocks
-    stats = [subset_stat("bez ML", base.tolist(), block=block, min_blocks=mb)]
-    ml_periods = None
-    if chosen.any():
-        ml_periods = chosen_periods(proof_dec, chosen)
-        values, picks = base.tolist(), chosen.tolist()
-        stats.append(
-            selected_stat("z ML", values, picks, periods=ml_periods, block=block, min_blocks=mb)
-        )
-        stats.append(difference_stat("z ML − bez ML", values, picks, block=block, min_blocks=mb))
-    # M63: zależność w czasie z okna treningu (bez zaglądania w dowód) jako dolna granica
-    # odchylenia i rozkład t; bez pomiaru żaden podzbiór nie ma „dość danych”
-    dep = measure_dependence(dec[w.train], y[w.train])
-    floors, df = dependence_floors(dep, proof_dec, base, chosen)
-    stats = [with_dependence(s, floor_sd=floors[s.key], df=df) for s in stats]
+    stats, block, ml_periods = proof_stats(base, chosen, proof_dec, cfg.min_blocks)
     by_year: dict[str, dict[str, float]] = {}
     by_regime: dict[str, dict[str, float]] = {}
     for t, r, c, h, g in zip(dec[w.proof], base, chosen, hit_of, regime, strict=True):
@@ -430,6 +586,20 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
             if c:
                 row["n_ml"] += 1
                 row["sum_r_ml"] += float(r)
+    # M63: zależność w czasie z okna treningu i kalibracji (bez zaglądania w dowód) jako dolna
+    # granica odchylenia i rozkład t; bez pomiaru żaden podzbiór nie ma „dość danych”;
+    # do tego dodatni wynik w każdym roku okna dowodu (zasada 12, recenzja M63 P1-a)
+    est = np.sort(np.concatenate([w.train, w.calib]))
+    est_regime = regime_labels(x[w.train][:, rv], x[est][:, rv])
+    model_dep = measure_model(dec[est], y[est], est_regime)
+    floors, dfs = dependence_floors(model_dep, proof_dec, base, chosen, regime)
+    years_ok = years_positive(by_year)
+    stats = [
+        with_dependence(
+            replace(s, enough=s.enough and years_ok[s.key]), floor_sd=floors[s.key], df=dfs[s.key]
+        )
+        for s in stats
+    ]
     return {
         **out,
         "status": "ok",
@@ -442,14 +612,15 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
             },
             **(
                 {
-                    **{f"rho_{d}": round(r, 5) for d, r in dep.rho.items()},
-                    "df": dep.df,
-                    "deff": round(dep.design_effect(proof_dec), 3),
+                    "deff": round(model_dep.overall.design_effect(day_counts_of(proof_dec)), 3),
+                    "df": dfs["bez ML"],
+                    "regimes": sorted(model_dep.by_regime),
                 }
-                if dep is not None
+                if model_dep is not None
                 else {}
             ),
         },
+        "years_ok": years_ok,
         **({"ml_periods": ml_periods} if ml_periods is not None else {}),
         "coverage_80": round(float(np.mean(hits)), 4),
         # podzbiory z decyzją Holma w obrębie tej rodziny i pary; `cli` liczy jeden Holm
@@ -491,9 +662,8 @@ def stat_dict(st: SubsetStat) -> dict[str, Any]:
 
 
 def stat_from_dict(d: dict[str, Any]) -> SubsetStat:
-    return SubsetStat(
-        d["key"], d["n"], d["mean"], d["sd"], d["skew"], d["enough"], int(d.get("df", 0))
-    )
+    # bez `df` (raport sprzed M63) = błąd, nie cichy rozkład normalny (recenzja M63, P3)
+    return SubsetStat(d["key"], d["n"], d["mean"], d["sd"], d["skew"], d["enough"], int(d["df"]))
 
 
 def decision_dict(d: Decision) -> dict[str, Any]:

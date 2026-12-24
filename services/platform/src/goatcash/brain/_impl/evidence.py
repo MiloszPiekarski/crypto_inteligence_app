@@ -217,15 +217,19 @@ def _student_inv(level: float, df: int) -> float:
 
 
 def with_dependence(stat: SubsetStat, *, floor_sd: float, df: int) -> SubsetStat:
-    """Dolna granica odchylenia z zależności w czasie zmierzonej na oknie treningu (M63):
+    """Dolna granica odchylenia z zależności w czasie zmierzonej przed oknem dowodu (M63):
     odchylenie = max(bootstrap, `floor_sd`), rozkład t z `df` stopniami swobody (niepewność
-    samego pomiaru zależności). `df` < 1 (zależności nie dało się zmierzyć) = za mało danych."""
+    samego pomiaru zależności). Skośność bootstrapu przeskalowana do nowego odchylenia
+    i nie dodatnia (recenzja M63, P2-b: dodatnia skośność przy ogonie t łagodziłaby próg).
+    `df` < 1 (zależności nie dało się zmierzyć) = za mało danych."""
+    sd = max(stat.sd, floor_sd)
+    scale = (stat.sd / sd) ** 3 if sd > 0 else 0.0
     return SubsetStat(
         stat.key,
         stat.n,
         stat.mean,
-        max(stat.sd, floor_sd),
-        stat.skew,
+        sd,
+        min(stat.skew * scale, 0.0),
         stat.enough and df >= 1 and floor_sd > 0,
         max(df, 0),
     )
@@ -367,6 +371,8 @@ def difference_stat(  # noqa: PLR0913
     reps: int = 2_000,
     seed: int = 0,
     min_blocks: int = MIN_BLOCKS,
+    periods: int | None = None,
+    min_periods: int = MIN_BLOCKS,
 ) -> SubsetStat:
     """Różnica średnich „wybrane − wszystkie” (G20c: „z ML − bez ML”) z bootstrapu par:
     te same próby bootstrapu stacjonarnego dla obu średnich."""
@@ -376,7 +382,9 @@ def difference_stat(  # noqa: PLR0913
     diffs = diffs[~np.isnan(diffs)]
     sd = float(diffs.std(ddof=1)) if diffs.size > 1 else 0.0
     chosen_n = int(m.sum())
-    enough = chosen_n >= MIN_N and x.size / block >= min_blocks and sd > 0
+    # recenzja M63 P1-d: ten sam warunek rozłożenia wybranych w czasie co „z ML”
+    spread = periods is None or periods >= min_periods
+    enough = chosen_n >= MIN_N and x.size / block >= min_blocks and spread and sd > 0
     return SubsetStat(key, chosen_n, float(x[m].mean() - x.mean()), sd, _skew(diffs), enough)
 
 
@@ -390,6 +398,7 @@ def selected_stat(  # noqa: PLR0913
     reps: int = 2_000,
     seed: int = 0,
     min_blocks: int = MIN_BLOCKS,
+    min_periods: int = MIN_BLOCKS,
 ) -> SubsetStat:
     """Średnia wybranych (G20c: „z ML”) z prób bootstrapu pełnej serii, czyli z blokami
     w czasie kalendarza (M62, recenzja M62 P1): wybrane skupione w jednym reżimie zostają
@@ -403,7 +412,7 @@ def selected_stat(  # noqa: PLR0913
     picked = x[m]
     classic = float(picked.std(ddof=1)) / math.sqrt(chosen_n) if chosen_n > 1 else 0.0
     sd = max(float(sel.std(ddof=1)) if sel.size > 1 else 0.0, classic)
-    spread = periods >= min_blocks and x.size / block >= min_blocks
+    spread = periods >= min_periods and x.size / block >= min_blocks
     enough = chosen_n >= MIN_N and spread and sd > 0
     return SubsetStat(key, chosen_n, float(picked.mean()), sd, _skew(sel), enough)
 
