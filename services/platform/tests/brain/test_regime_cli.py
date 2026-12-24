@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import math
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -12,6 +15,7 @@ import polars as pl
 import pytest
 
 from goatcash.brain.__main__ import main
+from goatcash.brain._impl import feed, live
 from goatcash.brain._impl import regime_cli as cli
 from goatcash.brain._impl.cli import FROZEN_FROM_MS
 from goatcash.brain._impl.decision import Regime
@@ -71,12 +75,77 @@ def test_history_matrix_and_market_path(tmp_path: Path) -> None:
         cli.load(tmp_path / "pusty", SYMBOLS, FROZEN_FROM_MS)
 
 
+def test_a_late_coin_does_not_cut_the_history(tmp_path: Path) -> None:
+    rng = np.random.default_rng(3)
+    start, n = FROZEN_FROM_MS - 60 * HOUR_MS, 60
+    prices = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, (n, 6)), axis=0))
+    for j, s in enumerate(SYMBOLS):
+        first = 40 if j == 5 else 0
+        write_pair(tmp_path, s, start + first * HOUR_MS, prices[first:, j])
+    history = cli.load(tmp_path, SYMBOLS, FROZEN_FROM_MS)
+    assert history.start_ms == start
+    assert history.obs.mask[24:].all()
+    assert np.isnan(history.obs.values[24:, 2]).all()  # brak stawek to brak, a nie zero
+    np.testing.assert_allclose(history.btc, np.log(prices[:, 0]), atol=1e-12)
+
+
+def test_history_and_live_feed_give_the_same_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ta sama seria z dziurą całej giełdy: plik z historią i prawdziwy `LiveFeed`."""
+    n, hole = 760, 200
+    rng = np.random.default_rng(8)
+    steps = rng.normal(0.0009, 0.004, (n, 1)) + rng.normal(0, 0.002, (n, 6))
+    prices = 100 * np.exp(np.cumsum(steps, axis=0))
+    start = FROZEN_FROM_MS - n * HOUR_MS
+    kept = np.arange(n) != n - hole
+    now = FROZEN_FROM_MS + 2_000
+    settled = [start + h * HOUR_MS for h in range(0, n + 1, 4)]
+    for j, s in enumerate(SYMBOLS):
+        write_pair(tmp_path, s, start, prices[:, j])
+        path = tmp_path / "okx" / "perp" / s / "2026-06.parquet"
+        lost = start + (n - hole) * HOUR_MS
+        frame = pl.read_parquet(path)
+        frame.filter(~pl.col("ts_ms").is_between(lost, lost + HOUR_MS - 1)).write_parquet(path)
+        write_funding(tmp_path, s, settled, 0.00008)
+
+    async def fetch(url: str, params: dict[str, str]) -> dict[str, Any]:
+        if url == feed.OKX_FUNDING:
+            rows = [{"fundingTime": str(t), "fundingRate": "0.00008"} for t in settled[::-1][:100]]
+            return {"code": "0", "data": rows}
+        if params.get("bar") != "1H":
+            raise TimeoutError
+        j = SYMBOLS.index(params["instId"].removesuffix("-SWAP"))
+        end = int(params.get("after", now))
+        data = [
+            [str(start + h * HOUR_MS), *[str(prices[h, j])] * 4, "1", "1", "1", "1"]
+            for h in range(n - 1, -1, -1)
+            if kept[h] and start + h * HOUR_MS < end
+        ]
+        return {"code": "0", "data": data[: int(params["limit"])]}
+
+    source = feed.LiveFeed(fetch, SYMBOLS, lambda: now)
+    asyncio.run(source.refresh())
+    asyncio.run(source.refresh())  # dziura znana giełdzie nie kasuje okna
+    perps = tuple(
+        live.LiveInstrument("okx", "perp", s, D("0.1"), D("0.1"), D("0.1"), 0) for s in SYMBOLS
+    )
+    snap = replace(source.snapshot(), instruments=perps)
+    assert snap.hours["BTC-USDT"].height == feed.KEEP["1H"]
+    monkeypatch.setattr(live, "MEASURED", VERSION)
+    history = cli.load(tmp_path, SYMBOLS, FROZEN_FROM_MS)
+    assert not history.obs.mask[n - hole]
+    got = cli.read_all(history)[-1][1]
+    assert got is not None
+    assert got == live.regime_now(snap)
+
+
 def fake_history(days: int) -> cli.History:
     n = days * 24
     mask = np.ones(n, dtype=bool)
     mask[:24] = False
     values = np.tile([0.0, -3.0, 0.0001], (n, 1))
-    return cli.History(Observations(values, mask, n * HOUR_MS), 0, np.zeros(n))
+    return cli.History(Observations(values, mask, n * HOUR_MS), 0, np.zeros(n), np.zeros(n))
 
 
 def test_every_hour_is_read_once_without_the_future(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -99,11 +168,11 @@ def test_every_hour_is_read_once_without_the_future(monkeypatch: pytest.MonkeyPa
 def test_measure_counts_by_hand() -> None:
     n = 96
     values = np.zeros((n, 3))
-    values[50:52, 0] = PANIC_TREND
     history = cli.History(
         Observations(values, np.ones(n, dtype=bool), n * HOUR_MS),
         0,
         np.linspace(0, 0.001 * (n - 1), n, dtype=np.float64),  # rynek rośnie o 0,1% na godzinę
+        np.zeros(n),
     )
 
     def reading(t: int) -> Regime | None:
@@ -118,9 +187,8 @@ def test_measure_counts_by_hand() -> None:
     assert got["coverage"] == 83 / 96
     assert got["names"] == {"calm_up": 36 / 83, "panic": 1 / 83, "range": 46 / 83}
     assert got["sure_share"] == 47 / 83
-    # range → panic i range → calm_up; brak odczytu nie jest zmianą nazwy
-    assert got["changes_per_day"] == 2 / 4
-    assert got["panic_hours"] == {"brak": 1, "panic": 1}
+    # range → panic → (brak) → range → calm_up: przerwa nie ukrywa zmiany
+    assert got["changes_per_day"] == 3 / 4
     # doby od godzin 24, 48 (range) i 72 (bez pełnej następnej doby)
     assert set(got["next_day"]) == {"range"}
     row = got["next_day"]["range"]
@@ -130,12 +198,59 @@ def test_measure_counts_by_hand() -> None:
     json.dumps(got)
 
 
+def test_btc_judges_the_names() -> None:
+    n = 24 * 20
+    btc = np.zeros(n)
+    btc[200:] = 0.1  # wzrost o 10% w jednej godzinie
+    btc[400:] = 0.1 + PANIC_TREND  # i krach
+    history = cli.History(
+        Observations(np.zeros((n, 3)), np.ones(n, dtype=bool), n * HOUR_MS), 0, np.zeros(n), btc
+    )
+
+    def named(t: int) -> str | None:
+        if t < 200:
+            return "range"
+        if t < 300:
+            return "calm_up"
+        if t < 320:
+            return "hot_up"  # tydzień BTC: do 367 plus, od 368 zero
+        if t < 400:
+            return "down"
+        return {400: None, 401: "range"}.get(t, "panic")
+
+    got = cli.against_btc(history, [(t, named(t)) for t in range(n)])
+    assert got["up_agrees"] == 1.0
+    assert got["down_agrees"] == 0.0
+    assert got["crash_hours"] == {"brak": 1, "panic": 22, "range": 1}
+    # bok: 32 godziny bez ruchu i jedna w krachu; wzrost i spadek po 0,1
+    assert got["side_size"] == 0.0
+    swapped = {"calm_up": "down", "hot_up": "down", "range": "calm_up", "down": "range"}
+    names = [(t, swapped.get(named(t) or "", named(t))) for t in range(n)]
+    got = cli.against_btc(history, names)
+    assert got["up_agrees"] == 0.0
+    assert got["side_size"] == math.inf  # „wzrost” bez ruchu niczego nie dowodzi
+    assert cli.against_btc(history, [(0, None)])["side_size"] == math.inf
+
+
+BTC: dict[str, Any] = {
+    "up_agrees": 0.7,
+    "down_agrees": 0.7,
+    "side_size": 0.6,
+    "crash_hours": {"brak": 48, "panic": 50, "range": 2},
+}
+DAY_AFTER: dict[str, Any] = {
+    "calm_up": {"median_volatility": 0.03},
+    "hot_up": {"median_volatility": 0.031},
+}
+NONE: dict[str, Any] = {}
 GOOD: dict[str, Any] = {
     "coverage": 0.8,
     "sure_share": 0.5,
     "changes_per_day": 2.0,
     "names": {"calm_up": 0.05, "down": 0.05, "hot_up": 0.01, "panic": 0.09, "range": 0.8},
-    "panic_hours": {"panic": 7},
+    "btc": BTC,
+    "next_day": DAY_AFTER,
+    "years": {"2024": {"hours": 2160, "brak": 0.3}, "2025": {"hours": 2159, "brak": 0.9}},
 }
 
 
@@ -143,14 +258,22 @@ GOOD: dict[str, Any] = {
     ("change", "text"),
     [
         ({"coverage": 0.799}, "80% godzin"),
+        ({"years": {"2024": {"hours": 2160, "brak": 0.301}}}, "każdego roku"),
+        ({"years": NONE}, "każdego roku"),
         ({"sure_share": 0.499}, "50% odczytów"),
-        ({"sure_share": None}, "50% odczytów"),
         ({"changes_per_day": 2.01}, "2 zmiany nazwy"),
         ({"names": GOOD["names"] | {"down": 0.049}}, "każda nazwa się zdarza"),
         ({"names": GOOD["names"] | {"hot_up": 0.009}}, "każda nazwa się zdarza"),
         ({"names": GOOD["names"] | {"range": 0.801}}, "ponad 80%"),
-        ({"panic_hours": {"panic": 7, "brak": 1}}, "krachu"),
-        ({"panic_hours": {}}, "krachu"),
+        ({"btc": BTC | {"up_agrees": 0.699}}, "we wzroście"),
+        ({"btc": BTC | {"down_agrees": 0.699}}, "w spadku"),
+        ({"btc": BTC | {"side_size": 0.601}}, "bocznym"),
+        ({"next_day": DAY_AFTER | {"hot_up": {"median_volatility": 0.03}}}, "nerwowa"),
+        ({"next_day": NONE}, "nerwowa"),
+        ({"btc": BTC | {"crash_hours": {"brak": 51, "panic": 49}}}, "krach BTC"),
+        ({"btc": BTC | {"crash_hours": NONE}}, "krach BTC"),
+        ({"btc": BTC | {"crash_hours": {"panic": 97, "calm_up": 3}}}, "dopuszczających"),
+        ({"btc": BTC | {"crash_hours": {"panic": 97, "hot_up": 3}}}, "dopuszczających"),
     ],
 )
 def test_conditions_set_before_the_measurement(change: dict[str, Any], text: str) -> None:
@@ -177,8 +300,11 @@ def test_command_writes_the_report(
     assert ends == [FROZEN_FROM_MS]
     report = json.loads(out.read_text(encoding="utf-8"))
     assert report["names"] == {"range": 1.0}
-    assert report["years"] == {"1970": {"range": 1.0}, "1971": {"range": 1.0}}
-    assert len(report["problems"]) == 3
+    assert report["years"] == {
+        "1970": {"hours": 8760 - 503, "range": 1.0},
+        "1971": {"hours": 840, "range": 1.0},
+    }
+    assert len(report["problems"]) == 7
     assert "żadna nazwa ponad 80% odczytów" in capsys.readouterr().out
     history = fake_history(5)
     assert main(args) == 1

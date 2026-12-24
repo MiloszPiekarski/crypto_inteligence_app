@@ -3,14 +3,14 @@
 Pięć nazw z jawnych reguł (ADR-0014, BA-19). Model ukrytych stanów, od którego zaczęliśmy, na
 prawdziwej historii odmówił uczenia 24 razy na 28, więc odczyt był przez 10% godzin.
 
-Trzy obserwacje całego rynku, liczone z zamkniętych godzin:
-- trend: mediana po coinach log-zwrotu z 24 h,
-- zmienność: ln mediany po coinach pierwiastka z sumy kwadratów zwrotów godzinowych z 24 h,
-- funding: mediana ostatnich znanych stawek.
+Trzy obserwacje całego rynku, liczone z zamkniętych godzin (rynek = mediana coinów):
+- trend: log-zwrot z 24 h,
+- zmienność: ln pierwiastka z sumy kwadratów zwrotów godzinowych z 24 h,
+- funding: ostatnia znana stawka przeliczona na 8 h; może jej nie być.
 
-Miarą ruchu jest zwykły dzień tego rynku: mediana zmienności z ostatnich 30 dni. Nazwa opisuje to,
+Miarą ruchu jest zwykły dzień rynku: mediana zmienności z ostatnich 30 dni. Nazwa opisuje to,
 co już było (ostatni tydzień i dobę), i niczego nie prognozuje. Gdy ostatnia doba przeczy
-tygodniowi, nazwy nie ma (`None`), czyli nie ma nowych pozycji.
+tygodniowi albo niedawno był krach, nazwy nie ma (`None`), czyli nie ma nowych pozycji.
 
 `Regime.match` mówi, przez jaką część ostatniej doby rynek miał tę samą nazwę. To nie jest
 prawdopodobieństwo trafienia.
@@ -38,10 +38,11 @@ WEEK = 7  # dni trendu
 USUAL_HOURS = 30 * DAY_HOURS  # z tylu godzin bierze się zwykły dzień
 MIN_USUAL_HOURS = 20 * DAY_HOURS
 MIN_COINS = 5
+MIN_SHARE = 0.8  # tyle notowanych coinów musi mieć komplet cen: połowa rynku to nie rynek
 
 # Progi z definicji nazw, ustalone przed pomiarem na prawdziwej historii (BA-19).
 PANIC_TREND = math.log(0.92)  # mediana coinów straciła co najmniej 8% w dobę
-WILD = 0.12  # przy takich wahaniach w dobę bez spadku żadna nazwa nie pasuje
+CALM_FLOOR = math.log(0.95)  # po takiej dobie nie ma „spokoju” ani „boku”, choćby rynek był dziki
 TREND = 1.0  # tydzień ma kierunek, gdy ruszył się o tyle zwykłych tygodni
 HOT_FUNDING = 0.0002  # dwa razy zwykła stawka 0,01% za 8 h
 HOT_VOLATILITY = 1.5  # albo doba o tyle bardziej zmienna niż zwykle
@@ -56,8 +57,9 @@ VERSION = (
         hashlib.sha256(
             json.dumps(
                 {
-                    "okna": (DAY_HOURS, WEEK, USUAL_HOURS, MIN_USUAL_HOURS, MIN_COINS),
-                    "krach": (PANIC_TREND, WILD),
+                    "okna": (DAY_HOURS, WEEK, USUAL_HOURS, MIN_USUAL_HOURS),
+                    "coiny": (MIN_COINS, MIN_SHARE),
+                    "krach": (PANIC_TREND, CALM_FLOOR),
                     "tydzień": (TREND, HOT_FUNDING, HOT_VOLATILITY),
                     "doba": (AGAINST, TOO_FAR),
                 }
@@ -65,6 +67,9 @@ VERSION = (
         ).hexdigest()[:12]
     )
 )
+# Wersja, która spełniła warunki podłączenia na prawdziwej historii. Pętla na żywo używa tylko
+# takiej, więc zmiana progów sama wyłącza detektor do następnego pomiaru.
+MEASURED = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,9 +87,9 @@ def observations(closes: FloatArray, funding: FloatArray, end_ms: int) -> Observ
 
     `closes` i `funding` mają kształt (T, C): wiersze to kolejne godziny bez przerw (brak danych
     = NaN), kolumny to coiny. `funding[t]` to ostatnia stawka znana na końcu godziny t, więc
-    rozliczenia co 8 h wywołujący przenosi do przodu. Wiersz t korzysta tylko z wierszy
-    t−24..t. Coin wchodzi do godziny, gdy ma komplet 25 cen; poniżej `MIN_COINS` coinów albo
-    stawek obserwacji nie ma.
+    rozliczenia wywołujący przenosi do przodu. Wiersz t korzysta tylko z wcześniejszych.
+    Coin wchodzi do godziny, gdy ma komplet 25 cen. Obserwacji nie ma poniżej `MIN_COINS`
+    takich coinów albo gdy to mniej niż `MIN_SHARE` coinów notowanych w ostatnich 30 dniach.
     """
     if closes.ndim != 2 or closes.shape != funding.shape:  # noqa: PLR2004
         raise ValueError("ceny i funding w kształcie (godziny, coiny)")
@@ -96,17 +101,19 @@ def observations(closes: FloatArray, funding: FloatArray, end_ms: int) -> Observ
     for t in range(DAY_HOURS, t_len):
         rows = slice(t - DAY_HOURS, t + 1)
         full = np.all(good[rows], axis=0)
-        rates = funding[t][np.isfinite(funding[t])]
-        if int(np.sum(full)) < MIN_COINS or rates.size < MIN_COINS:
+        listed = np.any(good[max(0, t + 1 - USUAL_HOURS) : t + 1], axis=0)
+        if int(np.sum(full)) < max(MIN_COINS, MIN_SHARE * int(np.sum(listed))):
             continue
         window = logs[rows][:, full]
-        vol = float(np.median(np.sqrt(np.sum(np.diff(window, axis=0) ** 2, axis=0))))
-        if vol <= 0:
+        market = np.median(np.diff(window, axis=0), axis=1)
+        volatility = math.sqrt(float(np.sum(market**2)))
+        if volatility <= 0:
             continue
+        rates = funding[t][np.isfinite(funding[t])]
         out[t] = (
             float(np.median(window[-1] - window[0])),
-            math.log(vol),
-            float(np.median(rates)),
+            math.log(volatility),
+            float(np.median(rates)) if rates.size >= MIN_COINS else math.nan,
         )
         mask[t] = True
     return Observations(out, mask, end_ms)
@@ -117,7 +124,7 @@ def is_panic(observation: FloatArray) -> bool:
 
 
 def usual_day(obs: Observations) -> float | None:
-    """Zwykła dobowa zmienność coina: mediana z ostatnich 30 dni."""
+    """Zwykła dobowa zmienność rynku: mediana z ostatnich 30 dni."""
     seen = obs.mask[-USUAL_HOURS:]
     if int(np.sum(seen)) < MIN_USUAL_HOURS:
         return None
@@ -126,33 +133,37 @@ def usual_day(obs: Observations) -> float | None:
 
 
 def name_at(obs: Observations, row: int, usual: float) -> RegimeName | None:
-    """Nazwa w godzinie `row`; `None`, gdy brakuje dnia z tygodnia."""
+    """Nazwa w godzinie `row`; `None`, gdy brakuje dnia z tygodnia albo fundingu we wzroście."""
     days = row - DAY_HOURS * np.arange(WEEK)
     if not bool(np.all(obs.mask[days])):
         return None
-    if is_panic(obs.values[row]):
-        return "panic"
     moves: FloatArray = obs.values[days, 0]
     week = float(np.sum(moves)) / (usual * math.sqrt(WEEK))
     if week <= -TREND:
         return "down"
     if week < TREND:
         return "range"
-    volatility = math.exp(float(obs.values[row, 1]))
-    hot = float(obs.values[row, 2]) >= HOT_FUNDING or volatility >= HOT_VOLATILITY * usual
+    funding = float(obs.values[row, 2])
+    if not math.isfinite(funding):
+        return None
+    hot = funding >= HOT_FUNDING or _wild(obs.values[row], usual)
     return "hot_up" if hot else "calm_up"
+
+
+def _wild(observation: FloatArray, usual: float) -> bool:
+    return math.exp(float(observation[1])) >= HOT_VOLATILITY * usual
 
 
 def _contradicts(name: RegimeName, observation: FloatArray, usual: float) -> bool:
     """Czy ostatnia doba przeczy nazwie."""
-    if name == "panic":
-        return False
-    if math.exp(float(observation[1])) >= WILD:
-        return True
-    day = float(observation[0]) / usual
+    move = float(observation[0])
     if name == "down":
-        return day >= AGAINST
-    return abs(day) >= TOO_FAR if name == "range" else day <= -AGAINST
+        return move >= AGAINST * usual
+    if move <= CALM_FLOOR:
+        return True
+    if name == "range":
+        return abs(move) >= TOO_FAR * usual or _wild(observation, usual)
+    return move <= -AGAINST * usual
 
 
 def current_regime(obs: Observations) -> Regime | None:
@@ -162,6 +173,9 @@ def current_regime(obs: Observations) -> Regime | None:
         return None
     if is_panic(obs.values[-1]):
         return Regime("panic", Decimal(1), obs.end_ms, VERSION)
+    recent = obs.values[-DAY_HOURS:][obs.mask[-DAY_HOURS:]]
+    if any(is_panic(row) for row in recent):
+        return None  # doba po krachu
     usual = usual_day(obs)
     name = None if usual is None else name_at(obs, size - 1, usual)
     if usual is None or name is None or _contradicts(name, obs.values[-1], usual):

@@ -26,6 +26,7 @@ from goatcash.brain._impl.live import (
     quality,
     regime_now,
 )
+from goatcash.brain._impl.regime import VERSION
 from goatcash.brain._impl.scanners import HOURLY, ScanParams, scan
 from goatcash.brain.api import CycleInput, Opportunity, Regime, decide_cycle
 from goatcash.marketdata.api import load_universe
@@ -377,6 +378,7 @@ def test_regime_reads_the_same_hours_as_the_measurement(monkeypatch: pytest.Monk
 
     monkeypatch.setattr(live, "observations", fake_obs)
     monkeypatch.setattr(live, "current_regime", fake_regime)
+    monkeypatch.setattr(live, "MEASURED", VERSION)
     snap = Snapshot(
         end + 5_000, tuple(instrument(s) for s in symbols), {}, hours, funding, {}, None
     )
@@ -387,7 +389,7 @@ def test_regime_reads_the_same_hours_as_the_measurement(monkeypatch: pytest.Monk
     rates = seen["rates"][:, 0]
     assert np.isnan(rates[:-13]).all()
     # stawka z godziny end-12h znana w wierszu kończącym się o tej godzinie
-    assert rates[-13:-5].tolist() == [0.1] * 8
+    assert rates[-13:-5].tolist() == [0.1] * 8  # rozliczenie co 8 h
     assert rates[-5:].tolist() == [0.2] * 5
     # stawka starsza niż doba nic nie mówi
     old = pl.DataFrame({"ts_ms": [end - 40 * HOUR_MS], "value": [0.3]})
@@ -399,6 +401,41 @@ def test_regime_reads_the_same_hours_as_the_measurement(monkeypatch: pytest.Monk
     regime_now(replace(snap, hours=gap))
     assert np.isnan(seen["closes"][-5, 0])
     assert seen["closes"][-4, 0] == hours[symbols[0]]["close"][-4]
+    # ostatnia godzina: 5 z 6 par wystarcza, 4 z 6 to za mało
+    late = {s: hours[s].filter(pl.col("ts_ms") != end - HOUR_MS) for s in symbols[:2]}
+    assert regime_now(replace(snap, hours={**hours, symbols[0]: late[symbols[0]]})) is not None
+    assert regime_now(replace(snap, hours={**hours, **late})) is None
+    monkeypatch.setattr(live, "MEASURED", "rg-inna")  # progi zmienione po pomiarze
+    assert regime_now(snap) is None
+
+
+def test_funding_is_compared_per_eight_hours() -> None:
+    at = np.array([0, 8, 12, 16, 17, 40]) * HOUR_MS
+    got = live.per_eight_hours(at, np.full(6, 0.0001))
+    np.testing.assert_allclose(got, [0.0001, 0.0001, 0.0002, 0.0002, 0.0008, 0.0001])
+    assert live.per_eight_hours(at[:1], np.array([0.3])).tolist() == [0.3]
+
+
+def test_scanner_gets_hours_only_after_the_last_hole() -> None:
+    frame = walk(1, 10, start=0, width=HOUR_MS)
+    assert live.after_hole(frame).equals(frame)
+    cut = frame.filter(~pl.col("ts_ms").is_in([2 * HOUR_MS, 6 * HOUR_MS]))
+    assert live.after_hole(cut)["ts_ms"].to_list() == [h * HOUR_MS for h in (7, 8, 9)]
+    assert live.after_hole(frame.clear()).height == 0
+
+
+def test_opportunities_scan_hours_after_the_hole(monkeypatch: pytest.MonkeyPatch) -> None:
+    hours = {s: walk(1, 30, start=END - 30 * HOUR_MS, width=HOUR_MS) for s in SYMBOLS}
+    cut = {s: f.filter(pl.col("ts_ms") != END - 10 * HOUR_MS) for s, f in hours.items()}
+    sizes: list[int] = []
+
+    def fake_scan(frame: pl.DataFrame, **_: object) -> list[object]:
+        sizes.append(frame.height)
+        return []
+
+    monkeypatch.setattr(live, "scan", fake_scan)
+    opportunities(snapshot(END + 5_000, {}, cut))
+    assert set(sizes) == {9}
 
 
 def test_scan_window_is_long_enough() -> None:

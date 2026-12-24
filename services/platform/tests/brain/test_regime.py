@@ -55,6 +55,9 @@ def name(obs: rg.Observations) -> str | None:
         (market(-1.01 * WEEK / 7, funding=0.001), "down"),
         (last(market(0.02), trend=rg.PANIC_TREND), "panic"),
         (last(market(0.02), trend=rg.PANIC_TREND + 1e-9), None),
+        (last(market(-0.03), trend=rg.PANIC_TREND + 1e-9), "down"),
+        (market(1.01 * WEEK / 7, funding=math.nan), None),
+        (market(0.0, funding=math.nan), "range"),
     ],
 )
 def test_names_follow_the_definition(obs: rg.Observations, want: str | None) -> None:
@@ -82,9 +85,30 @@ def test_a_day_against_the_week_gives_no_name() -> None:
     side = market(0.0)
     assert name(last(side, trend=0.0799)) == "range"
     assert name(last(side, trend=0.0801)) is None
-    assert name(last(side, trend=-0.0799)) == "range"
-    assert name(last(up, volatility=math.log(0.1201))) is None
-    assert name(last(up, volatility=math.log(0.1199))) == "hot_up"
+    assert name(last(side, trend=rg.CALM_FLOOR + 1e-9)) == "range"
+    assert name(last(side, trend=rg.CALM_FLOOR)) is None
+    assert name(last(side, volatility=math.log(1.499 * USUAL))) == "range"
+    assert name(last(side, volatility=math.log(1.501 * USUAL))) is None
+    # miarą doby jest zwykły dzień, a nie bieżąca zmienność
+    assert name(last(up, trend=-0.0401, volatility=math.log(0.08))) is None
+
+
+def test_a_five_percent_day_never_allows_a_buy() -> None:
+    """Na dzikim rynku zwykły dzień to 10%, a i tak po −5% nie ma nazwy dopuszczającej kupno."""
+    for week in (0.05, 0.0):
+        wild = market(week, vol=0.1)
+        assert name(last(wild, trend=-0.0512)) in {"calm_up", "range"}
+        assert name(last(wild, trend=-0.0514)) is None
+
+
+def test_no_name_for_a_day_after_a_crash() -> None:
+    obs = market(0.0)
+    values = obs.values.copy()
+    values[-24, 0] = -0.09
+    assert name(replace(obs, values=values)) is None
+    values = obs.values.copy()
+    values[-25, 0] = -0.09
+    assert name(replace(obs, values=values)) == "range"
 
 
 def test_match_is_the_share_of_the_last_day() -> None:
@@ -178,10 +202,10 @@ def test_observations_match_definition() -> None:
     obs, mask = seen_at(closes, funding)
     assert mask.tolist() == [False] * 24 + [True] * 36
     t = 41
-    returns = np.diff(np.log(closes[t - 24 : t + 1]), axis=0)
+    returns = np.median(np.diff(np.log(closes[t - 24 : t + 1]), axis=0), axis=1)
     expected = (
         np.median(np.log(closes[t] / closes[t - 24])),
-        np.log(np.median(np.sqrt((returns**2).sum(axis=0)))),
+        np.log(np.sqrt((returns**2).sum())),
         np.median(funding[t]),
     )
     np.testing.assert_allclose(obs[t], expected, rtol=1e-10)
@@ -206,14 +230,28 @@ def test_observation_needs_enough_complete_coins() -> None:
         others = seen_at(closes[:, 1:], funding[:, 1:])[0][30]
         np.testing.assert_allclose(obs[30, :2], others[:2], rtol=1e-12)
     closes[20, 1] = 0.0  # cena zerowa = brak ceny
-    seen = seen_at(closes, funding)[1]
-    assert not seen[30]
-    closes, funding = prices(40, 6)
-    funding[30, :2] = np.nan
     assert not seen_at(closes, funding)[1][30]
-    assert seen_at(closes, funding)[1][31]
-    closes[:, :4] = 5.0  # większość coinów stoi: zmienności rynku nie ma
+    closes, funding = prices(40, 6)
+    funding[30, :2] = np.nan  # brak fundingu zostawia ceny
+    obs, seen = seen_at(closes, funding)
+    assert seen[30]
+    assert np.isnan(obs[30, 2])
+    assert np.isfinite(obs[31]).all()
+    closes[:, :5] = 5.0  # większość coinów stoi: zmienności rynku nie ma
     assert not seen_at(closes, funding)[1][31]
+
+
+def test_observation_needs_most_of_the_listed_market() -> None:
+    closes, funding = prices(800, 20)
+    closes[770, :4] = np.nan
+    assert seen_at(closes, funding)[1][780]  # 16 z 20
+    closes[770, 4] = np.nan
+    assert not seen_at(closes, funding)[1][780]
+    closes[:, :5] = np.nan  # coin bez notowań od 30 dni nie należy do rynku
+    closes[59, :5] = 100.0
+    seen = seen_at(closes, funding)[1]
+    assert not seen[778]
+    assert seen[779]
 
 
 def test_names_match_decision_engine() -> None:

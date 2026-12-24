@@ -26,7 +26,7 @@ from goatcash.brain._impl.decision import Opportunity, Regime
 from goatcash.brain._impl.desk import Desk, Minute, Rate
 from goatcash.brain._impl.labels import Candidate, Costs
 from goatcash.brain._impl.proven import Horizon
-from goatcash.brain._impl.regime import current_regime, observations
+from goatcash.brain._impl.regime import MEASURED, VERSION, current_regime, observations
 from goatcash.brain._impl.scanners import HOURLY, ScanParams, scan
 
 MINUTE_MS = 60_000
@@ -39,6 +39,7 @@ LAB_COSTS = Costs()  # te same koszty co w etykietach laboratorium
 MINUTE_ROWS = 1_700
 HOUR_ROWS = 300
 REGIME_HOURS = 30 * 24 + 25  # 30 dni i okno 24 h przed pierwszą godziną
+FUNDING_PERIOD_MS = 8 * HOUR_MS
 BETA_HOURS = 240
 MIN_BETA_HOURS = 120
 FUNDING_MAX_AGE_MS = 9 * HOUR_MS  # OKX rozlicza co 8 h albo częściej
@@ -152,6 +153,12 @@ def _hour_as_minutes(frame: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns(pl.col("ts_ms") + (HOUR_MS - MINUTE_MS))
 
 
+def after_hole(hours: pl.DataFrame) -> pl.DataFrame:
+    """Godziny od ostatniej dziury: skaner liczy okna po wierszach."""
+    breaks = hours.with_row_index().filter(pl.col("ts_ms").diff() != HOUR_MS)
+    return hours[int(breaks["index"][-1]) :] if breaks.height else hours
+
+
 def _candidates(snap: Snapshot, inst: LiveInstrument) -> Iterable[tuple[Horizon, Candidate]]:
     """Kandydaci tylko z ostatniej zamkniętej świecy i poznani do teraz.
 
@@ -162,7 +169,7 @@ def _candidates(snap: Snapshot, inst: LiveInstrument) -> Iterable[tuple[Horizon,
     if minutes is not None and _is_fresh(minutes, snap.now_ms, MINUTE_MS):
         sources.append(("1m", minutes.tail(MINUTE_ROWS), ScanParams()))
     if hours is not None and _is_fresh(hours, snap.now_ms, HOUR_MS):
-        sources.append(("1h", _hour_as_minutes(hours.tail(HOUR_ROWS)), HOURLY))
+        sources.append(("1h", _hour_as_minutes(after_hole(hours).tail(HOUR_ROWS)), HOURLY))
     for horizon, frame, params in sources:
         if int(frame["known_at_ms"][-1]) > snap.now_ms:
             continue
@@ -355,16 +362,31 @@ def hourly_matrix(
             at: npt.NDArray[np.int64] = f["ts_ms"].to_numpy()
             pos = np.searchsorted(at, grid + HOUR_MS, side="right") - 1
             ok = (pos >= 0) & (grid + HOUR_MS - at[np.maximum(pos, 0)] <= DAY_MS)
-            rates[ok, j] = f["value"].to_numpy()[pos[ok]]
+            rates[ok, j] = per_eight_hours(at, f["value"].to_numpy())[pos[ok]]
     return closes, rates
 
 
+def per_eight_hours(
+    at: npt.NDArray[np.int64], rates: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """Stawki przeliczone na 8 h: część kontraktów rozlicza się co 4 h albo co godzinę. Okres to
+    czas od poprzedniego rozliczenia; dłuższy niż 8 h to luka w danych, a nie okres."""
+    if at.size < 2:  # noqa: PLR2004
+        return rates
+    gaps = np.diff(at)
+    period = np.clip(np.concatenate([gaps[:1], gaps]), HOUR_MS, FUNDING_PERIOD_MS)
+    return rates * (FUNDING_PERIOD_MS / period)
+
+
 def regime_now(snap: Snapshot) -> Regime | None:
-    """Reżim z ostatniej zamkniętej godziny wszystkich par; `None` = nieznany, czyli odmowa."""
-    if not snap.instruments:
+    """Reżim z ostatniej zamkniętej godziny wszystkich par; `None` = nieznany, czyli odmowa.
+    Detektor bez zaliczonego pomiaru (`MEASURED`) nie mówi nic."""
+    if not snap.instruments or VERSION != MEASURED:
         return None
     last = last_closed(snap.now_ms, HOUR_MS)
     grid = np.arange(last - (REGIME_HOURS - 1) * HOUR_MS, last + 1, HOUR_MS)
     symbols = [i.symbol for i in snap.instruments]
     closes, rates = hourly_matrix(symbols, snap.hours, snap.funding, grid)
+    if np.mean(np.isfinite(closes[-1])) < MIN_FRESH_SHARE:
+        return None  # świeża godzina tylko części rynku
     return current_regime(observations(closes, rates, last + HOUR_MS))

@@ -281,24 +281,43 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - **powód:** pomiar na prawdziwej historii (`docs/mozg-ai/regime-2026-12-24.md`). Model ukrytych stanów
     odmówił uczenia 24 razy na 28, a odczyt był przez 10% godzin. BA-10 zapowiadało na ten przypadek
     jawne reguły. To odstępstwo od specyfikacji (pkt 3, HMM), agent Reżim (E7) zostaje bez zmian;
-  - **miara:** zwykły dzień rynku, czyli mediana dobowej zmienności coina z ostatnich 30 dni;
+  - **miara:** zwykły dzień rynku, czyli mediana dobowej zmienności z ostatnich 30 dni. Zmienność liczymy
+    z mediany coinów, tak samo jak ruch. Liczona z pojedynczego coina zawyżała miarę i robiła
+    „bok” z każdego rynku, w którym coiny chodzą osobno (recenzja);
   - **panika:** mediana coinów straciła co najmniej 8% w dobę (bez zmian);
   - **wzrost i spadek:** ruch z 7 dób jest większy niż zwykły tydzień (zwykły dzień × √7). Mniejszy to rynek
     boczny;
   - **przegrzany wzrost:** wzrost, w którym funding to co najmniej dwa razy zwykłe 0,01% za 8 h albo
-    doba jest co najmniej 1,5 raza bardziej zmienna niż zwykle;
-  - **brak nazwy, czyli odmowa nowych pozycji:** ostatnia doba przeczy tygodniowi o cały zwykły dzień,
-    przy rynku bocznym ruszyła się o dwa, wahania doszły do 12% bez spadku albo brakuje danych;
+    doba jest co najmniej 1,5 raza bardziej zmienna niż zwykle. Stawki rozliczane częściej są
+    przeliczane na 8 h, a bez fundingu wzrost nie ma nazwy;
+  - **brak nazwy, czyli odmowa nowych pozycji:** ostatnia doba przeczy tygodniowi o cały zwykły dzień;
+    przy rynku bocznym ruszyła się o dwa albo była 1,5 raza bardziej zmienna; **doba spadła o 5% lub
+    więcej, a nazwa dopuszczałaby kupno**; od krachu nie minęła doba; brakuje danych albo ceny ma
+    mniej niż 80% coinów;
   - **niepewny stan** (limit ryzyka o połowę niższy): nazwa trwała krócej niż 22 z ostatnich 24 godzin.
     Liczba przy stanie to ta część doby, a nie prawdopodobieństwo trafienia;
+  - wobec BA-10 nazwy są szersze: tam bok odpadał przy dobie ±3%, a wzrost przy −1%. Teraz granicą
+    jest zwykły dzień rynku i stałe −5%, bo stałe 1–3% to na krypto zwykły szum;
   - nazwa opisuje to, co było. Niczego nie prognozuje i nie jest dowodem przewagi;
-  - **progi wynikają z definicji nazw i są zapisane przed pomiarem.** Sztuczne ceny bez kierunku dały odczyt
-    przez ok. 97% godzin i ok. jedną zmianę nazwy na dobę, z tego powstały limity niżej;
-  - **warunek podłączenia, ustalony przed pomiarem** (sprawdza go polecenie `regime`): odczyt przez co
-    najmniej 80% godzin, co najmniej połowa odczytów pewna, najwyżej 2 zmiany nazwy na dobę, spokojny wzrost,
-    spadek i rynek boczny po co najmniej 5%, przegrzany wzrost co najmniej 1%, żadna nazwa ponad 80%,
-    a każda godzina krachu to panika. Gdy coś nie zachodzi, mózg nie rusza, a zmiana progów wymaga
-    nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
+  - **progi wynikają z definicji nazw i są zapisane przed pomiarem**, sprawdzone tylko na sztucznych cenach;
+  - **warunki podłączenia, ustalone przed pomiarem** (sprawdza je polecenie `regime`). Pierwszą wersję
+    przechodził w recenzji detektor zmieniający nazwę według kalendarza i detektor z zamienionym
+    wzrostem i spadkiem, więc doszło sprawdzenie samym BTC, którego detektor osobno nie zna:
+    - odczyt przez co najmniej 80% godzin, a w każdym roku przez co najmniej 70%;
+    - co najmniej połowa odczytów pewna i najwyżej 2 zmiany nazwy na dobę (przerwa w odczycie
+      zmiany nie ukrywa);
+    - spokojny wzrost, spadek i bok po co najmniej 5%, przegrzany wzrost 1%, żadna nazwa ponad 80%;
+    - w co najmniej 70% godzin wzrostu BTC zyskał przez 7 dni, a w 70% godzin spadku stracił;
+    - w rynku bocznym typowy tydzień BTC to najwyżej 60% tygodnia we wzroście i w spadku;
+    - doba po przegrzanym wzroście jest bardziej nerwowa niż po spokojnym;
+    - gdy BTC stracił 8% w dobę, co najmniej połowa godzin to panika, a nazwę dopuszczającą kupno ma
+      najwyżej 2%;
+  - to sprawdzenie, czy nazwa znaczy to, co mówi, a nie czy da się na niej zarobić;
+  - **pilnuje tego kod:** pętla na żywo używa detektora tylko wtedy, gdy jego wersja (skrót progów) jest
+    wpisana w `MEASURED`. Dziś pole jest puste, więc stan rynku jest nieznany i mózg odmawia każdej
+    transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
+    progi, więc zmiana samych wzorów też wymaga wyczyszczenia pola i nowego pomiaru;
+  - zmiana progów po pomiarze wymaga nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
   - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 
