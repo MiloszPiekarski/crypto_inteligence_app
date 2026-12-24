@@ -25,6 +25,27 @@ const ZRZUTY = path.join(__dirname, "..", "..", "..", "docs", "praca", "gui", "s
 test.beforeEach(async () => scenariusz("dane"));
 test.afterAll(async () => scenariusz("dane"));
 
+// Przy błędzie: HTML strony jako załącznik i jedna linia w logu z przodkami każdego
+// `wniosek-skanu` (artefakty CI nie są dostępne z sesji asystenta), żeby przy powtórce
+// zobaczyć, skąd druga kopia (#506).
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  await info.attach("strona.html", { body: await page.content(), contentType: "text/html" });
+  const przodkowie = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="wniosek-skanu"]')].map((el) => {
+      const sciezka: string[] = [];
+      for (let x: Element | null = el; x && sciezka.length < 10; x = x.parentElement) {
+        const ukryty = x.hasAttribute("hidden") || getComputedStyle(x).display === "none";
+        sciezka.push(
+          `${x.tagName.toLowerCase()}${x.id ? `#${x.id}` : ""}${ukryty ? "[ukryty]" : ""}`,
+        );
+      }
+      return sciezka.join(" < ");
+    }),
+  );
+  console.log(`✘ wniosek-skanu: ${przodkowie.length} × ${przodkowie.join(" || ")}`);
+});
+
 // Wynik i wniosek tylko z widocznej treści sceny: raz w CI (#504, 23.12.2026) lokator znalazł
 // dwa elementy `wniosek-skanu` (strict mode), czego nie udało się odtworzyć lokalnie (76
 // przebiegów, obserwator DOM bez duplikatów); niewidoczna kopia w trakcie przejścia albo
