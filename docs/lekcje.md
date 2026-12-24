@@ -1520,3 +1520,8 @@ rozmowa dopisuje na końcu pliku).
 - **`reuseExistingServer` w Playwright trzyma starą atrapę.** Proces `node e2e/atrapa.mjs`
   z poprzedniego przebiegu obsługiwał nowy test bez nowego scenariusza; przed testem zmian
   w atrapie zatrzymujemy własny proces atrapy.
+- **Cięższy panel zjadł zapas czasu testu klawiatury.** Po #501 „axe” w G12p na `main` trwa
+  220–358 s zamiast 142–228 s, a test Z1–Z4 bez myszy (ok. 200 naciśnięć Tab) dwa razy
+  przekroczył 120 s w #514, choć zmiana nie dotykała panelu. Pomiar przy procesorze
+  przeglądarki wolniejszym 4 razy: czas rośnie równo, nic się nie zawiesza. Limit 240 s;
+  po zmianie, która wydłuża bramkę o połowę, porównujemy czasy z limitami testów.
