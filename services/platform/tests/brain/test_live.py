@@ -356,7 +356,7 @@ def test_carry_needs_funding(
 # --- reżim --------------------------------------------------------------------------------
 
 
-def test_regime_reads_the_same_hours_as_training(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_regime_reads_the_same_hours_as_the_measurement(monkeypatch: pytest.MonkeyPatch) -> None:
     """Macierz cen i stawek trafia do detektora we właściwych wierszach."""
     symbols = [f"C{i}-USDT" for i in range(6)]
     n = live.REGIME_HOURS + 40
@@ -372,7 +372,7 @@ def test_regime_reads_the_same_hours_as_training(monkeypatch: pytest.MonkeyPatch
         seen["closes"], seen["rates"] = closes, rates
         return end_ms
 
-    def fake_regime(_model: object, as_of_ms: int) -> Regime:
+    def fake_regime(as_of_ms: int) -> Regime:
         return Regime("range", D("0.7"), as_of_ms, "rg")
 
     monkeypatch.setattr(live, "observations", fake_obs)
@@ -380,9 +380,8 @@ def test_regime_reads_the_same_hours_as_training(monkeypatch: pytest.MonkeyPatch
     snap = Snapshot(
         end + 5_000, tuple(instrument(s) for s in symbols), {}, hours, funding, {}, None
     )
-    model = object()
-    assert regime_now(snap, model) == Regime("range", D("0.7"), end, "rg")  # type: ignore[arg-type]
-    assert regime_now(snap, None) is None
+    assert regime_now(snap) == Regime("range", D("0.7"), end, "rg")
+    assert regime_now(replace(snap, instruments=())) is None
     for j, s in enumerate(symbols):
         assert seen["closes"][:, j].tolist() == hours[s]["close"][-live.REGIME_HOURS :].to_list()
     rates = seen["rates"][:, 0]
@@ -392,12 +391,12 @@ def test_regime_reads_the_same_hours_as_training(monkeypatch: pytest.MonkeyPatch
     assert rates[-5:].tolist() == [0.2] * 5
     # stawka starsza niż doba nic nie mówi
     old = pl.DataFrame({"ts_ms": [end - 40 * HOUR_MS], "value": [0.3]})
-    regime_now(replace(snap, funding=dict.fromkeys(symbols, old)), model)  # type: ignore[arg-type]
+    regime_now(replace(snap, funding=dict.fromkeys(symbols, old)))
     known = np.flatnonzero(np.isfinite(seen["rates"][:, 0])) - live.REGIME_HOURS
     assert known.tolist() == list(range(-41, -16))
     # brak jednej godziny to dziura, a nie przesunięcie
     gap = {**hours, symbols[0]: hours[symbols[0]].filter(pl.col("ts_ms") != end - 5 * HOUR_MS)}
-    regime_now(replace(snap, hours=gap), model)  # type: ignore[arg-type]
+    regime_now(replace(snap, hours=gap))
     assert np.isnan(seen["closes"][-5, 0])
     assert seen["closes"][-4, 0] == hours[symbols[0]]["close"][-4]
 

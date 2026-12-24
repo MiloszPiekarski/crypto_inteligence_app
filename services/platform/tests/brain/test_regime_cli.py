@@ -1,4 +1,4 @@
-"""Uczenie detektora na historii: bez zamrożonego okresu i bez zaglądania w przyszłość."""
+"""Pomiar detektora na historii: bez zamrożonego okresu i bez zaglądania w przyszłość."""
 
 from __future__ import annotations
 
@@ -16,12 +16,7 @@ from goatcash.brain._impl import regime_cli as cli
 from goatcash.brain._impl.cli import FROZEN_FROM_MS
 from goatcash.brain._impl.decision import Regime
 from goatcash.brain._impl.live import HOUR_MS, MINUTE_MS
-from goatcash.brain._impl.regime import (
-    MIN_FIT_DAYS,
-    PANIC_TREND,
-    Observations,
-    RegimeError,
-)
+from goatcash.brain._impl.regime import PANIC_TREND, VERSION, Observations
 from goatcash.stream.api import Feed
 
 SYMBOLS = ("BTC-USDT", "ETH-USDT", "SOL-USDT", "XRP-USDT", "ADA-USDT", "DOT-USDT")
@@ -29,7 +24,7 @@ D = Decimal
 
 
 def write_pair(root: Path, symbol: str, start: int, closes: Any, *, first: int = 0) -> None:
-    """Tylko ostatnie dwie minuty każdej godziny: uczenie i tak czyta ostatnią."""
+    """Tylko ostatnie dwie minuty każdej godziny: pomiar i tak czyta ostatnią."""
     directory = root / "okx" / "perp" / symbol
     directory.mkdir(parents=True, exist_ok=True)
     hours = start + np.arange(len(closes)) * HOUR_MS
@@ -78,53 +73,32 @@ def test_history_matrix_and_market_path(tmp_path: Path) -> None:
 
 def fake_history(days: int) -> cli.History:
     n = days * 24
-    values = np.zeros((n, 4))
     mask = np.ones(n, dtype=bool)
     mask[:24] = False
+    values = np.tile([0.0, -3.0, 0.0001], (n, 1))
     return cli.History(Observations(values, mask, n * HOUR_MS), 0, np.zeros(n))
 
 
-def test_walk_forward_reads_only_hours_after_training(monkeypatch: pytest.MonkeyPatch) -> None:
-    history = fake_history(MIN_FIT_DAYS + 31 + 100)
-    trained: list[int] = []
+def test_every_hour_is_read_once_without_the_future(monkeypatch: pytest.MonkeyPatch) -> None:
+    history = fake_history(40)
     reads: list[tuple[int, int]] = []
 
-    def fit(obs: Observations) -> Any:
-        assert len(obs.mask) * HOUR_MS == obs.end_ms
-        trained.append(obs.end_ms)
-        if len(trained) == 2:
-            raise RegimeError("stany nie pasują")
-        return type("M", (), {"model_id": "m", "trained": obs.end_ms})()
-
-    def read(model: Any, obs: Observations) -> Regime:
-        assert len(obs.mask) <= cli.WINDOW_HOURS
-        reads.append((model.trained, obs.end_ms))
-        return Regime("range", D("0.95"), obs.end_ms, "m")
+    def read(obs: Observations) -> Regime:
+        reads.append((obs.end_ms // HOUR_MS, len(obs.mask)))
+        return Regime("range", D(1), obs.end_ms, "m")
 
     monkeypatch.setattr(cli, "current_regime", read)
-    said: list[str] = []
-    tally = cli.walk_forward(history, fit=fit, log=said.append)
-    first = (MIN_FIT_DAYS + 31) * 24 * HOUR_MS
-    step = 45 * 24 * HOUR_MS
-    assert trained == [first, first + step, first + 2 * step]
-    assert tally.fits == 3
-    assert tally.refused == [f"{cli._day(first + step)}: stany nie pasują"]  # pyright: ignore[reportPrivateUsage]
-    assert all(t < e <= t + step for t, e in reads)
-    # każda godzina po pierwszym uczeniu dokładnie raz, także w okresie odmowy
-    hours = [t for t, _ in tally.readings]
-    assert hours == list(range(first // HOUR_MS, len(history.obs.mask)))
-    assert sum(r is None for _, r in tally.readings) == 45 * 24
-    assert len(said) == 3
-
-
-def test_walk_forward_needs_history() -> None:
-    with pytest.raises(RegimeError, match="za mało historii"):
-        cli.walk_forward(fake_history(MIN_FIT_DAYS))
+    readings = cli.read_all(history)
+    first = 21 * 24 - 1  # 20 dni obserwacji po pierwszej dobie
+    assert [t for t, _ in readings] == list(range(first, 40 * 24))
+    assert [end for end, _ in reads] == list(range(first + 1, 40 * 24 + 1))
+    assert max(size for _, size in reads) == cli.WINDOW_HOURS == 721
+    assert cli.read_all(fake_history(20)) == []
 
 
 def test_measure_counts_by_hand() -> None:
     n = 96
-    values = np.zeros((n, 4))
+    values = np.zeros((n, 3))
     values[50:52, 0] = PANIC_TREND
     history = cli.History(
         Observations(values, np.ones(n, dtype=bool), n * HOUR_MS),
@@ -139,8 +113,8 @@ def test_measure_counts_by_hand() -> None:
             return Regime("panic", D(1), t, "m") if t == 50 else None
         return Regime("range" if t < 60 else "calm_up", D("0.95" if t < 60 else "0.5"), t, "m")
 
-    got = cli.measure(history, cli.Tally(2, ["x"], [(t, reading(t)) for t in range(n)]))
-    assert (got["fits"], got["refused"], got["hours"]) == (2, ["x"], 96)
+    got = cli.measure(history, [(t, reading(t)) for t in range(n)])
+    assert (got["detector"], got["hours"]) == (VERSION, 96)
     assert got["coverage"] == 83 / 96
     assert got["names"] == {"calm_up": 36 / 83, "panic": 1 / 83, "range": 46 / 83}
     assert got["sure_share"] == 47 / 83
@@ -156,40 +130,57 @@ def test_measure_counts_by_hand() -> None:
     json.dumps(got)
 
 
-def test_command_line_saves_report_or_model(
+GOOD: dict[str, Any] = {
+    "coverage": 0.8,
+    "sure_share": 0.5,
+    "changes_per_day": 2.0,
+    "names": {"calm_up": 0.05, "down": 0.05, "hot_up": 0.01, "panic": 0.09, "range": 0.8},
+    "panic_hours": {"panic": 7},
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "text"),
+    [
+        ({"coverage": 0.799}, "80% godzin"),
+        ({"sure_share": 0.499}, "50% odczytów"),
+        ({"sure_share": None}, "50% odczytów"),
+        ({"changes_per_day": 2.01}, "2 zmiany nazwy"),
+        ({"names": GOOD["names"] | {"down": 0.049}}, "każda nazwa się zdarza"),
+        ({"names": GOOD["names"] | {"hot_up": 0.009}}, "każda nazwa się zdarza"),
+        ({"names": GOOD["names"] | {"range": 0.801}}, "ponad 80%"),
+        ({"panic_hours": {"panic": 7, "brak": 1}}, "krachu"),
+        ({"panic_hours": {}}, "krachu"),
+    ],
+)
+def test_conditions_set_before_the_measurement(change: dict[str, Any], text: str) -> None:
+    assert cli.problems(GOOD) == []
+    (found,) = cli.problems(GOOD | change)
+    assert text in found
+
+
+def test_command_writes_the_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ends: list[int] = []
-    history = fake_history(3)
-    history.obs.mask[-5:] = False
+    history = fake_history(400)
 
     def load(_root: Path, symbols: Any, end_ms: int) -> cli.History:
         assert tuple(symbols) == Feed.from_universe().symbols
         ends.append(end_ms)
         return history
 
-    class Model:
-        def to_json(self) -> str:
-            return "MODEL"
-
-    def fit(obs: Observations) -> Any:
-        assert obs.end_ms == (3 * 24 - 5) * HOUR_MS  # koniec prawdziwych danych, nie „teraz”
-        return Model()
-
     monkeypatch.setattr(cli, "load", load)
-    monkeypatch.setattr(cli, "fit_regimes", fit)
-    monkeypatch.setattr(cli, "walk_forward", lambda *_a, **_k: "przebieg")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
-    monkeypatch.setattr(cli, "measure", lambda _h, t: {"wynik": t})  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     out = tmp_path / "plik.json"
     args = ["regime", "--history-root", str(tmp_path), "--out", str(out)]
     assert main(args) == 0
-    assert json.loads(out.read_text(encoding="utf-8")) == {"wynik": "przebieg"}
     assert ends == [FROZEN_FROM_MS]
-    assert main([*args, "--live"]) == 0
-    assert out.read_text(encoding="utf-8") == "MODEL\n"
-    assert ends[1] > FROZEN_FROM_MS
-    history.obs.mask[:] = False
-    assert main([*args, "--live"]) == 1
-    assert out.read_text(encoding="utf-8") == "MODEL\n"  # stary model zostaje
-    # powód odmowy z `--live` nie zdradza liczb z zamrożonego okresu (recenzja R9)
-    assert capsys.readouterr().err == "bez wyniku: model odmówił albo brak danych\n"
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["names"] == {"range": 1.0}
+    assert report["years"] == {"1970": {"range": 1.0}, "1971": {"range": 1.0}}
+    assert len(report["problems"]) == 3
+    assert "żadna nazwa ponad 80% odczytów" in capsys.readouterr().out
+    history = fake_history(5)
+    assert main(args) == 1
+    monkeypatch.undo()
+    assert main(args) == 1  # brak historii

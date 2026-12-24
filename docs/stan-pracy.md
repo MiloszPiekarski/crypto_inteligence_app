@@ -21,8 +21,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
-  Zostały: konto bazy i usługa na stagingu, pomiar detektora na prawdziwej historii (bez niego
-  detektora nie podłączamy) i pomiar obciążenia serwera.
+  Zostały: konto bazy i usługa na stagingu, drugi pomiar detektora (pierwszy, z modelem HMM, wypadł źle:
+  `docs/mozg-ai/regime-2026-12-24.md`; teraz jawne reguły, BA-19, z warunkiem podłączenia) i pomiar obciążenia serwera.
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
 - **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
   przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały

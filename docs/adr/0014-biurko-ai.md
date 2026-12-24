@@ -105,7 +105,8 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
     pyta strażnika; żadna karta bez zgody strażnika nie jest zaakceptowana;
   - wpis dziennika odtwarza tylko ta wersja silnika, która go zapisała (odcisk reguł we wpisie).
 
-- **BA-10 (detektor reżimu, `brain/_impl/regime.py`; zmieniony 24.12.2026 po drugiej recenzji):**
+- **BA-10 (detektor reżimu z modelem ukrytych stanów; 24.12.2026 zastąpiony przez BA-19 po pomiarze,
+  zapis historyczny):**
   - cztery cechy całego rynku: zwrot 24 h, zmienność 24 h, średnia korelacja par i funding;
   - **panika to jawna reguła** (mediana coinów straciła co najmniej 8% w dobę), a nie stan modelu.
     W symulacji recenzenta model gubił rzadką panikę albo dawał jej nazwę innemu stanowi. Pozostałe
@@ -273,6 +274,30 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - to osobne wirtualne konto, a nie biurko mózgu: strażnik ryzyka go nie pilnuje, limity ma
     strategia. Pozycje krótkie bez fundingu, jak w panelu;
   - rebalans jest odrzucany: silnik nie podaje listy zmian wielkości w trakcie pozycji.
+    Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
+- **BA-19 (detektor z jawnych reguł, BA2; `brain/_impl/regime.py`; zastępuje BA-10):**
+  - **powód:** pomiar na prawdziwej historii (`docs/mozg-ai/regime-2026-12-24.md`). Model ukrytych stanów
+    odmówił uczenia 24 razy na 28, a odczyt był przez 10% godzin. BA-10 zapowiadało na ten przypadek
+    jawne reguły. To odstępstwo od specyfikacji (pkt 3, HMM), agent Reżim (E7) zostaje bez zmian;
+  - **miara:** zwykły dzień rynku, czyli mediana dobowej zmienności coina z ostatnich 30 dni;
+  - **panika:** mediana coinów straciła co najmniej 8% w dobę (bez zmian);
+  - **wzrost i spadek:** ruch z 7 dób jest większy niż zwykły tydzień (zwykły dzień × √7). Mniejszy to rynek
+    boczny;
+  - **przegrzany wzrost:** wzrost, w którym funding to co najmniej dwa razy zwykłe 0,01% za 8 h albo
+    doba jest co najmniej 1,5 raza bardziej zmienna niż zwykle;
+  - **brak nazwy, czyli odmowa nowych pozycji:** ostatnia doba przeczy tygodniowi o cały zwykły dzień,
+    przy rynku bocznym ruszyła się o dwa, wahania doszły do 12% bez spadku albo brakuje danych;
+  - **niepewny stan** (limit ryzyka o połowę niższy): nazwa trwała krócej niż 22 z ostatnich 24 godzin.
+    Liczba przy stanie to ta część doby, a nie prawdopodobieństwo trafienia;
+  - nazwa opisuje to, co było. Niczego nie prognozuje i nie jest dowodem przewagi;
+  - **progi wynikają z definicji nazw i są zapisane przed pomiarem.** Sztuczne ceny bez kierunku dały odczyt
+    przez ok. 97% godzin i ok. jedną zmianę nazwy na dobę, z tego powstały limity niżej;
+  - **warunek podłączenia, ustalony przed pomiarem** (sprawdza go polecenie `regime`): odczyt przez co
+    najmniej 80% godzin, co najmniej połowa odczytów pewna, najwyżej 2 zmiany nazwy na dobę, spokojny wzrost,
+    spadek i rynek boczny po co najmniej 5%, przegrzany wzrost co najmniej 1%, żadna nazwa ponad 80%,
+    a każda godzina krachu to panika. Gdy coś nie zachodzi, mózg nie rusza, a zmiana progów wymaga
+    nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
+  - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 
 ## Skutki

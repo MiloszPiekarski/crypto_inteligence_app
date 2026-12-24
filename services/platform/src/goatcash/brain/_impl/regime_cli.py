@@ -1,17 +1,12 @@
-"""`python -m goatcash.brain regime`: uczenie detektora stanu rynku i pomiar na historii (BA2).
+"""`python -m goatcash.brain regime`: pomiar detektora stanu rynku na historii (BA2).
 
-Dwa tryby:
+Czyta tylko dane sprzed zamrożonego okresu (odcięte już przy odczycie plików) i dla każdej godziny
+podaje to, co detektor powiedziałby na żywo. Raport odpowiada na pytanie z ADR-0014 (BA-19): czy
+detektor nadaje się do podłączenia.
 
-- domyślny **pomiar**: tylko dane sprzed zamrożonego okresu (odcięte już przy odczycie plików).
-  Model uczony co 45 dni na całej wcześniejszej historii czyta następne 45 dni, których nie
-  widział, tą samą funkcją co na żywo. Raport odpowiada na pytanie z ADR-0014 (BA-10): czy
-  detektor nadaje się do podłączenia;
-- `--live`: jeden model z całej historii do pliku dla procesu na żywo. Bez żadnych statystyk na
-  zamrożonym okresie, żeby nikt nie poprawiał według niego progów.
-
-Prawdziwych nazw stanów nikt nie zna, więc raport nie podaje „trafności”. Podaje to, co da się
-sprawdzić: ile uczeń odmówiło, przez ile godzin jest odczyt, jak często zmienia się nazwa, co
-detektor mówił w krachach i jak rynek zachował się przez następną dobę po każdej nazwie.
+Raport nie podaje „trafności”, bo nazwa opisuje przeszłość, a nie prognozę. Podaje, przez ile godzin
+jest odczyt, jak często zmienia się nazwa, co detektor mówił w krachach i jak rynek zachował się
+przez następną dobę po każdej nazwie.
 """
 
 from __future__ import annotations
@@ -19,10 +14,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import time
 from collections import Counter, defaultdict
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
@@ -34,23 +28,28 @@ import polars as pl
 
 from goatcash.brain._impl.cli import FROZEN_FROM_MS
 from goatcash.brain._impl.decision import SURE_REGIME, Regime
-from goatcash.brain._impl.live import HOUR_MS, MINUTE_MS, hourly_matrix
+from goatcash.brain._impl.live import HOUR_MS, MINUTE_MS, REGIME_HOURS, hourly_matrix
 from goatcash.brain._impl.regime import (
-    MAX_MODEL_AGE_MS,
-    MIN_FIT_DAYS,
+    MIN_USUAL_HOURS,
+    NAMES,
+    VERSION,
     Observations,
-    RegimeError,
-    RegimeModel,
     current_regime,
-    fit_regimes,
     is_panic,
     observations,
 )
 
 FloatArray = npt.NDArray[np.float64]
-BLOCK_HOURS = MAX_MODEL_AGE_MS // HOUR_MS
-WINDOW_HOURS = 31 * 24  # tyle wstecz sięga odczyt (30 kroków po dobie i godziny do średniej)
+Readings = list[tuple[int, Regime | None]]
 NEXT_HOURS = 24
+# Warunek podłączenia (ADR-0014, BA-19), ustalony przed pomiarem.
+MIN_COVERAGE = 0.80
+MIN_SURE = 0.50
+MAX_CHANGES = 2.0  # zmian nazwy na dobę
+MIN_NAME = 0.05
+MIN_HOT = 0.01
+MAX_NAME = 0.80
+WINDOW_HOURS = REGIME_HOURS - 24  # na żywo pierwsza doba służy tylko do policzenia zwrotów
 
 
 def read_hours(
@@ -111,51 +110,20 @@ def load(root: Path, symbols: Sequence[str], end_ms: int) -> History:
     return History(observations(closes, rates, stop), start, np.cumsum(steps))
 
 
-@dataclass(slots=True)
-class Tally:
-    fits: int = 0
-    refused: list[str] = field(default_factory=list[str])
-    readings: list[tuple[int, Regime | None]] = field(
-        default_factory=list[tuple[int, Regime | None]]
-    )
+def read_all(history: History) -> Readings:
+    """Odczyt każdej godziny z tego samego okna co na żywo, odkąd starcza danych."""
+    enough = np.flatnonzero(np.cumsum(history.obs.mask) >= MIN_USUAL_HOURS)
+    out: Readings = []
+    for t in range(int(enough[0]) if enough.size else len(history.obs.mask), len(history.obs.mask)):
+        seen = history.until(t + 1)
+        first = max(0, t + 1 - WINDOW_HOURS)
+        window = Observations(seen.values[first:], seen.mask[first:], seen.end_ms)
+        out.append((t, current_regime(window)))
+    return out
 
 
-def walk_forward(
-    history: History,
-    *,
-    fit: Callable[[Observations], RegimeModel] = fit_regimes,
-    log: Callable[[str], object] = lambda _text: None,
-) -> Tally:
-    """Uczenie co 45 dni na wszystkim, co było wcześniej, i odczyt następnych 45 dni."""
-    tally = Tally()
-    total = len(history.obs.mask)
-    observed = np.cumsum(history.obs.mask)
-    ready = np.flatnonzero(observed >= (MIN_FIT_DAYS + 30) * 24)
-    if not ready.size:
-        raise RegimeError("za mało historii na jedno uczenie")
-    for start in range(int(ready[0]) + 1, total, BLOCK_HOURS):
-        stop = min(start + BLOCK_HOURS, total)
-        tally.fits += 1
-        day = _day(history.start_ms + start * HOUR_MS)
-        try:
-            model = fit(history.until(start))
-        except RegimeError as exc:
-            tally.refused.append(f"{day}: {exc}")
-            log(f"{day}: odmowa ({exc})")
-            tally.readings += [(t, None) for t in range(start, stop)]
-            continue
-        log(f"{day}: model {model.model_id}")
-        for t in range(start, stop):
-            seen = history.until(t + 1)
-            first = max(0, t + 1 - WINDOW_HOURS)
-            window = Observations(seen.values[first:], seen.mask[first:], seen.end_ms)
-            tally.readings.append((t, current_regime(model, window)))
-    return tally
-
-
-def measure(history: History, tally: Tally) -> dict[str, Any]:
-    """Liczby do raportu. Tylko opis, bez progów „zdał / nie zdał”."""
-    names = [(t, None if r is None else r.name) for t, r in tally.readings]
+def measure(history: History, readings: Readings) -> dict[str, Any]:
+    names = [(t, None if r is None else r.name) for t, r in readings]
     known = [n for _, n in names if n is not None]
     changes = sum(a is not None and b is not None and a != b for (_, a), (_, b) in pairwise(names))
     after: defaultdict[str, list[tuple[float, float]]] = defaultdict(list)
@@ -169,11 +137,10 @@ def measure(history: History, tally: Tally) -> dict[str, Any]:
         for t, n in names
         if history.obs.mask[t] and is_panic(history.obs.values[t])
     ]
-    sure = [r.match >= SURE_REGIME for _, r in tally.readings if r is not None]
+    sure = [r.match >= SURE_REGIME for _, r in readings if r is not None]
     days = len(names) / 24
     return {
-        "fits": tally.fits,
-        "refused": tally.refused,
+        "detector": VERSION,
         "hours": len(names),
         "coverage": len(known) / len(names),
         "sure_share": sum(sure) / len(sure) if sure else None,
@@ -191,8 +158,31 @@ def measure(history: History, tally: Tally) -> dict[str, Any]:
     }
 
 
-def _day(ms: int) -> str:
-    return datetime.fromtimestamp(ms / 1000, tz=UTC).strftime("%Y-%m-%d")
+def problems(report: dict[str, Any]) -> list[str]:
+    """Niespełnione warunki podłączenia; pusta lista = detektor można włączyć."""
+    names: dict[str, float] = report["names"]
+    rules = {
+        f"odczyt przez co najmniej {MIN_COVERAGE:.0%} godzin": report["coverage"] >= MIN_COVERAGE,
+        f"pewny przez co najmniej {MIN_SURE:.0%} odczytów": (
+            (report["sure_share"] or 0.0) >= MIN_SURE
+        ),
+        f"najwyżej {MAX_CHANGES:g} zmiany nazwy na dobę": report["changes_per_day"] <= MAX_CHANGES,
+        "każda nazwa się zdarza": all(
+            names.get(n, 0.0) >= (MIN_HOT if n == "hot_up" else MIN_NAME) for n in NAMES
+        ),
+        f"żadna nazwa ponad {MAX_NAME:.0%} odczytów": max(names.values(), default=1.0) <= MAX_NAME,
+        "każda godzina krachu to panika": set(report["panic_hours"]) == {"panic"},
+    }
+    return [text for text, ok in rules.items() if not ok]
+
+
+def yearly(history: History, readings: Readings) -> dict[str, dict[str, float]]:
+    """Udział nazw w każdym roku, do porównania z tym, co na rynku było widać."""
+    years: defaultdict[str, Counter[str]] = defaultdict(Counter)
+    for t, r in readings:
+        year = datetime.fromtimestamp((history.start_ms + t * HOUR_MS) / 1000, tz=UTC).year
+        years[str(year)]["brak" if r is None else r.name] += 1
+    return {y: {n: k / c.total() for n, k in sorted(c.items())} for y, c in sorted(years.items())}
 
 
 def regime_from_args(argv: Sequence[str]) -> int:
@@ -200,36 +190,24 @@ def regime_from_args(argv: Sequence[str]) -> int:
 
     parser = argparse.ArgumentParser(prog="python -m goatcash.brain regime")
     parser.add_argument("--history-root", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True, help="raport JSON albo plik modelu")
-    parser.add_argument("--live", action="store_true", help="model dla procesu na żywo")
+    parser.add_argument("--out", type=Path, required=True, help="raport JSON")
     args = parser.parse_args(argv)
-    symbols = Feed.from_universe().symbols
-    end_ms = int(time.time() * 1000) if args.live else FROZEN_FROM_MS
     try:
-        history = load(args.history_root, symbols, end_ms)
-        if args.live:
-            text = fit_regimes(_trimmed(history)).to_json()
-        else:
-            report = measure(history, walk_forward(history, log=_say))
-            text = json.dumps(report, ensure_ascii=False, indent=2)
-            _say(text)
-    except (RegimeError, FileNotFoundError) as exc:
-        # przy `--live` powód zawierałby liczby z zamrożonego okresu
-        why = "model odmówił albo brak danych" if args.live else str(exc)
-        sys.stderr.write(f"bez wyniku: {why}\n")
+        history = load(args.history_root, Feed.from_universe().symbols, FROZEN_FROM_MS)
+    except FileNotFoundError as exc:
+        sys.stderr.write(f"bez wyniku: {exc}\n")
         return 1
-    tmp = args.out.with_suffix(args.out.suffix + ".tmp")
-    tmp.write_text(text + "\n", encoding="utf-8")
-    tmp.replace(args.out)
+    readings = read_all(history)
+    if not readings:
+        sys.stderr.write("bez wyniku: za mało historii\n")
+        return 1
+    report = measure(history, readings) | {"years": yearly(history, readings)}
+    report["problems"] = problems(report)
+    text = json.dumps(report, ensure_ascii=False, indent=2)
+    args.out.write_text(text + "\n", encoding="utf-8")
+    _say(text)
+    _say("detektor: " + ("; ".join(report["problems"]) or "warunki spełnione"))
     return 0
-
-
-def _trimmed(history: History) -> Observations:
-    """Historia z serwera kończy się kilka godzin temu: model ma pamiętać prawdziwy koniec."""
-    seen = np.flatnonzero(history.obs.mask)
-    if not seen.size:
-        raise RegimeError("za mało historii: brak obserwacji")
-    return history.until(int(seen[-1]) + 1)
 
 
 def _say(text: str) -> None:

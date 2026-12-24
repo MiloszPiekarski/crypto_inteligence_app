@@ -26,7 +26,7 @@ from goatcash.brain._impl.decision import Opportunity, Regime
 from goatcash.brain._impl.desk import Desk, Minute, Rate
 from goatcash.brain._impl.labels import Candidate, Costs
 from goatcash.brain._impl.proven import Horizon
-from goatcash.brain._impl.regime import RegimeModel, current_regime, observations
+from goatcash.brain._impl.regime import current_regime, observations
 from goatcash.brain._impl.scanners import HOURLY, ScanParams, scan
 
 MINUTE_MS = 60_000
@@ -38,7 +38,7 @@ LAB_COSTS = Costs()  # te same koszty co w etykietach laboratorium
 # Skaner potrzebuje lookback + trend + 1 świec; reszta to zapas.
 MINUTE_ROWS = 1_700
 HOUR_ROWS = 300
-REGIME_HOURS = 30 * 24 + 25  # 30 kroków filtru co 24 h i okno 24 h przed pierwszym
+REGIME_HOURS = 30 * 24 + 25  # 30 dni i okno 24 h przed pierwszą godziną
 BETA_HOURS = 240
 MIN_BETA_HOURS = 120
 FUNDING_MAX_AGE_MS = 9 * HOUR_MS  # OKX rozlicza co 8 h albo częściej
@@ -339,7 +339,7 @@ def hourly_matrix(
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """Ceny zamknięcia i stawki fundingu (godziny, pary) na siatce początków godzin.
 
-    Ta sama funkcja przygotowuje dane do uczenia i do odczytu na żywo."""
+    Ta sama funkcja przygotowuje dane do pomiaru na historii i do odczytu na żywo."""
     closes = np.full((len(grid), len(symbols)), np.nan)
     rates = np.full_like(closes, np.nan)
     for j, symbol in enumerate(symbols):
@@ -359,12 +359,12 @@ def hourly_matrix(
     return closes, rates
 
 
-def regime_now(snap: Snapshot, model: RegimeModel | None) -> Regime | None:
+def regime_now(snap: Snapshot) -> Regime | None:
     """Reżim z ostatniej zamkniętej godziny wszystkich par; `None` = nieznany, czyli odmowa."""
-    if model is None or not snap.instruments:
+    if not snap.instruments:
         return None
     last = last_closed(snap.now_ms, HOUR_MS)
     grid = np.arange(last - (REGIME_HOURS - 1) * HOUR_MS, last + 1, HOUR_MS)
     symbols = [i.symbol for i in snap.instruments]
     closes, rates = hourly_matrix(symbols, snap.hours, snap.funding, grid)
-    return current_regime(model, observations(closes, rates, last + HOUR_MS))
+    return current_regime(observations(closes, rates, last + HOUR_MS))
