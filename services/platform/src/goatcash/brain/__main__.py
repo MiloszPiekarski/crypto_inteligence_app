@@ -1,7 +1,7 @@
 """Polecenia modułu brain: `study` (badanie rodzin M3 na historii, przed zamrożonym okresem),
 `critic` (przyczyny strat i próba zmiany jednej reguły),
 `crash` (strażnik i biurko w pięciu krachach),
-`regime` (uczenie i pomiar detektora stanu rynku), `live` (pętla decyzji co minutę) i `replay`
+`regime` (pomiar detektora stanu rynku na historii), `live` (pętla decyzji co minutę) i `replay`
 (odtworzenie dziennika decyzji z bazy)."""
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from goatcash.brain.api import (
 
 USAGE = (
     "użycie: python -m goatcash.brain study --history-root … --registry …\n"
-    "        python -m goatcash.brain regime --history-root … --out PLIK [--live]\n"
+    "        python -m goatcash.brain regime --history-root … --out PLIK\n"
     "        python -m goatcash.brain crash --history-root … --out PLIK\n"
     "        python -m goatcash.brain critic --history-root … --registry …\n"
-    "        python -m goatcash.brain live [--regime PLIK]\n"
+    "        python -m goatcash.brain live\n"
     "        python -m goatcash.brain replay [--head SUMA]\n"
 )
 

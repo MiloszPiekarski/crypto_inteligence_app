@@ -290,6 +290,16 @@ test.describe("generator strategii (laboratorium)", () => {
       strategy: { type: "ema_cross", fast: 20, slow: 50, stop_loss: 0.05 },
     });
     await stan(page, "generator-wynik", ["sekcja-generatora"]);
+    // pomysł opisany zdaniem trafia na konto papierowe z konfiguracją wyniku (Mózg AI, BA7);
+    // wynik atrapy jest stały, zgodność z prawdziwym API sprawdza `test_api_paper.py`
+    const papier = podglad.getByTestId("konto-papierowe-generator");
+    await papier.getByRole("button", { name: "Włącz na koncie papierowym" }).click();
+    await expect(papier.locator('[data-stan="ok"]')).toContainText("wirtualne");
+    const konta = (await zadaniaApi()).filter((z) => z.sciezka === "/v1/me/paper-accounts");
+    expect(konta).toHaveLength(1);
+    expect(konta[0]?.cialo).toMatchObject({
+      request: { strategy: { type: "ema_cross", fast: 20, slow: 50 } },
+    });
   });
 
   test("okres spoza listy: podgląd mówi, że test liczy okres domyślny", async ({ page }) => {
