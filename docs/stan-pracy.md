@@ -31,8 +31,9 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
 - **BA5 (krytyk) gotowy w kodzie, sprawdzony na symulacji:** `brain/_impl/critic.py`, ADR-0014 BA-15,
   `make brain-critic-test`. Po wdrożeniu: workflow `brain-critic` na prawdziwej historii (zużywa
   próby, 5 na strategię).
-- **BA7 w toku:** rdzeń konta papierowego dla strategii z generatora (`brain/_impl/idea.py`, ADR-0014
-  BA-16, `make brain-idea-test`). Zostały: zapis w bazie, API i przycisk w panelu.
+- **BA7 gotowy w kodzie, przed recenzją i PR:** strategia z Laboratorium albo generatora trafia
+  jednym przyciskiem na konto papierowe (`backtest/_impl/paper.py`, `http_api/paper.py`, ADR-0014
+  BA-16, `make brain-idea-test`). Zostały: niezależna recenzja, PR po #509, staging.
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 

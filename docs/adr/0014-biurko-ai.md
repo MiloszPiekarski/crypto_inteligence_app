@@ -254,12 +254,16 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - przyjęta reguła niczego nie włącza. Mniejsza strata to nadal strata, a karty A i B wymagają
     dowodu z G20c. Podłączenie reguł do silnika decyzji to osobna zmiana z niezależnym recenzentem.
     Horyzont, podział i progi: decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
-- **BA-16 (pomysł na koncie papierowym, BA7; `brain/_impl/idea.py`):**
-  - konto nie ma własnego silnika: co godzinę odtwarza strategię tym samym backtestem co panel, od
-    włączenia do teraz. Trwająca godzina jest znana tylko z ceny otwarcia, a bez świecy poprzedniej
-    godziny konto czeka;
-  - zlecenie z decyzji widać w godzinie decyzji, a SL, TP i trailing stop po jej zamknięciu, bo
-    wcześniej nie wiadomo, które było pierwsze;
+- **BA-16 (pomysł na koncie papierowym, BA7; `backtest/_impl/paper.py`, `http_api/paper.py`):**
+  - konto nie ma własnego silnika ani księgi: przy każdym odczycie odtwarza strategię tym samym
+    backtestem co panel, od włączenia do ostatniej zapisanej godziny. Poprawka świecy przez giełdę
+    zmienia więc też wynik tej godziny;
+  - decyzję na trwającą godzinę widać jako „oczekującą”, bez ceny; cena pojawia się po zamknięciu
+    godziny. SL, TP i trailing stop widać dopiero wtedy, bo wcześniej nie wiadomo, które było
+    pierwsze;
+  - konto to zapisana strategia (`strategies.definition`, klucz `paper`), bez nowej tabeli i bez
+    nowych uprawnień bazy. Chwilę startu ustawia serwer (następna pełna godzina), a zmiana
+    strategii kończy konto, więc wyniku nie da się cofnąć w czasie ani podmienić;
   - wstęp: co najmniej jedna transakcja i zysk w backteście także przy kosztach ×2. To nie jest
     dowód przewagi, więc wynik ma podpis „wirtualne, bez dowodu przewagi”;
   - to osobne wirtualne konto, a nie biurko mózgu: strażnik ryzyka go nie pilnuje, limity ma

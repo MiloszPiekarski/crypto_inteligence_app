@@ -732,12 +732,39 @@ class SavedStrategyInput(Model):
     costs: Costs = Field(default_factory=Costs)
 
 
+class PaperBacktest(Model):
+    """Backtest, po którym strategia weszła na konto."""
+
+    start: Timestamp
+    end: Timestamp
+    trades: int
+    final_capital: float
+    final_capital_double_costs: float = Field(
+        description="ten sam test z podwojoną prowizją i poślizgiem"
+    )
+
+
+class PaperDefinition(Model):
+    """Konto papierowe strategii: co i od kiedy prowadzi (`GET /v1/me/strategies/{id}/paper`)."""
+
+    asset_id: UUID
+    started_at: Timestamp
+    initial_capital: float
+    exits: Exits | None = None
+    sizing: Sizing | None = None
+    limits: Limits | None = None
+    backtest: PaperBacktest
+
+
 class SavedStrategy(Model):
     id: UUID
     name: StrategyName
     strategy: StrategyConfig
     costs: Costs
     created_at: Timestamp
+    paper: PaperDefinition | None = Field(
+        default=None, description="konto papierowe strategii; null: nie działa na nim"
+    )
 
 
 class SavedStrategyList(Model):

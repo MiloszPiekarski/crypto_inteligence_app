@@ -23,6 +23,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Literal
@@ -97,7 +99,7 @@ def slots(request: Request) -> threading.BoundedSemaphore:
     return request.app.state.backtest_slots
 
 
-def _ms(value: datetime) -> int:
+def ms(value: datetime) -> int:
     return round(value.timestamp() * 1000)
 
 
@@ -374,11 +376,8 @@ def strategy_templates() -> StrategyTemplates:
     )
 
 
-def _execute(
-    body: BacktestRequest, store: Reader, request: Request
-) -> tuple[BacktestResult, AssetInfo]:
-    deadline = time.monotonic() + TIME_LIMIT_S  # także czekanie na miejsce w bazie
-    source = data(request).until(deadline)
+def tested_asset(body: BacktestRequest, store: Reader, request: Request) -> AssetInfo:
+    """Aktywo z zapytania; koniec testu najpóźniej o ostatniej pełnej godzinie."""
     limit = last_full_hour(request.app.state.clock())
     if body.end > limit:
         raise HTTPException(
@@ -388,18 +387,17 @@ def _execute(
     asset = store.get_asset(body.asset_id)
     if asset is None:
         raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
-    gate = slots(request)
-    if not gate.acquire(blocking=False):
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                f"Trwają już {MAX_CONCURRENT} backtesty; "
-                f"ponowna próba możliwa za {RETRY_AFTER_S} s."
-            ),
-            headers={"Retry-After": RETRY_AFTER_S},
-        )
-    try:
-        start_ms, end_ms = _ms(body.start), _ms(body.end)
+    return asset
+
+
+def _execute(
+    body: BacktestRequest, store: Reader, request: Request
+) -> tuple[BacktestResult, AssetInfo]:
+    deadline = time.monotonic() + TIME_LIMIT_S  # także czekanie na miejsce w bazie
+    source = data(request).until(deadline)
+    asset = tested_asset(body, store, request)
+    with running(request, asset):
+        start_ms, end_ms = ms(body.start), ms(body.end)
         res = run_backtest(
             source.candles(since_ms=data_start_ms(body.strategy, start_ms, body.sizing)),
             Pair(asset.symbol, quote_symbol()),
@@ -416,6 +414,23 @@ def _execute(
             cache=RESULTS,
         )
         return res, asset
+
+
+@contextmanager
+def running(request: Request, asset: AssetInfo) -> Generator[None]:
+    """Miejsce na jeden backtest (najwyżej `MAX_CONCURRENT` naraz) i jego błędy jako odpowiedzi."""
+    gate = slots(request)
+    if not gate.acquire(blocking=False):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Trwają już {MAX_CONCURRENT} backtesty; "
+                f"ponowna próba możliwa za {RETRY_AFTER_S} s."
+            ),
+            headers={"Retry-After": RETRY_AFTER_S},
+        )
+    try:
+        yield
     except NoDataError:
         raise HTTPException(
             status_code=422, detail="Brak świec referencyjnych aktywa w zakresie testu."

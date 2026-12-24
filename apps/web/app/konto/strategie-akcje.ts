@@ -2,8 +2,9 @@
 import { revalidatePath } from "next/cache";
 import type { StanFormularza } from "@/app/konto/konto-akcje";
 import { UUID } from "@/lib/adresy";
-import { usunStrategieApi } from "@/lib/api";
+import { type Blad, pobierzKontoPapierowe, usunStrategieApi } from "@/lib/api";
 import { daneDlaApi } from "@/lib/sesja";
+import type { PaperAccount } from "@/lib/typy";
 
 const blad = (tekst: string): StanFormularza => ({ rodzaj: "blad", tekst });
 
@@ -31,4 +32,28 @@ export async function usunStrategie(_p: StanFormularza, dane: FormData): Promise
   }
   revalidatePath("/konto");
   return { rodzaj: "ok", tekst: "Strategia usunięta." };
+}
+
+export type StanKontaPapierowego =
+  | { rodzaj: "pusty" }
+  | { rodzaj: "blad"; blad: Blad }
+  | { rodzaj: "konto"; konto: PaperAccount };
+
+/** Stan konta papierowego na żądanie: API odtwarza je backtestem, więc nie liczymy wszystkich
+ * kont przy każdym wejściu na stronę. */
+export async function stanKontaPapierowego(
+  _p: StanKontaPapierowego,
+  dane: FormData,
+): Promise<StanKontaPapierowego> {
+  const id = dane.get("strategia");
+  if (typeof id !== "string" || !UUID.test(id)) {
+    return { rodzaj: "blad", blad: { status: 422, title: "Nieznana strategia", detail: null } };
+  }
+  const konto = await daneDlaApi();
+  if (!konto) {
+    const detail = "Stan konta pojawi się po ponownym zalogowaniu.";
+    return { rodzaj: "blad", blad: { status: 401, title: "Sesja wygasła", detail } };
+  }
+  const wynik = await pobierzKontoPapierowe(id, konto);
+  return wynik.ok ? { rodzaj: "konto", konto: wynik.data } : { rodzaj: "blad", blad: wynik.blad };
 }

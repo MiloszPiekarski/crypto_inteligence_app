@@ -115,6 +115,16 @@ from goatcash.backtest._impl.minute_engine import (
     Order,
     SqrtParams,
 )
+from goatcash.backtest._impl.paper import (
+    PaperAccount,
+    PaperCheck,
+    PaperError,
+    PaperIdea,
+    PaperOrder,
+    orders_of,
+    paper_account,
+    paper_check,
+)
 from goatcash.backtest._impl.registry import (
     RegistryError,
     Trial,
@@ -221,6 +231,11 @@ __all__ = [
     "MonteCarloResult",
     "NoDataError",
     "Order",
+    "PaperAccount",
+    "PaperCheck",
+    "PaperError",
+    "PaperIdea",
+    "PaperOrder",
     "PboResult",
     "PostgresBacktestData",
     "Prefix",
@@ -275,6 +290,9 @@ __all__ = [
     "module_sources",
     "moments",
     "monte_carlo_drawdown",
+    "orders_of",
+    "paper_account",
+    "paper_check",
     "pbo_cscv",
     "period_returns",
     "profit_factor",

@@ -767,6 +767,59 @@ test("obserwowanie aktywa i zapis strategii trafiają do „Moje konto” (F1)",
   for (const nazwa of nazwy) expect(opisane).toContain(nazwa);
 });
 
+test("konto papierowe: z wyniku testu w Laboratorium do stanu w „Moje konto” (BA7)", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.goto("/laboratorium");
+  await expect(page.getByTestId("konto-papierowe-test")).toHaveCount(0);
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  const formularz = page.getByTestId("konto-papierowe-test");
+  await formularz.getByLabel("Nazwa konta papierowego").fill("Pomysł na papier");
+  await formularz.getByRole("button", { name: "Włącz na koncie papierowym" }).click();
+  await expect(formularz.locator('[data-stan="ok"]')).toContainText("Pieniądze są wirtualne");
+  const wyslane = (await zadaniaApi()).filter((z) => z.sciezka === "/v1/me/paper-accounts");
+  expect(wyslane).toHaveLength(1);
+  // to samo zapytanie, które dało wynik: aktywo, okres i strategia
+  expect(wyslane[0]?.cialo).toMatchObject({
+    name: "Pomysł na papier",
+    request: { strategy: { type: "ema_cross" }, initial_capital: 10000 },
+  });
+
+  await page.goto("/konto?sekcja=dane");
+  const konto = page.getByTestId("stan-konta-papierowego");
+  await expect(konto).toHaveCount(1);
+  await expect(konto).toContainText("bez dowodu przewagi");
+  // stan liczy API na żądanie, nie przy wejściu na stronę
+  const odczyty = async () =>
+    (await zadaniaApi()).filter((z) => z.metoda === "GET" && z.sciezka.endsWith("/paper"));
+  expect(await odczyty()).toHaveLength(0);
+  await konto.getByRole("button", { name: "Pokaż stan konta" }).click();
+  await expect(konto.locator('[data-stan="konto-papierowe"]')).toContainText("(+1,2%)");
+  await expect(konto).toContainText("Teraz: Sprzedaż: sygnał");
+  expect(await odczyty()).toHaveLength(1);
+  await expect(page.locator("body")).toHaveJSProperty(
+    "scrollWidth",
+    await page.evaluate(() => document.documentElement.clientWidth),
+  );
+});
+
+test("konto papierowe: strategia ze stratą w teście dostaje odmowę z powodem", async ({ page }) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.goto("/laboratorium");
+  await page.getByLabel("Kup i trzymaj").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  const formularz = page.getByTestId("konto-papierowe-test");
+  await formularz.getByRole("button", { name: "Włącz na koncie papierowym" }).click();
+  await expect(formularz.getByRole("alert")).toContainText("strategia straciła w backteście");
+});
+
 test("Laboratorium bez logowania: zapis strategii po zalogowaniu", async ({ page }) => {
   await gosc(page, nowy().ip);
   await page.goto("/laboratorium");
