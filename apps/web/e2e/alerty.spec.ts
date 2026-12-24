@@ -220,7 +220,8 @@ test("alerty: kanały (stan, włącz ponownie, odśwież e-mail, Web Push, kod T
     };
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
-      value: { getRegistration: async () => reg },
+      // RejestracjaSW wywołuje register już przy wejściu do panelu logowania.
+      value: { register: async () => reg, getRegistration: async () => reg },
     });
     if (!("PushManager" in window))
       Object.defineProperty(window, "PushManager", { value: () => undefined });

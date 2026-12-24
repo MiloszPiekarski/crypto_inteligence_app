@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
+import { Spis } from "@/components/kino/Spis";
+import { Tabela } from "@/components/kino/Tabela";
+import { Porownanie } from "@/components/kino/Wskazniki";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzDaneMozgu } from "@/lib/api";
 import { cenaZLiczby, czas, liczba } from "@/lib/format";
@@ -26,6 +30,7 @@ export const metadata: Metadata = { title: "Mózg AI" };
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
+      <Pokoj typ="mozg" />
       <p className="kino-kicker">Dane, na których uczy się Mózg AI</p>
       <h1 className="kino-h1">Mózg AI: dane na żywo</h1>
       {children}
@@ -44,7 +49,7 @@ function Polaczenia({ s }: { s: BrainDataStatus }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Połączenia z giełdami, przewijane">
-      <table data-testid="tabela-polaczen">
+      <Tabela data-testid="tabela-polaczen">
         <thead>
           <tr>
             <th scope="col">Giełda</th>
@@ -63,7 +68,7 @@ function Polaczenia({ s }: { s: BrainDataStatus }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -80,7 +85,7 @@ function Rynki({ s }: { s: BrainDataStatus }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Ceny i kontrakty, przewijane">
-      <table data-testid="tabela-rynkow-mozgu">
+      <Tabela data-testid="tabela-rynkow-mozgu">
         <thead>
           <tr>
             <th scope="col">Para</th>
@@ -109,7 +114,7 @@ function Rynki({ s }: { s: BrainDataStatus }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Tabela>
     </section>
   );
 }
@@ -128,7 +133,7 @@ function Likwidacje({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
         <section className="przewijanie" tabIndex={0} aria-label="Ostatnie likwidacje, przewijane">
-          <table data-testid="tabela-likwidacji">
+          <Tabela data-testid="tabela-likwidacji">
             <thead>
               <tr>
                 <th scope="col">Kiedy</th>
@@ -159,7 +164,7 @@ function Likwidacje({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
       )}
     </>
@@ -214,7 +219,7 @@ export default async function MozgAI() {
   if (!wynik.ok) {
     return (
       <>
-        <div className="kino-tresc">
+        <div data-widok="mozg" className="kino-tresc">
           <Naglowek />
           <div className="kino-panel" data-kino-panel>
             <StanBledu blad={wynik.blad} sekcja="Dane Mózgu AI" />
@@ -229,8 +234,26 @@ export default async function MozgAI() {
   const dziala = czasDzialania(s.started_at, new Date());
   return (
     <>
-      <div className="kino-tresc">
+      <div data-widok="mozg" className="kino-tresc">
         <Naglowek>
+          {s.available ? (
+            <dl className="liczniki">
+              <div>
+                <dt>OKX · wiadomości/min</dt>
+                <dd>{duzaLiczba(m.okx)}</dd>
+              </div>
+              <div>
+                <dt>Bybit · wiadomości/min</dt>
+                <dd>{duzaLiczba(m.bybit)}</dd>
+              </div>
+              <div>
+                <dt>Opóźnienie p99</dt>
+                <dd>
+                  {s.latency_p99_ms == null ? "—" : `${liczba(s.latency_p99_ms, 0, true)} ms`}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
           <p className="kino-lead" data-testid="mozg-wniosek">
             {wniosekMozgu(s)}
           </p>
@@ -242,6 +265,14 @@ export default async function MozgAI() {
 
         {s.available ? (
           <>
+            <Spis
+              sekcje={[
+                ["mozg-polaczenia", "Połączenia"],
+                ["mozg-rynki", "Ceny"],
+                ["mozg-likwidacje", "Likwidacje"],
+                ["mozg-newsy", "Wiadomości"],
+              ]}
+            />
             <section className="kino-panel stos" data-kino-panel aria-labelledby="mozg-polaczenia">
               <h2 id="mozg-polaczenia" className="kino-h3">
                 Połączenia z giełdami
@@ -254,6 +285,16 @@ export default async function MozgAI() {
                   ? ""
                   : ` 99% wiadomości dociera w mniej niż ${liczba(s.latency_p99_ms, 0, true)} ms.`}
               </p>
+              <Porownanie
+                wiersze={[
+                  { nazwa: "OKX · wiadomości / min", liczba: m.okx, tekst: duzaLiczba(m.okx) },
+                  {
+                    nazwa: "Bybit · wiadomości / min",
+                    liczba: m.bybit,
+                    tekst: duzaLiczba(m.bybit),
+                  },
+                ]}
+              />
               <Polaczenia s={s} />
             </section>
 
