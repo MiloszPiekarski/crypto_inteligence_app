@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { BTC, expect, scenariusz, test } from "./pomoc";
+import { BTC, expect, przewinDoWykresow, scenariusz, test } from "./pomoc";
 
 // D6: animacje wejścia jednorazowe, razem z opóźnieniem najwyżej 1,5 s; w pętli tylko koza
 // w karcie reżimu (nogi, drżenie) i szkielet ładowania; przełącznik „Animacje” wyłącza
@@ -59,6 +59,7 @@ test("animacje wejścia najwyżej 1,5 s, w pętli tylko koza reżimu i szkielet 
   if (kropkiLiny > 0) expect(widziane, "lina-wejscie").toContain("lina-wejscie");
   const wykresy = page.locator("[data-animacja]");
   await page.goto(`/aktywa/${BTC}`);
+  await przewinDoWykresow(page);
   await expect(wykresy.first()).toHaveAttribute("data-animacja", "true");
 });
 
@@ -75,9 +76,10 @@ test("przełącznik „Animacje” wyłącza animacje CSS i ECharts na każdej s
     expect(await animacje(page), adres).toEqual([]);
   }
   await page.goto(`/aktywa/${BTC}`);
+  await przewinDoWykresow(page);
   const wykresy = page.locator("[data-animacja]");
-  // E12d: na stronie aktywa jedynym wykresem ECharts jest stożek, w scenie z WebGL ukryty zapas
-  // (pokazuje go scena bez WebGL); kontrola, że wykres jest na stronie: obecność w DOM
+  // wykresy ECharts rysują się po przewinięciu do nich (components/useBlisko.ts); zapas stożka
+  // w scenie z WebGL jest ukryty i nienarysowany, więc liczą się wykresy widoczne
   await expect(wykresy.first()).toBeAttached();
   for (const el of await wykresy.all()) await expect(el).toHaveAttribute("data-animacja", "false");
 });

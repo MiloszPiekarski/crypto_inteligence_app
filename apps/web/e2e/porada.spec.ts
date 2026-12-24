@@ -200,6 +200,7 @@ test("nagłówki bezpieczeństwa i CSP z nonce; brak naruszeń CSP na widokach",
   }
   await page.getByLabel("Przecięcie EMA").check();
   await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await page.getByTestId("krzywa-kapitalu").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("krzywa-kapitalu").locator("svg")).toBeVisible();
   expect(naruszenia).toEqual([]);
 });

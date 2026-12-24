@@ -1,6 +1,7 @@
 "use client";
 import type { EChartsCoreOption } from "echarts/core";
 import { type RefObject, useEffect, useRef } from "react";
+import { useBlisko } from "@/components/useBlisko";
 
 // ECharts (ok. 600 KB) wczytywany dynamicznie przy pierwszym wykresie, nie w paczce pierwszego
 // wczytania strony: Lighthouse liczył go do LCP stron z wykresami (aktywo, Laboratorium,
@@ -35,12 +36,14 @@ function wczytajEcharts(): Promise<typeof import("echarts/core")> {
   return echarts;
 }
 
-/** Wykres ECharts (SVG) w podanym elemencie; animacje zgodnie z przełącznikiem w nagłówku. */
+/** Wykres ECharts (SVG) w podanym elemencie; animacje zgodnie z przełącznikiem w nagłówku.
+ *  Rysowany dopiero, gdy element zbliży się do widoku (`useBlisko`). */
 export function useWykres(opcje: EChartsCoreOption): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null);
+  const blisko = useBlisko(ref);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !blisko) return;
     let zyje = true;
     let sprzatanie = () => {};
     void wczytajEcharts().then(({ init }) => {
@@ -61,6 +64,6 @@ export function useWykres(opcje: EChartsCoreOption): RefObject<HTMLDivElement | 
       zyje = false;
       sprzatanie();
     };
-  }, [opcje]);
+  }, [opcje, blisko]);
   return ref;
 }
