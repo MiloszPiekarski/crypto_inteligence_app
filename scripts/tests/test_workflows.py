@@ -1387,7 +1387,7 @@ def test_gate_macos_uses_system_tools_and_timeout() -> None:
     assert job["timeout-minutes"] == "${{ matrix.limit }}"
     # Zapas wobec sumy dawnych jobów (komentarz w ci.yml): panel do 40 min, reszta do 39 min.
     limits = {str(grp["grupa"]): grp["limit"] for grp in _macos_groups()}
-    assert limits == {"g1": 60, "panel": 75, "dane": 60, "modele": 60}, limits
+    assert limits == {"g1": 60, "panel": 85, "dane": 60, "modele": 60}, limits
     strategy = cast(dict[str, object], job["strategy"])
     assert strategy["fail-fast"] is False
     # Czerwona bramka na macOS musi dać czerwone `ci-ok` (wynik joba w `needs`).

@@ -587,7 +587,7 @@ jobs:
     # Suma czasów dawnych jobów (z przygotowaniem każdego) z przebiegów 49809441621
     # i 49799178083: G1 31–39 min; panel 39–40 min; dane 27–30 min; modele 27–33 min.
     # Wspólne przygotowanie skraca grupę o 3–15 min, ale runner macOS zwalnia do 1,4–1,7×
-    # (komentarz przy `gate`), więc limit `limit` z ok. 1,5–2× zapasu: panel 75 min, reszta
+    # (komentarz przy `gate`), więc limit `limit` z ok. 1,5–2× zapasu: panel 85 min, reszta
     # 60 min (`wait-for-ci.sh` czeka na CI do 120 min).
     name: 8 bramki macOS ${{ matrix.grupa }} (G${{ join(matrix.bramki, ', G') }})
     needs: [lint, zmiany]
@@ -607,7 +607,9 @@ jobs:
           - grupa: panel
             bramki: ["6", "6p2", "12p", "12p2", "12p3"]
             przegladarka: true
-            limit: 75
+            # 85 (nie 75): grupa trwała 56–73 min (24.12.2026, przebieg 51573807723 przekroczył 75
+            # przy ponowieniach G6); 85 + ok. 25 min do startu po scaleniu < 120 min `wait-for-ci.sh`
+            limit: 85
           - grupa: dane
             bramki: ["2", "3", "4p", "5p", "6p", "7p", "11p", "19b", "19c"]
             przegladarka: false
