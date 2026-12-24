@@ -41,6 +41,19 @@ Cooldown = Field(
     le=MAX_COOLDOWN_S,
     description="okres wyciszenia po odpaleniu w sekundach (60 s – 7 dni)",
 )
+# Typy jak w schemacie JSON (Schemathesis, ST201; zgłoszenie rozmowy 05): Pydantic w trybie
+# luźnym przyjmuje `false` jako 0 i `0` jako `false`. Wartości logiczne ściśle; liczby
+# całkowite bez wartości logicznych, ale z `60.0` (w JSON Schema to liczba całkowita).
+Flag = Field(default=False, strict=True)
+
+
+def _no_bool(value: object) -> object:
+    """Walidator `before` pól liczbowych: wartość logiczna to 422, liczba idzie dalej."""
+    if isinstance(value, bool):
+        raise ValueError("wartość musi być liczbą całkowitą")
+    if isinstance(value, list):
+        return [_no_bool(v) for v in value]  # type: ignore[misc]
+    return value
 
 
 BIGINT_MAX = 2**63 - 1  # identyfikatory zdarzeń (bigint w Postgresie)
@@ -50,18 +63,22 @@ class RuleInput(Model):
     asset: str | None = Asset
     condition: dict[str, Any] = Field(description=CONDITION_DOC)
     cooldown_s: int = Cooldown
-    active: bool = True
+    active: bool = Field(default=True, strict=True)
+
+    _ints = field_validator("cooldown_s", mode="before")(_no_bool)
 
 
 class RulePatch(Model):
     """Zmiana reguły: tylko podane pola (`null` niedozwolone). Zmiana warunku zeruje stan
     reguły (histereza zaczyna od nowa)."""
 
-    active: bool | None = None
+    active: bool | None = Field(default=None, strict=True)
     condition: dict[str, Any] | None = Field(default=None, description=CONDITION_DOC)
     cooldown_s: int | None = Field(
         default=None, ge=MIN_COOLDOWN_S, le=MAX_COOLDOWN_S, description="sekundy"
     )
+
+    _ints = field_validator("cooldown_s", mode="before")(_no_bool)
 
     @model_validator(mode="after")
     def _fields(self) -> Self:
@@ -144,8 +161,12 @@ class AlertSettingsBody(Model):
     quiet_from: int | None = Field(default=None, ge=0, le=23)
     quiet_to: int | None = Field(default=None, ge=0, le=23)
     hourly_limit: int = Field(default=10, ge=1, le=60)
-    digest: bool = False
+    digest: bool = Flag
     digest_hour: int = Field(default=7, ge=0, le=23)
+
+    _ints = field_validator("quiet_from", "quiet_to", "hourly_limit", "digest_hour", mode="before")(
+        _no_bool
+    )
 
     @field_validator("timezone")
     @classmethod
@@ -189,7 +210,9 @@ class InboxReadInput(Model):
     ids: list[Annotated[int, Field(ge=1, le=BIGINT_MAX)]] | None = Field(
         default=None, max_length=MAX_INBOX_PAGE
     )
-    all: bool = False
+    all: bool = Flag
+
+    _ints = field_validator("ids", mode="before")(_no_bool)
 
     @model_validator(mode="after")
     def _one(self) -> Self:
