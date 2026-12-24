@@ -17,7 +17,9 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   okresie → M56 wymaga kandydata z przewagą, którego nie ma.
 - **Zgoda właściciela 23.12.2026 („Zaczynaj oba”):** D1 (M4 bez czekania na G20c, `E21a`
   przejściowo [G19a]) i D2 (biurko papierowe w trybie cienia po M4), ADR-0014. Karty A i B
-  nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). **Następne:** BA1, strażnik ryzyka.
+  nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). BA1 (strażnik ryzyka i limity,
+  `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
+  niepodłączony. **Następne:** BA2, mózg na żywo z kartą i dziennikiem.
 - **Równolegle:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
   laboratorium (BA5).
 

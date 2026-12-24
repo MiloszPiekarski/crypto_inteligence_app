@@ -64,6 +64,22 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   rozumie D1 jako cały krok M4 (także reżim, silnik decyzji i dziennik), bo biurko bez nich nie
   działa. Właściciel może to zawęzić.
 
+- **BA-8 (strażnik, liczby i zasady, których specyfikacja nie podaje):**
+  - wartości startowe: suma planowanego ryzyka 2,5% kapitału, grupa skorelowanych coinów 40%,
+    coin notowany co najmniej 180 dni, stablecoin poza ±1%, wyciszenie po anomalii 1 h, wycena
+    kapitału nie starsza niż 5 min;
+  - twarde granice, których nie przekroczy żadna konfiguracja: ryzyko 2% na transakcję i 5%
+    łącznie, strata dnia 5%, obsunięcie 10% i 15%, coin 50%, grupa 100%, rynek 200%, dźwignia 2x,
+    10 pozycji, ruch BTC 5%, stablecoin 2%, dane 30 s, wycena 15 min, obrót co najmniej
+    20 mln USD, 90 dni notowania, wyciszenie co najmniej 15 min. Ich zmiana to zmiana kodu;
+  - ekspozycja 100% (beta do BTC) liczy się osobno dla long i short, bo ma ograniczać zakład
+    w jedną stronę; łącznie pilnuje dźwignia 2x. Beta poniżej 1 liczy się jako 1;
+  - jedna pozycja na coin, niezależnie od rynku i waluty kwotowania (seria kart nie ominie 0,5%);
+  - bez klasy A połowa pozycji: klasa B i tryb cienia;
+  - nieznana grupa coina liczy się do każdej grupy;
+  - zdjęcie ręcznego zatrzymania nie kasuje obsunięcia; szczyt kapitału liczy się od nowa tylko
+    po świadomej zgodzie właściciela w trybie Obserwacja.
+
 ## Skutki
 
 - Pierwszy PR zmienia wpis bramki (niezależny recenzent, symulacja `gate_guard` dla otwartych
