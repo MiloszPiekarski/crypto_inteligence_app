@@ -19,9 +19,20 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   przejściowo [G19a]) i D2 (biurko papierowe w trybie cienia po M4), ADR-0014. Karty A i B
   nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). BA1 (strażnik ryzyka i limity,
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
-  niepodłączony. **Następne:** BA2, mózg na żywo z kartą i dziennikiem.
-- **Równolegle:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
-  laboratorium (BA5).
+  niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
+  dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
+  Zostały: konto bazy i usługa na stagingu, pomiar detektora na prawdziwej historii (bez niego
+  detektora nie podłączamy) i pomiar obciążenia serwera.
+- BA1 na `main` (PR #505).
+- **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
+  przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
+  potok w krachach, koszty ×2 w `brain-study`, cele częściowe i przesuwany stop razem
+  z etykietą w laboratorium.
+- **BA5 (krytyk) gotowy w kodzie, sprawdzony na symulacji:** `brain/_impl/critic.py`, ADR-0014 BA-15,
+  `make brain-critic-test`. Po wdrożeniu: workflow `brain-critic` na prawdziwej historii (zużywa
+  próby, 5 na strategię).
+- **BA7 w toku:** rdzeń konta papierowego dla strategii z generatora (`brain/_impl/idea.py`, ADR-0014
+  BA-16, `make brain-idea-test`). Zostały: zapis w bazie, API i przycisk w panelu.
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 

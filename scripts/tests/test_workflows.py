@@ -1598,6 +1598,46 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
         assert forbidden not in text
 
 
+@pytest.mark.parametrize("command", ["regime", "critic"])
+def test_brain_reports_only_read_history(command: str) -> None:
+    """Pomiar detektora (BA2) i krytyk (BA5): bez sieci i bez uczenia na zamrożonym okresie
+    (`--live` robi model dla procesu, nie raport); zapis tylko do rejestru prób krytyka."""
+    text = (WF / f"brain-{command}.yml").read_text(encoding="utf-8")
+    wf = load_wf(f"brain-{command}.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--cpus 1",
+        "--cpu-shares 128",
+        "--network none",
+        "--read-only",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--pull never",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "set -o pipefail",
+        f"python -m goatcash.brain {command}",
+    ):
+        assert flag in runs
+    assert runs.count(" -v ") == (2 if command == "critic" else 1)
+    assert ("-v goatcash_labdata:/data/lab " in runs) == (command == "critic")
+    assert "--live" not in runs
+    assert "${{" not in runs
+    assert steps[-1].get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
+    upload = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert [s.get("if") for s in upload] == ["always()"]
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+
+
 @pytest.mark.parametrize(
     "name", ["lab-report.yml", "brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"]
 )
