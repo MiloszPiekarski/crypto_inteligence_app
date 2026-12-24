@@ -7,7 +7,6 @@ from goatcash.brain._impl.classes import (
     MetaLabeler,
     Verdict,
     auc,
-    classify,
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
 from goatcash.brain._impl.ensemble import (
@@ -36,6 +35,7 @@ from goatcash.brain._impl.evidence import (
     shrunk_mean,
     stationary_bootstrap_means,
     subset_stat,
+    with_dependence,
 )
 from goatcash.brain._impl.labels import (
     KNOWN_AFTER_MS,
@@ -48,6 +48,7 @@ from goatcash.brain._impl.labels import (
     label_r,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
+from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
 from goatcash.brain._impl.scanners import (
     FAMILIES,
     HOURLY,
@@ -59,16 +60,27 @@ from goatcash.brain._impl.scanners import (
     scan_all,
 )
 from goatcash.brain._impl.study import (
+    KERNEL_DAYS,
+    MIN_ESTIMATION_DAYS,
+    Dependence,
+    DependenceModel,
     FamilyEpisodes,
     StudyConfig,
     bootstrap_block,
     chosen_periods,
+    dependence_floors,
     evaluate_episodes,
     family_episodes,
+    kernel_gamma,
+    lag_products,
+    measure_dependence,
+    measure_model,
     pool_episodes,
+    proof_stats,
     regime_labels,
     study_family,
     variance_ratio,
+    years_positive,
 )
 from goatcash.brain._impl.windows import Windows, three_windows
 
@@ -79,16 +91,21 @@ __all__ = [
     "FROZEN_FROM_MS",
     "FROZEN_TO_MS",
     "HOURLY",
+    "KERNEL_DAYS",
     "KNOWN_AFTER_MS",
     "LEVELS",
     "MIN_BLOCKS",
+    "MIN_ESTIMATION_DAYS",
     "MIN_N",
+    "PROVEN_FAMILIES",
     "AdaptiveConformal",
     "Assessment",
     "Candidate",
     "ClassThresholds",
     "Costs",
     "Decision",
+    "Dependence",
+    "DependenceModel",
     "EnsembleConfig",
     "EnsemblePrediction",
     "FamilyEpisodes",
@@ -111,7 +128,8 @@ __all__ = [
     "bootstrap_block",
     "bootstrap_p_value",
     "chosen_periods",
-    "classify",
+    "decide_class",
+    "dependence_floors",
     "difference_lower_bound",
     "difference_stat",
     "episodes",
@@ -121,10 +139,15 @@ __all__ = [
     "holm_decisions",
     "holm_levels",
     "holm_reject",
+    "kernel_gamma",
     "label_episodes",
     "label_r",
+    "lag_products",
     "lower_bound",
+    "measure_dependence",
+    "measure_model",
     "pool_episodes",
+    "proof_stats",
     "regime_labels",
     "resample",
     "scan",
@@ -137,4 +160,6 @@ __all__ = [
     "subset_stat",
     "three_windows",
     "variance_ratio",
+    "with_dependence",
+    "years_positive",
 ]

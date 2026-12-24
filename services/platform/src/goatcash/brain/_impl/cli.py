@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -35,7 +36,7 @@ from typing import Any
 import polars as pl
 
 from goatcash.backtest.api import Trial, TrialRegistry, code_hash, module_sources, run_trial
-from goatcash.brain._impl.evidence import holm_decisions
+from goatcash.brain._impl.evidence import MIN_BLOCKS, holm_decisions
 from goatcash.brain._impl.labels import Costs, Entry
 from goatcash.brain._impl.scanners import FAMILIES, HOURLY, ScanParams, scan_all
 from goatcash.brain._impl.study import (
@@ -182,6 +183,7 @@ def study_pair(  # noqa: PLR0913, PLR0917
             perp=perp,
             scan_params=params,
             entry_mode=entry,
+            min_blocks=0 if frozen else MIN_BLOCKS,
         )
         if collect is not None:
             if family in collect:
@@ -313,6 +315,7 @@ def study_pooled(  # noqa: PLR0913, PLR0917
             perp=market == "perp",
             scan_params=params,
             entry_mode=entry,
+            min_blocks=0 if frozen else MIN_BLOCKS,
         )
         trial = Trial(
             trial_family(family, params, frozen=frozen, entry=entry),
@@ -430,21 +433,26 @@ def cost_floor_lines(report: dict[str, Any]) -> list[str]:
 
 def dependence_lines(report: dict[str, Any]) -> list[str]:
     """Zależność w czasie wyników rodzin badania łącznego (M63): współczynnik wariancji okresów
-    21 i 63 dni z okna treningu; ok. 1 = brak wspólnego reżimu."""
+    21, 63 i 126 dni z okna treningu (ok. 1 = brak wspólnego reżimu), stopnie swobody rozkładu
+    t i mnożnik odchylenia „bez ML” (√ efektu schematu z jądra treningu i kalibracji)."""
     fams = report.get("pooled", {}).get("families", {})
     rows = [(f, r["dependence"]) for f, r in sorted(fams.items()) if "dependence" in r]
     if not rows:
         return []
     lines = [
         "",
-        "Zależność w czasie (M63: współczynnik wariancji średniej, okno treningu, 1 = brak):",
+        "Zależność w czasie (M63: VR z okna treningu, 1 = brak; mnożnik = √ efektu schematu",
+        "w oknie dowodu z jądra treningu i kalibracji, dolna granica odchylenia; t = stopnie",
+        "swobody):",
         "",
-        "| Rodzina | VR 21 dni | VR 63 dni |",
-        "| ------- | --------- | --------- |",
+        "| Rodzina | VR 21 dni | VR 63 dni | VR 126 dni | t | Mnożnik „bez ML” |",
+        "| ------- | --------- | --------- | ---------- | - | ---------------- |",
     ]
     for fam, dep in rows:
-        cells = ["—" if dep.get(k) is None else f"{dep[k]:.2f}" for k in ("vr_21", "vr_63")]
-        lines.append(f"| {fam} | {cells[0]} | {cells[1]} |")
+        vr = ["—" if dep.get(k) is None else f"{dep[k]:.2f}" for k in ("vr_21", "vr_63", "vr_126")]
+        df = "—" if dep.get("df") is None else str(dep["df"])
+        mult = "—" if dep.get("deff") is None else f"{math.sqrt(dep['deff']):.2f}"
+        lines.append(f"| {fam} | {vr[0]} | {vr[1]} | {vr[2]} | {df} | {mult} |")
     return lines
 
 

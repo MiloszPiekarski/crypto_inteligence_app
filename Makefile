@@ -252,6 +252,15 @@ brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewag
 brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
 	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
 
+# Mózg AI, krok M4 (E21a, ADR-0014): część bramki G21a (testy.md 3c). Plik gates/G21a.yaml
+# powstanie z ostatnią częścią M4, żeby niepełna bramka nie dała się zaliczyć.
+.PHONY: brain-guard-test brain-class-test
+brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i ponad, 1000 losowych ciągów kart i cen, zatrzaski, 24 h) (G21a)
+	uv run pytest --no-cov services/platform/tests/bot_core/test_guard.py services/platform/tests/bot_core/test_guard_sequences.py services/platform/tests/bot_core/test_limits.py
+
+brain-class-test: ## Mózg AI M4: klasa A/B tylko dla rodziny po części ekonomicznej G20c (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_proven.py
+
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
@@ -338,6 +347,21 @@ backtest-dsl-api-test: ## API backtestu z pełnym DSL: bloki = silnik, szablony,
 
 backtest-performance-g11-test: ## Backtest: 1 aktywo, 1 h, 5 lat ≤ 10 s, 5 strategii referencyjnych i wszystkie bloki DSL (G11)
 	uv run pytest --no-cov -s services/platform/tests/backtest/test_bt_performance_g11.py
+
+learning-labels-test: ## Learning: etykiety trzech barier tylko z danych po wejściu, cecha-pułapka z przyszłości odrzucona (G11a)
+	uv run pytest --no-cov services/platform/tests/learning/test_learning_labels.py
+
+learning-loop-test: ## Learning: bandyta (≥ 80% najlepszej po 500 rundach), strojenie ±20% powtarzalne, powrót polityki w ≤ 1 cykl z alertem, filtr z przewagą albo wyłączony (G11a, F-24)
+	uv run pytest --no-cov services/platform/tests/learning/test_learning_loop.py
+
+learning-imports-test: ## Learning: kontrakty import-linter (tylko przez api; bez zapisu ryzyka i zleceń, także pośrednio) (G11a, F-24)
+	uv run lint-imports
+
+learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy (Docker; G11a, F-24)
+	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030_wyniki.py
+
+learning-coverage-test: ## Learning: pokrycie modułu ≥ 95% (G11a)
+	uv run pytest --cov=goatcash.learning --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/learning
 
 backtest-overfit-test: ## Backtest: DSR i PBO (F-36) — przejęte przez krok M3 Mózgu AI; do tego czasu bramka G11 niezaliczona (G11)
 	@echo "F-36 (DSR, PBO): przejęte przez M3 Mózgu AI (docs/produkt/inwentaryzacja.md, E11-5); brak implementacji, G11 niezaliczona"; exit 1
