@@ -10,7 +10,7 @@ An open crypto market intelligence platform: analytical agents, forecasts settle
 Forecast Ledger, calibration and self-learning within hard limits, and, in later stages, a
 trading bot with gradually increasing autonomy.
 
-> **Status:** stages **E0–E12** are complete in the thesis track; in the product track (ADR-0013) full gates G6 (18.12.2026), G19a, G19b and G19c have passed, none of the other G4–G18 yet (thesis track: gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed, extension gates G6p2, G8p2, G12p2 and G12p3 passed, G10p passed on `0ce6e41` and ⚠️ on current `main` (see below);
+> **Status:** stages **E0–E12** are complete in the thesis track; in the product track (ADR-0013) full gates G6 (18.12.2026), G19a, G19b, G19c, G20a and G20b (24.12.2026) have passed, none of the other G4–G18 yet (thesis track: gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed, extension gates G6p2, G8p2, G12p2 and G12p3 passed, G10p passed on `0ce6e41` and ⚠️ on current `main` (see below);
 > E10 (except the part in the 07.12.2026 extension), E10a and E11a are deferred to the product track:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h

@@ -677,7 +677,13 @@ def test_baselines_are_never_fusion_candidates() -> None:
     rows: list[Row] = []
     for i in range(80):
         y = i % 2
-        p = {"baseline_50": 0.5, "baseline_freq": 0.1 if y else 0.9, "a": 0.6 if y else 0.4}
+        p = {
+            "baseline_50": 0.5,
+            "baseline_freq": 0.1 if y else 0.9,
+            # E7 pełne: kierunek jak ostatnio też jest punktem odniesienia, nie kandydatem
+            "baseline_persistence": 0.95 if y else 0.05,
+            "a": 0.6 if y else 0.4,
+        }
         rows.append(Row("BTC", day(i), 0.01 if y else -0.01, y, p, {}, None))
     stats_50 = agent_stats(rows, ["baseline_50"])["baseline_50"]
     assert stats_50.advantage > 0.5  # kontrola danych

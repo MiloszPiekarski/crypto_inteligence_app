@@ -12,7 +12,7 @@ export type OpisAgenta = {
 export const AGENCI: Record<string, OpisAgenta> = {
   trend: {
     etykieta: "Trend",
-    krotko: "średnie EMA i siła trendu ADX",
+    krotko: "średnie EMA, ADX, filtr Kalmana, kanał Donchiana i momentum",
     odniesienie: false,
     poLudzku: "Sprawdza, czy cena ostatnio rośnie, czy spada, i jak wyraźny jest ten ruch.",
   },
@@ -41,6 +41,19 @@ export const AGENCI: Record<string, OpisAgenta> = {
     odniesienie: false,
     poLudzku: "Model uczenia maszynowego: z 19 cech ceny i obrotów ocenia możliwy zakres zmian.",
   },
+  mean_reversion: {
+    etykieta: "Powrót do średniej",
+    krotko: "proces Ornsteina-Uhlenbecka: uczciwa wartość i półokres powrotu",
+    odniesienie: false,
+    poLudzku: "Sprawdza, czy cena wyraźnie wraca do swojej średniej; jeśli nie, nie zgaduje (50%).",
+  },
+  levels: {
+    etykieta: "Poziomy",
+    krotko: "wsparcia i opory z punktów zwrotnych i profilu wolumenu",
+    odniesienie: false,
+    poLudzku:
+      "Szuka cen, przy których rynek wcześniej zawracał, i sprawdza, jak reagował przy nich.",
+  },
   baseline_50: {
     etykieta: "Punkt odniesienia: stałe 50%",
     krotko: "zawsze 50%",
@@ -49,6 +62,16 @@ export const AGENCI: Record<string, OpisAgenta> = {
   baseline_freq: {
     etykieta: "Punkt odniesienia: częstość z historii",
     krotko: "częstość wzrostów w historii",
+    odniesienie: true,
+  },
+  baseline_persistence: {
+    etykieta: "Punkt odniesienia: kierunek jak ostatnio",
+    krotko: "kierunek z ostatnich 24 h",
+    odniesienie: true,
+  },
+  baseline_vol: {
+    etykieta: "Punkt odniesienia: zmienność z historii",
+    krotko: "przedział zmian z historii pary",
     odniesienie: true,
   },
 };
