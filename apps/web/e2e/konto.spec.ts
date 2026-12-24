@@ -295,6 +295,9 @@ test("rejestracja na istniejący adres: ta sama odpowiedź, właściciel adresu 
 test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działać", async ({
   page,
 }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -340,6 +343,9 @@ test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działa
 });
 
 test("profil: zmiana nazwy i adresu e-mail z potwierdzeniem z obu adresów", async ({ page }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -473,6 +479,9 @@ test("bezpieczeństwo: sesje innych urządzeń i zmiana hasła wylogowują pozos
 test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google ustawia hasło", async ({
   page,
 }) => {
+  // Wiele kroków logowania (e-mail, Google, odłączenie, ustawienie hasła): przy 60 s padł na
+  // wolniejszym runnerze macOS (main c9cdcaa, 24.12.2026, przebieg 51573807723, 1,1 min).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -566,6 +575,9 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
 test("Google na adres niepotwierdzonego konta e-mailowego: bez przejęcia, komunikat", async ({
   page,
 }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   // ktoś zakłada konto na cudzy adres i go nie potwierdza
@@ -686,6 +698,9 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
 });
 
 test("obserwowanie aktywa i zapis strategii trafiają do „Moje konto” (F1)", async ({ page }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -914,6 +929,10 @@ function kodTotp(sekret: string, teraz = Date.now()): string {
 test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod zapasowy działa raz", async ({
   page,
 }) => {
+  // Rejestracja, włączenie TOTP i pięć logowań z wylogowaniem w jednym teście: przy domyślnych
+  // 60 s padł na wolniejszym runnerze macOS (main ded9dc5, 24.12.2026, przebieg 51552589484,
+  // „Test timeout of 60000ms exceeded” po 1,1 min). Jak test sesji wyżej: test.slow() (3 × 60 s).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
