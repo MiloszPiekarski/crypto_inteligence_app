@@ -114,7 +114,9 @@ test("z animacjami zmiana zakładki również trwa poniżej sekundy", async ({ p
   const { lot, etapy, znaki } = await przejdzDoLaboratorium(page);
   expect(lot, `czas przejścia ${Math.round(lot)} ms`).toBeLessThanOrEqual(LIMIT_MS);
   expect(znaki, "znak zakładki docelowej w przejściu").toEqual(["laboratorium"]);
-  expect(etapy).toEqual(expect.arrayContaining(["odlot", "czekanie", "przylot", "spoczynek"]));
+  // „czekanie” trwa zero klatek, gdy nowa strona przyszła przed końcem odlotu (scena przechodzi
+  // od razu do przylotu i atrybut etapu go nie pokazuje); czekanie sprawdza test z wolnym API
+  expect(etapy).toEqual(expect.arrayContaining(["odlot", "przylot", "spoczynek"]));
 });
 
 // Fala 4 (prośba właściciela 12.12.2026, „animacja lekko nie działa dla zakładki Trafność
