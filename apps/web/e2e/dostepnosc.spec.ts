@@ -249,6 +249,8 @@ test("odstęp przewijania = wysokość przypiętego nagłówka; na telefonie nag
       naglowek: document.querySelector<HTMLElement>(".kino-naglowek")?.offsetHeight ?? 0,
       pozycja: getComputedStyle(document.querySelector(".kino-naglowek") as Element).position,
     }));
+  // najpierw komputer także w projektach telefonów (Pixel 7, iPhone 15 startują wąsko)
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/rynek");
   await expect.poll(async () => (await odstep()).odstep).not.toBe("12px");
   const komputer = await odstep();
