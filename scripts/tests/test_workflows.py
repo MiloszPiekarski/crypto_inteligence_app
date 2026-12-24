@@ -108,20 +108,16 @@ def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     assert wait_min + 10 <= timeout, (wait_min, timeout)
 
 
-def test_deploy_waits_out_g20a_window_before_restart() -> None:
-    """Tydzień pomiaru G20a (koordynacja.md, 22.12.2026): restart kontenerów poza minutami
-    :55–:09 do 24.12.2026 16:00 UTC; krok tuż przed wdrożeniem, bez wyciszania błędów."""
+def test_deploy_has_no_g20a_window_after_measurement_week() -> None:
+    """Tydzień pomiaru G20a skończył się 24.12.2026 16:00 UTC (dowód G20a, #516); krok okna
+    restartu :10–:54 był od tej chwili pusty i został usunięty (koordynacja.md, „CI
+    i wdrożenie”). Następne okna bez wdrożeń: zamrożenie scaleń i strażnik rozmowy 01."""
     steps = cast(
         list[dict[str, object]], job_by_name(load_wf("deploy-staging.yml"), "deploy")["steps"]
     )
     names = [str(s.get("name", "")) for s in steps]
-    i = next(i for i, n in enumerate(names) if n.startswith("okno tygodnia pomiaru G20a"))
-    assert names[i + 1] == "wdrożenie (migracje, test dymny, automatyczny rollback)"
-    run = str(steps[i]["run"])
-    assert "date -u -d '2026-12-24T16:00:00Z' +%s" in run
-    assert '[ "$m" -ge 10 ] && [ "$m" -lt 55 ]' in run
-    assert "continue-on-error" not in steps[i]
-    assert "||" not in run
+    assert not any("G20a" in n for n in names), names
+    assert "wdrożenie (migracje, test dymny, automatyczny rollback)" in names
 
 
 def test_ci_signs_images_by_digest_on_main_only() -> None:

@@ -1455,6 +1455,29 @@ rozmowa dopisuje na końcu pliku).
 - **Pętla scalania liczy tylko wymagane checki** (`ci-ok`, `gate-guard`, CodeQL); czerwony
   job `gate-next` (G12, G20a) zatrzymał pętlę 01 bez powodu.
 
+## Dzień dowodu G20a (24.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- **Zamrożenie scaleń nie wystarcza bez strażnika wdrożeń.** O 11:18 rozmowa, do której 01 nie
+  ma dostępu (send_message: „not found”), scaliła #509 mimo zamrożenia. Strażnik (pętla co 90 s,
+  `POST …/actions/runs/<id>/cancel` dla `deploy-staging` z okna) anulował wdrożenie, póki
+  czekało na CI, więc staging nie zmienił się w czasie pomiaru. Anulowanie na etapie czekania
+  na CI nic nie psuje: kod wchodzi z następnym wdrożeniem. Wzór w `koordynacja.md`, „Okna bez
+  wdrożeń”.
+- **Zadanie w tle sesji trwa najwyżej 2 h.** Strażnik uruchomiony do 16:30 o 12:01 został
+  zatrzymany o 14:01; ponowne uruchomienie było przypomnieniem (`send_later`) na koniec limitu.
+  Okno dłuższe niż 2 h = kilka przebiegów strażnika i przypomnienie przed końcem każdego.
+- **Pierwszeństwo ogłaszamy wszystkim rozmowom z PR w kolejce.** O 07:47 #506 i #507 miały
+  `scalanie` naraz: 01 dało pierwszeństwo #507, ale rozmowa #506 o nim nie wiedziała i wzięła
+  wolną etykietę zgodnie z pkt (6). Rezerwację wysyłamy każdej rozmowie z `czeka-scalanie`.
+- **Czerwony `ci-ok` na `main` zatrzymuje wdrożenie, a ponowienie joba już nie wdraża.** Na
+  ded9dc5 i c9cdcaa job macOS „panel” padł (testy kont > 60 s na wolnym runnerze, potem limit
+  75 min); `deploy-staging` odmówił wdrożenia. Czas grupy rósł przez tydzień (40 → 73 min) bez
+  reakcji. Poprawka #513 (`test.slow()`, limit 85 min). Wniosek: trend czasu najdłuższego joba
+  sprawdzamy przy każdej kontroli `main`, nie dopiero po przekroczeniu limitu.
+- **Zanim wstrzymasz kolejkę dla przebiegu na stagingu, zapytaj jego właściciela.** 01 wstrzymało
+  scalenia na czas brain-study, a ten jest osobnym `docker run --rm` poza compose
+  (`--cpus 1`, niski priorytet) i przeżywa restart wdrożenia; wstrzymanie trwało kilka minut.
+
 ## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
 
 - **Darmowy dostęp do danych też ma limit, i to na transfer, nie na liczbę zapytań.** Tardis.dev bez klucza wpuścił 3 pliki `options_chain` (setki MB każdy), potem zwrócił HTTP 429 z kodem 277 „data transfer limit” i `retryAfterSeconds` ≈ 30 dni. Nagłówki `x-ratelimit-*` pokazywały wolne zapytania, więc nie ostrzegły. Skrypt, który honorował `Retry-After`, zasnął na 30 dni bez śladu w logu.
