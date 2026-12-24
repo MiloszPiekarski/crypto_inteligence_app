@@ -1,0 +1,41 @@
+# Bramka G16 (E16, produkcja i publiczny start; ADR-0014). Kryteria: docs/dokumentacja/testy.md,
+# sekcja 3 (wiersz G16) i tabela „Testy” karty E16 w roadmapie. Uruchomienie: make gate G=16.
+#
+# Część w CI: konfiguracja produkcji bez sieci i sekretów (nakładka na staging, deploy.sh,
+# deploy-production.yml) i lista gotowości docs/produkcja/gotowosc.md odhaczona w 100% z dowodami
+# (pozycje G-01…G-24: decyzja hostingu, środowisko, blue-green, kopie, 20 sprawdzeń dymnych,
+# monitoring, strona statusu, dokumentacja, teksty prawne, SEO, beta, 30 dni dostępności
+# ≥ 99,5%, 0 incydentów bezpieczeństwa, błędy krytyczne zamknięte). Dopóki choć jedna pozycja
+# jest otwarta, sprawdzenie `readiness` jest FAIL, więc bramki nie da się zaliczyć przed końcem
+# bety.
+# Część na prawdziwej produkcji (blok `evidence`, dowód mixed jak G3): przebieg
+# deploy-production.yml na main. Raport dostępności z 30 dni bety (workflow raportu bety)
+# dochodzi do tego bloku w PR bety (plan w docs/produkt/stan/10.md).
+gate: G16
+stage: E16
+criteria: >-
+  30 dni bety: dostępność ≥ 99,5%, 0 incydentów bezpieczeństwa, błędy krytyczne zamknięte;
+  lista gotowości 100% (docs/produkcja/gotowosc.md); wdrożenie produkcyjne przez pipeline
+  z zatwierdzeniem, test dymny zielony, przełączenie blue-green bez przerwy, kopie produkcji
+  odtworzone na osobnej maszynie, 20 sprawdzeń dymnych 100%, monitoring syntetyczny logowania
+  i strony aktywa co 5 min zielony
+checks:
+  - id: production-config
+    name: "konfiguracja produkcji: render z plików stagingu (ścisłe podmiany, bez sekretów, bez adresów stagingu), adresy testu dymnego w deploy.sh, deploy-production.yml (ręcznie z main, środowisko production, blokada przed sekretami)"
+    run: make -s production-config-test
+  - id: readiness
+    name: "lista gotowości G16: 100% pozycji odhaczonych z dowodem (docs/produkcja/gotowosc.md)"
+    run: make -s production-readiness-check
+reports:
+  - docs/gates/G16.md
+  - docs/adr/0014-hosting-produkcji.md
+evidence:
+  # Przebieg workflow na main (ten plik, zdarzenie workflow_dispatch, sukces przebiegu i joba,
+  # commit nie starszy niż commit części `ci` dowodu); job bez continue-on-error i bez wejść
+  # (scripts/tests/test_workflows.py, test_production.py).
+  workflows:
+    deploy:
+      workflow: .github/workflows/deploy-production.yml
+      job: deploy
+      events: [workflow_dispatch]
+      what: "wdrożenie produkcji z zatwierdzeniem: podpisany obraz, migracje, test dymny z internetu"

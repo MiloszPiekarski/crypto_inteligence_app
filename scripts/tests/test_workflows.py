@@ -1259,7 +1259,8 @@ def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     assert "smoke() { smoke_api && smoke_web; }" in deploy
     web_smoke = deploy.split("smoke_web() {", 1)[1].split("\n}\n", 1)[0]
-    assert "https://app.goatcash.app:${PORT}/" in web_smoke
+    # Adres z deploy-hosts.env (E16, ADR-0014; test_production.py).
+    assert "https://${WEB_HOST}:${PORT}/" in web_smoke
     assert "grep -q 'To nie jest porada inwestycyjna' <<<\"$body\"" in web_smoke
     assert web_smoke.rstrip().endswith("return 1")
     assert web_smoke.count("return 0") == 1
