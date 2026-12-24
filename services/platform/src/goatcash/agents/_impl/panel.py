@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
@@ -52,6 +52,11 @@ class PairHistory:
     close: FloatArray  # zamknięcie świecy kończącej się w as_of; NaN: brak świecy
     features: FloatArray  # (n, 19) w kolejności FEATURE_NAMES; NaN, gdy status ≠ ok
     data_cutoff_ms: IntArray  # zamknięcie ostatniej świecy do as_of; -1: brak
+    # E7 pełne (agent Levels, Data Quality): maksimum, minimum i wolumen tej samej świecy co
+    # `close` (NaN: brak świecy); puste tablice = panel bez tych kolumn (zbudowany ręcznie).
+    high: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
+    low: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
+    volume: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
 
     @property
     def n(self) -> int:
@@ -84,6 +89,9 @@ class PairHistory:
             self.close[:end],
             self.features[:end],
             self.data_cutoff_ms[:end],
+            self.high[:end],
+            self.low[:end],
+            self.volume[:end],
         )
 
     def feature(self, name: str) -> FloatArray:
@@ -129,16 +137,22 @@ def pair_history(view: MarketView, pair: Pair) -> PairHistory:
     n = int(as_of.shape[0])
     if not np.array_equal(as_of, first + np.arange(n, dtype=np.int64) * HOUR_MS):
         raise ValueError(f"{pair}: siatka cech nie jest ciągła")
-    close = np.full(n, math.nan)
     idx = (bars["ts"].to_numpy().astype(np.int64) + HOUR_MS - first) // HOUR_MS
-    close[idx] = bars["close"].to_numpy().astype(np.float64)
+    cols: dict[str, FloatArray] = {}
+    for col in ("close", "high", "low", "volume"):
+        arr = np.full(n, math.nan)
+        arr[idx] = bars[col].to_numpy().astype(np.float64)
+        cols[col] = arr
+    close = cols["close"]
     features = np.full((n, len(FEATURE_NAMES)), math.nan)
     for j, name in enumerate(FEATURE_NAMES):
         ok = (frame[status_column(name)] == "ok").to_numpy()
         values = frame[name].to_numpy().astype(np.float64)
         features[:, j] = np.where(ok, values, math.nan)
     cutoff = frame["data_cutoff"].fill_null(-1).to_numpy().astype(np.int64)
-    return PairHistory(pair, first, close, features, cutoff)
+    return PairHistory(
+        pair, first, close, features, cutoff, cols["high"], cols["low"], cols["volume"]
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -156,7 +156,10 @@ async function tabDo(page: Page, cel: Locator, maks = 250, wstecz = false): Prom
 
 test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) => {
   // drugi audyt E12b, U9: wcześniej klawiatura była sprawdzana tylko na przeglądzie
-  test.setTimeout(120_000);
+  // Limit 240 s (24.12.2026, było 120): ok. 200 naciśnięć Tab na cięższym od #501 panelu.
+  // Bez obciążenia 24–29 s, przy procesorze przeglądarki wolniejszym 4 razy 67 s, a na wolnym
+  // runnerze CI ponad 120 s. Kryterium U9 to liczba kroków (`maks` w tabDo), nie czas.
+  test.setTimeout(240_000);
   await scenariusz("dane");
   await page.goto("/rynek");
   await page.waitForLoadState("networkidle");

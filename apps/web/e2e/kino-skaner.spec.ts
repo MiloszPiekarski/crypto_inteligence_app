@@ -25,6 +25,34 @@ const ZRZUTY = path.join(__dirname, "..", "..", "..", "docs", "praca", "gui", "s
 test.beforeEach(async () => scenariusz("dane"));
 test.afterAll(async () => scenariusz("dane"));
 
+// Przy błędzie: HTML strony jako załącznik i jedna linia w logu z przodkami każdego
+// `wniosek-skanu` (artefakty CI nie są dostępne z sesji asystenta), żeby przy powtórce
+// zobaczyć, skąd druga kopia (#506).
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  await info.attach("strona.html", { body: await page.content(), contentType: "text/html" });
+  const przodkowie = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="wniosek-skanu"]')].map((el) => {
+      const sciezka: string[] = [];
+      for (let x: Element | null = el; x && sciezka.length < 10; x = x.parentElement) {
+        const ukryty = x.hasAttribute("hidden") || getComputedStyle(x).display === "none";
+        sciezka.push(
+          `${x.tagName.toLowerCase()}${x.id ? `#${x.id}` : ""}${ukryty ? "[ukryty]" : ""}`,
+        );
+      }
+      return sciezka.join(" < ");
+    }),
+  );
+  console.log(`✘ wniosek-skanu: ${przodkowie.length} × ${przodkowie.join(" || ")}`);
+});
+
+// Wynik i wniosek tylko z widocznej treści sceny: raz w CI (#504, 23.12.2026) lokator znalazł
+// dwa elementy `wniosek-skanu` (strict mode), czego nie udało się odtworzyć lokalnie (76
+// przebiegów, obserwator DOM bez duplikatów); niewidoczna kopia w trakcie przejścia albo
+// strumieniowania nie psuje już testu, a dwie widoczne kopie nadal są błędem.
+const widoczny = (page: import("@playwright/test").Page, id: string) =>
+  page.getByTestId(id).filter({ visible: true });
+
 async function porada(page: import("@playwright/test").Page, nazwa: string) {
   await expect(page.getByTestId("baner-porady")).toContainText(PORADA);
   await zapiszTekst(page, `kino-skaner-${nazwa}`);
@@ -73,9 +101,9 @@ test.describe("zalogowany", () => {
     await page.getByLabel("Adres tokenu (mint)").fill(MINT);
     await page.getByRole("button", { name: "Sprawdź token" }).click();
     await expect(page).toHaveURL(new RegExp(`/skaner\\?mint=${MINT}$`));
-    const wynik = page.getByTestId("wynik-skanu");
+    const wynik = widoczny(page, "wynik-skanu");
     await expect(wynik).toHaveAttribute("data-przedzial", "średnie");
-    await expect(page.getByTestId("wniosek-skanu")).toHaveText(
+    await expect(widoczny(page, "wniosek-skanu")).toHaveText(
       "Ocena ryzyka tego tokenu: 35/100, ryzyko średnie.",
     );
     await expect(wynik).toContainText("nieskalibrowane");
@@ -121,9 +149,9 @@ test.describe("zalogowany", () => {
   }) => {
     await scenariusz("skaner-niepelny");
     await page.goto(`/skaner?mint=${MINT}`);
-    await expect(page.getByTestId("wynik-skanu")).toHaveAttribute("data-przedzial", "niepełny");
-    await expect(page.getByTestId("wniosek-skanu")).toContainText("Skan niepełny");
-    await expect(page.getByTestId("wniosek-skanu")).not.toContainText("niskie");
+    await expect(widoczny(page, "wynik-skanu")).toHaveAttribute("data-przedzial", "niepełny");
+    await expect(widoczny(page, "wniosek-skanu")).toContainText("Skan niepełny");
+    await expect(widoczny(page, "wniosek-skanu")).not.toContainText("niskie");
     await page.getByText("Szczegóły dla zaawansowanych").click();
     await expect(page.getByTestId("powody-niepelnego").locator("li")).toHaveCount(5);
     await porada(page, "niepelny");

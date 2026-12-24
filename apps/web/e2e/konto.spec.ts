@@ -295,6 +295,9 @@ test("rejestracja na istniejący adres: ta sama odpowiedź, właściciel adresu 
 test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działać", async ({
   page,
 }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -340,6 +343,9 @@ test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działa
 });
 
 test("profil: zmiana nazwy i adresu e-mail z potwierdzeniem z obu adresów", async ({ page }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -473,6 +479,9 @@ test("bezpieczeństwo: sesje innych urządzeń i zmiana hasła wylogowują pozos
 test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google ustawia hasło", async ({
   page,
 }) => {
+  // Wiele kroków logowania (e-mail, Google, odłączenie, ustawienie hasła): przy 60 s padł na
+  // wolniejszym runnerze macOS (main c9cdcaa, 24.12.2026, przebieg 51573807723, 1,1 min).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -566,6 +575,9 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
 test("Google na adres niepotwierdzonego konta e-mailowego: bez przejęcia, komunikat", async ({
   page,
 }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   // ktoś zakłada konto na cudzy adres i go nie potwierdza
@@ -686,6 +698,9 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
 });
 
 test("obserwowanie aktywa i zapis strategii trafiają do „Moje konto” (F1)", async ({ page }) => {
+  // Profilaktycznie (rozmowa 01, 24.12.2026): test z 7–8 krokami nawigacji i logowania, jak
+  // te, które przekroczyły 60 s na runnerze macOS; log bramki nie podaje czasów zielonych testów.
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -765,6 +780,59 @@ test("obserwowanie aktywa i zapis strategii trafiają do „Moje konto” (F1)",
   await page.goto("/prywatnosc");
   const opisane = await page.getByTestId("lista-ciasteczek").locator("code").allTextContents();
   for (const nazwa of nazwy) expect(opisane).toContain(nazwa);
+});
+
+test("konto papierowe: z wyniku testu w Laboratorium do stanu w „Moje konto” (BA7)", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.goto("/laboratorium");
+  await expect(page.getByTestId("konto-papierowe-test")).toHaveCount(0);
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  const formularz = page.getByTestId("konto-papierowe-test");
+  await formularz.getByLabel("Nazwa konta papierowego").fill("Pomysł na papier");
+  await formularz.getByRole("button", { name: "Włącz na koncie papierowym" }).click();
+  await expect(formularz.locator('[data-stan="ok"]')).toContainText("Pieniądze są wirtualne");
+  const wyslane = (await zadaniaApi()).filter((z) => z.sciezka === "/v1/me/paper-accounts");
+  expect(wyslane).toHaveLength(1);
+  // to samo zapytanie, które dało wynik: aktywo, okres i strategia
+  expect(wyslane[0]?.cialo).toMatchObject({
+    name: "Pomysł na papier",
+    request: { strategy: { type: "ema_cross" }, initial_capital: 10000 },
+  });
+
+  await page.goto("/konto?sekcja=dane");
+  const konto = page.getByTestId("stan-konta-papierowego");
+  await expect(konto).toHaveCount(1);
+  await expect(konto).toContainText("bez dowodu przewagi");
+  // stan liczy API na żądanie, nie przy wejściu na stronę
+  const odczyty = async () =>
+    (await zadaniaApi()).filter((z) => z.metoda === "GET" && z.sciezka.endsWith("/paper"));
+  expect(await odczyty()).toHaveLength(0);
+  await konto.getByRole("button", { name: "Pokaż stan konta" }).click();
+  await expect(konto.locator('[data-stan="konto-papierowe"]')).toContainText("(+1,2%)");
+  await expect(konto).toContainText("Teraz: Sprzedaż: sygnał");
+  expect(await odczyty()).toHaveLength(1);
+  await expect(page.locator("body")).toHaveJSProperty(
+    "scrollWidth",
+    await page.evaluate(() => document.documentElement.clientWidth),
+  );
+});
+
+test("konto papierowe: strategia ze stratą w teście dostaje odmowę z powodem", async ({ page }) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.goto("/laboratorium");
+  await page.getByLabel("Kup i trzymaj").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  const formularz = page.getByTestId("konto-papierowe-test");
+  await formularz.getByRole("button", { name: "Włącz na koncie papierowym" }).click();
+  await expect(formularz.getByRole("alert")).toContainText("strategia straciła w backteście");
 });
 
 test("Laboratorium bez logowania: zapis strategii po zalogowaniu", async ({ page }) => {
@@ -914,6 +982,10 @@ function kodTotp(sekret: string, teraz = Date.now()): string {
 test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod zapasowy działa raz", async ({
   page,
 }) => {
+  // Rejestracja, włączenie TOTP i pięć logowań z wylogowaniem w jednym teście: przy domyślnych
+  // 60 s padł na wolniejszym runnerze macOS (main ded9dc5, 24.12.2026, przebieg 51552589484,
+  // „Test timeout of 60000ms exceeded” po 1,1 min). Jak test sesji wyżej: test.slow() (3 × 60 s).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);

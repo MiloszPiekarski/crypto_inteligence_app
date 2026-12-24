@@ -621,8 +621,10 @@ def test_minimum_order_uses_the_lowest_entry() -> None:
 
 def test_only_the_owner_layer_may_resume() -> None:
     """Dziś nikt nie wznawia. Plik, który sięga po `bot_core` i `resume` (import, atrybut albo
-    `getattr` z napisem), musi trafić na tę listę, czyli przejść przegląd."""
-    allowed: set[str] = set()
+    `getattr` z napisem), musi trafić na tę listę, czyli przejść przegląd. Dziennik mózgu musi
+    umieć odtworzyć wznowienie; kto może wystawić polecenie `OwnerRestart`, pilnuje
+    `tests/brain/test_ledger.py`."""
+    allowed = {"brain/_impl/ledger.py"}
     services = Path(__file__).resolve().parents[3]
     platform, executor = services / "platform/src/goatcash", services / "executor/src"
     offenders: set[str] = set()
