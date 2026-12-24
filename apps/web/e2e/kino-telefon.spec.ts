@@ -19,6 +19,21 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 test.afterAll(async () => scenariusz("dane"));
 
 async function bezPrzewijaniaWPoziomie(page: Page, nazwa: string): Promise<void> {
+  // stan ustalony: po wyniku testu wykresy i kafle jeszcze się dorysowują (wykres startuje przy
+  // zbliżeniu do widoku, components/useBlisko.ts), a pojedynczy pomiar w trakcie dawał 391 px
+  // bez winnego elementu; strona szersza od ekranu na stałe nadal nie przejdzie
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      {
+        timeout: 3000,
+      },
+    )
+    .toBe(true)
+    .catch(() => undefined);
   const { szer, okno, winni } = await page.evaluate(() => {
     // szerokość ekranu, nie `innerWidth`: przy `isMobile` Chromium poszerza okno układu do
     // szerokości treści (strona 685 px dawała `innerWidth` 685), więc porównanie z nim

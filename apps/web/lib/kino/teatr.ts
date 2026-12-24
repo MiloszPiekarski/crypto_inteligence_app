@@ -1,4 +1,5 @@
 import { fala } from "./galaktyka";
+import { nazwaRenderera, rendererProgramowy } from "./gpu";
 
 export type Dekoracja = {
   vertex: string;
@@ -33,7 +34,9 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     wybor = -1;
   let widac = false,
     gotowy = false,
-    zniszcz = false;
+    zniszcz = false,
+    // brak sprzętowego WebGL: zostaje obraz zapasowy (WebP dysku, opis biura), bez ponawiania
+    bezWebgl = false;
   // Po utrzymującym się spadku płynności zmniejszamy rozdzielczość i liczbę
   // punktów do końca życia danej sceny. Bez skakania jakości przy przewijaniu.
   let wolne = 0;
@@ -55,8 +58,16 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
       depth: biuro,
       premultipliedAlpha: true,
       powerPreference: "low-power",
+      // WebGL liczony na procesorze (SwiftShader, llvmpipe; Firefox zwraca wtedy null) blokował
+      // wątek główny na sekundy (Lighthouse startu 68 pkt na telefonie) i jest podejrzany
+      // o awarię strony Laboratorium w Firefoksie w CI (G12); jak w lib/kino/silnik.ts
+      failIfMajorPerformanceCaveat: true,
     });
-    if (!g) return;
+    if (!g || rendererProgramowy(nazwaRenderera(g))) {
+      g?.getExtension("WEBGL_lose_context")?.loseContext();
+      bezWebgl = true;
+      return;
+    }
     gl = g;
     const p = g.createProgram();
     if (!p) return;
@@ -172,7 +183,7 @@ export function uruchom(ekran: HTMLCanvasElement, grafika: Dekoracja = fala) {
     cancelAnimationFrame(raf);
     ostatni = 0;
     if (!widac || document.hidden || zniszcz) return;
-    if (!gl) {
+    if (!gl && !bezWebgl) {
       try {
         start();
       } catch {

@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tabela } from "@/components/kino/Tabela";
 import { useStrefa } from "@/components/Strefa";
+import { useBlisko } from "@/components/useBlisko";
 import {
   cena,
   cenaZLiczby,
@@ -63,6 +64,8 @@ export function WykresCeny({
   wskazniki: IndicatorPoint[] | null;
 }) {
   const plotno = useRef<HTMLDivElement>(null);
+  // wykres rysowany dopiero przy zbliżeniu do widoku (na telefonie leży daleko pod pierwszym ekranem)
+  const blisko = useBlisko(plotno);
   const strefa = useStrefa();
   const [wlaczone, setWlaczone] = useState<Record<Wskaznik, boolean>>({
     ema: true,
@@ -87,7 +90,7 @@ export function WykresCeny({
 
   useEffect(() => {
     const el = plotno.current;
-    if (!el || dane.length === 0) {
+    if (!el || !blisko || dane.length === 0) {
       setCzeka(null);
       return;
     }
@@ -214,7 +217,7 @@ export function WykresCeny({
     wykres.timeScale().fitContent();
     setCzeka(null);
     return () => wykres.remove();
-  }, [dane, przerwy, wskazniki, wlaczone, interwal, strefa]);
+  }, [blisko, dane, przerwy, wskazniki, wlaczone, interwal, strefa]);
 
   const ostatnie = [...dane].reverse().slice(0, 24);
   return (
