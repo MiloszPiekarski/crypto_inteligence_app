@@ -114,7 +114,9 @@ test("z animacjami zmiana zakładki również trwa poniżej sekundy", async ({ p
   const { lot, etapy, znaki } = await przejdzDoLaboratorium(page);
   expect(lot, `czas przejścia ${Math.round(lot)} ms`).toBeLessThanOrEqual(LIMIT_MS);
   expect(znaki, "znak zakładki docelowej w przejściu").toEqual(["laboratorium"]);
-  expect(etapy).toEqual(expect.arrayContaining(["odlot", "czekanie", "przylot", "spoczynek"]));
+  // „czekanie” trwa zero klatek, gdy nowa strona przyszła przed końcem odlotu (scena przechodzi
+  // od razu do przylotu i atrybut etapu go nie pokazuje); czekanie sprawdza test z wolnym API
+  expect(etapy).toEqual(expect.arrayContaining(["odlot", "przylot", "spoczynek"]));
 });
 
 // Fala 4 (prośba właściciela 12.12.2026, „animacja lekko nie działa dla zakładki Trafność
@@ -165,6 +167,7 @@ test("przejście do Trafności modeli przy wolnym API: nic z nowej strony, póki
     requestAnimationFrame(krok);
   });
   await scenariusz("wolno");
+  await nagrywajEtapy(page);
   await naglowekKina(page).getByRole("link", { name: "Trafność modeli" }).click();
   // znak trzyma się w czasie czekania na wolne API, potem strona (zakładka bez `loading.tsx`
   // od E12-10: czeka sama scena; szkielet, gdyby był, nadal liczy się jako kolizja)
@@ -176,6 +179,7 @@ test("przejście do Trafności modeli przy wolnym API: nic z nowej strony, póki
   await page.waitForTimeout(1_500);
   await scenariusz("dane");
   await naMiejscu(page, /\/metody$/, "Trafność modeli");
+  expect((await czasLotu(page)).etapy).toContain("czekanie");
   const wynik = await page.evaluate(() => {
     const o = window as unknown as { __kolizje: string[]; __znak: number; __napis: number };
     return { kolizje: o.__kolizje, znak: o.__znak, napis: o.__napis };
