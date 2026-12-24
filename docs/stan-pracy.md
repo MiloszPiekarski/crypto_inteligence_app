@@ -23,7 +23,7 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
   Zostały: konto bazy i usługa na stagingu, pomiar detektora na prawdziwej historii (bez niego
   detektora nie podłączamy) i pomiar obciążenia serwera.
-- BA1 na `main` (PR #505).
+- Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
 - **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
   przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
   potok w krachach, koszty ×2 w `brain-study`, cele częściowe i przesuwany stop razem
@@ -31,9 +31,9 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
 - **BA5 (krytyk) gotowy w kodzie, sprawdzony na symulacji:** `brain/_impl/critic.py`, ADR-0014 BA-15,
   `make brain-critic-test`. Po wdrożeniu: workflow `brain-critic` na prawdziwej historii (zużywa
   próby, 5 na strategię).
-- **BA7 gotowy w kodzie, po recenzji, przed PR:** strategia z Laboratorium albo generatora trafia
+- **BA7 gotowy w kodzie, po recenzji, w PR:** strategia z Laboratorium albo generatora trafia
   jednym przyciskiem na konto papierowe (`backtest/_impl/paper.py`, `http_api/paper.py`, ADR-0014
-  BA-16, `make brain-idea-test`). Zostały: PR po #509, staging.
+  BA-16, `make brain-idea-test`). Zostały: scalenie i staging.
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
