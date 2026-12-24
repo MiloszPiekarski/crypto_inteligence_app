@@ -1,0 +1,263 @@
+# load-test-staging: test obciążeniowy k6 (profil beta × 10 i 24 h) i pełny skan OWASP ZAP
+# serwera staging (E15-5 i E15-2, bramka G15; rozmowa 09 ścieżki produktu, docs/produkt/stan/09.md).
+#
+# k6 działa NA SERWERZE, w kontenerze w wewnętrznej sieci `goatcash_front` (tylko api i caddy,
+# bez wyjścia do internetu), wprost do api:8000, bez Cloudflare i Caddy. Powód (decyzja asystenta,
+# zgoda ogólna właściciela 16.12.2026; stan 09, „Decyzja 7”): z runnera przez Cloudflare cały ruch
+# ma jeden adres klienta (limit odczytu 300/min per IP), a tunel SSH do API odpada, bo sshd ma
+# `AllowTcpForwarding no`, a ACL Tailscale wpuszcza tylko tcp:22 (zmiana: konsola właściciela).
+# Bezpośrednio do api k6 podaje własny `X-GoatCash-Client-IP` na użytkownika (198.18.0.0/15).
+# k6 ma limit `--cpus 0.5` i `--memory 768m`, a obok biegnie zapis `docker stats` (co 30 s), więc
+# w raporcie widać, ile zabrał sam k6: wynik jest zaniżony wobec ruchu z zewnątrz i tak opisany.
+#   - beta10: 500 użytkowników przez 10 min i 50 backtestów (job trzyma SSH do końca);
+#   - smoke: 10 użytkowników przez 20 s (sprawdzenie ścieżki przed beta10);
+#   - soak-start / soak-wynik / soak-stop: 24 h nie mieszczą się w limicie joba GitHuba (6 h),
+#     więc soak biegnie w odłączonym kontenerze `goatcash-k6-soak`; soak-wynik pokazuje stan,
+#     a po końcu wynik i sprząta; soak-stop przerywa i sprząta.
+# Na serwer trafia tylko archiwum z binarką k6 (suma SHA-256 wydawcy, linux-arm64), skryptem
+# tests/k6/beta10.js i plikiem env (PROFILE i ASSET_ID: identyfikator sprawdzony wzorcem UUID,
+# przekazany przez `--env-file`, bez powłoki). Polecenia zdalne są stałe (bez `${{ }}`).
+# Obraz kontenera: obraz platformy już na serwerze (.image-tag), z wejściem /k6/k6.
+#
+# zap: pełny aktywny skan z runnera przez Cloudflare (tak jak widzi to internet): API ze
+# specyfikacji OpenAPI i panel (pająk + reguły aktywne). Tempo ≤ ok. 3 zapytania/s
+# (1 wątek, 300 ms przerwy), żeby zmieścić się w limicie odczytu 300/min per IP; 429 na
+# endpointach zapisu są oczekiwane. Wynik: 0 alertów wysokich; raporty w artefakcie.
+#
+# Tylko ręcznie i tylko z main; ciężkie akcje (beta10, soak-start, zap) uruchamia się w oknie
+# uzgodnionym z rozmową 01, a przed startem job sprawdza, że nie trwa wdrożenie staging.
+# Statyczne wymagania: scripts/tests/test_workflows.py.
+name: load-test-staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      akcja:
+        description: co uruchomić (beta10, soak-start i zap tylko w oknie od rozmowy 01)
+        type: choice
+        options: [smoke, beta10, soak-start, soak-wynik, soak-stop, zap]
+        default: smoke
+
+permissions: {}
+
+concurrency:
+  group: load-test-staging
+  cancel-in-progress: false
+
+# Bez wspólnej grupy `staging-server` z deploy-staging (recenzja R4): w grupie concurrency
+# GitHub anuluje wcześniej oczekujący przebieg, więc test mógłby skasować czekające wdrożenie
+# innej rozmowy. Zamiast tego: sprawdzenie na starcie, okno od rozmowy 01 i lista wdrożeń
+# w trakcie soak w jego wyniku.
+jobs:
+  k6:
+    name: k6-staging
+    if: github.ref == 'refs/heads/main' && inputs.akcja != 'zap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+      actions: read # sprawdzenie, czy nie trwa deploy-staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: nie trwa wdrożenie staging
+        if: inputs.akcja == 'smoke' || inputs.akcja == 'beta10' || inputs.akcja == 'soak-start'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          n="$(gh api "repos/$REPO/actions/workflows/deploy-staging.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')"
+          if [ "$n" != "0" ]; then
+            echo "FAIL: trwa deploy-staging ($n przebiegów); start po wdrożeniu"
+            exit 1
+          fi
+      - name: archiwum k6 (binarka linux-arm64, skrypt, env)
+        if: inputs.akcja == 'smoke' || inputs.akcja == 'beta10' || inputs.akcja == 'soak-start'
+        env:
+          AKCJA: ${{ inputs.akcja }}
+        run: |
+          set -euo pipefail
+          case "$AKCJA" in
+            smoke) profile=smoke ;;
+            beta10) profile=beta10 ;;
+            soak-start) profile=soak ;;
+            *) echo "nieznana akcja"; exit 1 ;;
+          esac
+          k6="k6-v2.3.0-linux-arm64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$k6" "https://github.com/grafana/k6/releases/download/v2.3.0/$k6"
+          echo "5ca3433e8201da72a284aaa241a1bb5fb47f4abb4e384d39410ddd8062f49b90  $RUNNER_TEMP/$k6" | sha256sum -c -
+          d="$RUNNER_TEMP/k6pak"
+          mkdir -p "$d"
+          tar -xzf "$RUNNER_TEMP/$k6" --strip-components=1 -C "$d" "${k6%.tar.gz}/k6"
+          cp tests/k6/beta10.js "$d/beta10.js"
+          # aktywo BTC z publicznego API: dokładnie jeden wynik i cała wartość w postaci UUID
+          # (wyrażenie bash nie przepuszcza nowej linii; recenzja R3); stałe zmienne PO ASSET_ID,
+          # więc nawet wstrzyknięty wiersz nie nadpisze profilu (w --env-file wygrywa ostatni)
+          asset="$(curl -fsS --max-time 20 https://api.goatcash.app/v1/assets \
+            | jq -r '[.items[] | select(.symbol == "BTC") | .id] | if length == 1 then .[0] else "" end')"
+          if ! [[ "$asset" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+            echo "FAIL: brak jednoznacznego identyfikatora BTC"
+            exit 1
+          fi
+          printf 'ASSET_ID=%s\nPROFILE=%s\nAPI_URL=http://api:8000\nK6_NO_USAGE_REPORT=true\n' \
+            "$asset" "$profile" > "$d/env"
+          tar -C "$d" -czf "$RUNNER_TEMP/k6pak.tgz" k6 beta10.js env
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: k6 na serwerze (smoke albo beta10, job czeka na koniec)
+        if: inputs.akcja == 'smoke' || inputs.akcja == 'beta10'
+        run: |
+          # Polecenie zdalne jest stałe; dane (profil, aktywo) tylko w pliku env z archiwum.
+          # Wyjście k6 do pliku (SIGPIPE po zerwaniu SSH nie przerywa środka); pułapka usuwa
+          # kontener, pętlę docker stats i katalog także po HUP/PIPE/TERM (recenzja R1).
+          # Kod wyjścia k6 (99: przekroczony próg) przechodzi na krok po wypisaniu wyników.
+          set -o pipefail
+          ssh goatcash-staging \
+            'set -u; if docker container inspect goatcash-k6-soak >/dev/null 2>&1; then echo "FAIL: trwa soak (soak-wynik albo soak-stop)"; exit 1; fi; d="$(mktemp -d /tmp/goatcash-k6.XXXXXX)"; sp=; cleanup() { docker rm -f goatcash-k6-run >/dev/null 2>&1; [ -n "$sp" ] && kill "$sp" 2>/dev/null; rm -rf "$d"; }; trap cleanup EXIT; trap "exit 129" HUP PIPE TERM; tar -xz -C "$d" || exit 1; chmod 755 "$d" "$d/k6"; chmod 644 "$d/beta10.js" "$d/env"; mkdir "$d/out" || exit 1; chmod 777 "$d/out"; tag="$(cat /srv/goatcash/compose/.image-tag)"; echo "== obciążenie przed: $(cut -d" " -f1-3 /proc/loadavg)"; ( while sleep 30; do docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}" | grep -E "goatcash-k6|api-|postgres-|valkey-|worker-|stream" | tr "\n" ";"; echo; done ) > "$d/stats" 2>&1 & sp=$!; docker run --rm --name goatcash-k6-run --network goatcash_front --cpus 0.5 --memory 768m --memory-swap 768m --pids-limit 256 --user 10001:10001 --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges --log-opt max-size=20m -v "$d/k6:/k6/k6:ro" -v "$d/beta10.js:/k6/beta10.js:ro" -v "$d/out:/k6/out" --env-file "$d/env" --entrypoint /k6/k6 "ghcr.io/miloszpiekarski/goatcash-platform:$tag" run --quiet --summary-export /k6/out/summary.json /k6/beta10.js > "$d/k6.log" 2>&1; rc=$?; kill "$sp" 2>/dev/null; sp=; echo "== obciążenie po: $(cut -d" " -f1-3 /proc/loadavg)"; echo "== k6"; tail -n 300 "$d/k6.log"; echo "== docker stats co 30 s"; cat "$d/stats"; echo "== summary.json"; cat "$d/out/summary.json" 2>/dev/null; exit "$rc"' \
+            < "$RUNNER_TEMP/k6pak.tgz" | tee "$RUNNER_TEMP/k6.txt"
+      - name: soak 24 h w odłączonym kontenerze (start)
+        if: inputs.akcja == 'soak-start'
+        run: |
+          set -o pipefail
+          ssh goatcash-staging \
+            'set -u; d="$HOME/goatcash-k6-soak"; if docker container inspect goatcash-k6-soak >/dev/null 2>&1; then echo "FAIL: soak już istnieje (soak-wynik albo soak-stop)"; exit 1; fi; rm -rf "$d"; mkdir -m 755 "$d" || exit 1; tar -xz -C "$d" || exit 1; chmod 755 "$d" "$d/k6"; chmod 644 "$d/beta10.js" "$d/env"; mkdir "$d/out" || exit 1; chmod 777 "$d/out"; tag="$(cat /srv/goatcash/compose/.image-tag)"; docker run -d --name goatcash-k6-soak --network goatcash_front --cpus 0.5 --memory 768m --memory-swap 768m --pids-limit 256 --user 10001:10001 --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges --log-opt max-size=20m -v "$d/k6:/k6/k6:ro" -v "$d/beta10.js:/k6/beta10.js:ro" -v "$d/out:/k6/out" --env-file "$d/env" --entrypoint /k6/k6 "ghcr.io/miloszpiekarski/goatcash-platform:$tag" run --quiet --summary-export /k6/out/summary.json /k6/beta10.js || exit 1; echo "== soak wystartował: $(date -u +%FT%TZ)"' \
+            < "$RUNNER_TEMP/k6pak.tgz" | tee "$RUNNER_TEMP/k6.txt"
+      - name: soak 24 h (wynik; po końcu sprząta)
+        if: inputs.akcja == 'soak-wynik'
+        run: |
+          set -o pipefail
+          ssh goatcash-staging \
+            'set -u; d="$HOME/goatcash-k6-soak"; s="$(docker container inspect -f "{{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}" goatcash-k6-soak 2>/dev/null)" || { echo "FAIL: brak kontenera soak"; exit 1; }; echo "== stan: $s"; echo "== obciążenie: $(cut -d" " -f1-3 /proc/loadavg)"; docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}" | grep -E "goatcash-k6|api-|postgres-|valkey-|worker-|stream"; case "$s" in running*) echo "== soak trwa"; exit 0 ;; esac; docker logs --tail 300 goatcash-k6-soak 2>&1; echo "== summary.json"; cat "$d/out/summary.json" 2>/dev/null; rc="$(docker container inspect -f "{{.State.ExitCode}}" goatcash-k6-soak)"; docker rm goatcash-k6-soak >/dev/null; rm -rf "$d"; exit "$rc"' \
+            | tee "$RUNNER_TEMP/k6.txt"
+      - name: wdrożenia staging w ostatnich 25 h (soak, recenzja R4)
+        if: inputs.akcja == 'soak-wynik'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          od="$(date -u -d '25 hours ago' +%FT%TZ)"
+          {
+            echo "== deploy-staging od $od (restart api psuje progi soak)"
+            gh api "repos/$REPO/actions/workflows/deploy-staging.yml/runs?per_page=50&created=>=$od" \
+              --jq '.workflow_runs[] | "\(.created_at) \(.conclusion // .status) \(.head_sha[0:8])"'
+          } | tee -a "$RUNNER_TEMP/k6.txt"
+      - name: soak 24 h (przerwanie i sprzątanie)
+        if: inputs.akcja == 'soak-stop'
+        run: |
+          set -o pipefail
+          ssh goatcash-staging \
+            'docker rm -f goatcash-k6-soak 2>&1; rm -rf "$HOME/goatcash-k6-soak"; echo "== soak usunięty"' \
+            | tee "$RUNNER_TEMP/k6.txt"
+      - name: sprzątanie po przerwanym k6 (anulowanie, limit czasu; recenzja R1)
+        if: (cancelled() || failure()) && (inputs.akcja == 'smoke' || inputs.akcja == 'beta10')
+        run: |
+          ssh goatcash-staging \
+            'docker rm -f goatcash-k6-run >/dev/null 2>&1; rm -rf /tmp/goatcash-k6.*; echo "== sprzątnięte po przerwanym k6"'
+      - name: wynik w zakładce Summary
+        if: always()
+        env:
+          AKCJA: ${{ inputs.akcja }}
+        run: |
+          {
+            echo "## k6 na staging ($AKCJA)"
+            echo '```'
+            tail -c 60000 "$RUNNER_TEMP/k6.txt" 2>/dev/null || echo "brak wyniku"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  zap:
+    name: zap-full-staging
+    if: github.ref == 'refs/heads/main' && inputs.akcja == 'zap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      actions: read # sprawdzenie, czy nie trwa deploy-staging
+    steps:
+      - name: nie trwa wdrożenie staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          n="$(gh api "repos/$REPO/actions/workflows/deploy-staging.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')"
+          if [ "$n" != "0" ]; then
+            echo "FAIL: trwa deploy-staging ($n przebiegów); start po wdrożeniu"
+            exit 1
+          fi
+      - name: OWASP ZAP pełny skan API (OpenAPI) i panelu (0 alertów wysokich)
+        env:
+          ZAP_IMAGE: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+        run: |
+          set -euo pipefail
+          mkdir -p zap && chmod 777 zap
+          # tempo: 1 wątek i 300 ms przerwy (≤ ok. 3 zapytania/s, w limicie 300/min per IP);
+          # reguła najwyżej 10 min, cały skan aktywny najwyżej 140 min na cel
+          cfg="-config scanner.threadPerHost=1 -config scanner.delayInMs=300 -config spider.thread=1 -config scanner.maxRuleDurationInMins=10 -config scanner.maxScanDurationInMins=140"
+          # Runner widzi aplikację (recenzja R5): bez tego blokada Cloudflare dałaby pusty skan
+          # z 0 alertów. Specyfikacja OpenAPI z co najmniej 20 ścieżkami i panel z HTML.
+          curl -fsS --max-time 30 https://api.goatcash.app/openapi.json \
+            | jq -e '(.paths | length) >= 20' >/dev/null
+          curl -fsS --max-time 30 https://app.goatcash.app/ | grep -qi '<html'
+          # kod wyjścia skanów (1: FAIL, 2: WARN) nie decyduje; decydują liczba odwiedzonych
+          # adresów i alertów niżej; log skanu zostaje w artefakcie
+          docker run --rm -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-api-scan.py -t https://api.goatcash.app/openapi.json -f openapi \
+            -J zap-api.json -r zap-api.html -I -z "$cfg" 2>&1 | tee zap/zap-api.log || true
+          docker run --rm -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-full-scan.py -t https://app.goatcash.app -m 5 \
+            -J zap-app.json -r zap-app.html -I -z "$cfg" 2>&1 | tee zap/zap-app.log || true
+          python3 - zap/zap-api.json zap/zap-app.json <<'PY'
+          import json
+          import re
+          import sys
+          high = 0
+          # skan musiał odwiedzić aplikację: „Total of N URLs” w logu skryptu ZAP (recenzja R5)
+          for log, minimum in (("zap/zap-api.log", 20), ("zap/zap-app.log", 5)):
+              found = re.findall(r"Total of (\d+) URLs", open(log, encoding="utf-8", errors="replace").read())
+              if not found or int(found[-1]) < minimum:
+                  sys.exit(f"FAIL ZAP: {log}: odwiedzone adresy {found[-1:] or 'brak'} < {minimum} "
+                           "(blokada albo skan się nie odbył)")
+              print(f"{log}: odwiedzone adresy {found[-1]}")
+          for path in sys.argv[1:]:
+              try:
+                  report = json.load(open(path, encoding="utf-8"))
+              except (OSError, ValueError):
+                  sys.exit(f"FAIL ZAP: brak raportu {path} (skan się nie odbył)")
+              if not report.get("site"):
+                  sys.exit(f"FAIL ZAP: raport {path} bez witryny (skan się nie odbył)")
+              alerts = [a for site in report["site"] for a in site.get("alerts", [])]
+              counts = {r: sum(1 for a in alerts if a.get("riskcode") == r) for r in "3210"}
+              print(f"{path}: wysokie {counts['3']}, średnie {counts['2']}, niskie {counts['1']}, "
+                    f"informacyjne {counts['0']}")
+              for a in alerts:
+                  if a.get("riskcode") in ("3", "2"):
+                      print(f"  [{a.get('riskdesc')}] {a.get('name')} ({a.get('count')} wystąpień)")
+              high += counts["3"]
+          if high:
+              sys.exit(f"FAIL ZAP: {high} alertów wysokich")
+          print("PASS ZAP pełny skan: 0 alertów wysokich")
+          PY
+      - name: raporty ZAP (artefakt)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-full-staging
+          path: zap/
+          retention-days: 90
