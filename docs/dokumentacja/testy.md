@@ -77,7 +77,7 @@ Bramka to zestaw automatycznych sprawdzeń zapisany w pliku `gates/G<nr>.yaml` (
 | G14b   | E14b | 30 dni testnetu bez rozbieżności, chaos, kill switch ≤ 5 s, bezpieczeństwo kluczy                                                     | E15, E14c                                            | Nie rozpoczęto                                                   |
 | G15    | E15  | ASVS L2 bez wysokich, NF pod obciążeniem, ćwiczenie DR                                                                                | E16, E14c                                            | ⏳ W toku (rozmowa 09: ASVS, SBOM, runbooki; `gates/G15.yaml`)   |
 | G14c   | E14c | 30 dni zamkniętej bety live bez incydentu krytycznego                                                                                 | Tryby 2–3 bota w E16 (wymaga też G11a)               | Nie rozpoczęto                                                   |
-| G16    | E16  | 30 dni bety, dostępność ≥ 99,5%, lista gotowości 100%                                                                                 | GA, E17                                              | Nie rozpoczęto                                                   |
+| G16    | E16  | 30 dni bety, dostępność ≥ 99,5%, lista gotowości 100%                                                                                 | GA, E17                                              | W toku (rozmowa 10, `gates/G16.yaml`)                            |
 | G18    | E18  | Odczyt zgodny z eksploratorem na 50 tokenach, ocena skalibrowana, zużycie kredytów RPC < 80%                                          | Udostępnienie skanera publicznie                     | ⏳ W toku (rozmowa 11; `gates/G18.yaml`, dowody z kluczem brak)  |
 
 **Dowody zaliczonych bramek:**

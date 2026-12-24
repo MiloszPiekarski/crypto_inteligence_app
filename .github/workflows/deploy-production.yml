@@ -1,0 +1,158 @@
+# deploy-production (E16, ADR-0015; inwentaryzacja E16-2): wdrożenie produkcji tylko ręcznie
+# i tylko po zatwierdzeniu w GitHub Environment `production`.
+#   0. produkcja musi istnieć: inwentarz Ansible infra/ansible/inventory/production.yml
+#      powstaje dopiero po decyzji właściciela z ADR-0015 i `terraform apply` (runbook
+#      docs/runbooks/produkcja.md); bez niego job kończy się błędem, zanim dotknie sekretów;
+#   1. uruchomienie tylko z gałęzi main i bez wejść: wdrażany jest commit, na którym stoi main
+#      w chwili uruchomienia (ten sam podpisany obraz, który wcześniej przeszedł staging);
+#   2. czeka na zielony `ci-ok` tego commitu, wymaga udanego deploy-staging.yml dla tego samego
+#      commitu (obraz przeszedł staging) i sprawdza podpis obrazów platform i web (cosign
+#      keyless: tylko ci.yml z main tego repozytorium), jak deploy-staging.yml;
+#   3. buduje katalog wdrożenia z plików stagingu (infra/compose/production/render.py: adresy
+#      bety, bucket kopii produkcji, etykieta środowiska; ścisłe liczby podmian);
+#   4. łączy się przez Tailscale (OIDC, tag CI produkcji, ACL tylko do węzła produkcji),
+#      kopiuje pliki, odszyfrowuje sekrety na serwerze (klucz age `production` nie opuszcza
+#      serwera) i uruchamia deploy.sh: migracje, healthchecki, test dymny, rollback;
+#   5. test dymny z internetu przez Cloudflare na adresach bety.
+# Środowisko `production` (ustawia właściciel, runbook): wymagany recenzent (właściciel),
+# tylko gałąź main, własne sekrety (PRODUCTION_SSH_KEY, TS_OAUTH_CLIENT_ID, TS_AUDIENCE).
+# Sekrety chroni ta polityka środowiska, nie kroki tego pliku: przy workflow_dispatch plik
+# pochodzi z wybranej gałęzi, więc sprawdzenie gałęzi niżej jest tylko pomocnicze (recenzja,
+# ustalenie 5; dowód ochrony: pozycja G-02 listy gotowości).
+# Przed pierwszym wdrożeniem PR z Ansible produkcji (razem z inwentarzem z kroku 0) uczy
+# goatcash-render-env czytać plik sekretów środowiska serwera (production.enc.yaml); dziś czyta
+# tylko staging.enc.yaml, więc krok 0 celowo blokuje wdrożenie do tego czasu.
+# Wdrożenie blue-green (E16-3) dochodzi w osobnym PR; do tego czasu deploy.sh jak na stagingu.
+# Statyczne wymagania: scripts/tests/test_production.py i test_workflows.py.
+name: deploy-production
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 150 # CI do 120 min (wait-for-ci.sh) + wdrożenie z rollbackiem
+    environment: production
+    permissions:
+      contents: read
+      actions: read # wait-for-ci.sh: wynik ci-ok tego commitu
+      id-token: write # Tailscale OIDC i weryfikacja w Sigstore
+    steps:
+      - name: tylko z gałęzi main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          [ "$REF" = refs/heads/main ] || { echo "produkcję wdraża się tylko z main (jest: $REF)"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: produkcja istnieje (ADR-0015 zatwierdzona, inwentarz Ansible)
+        run: |
+          if [ ! -f infra/ansible/inventory/production.yml ]; then
+            echo "Produkcji jeszcze nie ma: brak infra/ansible/inventory/production.yml."
+            echo "Najpierw decyzja właściciela z ADR-0015 i runbook docs/runbooks/produkcja.md."
+            exit 1
+          fi
+      - name: zielone CI tego commitu
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: ./scripts/ci/wait-for-ci.sh "$GITHUB_SHA"
+      - name: ten commit przeszedł wdrożenie stagingu
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          n="$(gh api "repos/$GH_REPO/actions/workflows/deploy-staging.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push&branch=main&per_page=1" --jq '.total_count')"
+          [ "${n:-0}" -gt 0 ] || { echo "brak udanego deploy-staging dla $GITHUB_SHA; najpierw staging"; exit 1; }
+          echo "deploy-staging dla $GITHUB_SHA: OK"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - name: podpis obrazów platform i web (cosign keyless, ci.yml z main)
+        run: |
+          for service in platform web; do
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/goatcash-${service}:sha-${GITHUB_SHA}"
+            cosign verify "$image" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main" \
+              > /dev/null
+            echo "podpis OK: $image"
+          done
+      - name: katalog wdrożenia produkcji (render z plików stagingu)
+        run: python3 infra/compose/production/render.py infra/compose/staging "$RUNNER_TEMP/compose"
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci-production
+          use-cache: "false"
+          ping: goatcash-production
+      - name: klucz SSH wdrożeń produkcji
+        env:
+          SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # Host w sieci Tailscale (tożsamość węzła potwierdza Tailscale); świeży runner,
+          # więc pierwszy klucz hosta jest przyjmowany (accept-new).
+          printf 'Host goatcash-production\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n' > ~/.ssh/config
+      - name: pliki wdrożenia (Compose, sekrety SOPS produkcji, certyfikat Origin CA)
+        run: |
+          rsync -rlt --delete --exclude env/ --exclude .image-tag --exclude .env \
+            --exclude production.enc.yaml "$RUNNER_TEMP/compose/" goatcash-production:/srv/goatcash/compose/
+          rsync -t infra/secrets/production.enc.yaml goatcash-production:/srv/goatcash/compose/production.enc.yaml
+          rsync -t infra/tls/origin-production.pem goatcash-production:/srv/goatcash/tls/origin.pem
+      - name: wdrożenie (migracje, test dymny, automatyczny rollback)
+        run: |
+          # Tag przez stdin: polecenie zdalne jest stałe (bez rozwijania zmiennych runnera).
+          printf 'sha-%s\n' "$GITHUB_SHA" | ssh goatcash-production \
+            'read -r tag && sudo -n /usr/local/bin/goatcash-render-env && /srv/goatcash/compose/deploy.sh "$tag"'
+      - name: test dymny z internetu (Cloudflare → Caddy → api, panel)
+        run: |
+          # Adresy z tego samego pliku i według tej samej zasady co deploy.sh (ostatnia wartość,
+          # jednopoziomowa nazwa w goatcash.app; recenzja, ustalenie 9).
+          host() {
+            local v
+            v="$(sed -n "s/^$1=//p" "$RUNNER_TEMP/compose/deploy-hosts.env" | tail -n 1)"
+            [[ "$v" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.goatcash\.app$ ]] || { echo "deploy-hosts.env: zła wartość $1" >&2; return 1; }
+            printf '%s' "$v"
+          }
+          api="$(host API_HOST)"
+          web="$(host WEB_HOST)"
+          ok_api=""; ok_web=""
+          for i in $(seq 1 20); do
+            # Treść najpierw do zmiennej (pipefail i SIGPIPE przy grep -q, jak w deploy.sh).
+            if [ -z "$ok_api" ]; then
+              body="$(curl -fsS --max-time 10 "https://$api/v1/health" 2>/dev/null || true)"
+              if grep -q '"status":"ok"' <<<"$body"; then ok_api=1; echo "API z internetu: OK (próba $i)"; fi
+            fi
+            if [ -z "$ok_web" ]; then
+              body="$(curl -fsS --max-time 15 "https://$web/" 2>/dev/null || true)"
+              if grep -q 'To nie jest porada inwestycyjna' <<<"$body"; then ok_web=1; echo "panel z internetu: OK (próba $i)"; fi
+            fi
+            [ -n "$ok_api" ] && [ -n "$ok_web" ] && break
+            sleep 6
+          done
+          if [ -z "$ok_api" ] || [ -z "$ok_web" ]; then
+            echo "test dymny z internetu: BŁĄD (api: ${ok_api:-nie}, panel: ${ok_web:-nie})"; exit 1
+          fi
+          # D2 jak na stagingu: Cloudflare nie może doklejać obcego skryptu do HTML panelu
+          # (przeglądarkowe nagłówki; recenzja, ustalenie 10).
+          html="$(curl -fsS --max-time 15 "https://$web/" \
+            -H 'Accept: text/html,application/xhtml+xml' \
+            -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36')"
+          grep -q 'To nie jest porada inwestycyjna' <<<"$html"
+          if grep -q 'cloudflareinsights' <<<"$html"; then
+            echo "HTML panelu zawiera skrypt Cloudflare: BŁĄD"; exit 1
+          fi
+          echo "HTML panelu bez obcego skryptu: OK"
