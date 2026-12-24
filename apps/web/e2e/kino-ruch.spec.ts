@@ -167,6 +167,7 @@ test("przejście do Trafności modeli przy wolnym API: nic z nowej strony, póki
     requestAnimationFrame(krok);
   });
   await scenariusz("wolno");
+  await nagrywajEtapy(page);
   await naglowekKina(page).getByRole("link", { name: "Trafność modeli" }).click();
   // znak trzyma się w czasie czekania na wolne API, potem strona (zakładka bez `loading.tsx`
   // od E12-10: czeka sama scena; szkielet, gdyby był, nadal liczy się jako kolizja)
@@ -178,6 +179,7 @@ test("przejście do Trafności modeli przy wolnym API: nic z nowej strony, póki
   await page.waitForTimeout(1_500);
   await scenariusz("dane");
   await naMiejscu(page, /\/metody$/, "Trafność modeli");
+  expect((await czasLotu(page)).etapy).toContain("czekanie");
   const wynik = await page.evaluate(() => {
     const o = window as unknown as { __kolizje: string[]; __znak: number; __napis: number };
     return { kolizje: o.__kolizje, znak: o.__znak, napis: o.__napis };

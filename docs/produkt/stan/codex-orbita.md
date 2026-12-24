@@ -77,3 +77,8 @@ Wspólne rysunki SVG i paski w `components/kino/Wskazniki.tsx` korzystają z dan
 - W mobilnej symulacji Lighthouse dla Laboratorium pomiary wydajności przed odroczeniem inicjalizacji WebGL wyniosły 69, 74 i 76/100. W próbie z odroczonym uruchomieniem na procesorze Laboratorium osiągnęło 94, a Trafność modeli 82/100. Próg CI wynosi 90. Dostępność, dobre praktyki i SEO uzyskały po 100/100. Bieżące kontrole są przy [PR #494](https://github.com/MiloszPiekarski/crypto_inteligence_app/pull/494/checks).
 - Testy `e2e/orbita.spec.ts` obejmują reakcję kursora, geometrię kadru i układ podsumowania rynku na komputerze. Wariant bez akceleracji i ręczne włączenie przy ograniczeniu ruchu sprawdza `e2e/kino-bez-webgl.spec.ts`. Test Z1 porównuje tekst każdej z trzech kart z danymi tabeli. Dotyk i ograniczenie ruchu sprawdza `e2e/kino-telefon.spec.ts`.
 - Do odtworzenia testów służą pliki `e2e/biuro.spec.ts`, `e2e/kino-telefon.spec.ts` i `e2e/wizualne.spec.ts`. Wzorce Chromium są przeznaczone dla Linuksa.
+
+### Poprawka po integracji #501
+
+- W Laboratorium przy przewijaniu do przycisku uruchamiającego test przeglądarka zostawia dodatkowe miejsce nad przyciskiem. Na Linuksie stały pasek nawigacji potrafił zakryć większość pola „EMA szybka” po pojawieniu się wyniku. Kontrola axe nadal obejmuje pole i oba stany błędów.
+- W teście przejścia zastosowano warunek z #502. Gdy odpowiedź dotrze podczas odlotu, przylot zaczyna się w tej samej klatce. Scenariusz z wolnym API dodatkowo wymaga osobnej klatki oczekiwania. Limit czasu animacji pozostaje bez zmian.
