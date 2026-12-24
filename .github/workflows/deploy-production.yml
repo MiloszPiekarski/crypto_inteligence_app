@@ -1,7 +1,7 @@
-# deploy-production (E16, ADR-0014; inwentaryzacja E16-2): wdrożenie produkcji tylko ręcznie
+# deploy-production (E16, ADR-0015; inwentaryzacja E16-2): wdrożenie produkcji tylko ręcznie
 # i tylko po zatwierdzeniu w GitHub Environment `production`.
 #   0. produkcja musi istnieć: inwentarz Ansible infra/ansible/inventory/production.yml
-#      powstaje dopiero po decyzji właściciela z ADR-0014 i `terraform apply` (runbook
+#      powstaje dopiero po decyzji właściciela z ADR-0015 i `terraform apply` (runbook
 #      docs/runbooks/produkcja.md); bez niego job kończy się błędem, zanim dotknie sekretów;
 #   1. uruchomienie tylko z gałęzi main i bez wejść: wdrażany jest commit, na którym stoi main
 #      w chwili uruchomienia (ten sam podpisany obraz, który wcześniej przeszedł staging);
@@ -54,11 +54,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: produkcja istnieje (ADR-0014 zatwierdzona, inwentarz Ansible)
+      - name: produkcja istnieje (ADR-0015 zatwierdzona, inwentarz Ansible)
         run: |
           if [ ! -f infra/ansible/inventory/production.yml ]; then
             echo "Produkcji jeszcze nie ma: brak infra/ansible/inventory/production.yml."
-            echo "Najpierw decyzja właściciela z ADR-0014 i runbook docs/runbooks/produkcja.md."
+            echo "Najpierw decyzja właściciela z ADR-0015 i runbook docs/runbooks/produkcja.md."
             exit 1
           fi
       - name: zielone CI tego commitu

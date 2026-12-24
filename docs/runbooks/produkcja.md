@@ -1,13 +1,13 @@
-# Runbook: uruchomienie produkcji (E16, ADR-0014)
+# Runbook: uruchomienie produkcji (E16, ADR-0015)
 
-Kroki właściciela po decyzji z ADR-0014. Asystent nie zakłada kont, nie uruchamia
+Kroki właściciela po decyzji z ADR-0015. Asystent nie zakłada kont, nie uruchamia
 `terraform apply` ani zmian DNS i nie widzi kluczy (`CLAUDE.md`, twarde stopy). Przy każdym
 kroku: oczekiwany wynik i STOP (wklej wynik asystentowi; komendy nie wypisują sekretów).
 
 ## 0. Decyzja (twardy stop kosztowy)
 
-Właściciel pisze w rozmowie 10: wariant (A1, A2 albo B z ADR-0014) i zgodę na kwotę
-miesięczną. Asystent zapisuje decyzję w ADR-0014 (status „przyjęta”) i dopiero wtedy dodaje
+Właściciel pisze w rozmowie 10: wariant (A1, A2 albo B z ADR-0015) i zgodę na kwotę
+miesięczną. Asystent zapisuje decyzję w ADR-0015 (status „przyjęta”) i dopiero wtedy dodaje
 moduł Terraform `production` dla tego wariantu (powstanie w `infra/terraform/`), rekordy DNS bety i bucket R2
 (PR z niezależnym recenzentem: sekrety i dostęp).
 
@@ -49,7 +49,7 @@ cd ~/Documents/Millosz/crypto_app/infra/terraform/production  # katalog z PR po 
 terraform init && terraform plan -out=prod.plan
 ```
 
-STOP: wklej podsumowanie `Plan: N to add, 0 to change, 0 to destroy` (ADR-0014 przewiduje
+STOP: wklej podsumowanie `Plan: N to add, 0 to change, 0 to destroy` (ADR-0015 przewiduje
 ok. 8 do dodania dla wariantu B). Dopiero po sprawdzeniu przez asystenta: `terraform apply
 prod.plan`, potem Cloudflare (`infra/terraform/cloudflare`: rekordy bety, certyfikat Origin
 CA produkcji) tak samo przez `plan`.

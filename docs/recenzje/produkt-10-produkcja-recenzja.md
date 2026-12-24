@@ -7,7 +7,7 @@
   `scripts/check_readiness.py`
 - **Zakres:** `deploy-production.yml`, `infra/compose/production/render.py`,
   `deploy-hosts.env`, zmiana `infra/compose/staging/deploy.sh`, `gates/G16.yaml`, lista
-  gotowości, testy, ADR-0014, runbook
+  gotowości, testy, ADR-0015, runbook
 - **Wynik:** 0 wysokich, 4 średnie, 6 niskich, 2 uwagi; „po poprawkach 1–4 można scalić”
 
 | Nr  | Waga    | Ustalenie                                                                                              | Rozstrzygnięcie                                                                                                                                                                                                   |

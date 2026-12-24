@@ -32,7 +32,7 @@ TAG="${1:?Użycie: deploy.sh sha-<commit>}"
 case "$TAG" in sha-[0-9a-f]*) ;; *) echo "Niepoprawny tag obrazu: $TAG"; exit 2 ;; esac
 PREV="$(cat .image-tag 2>/dev/null || true)"
 PORT="${GOATCASH_HTTPS_PORT:-443}"
-# Adresy testu dymnego (E16, ADR-0014): z deploy-hosts.env obok tego skryptu. Staging ma
+# Adresy testu dymnego (E16, ADR-0015): z deploy-hosts.env obok tego skryptu. Staging ma
 # api.goatcash.app i app.goatcash.app; produkcja dostaje własny plik z nakładki
 # (infra/compose/production/render.py). Odczyt bez wykonywania pliku; tylko jednopoziomowe
 # nazwy w goatcash.app (inaczej --resolve i Host w teście dymnym trafiłyby gdzie indziej).

@@ -1,4 +1,4 @@
-"""Produkcja (E16, ADR-0014): nakładka na pliki stagingu i ręczne wdrożenie z zatwierdzeniem.
+"""Produkcja (E16, ADR-0015): nakładka na pliki stagingu i ręczne wdrożenie z zatwierdzeniem.
 
 Sprawdza bez sieci i bez sekretów:
 - render.py buduje katalog produkcji z `infra/compose/staging/` tylko ścisłymi podmianami,

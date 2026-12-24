@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""render.py STAGING_DIR OUT_DIR: katalog wdrożenia produkcji z plików stagingu (E16, ADR-0014).
+"""render.py STAGING_DIR OUT_DIR: katalog wdrożenia produkcji z plików stagingu (E16, ADR-0015).
 
-Produkcja to ten sam stos co staging (ADR-0014, decyzja wspólna 5): zamiast kopii plików,
+Produkcja to ten sam stos co staging (ADR-0015, decyzja wspólna 5): zamiast kopii plików,
 które z czasem by się rozjechały, wdrożenie produkcji bierze `infra/compose/staging/`
 i podmienia w nim tylko to, co się różni. Każda podmiana ma ścisłą liczbę wystąpień: gdy
 staging zmieni dany wiersz (np. nowy adres w Caddyfile), skrypt kończy się błędem, zamiast
@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# Adresy bety (ADR-0014, decyzja wspólna 1); te same wartości są w deploy-hosts.env.
+# Adresy bety (ADR-0015, decyzja wspólna 1); te same wartości są w deploy-hosts.env.
 WEB_HOST = "beta.goatcash.app"
 API_HOST = "beta-api.goatcash.app"
 

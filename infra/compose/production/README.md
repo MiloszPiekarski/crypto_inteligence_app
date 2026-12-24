@@ -1,4 +1,4 @@
-# Produkcja: nakładka na pliki stagingu (E16, ADR-0014)
+# Produkcja: nakładka na pliki stagingu (E16, ADR-0015)
 
 Produkcja to ten sam stos co staging (`infra/compose/staging/`). Ten katalog zawiera tylko to,
 co się różni, a katalog wdrożenia powstaje na runnerze `deploy-production.yml`:

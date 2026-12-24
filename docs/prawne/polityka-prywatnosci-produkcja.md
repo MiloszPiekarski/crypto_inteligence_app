@@ -8,7 +8,7 @@ stronie robi rozmowa interfejsu albo ta rozmowa w uzgodnieniu, według
 1. **Administrator danych i kontakt:** dane z regulaminu (§1 ust. 2) zamiast „autor projektu”
    i zgłoszenia w repozytorium; zgłoszenie publiczne nie nadaje się do wniosków RODO
    z danymi osobowymi. [DO UZUPEŁNIENIA przez właściciela]
-2. **Dostawca serwera produkcji:** według ADR-0014 (rekomendacja: Hetzner, Niemcy albo
+2. **Dostawca serwera produkcji:** według ADR-0015 (rekomendacja: Hetzner, Niemcy albo
    Finlandia, UE) obok Oracle (staging). [po decyzji o hostingu]
 3. **Nowi odbiorcy, jeśli zostaną włączeni:** Better Stack (strona statusu, monitoring
    dostępności, bez danych użytkowników), Sentry (raporty błędów: adres IP i opis przeglądarki

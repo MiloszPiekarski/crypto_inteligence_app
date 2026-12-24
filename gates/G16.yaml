@@ -1,4 +1,4 @@
-# Bramka G16 (E16, produkcja i publiczny start; ADR-0014). Kryteria: docs/dokumentacja/testy.md,
+# Bramka G16 (E16, produkcja i publiczny start; ADR-0015). Kryteria: docs/dokumentacja/testy.md,
 # sekcja 3 (wiersz G16) i tabela „Testy” karty E16 w roadmapie. Uruchomienie: make gate G=16.
 #
 # Część w CI: konfiguracja produkcji bez sieci i sekretów (nakładka na staging, deploy.sh,
@@ -28,7 +28,7 @@ checks:
     run: make -s production-readiness-check
 reports:
   - docs/gates/G16.md
-  - docs/adr/0014-hosting-produkcji.md
+  - docs/adr/0015-hosting-produkcji.md
 evidence:
   # Przebieg workflow na main (ten plik, zdarzenie workflow_dispatch, sukces przebiegu i joba,
   # commit nie starszy niż commit części `ci` dowodu); job bez continue-on-error i bez wejść

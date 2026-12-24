@@ -1,4 +1,4 @@
-# ADR-0014: Hosting produkcji (E16): wariant A albo B, adresy i oddzielenie od stagingu
+# ADR-0015: Hosting produkcji (E16): wariant A albo B, adresy i oddzielenie od stagingu
 
 - **Status:** proponowana (czeka na decyzję właściciela z kwotą: twardy stop kosztowy,
   `CLAUDE.md`, „Tryb ścieżki produktu”, pkt 6; reguła przyspieszenia z 20.12.2026 nie jest

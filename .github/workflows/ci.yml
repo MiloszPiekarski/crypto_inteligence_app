@@ -502,7 +502,7 @@ jobs:
           # 4: rozmowa 03 ścieżki produktu (pełna bramka E4; czerwona do uniwersum 150 par
           # na 4 giełdach i raportu 72 h ze stagingu, docs/produkt/stan/03.md)
           - "4"
-          # 16: rozmowa 10 ścieżki produktu (E16, docs/produkt/stan/10.md, ADR-0014); lista
+          # 16: rozmowa 10 ścieżki produktu (E16, docs/produkt/stan/10.md, ADR-0015); lista
           # gotowości i 30 dni bety (gates/G16.yaml, blok evidence)
           - "16"
     steps:

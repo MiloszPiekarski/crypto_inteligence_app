@@ -1,7 +1,7 @@
 # Lista gotowości produkcji i publicznego startu (E16, bramka G16)
 
 Źródło: roadmapa, karta E16 (zakres prac 1–9, tabela „Testy”, bramka G16); inwentaryzacja
-E16-1…E16-10, E0-2; ADR-0014. Bramka G16 wymaga **100% pozycji odhaczonych** (`make
+E16-1…E16-10, E0-2; ADR-0015. Bramka G16 wymaga **100% pozycji odhaczonych** (`make
 production-readiness-check`, `scripts/check_readiness.py`): pozycja `- [x]` musi mieć
 dowód: ścieżkę w repozytorium w odwrotnych apostrofach (istniejący plik) albo adres przebiegu lub PR tego
 repozytorium; pozycje G-22…G-24 wskazują raport `docs/gates/G16/beta.json` z progami
@@ -14,9 +14,9 @@ Stan: 20.12.2026, start rozmowy 10. Wszystkie pozycje otwarte.
 
 ## Decyzje i środowisko
 
-- [ ] **G-01** ADR-0014 zatwierdzony przez właściciela (wariant hostingu i kwota miesięczna). dowód:
+- [ ] **G-01** ADR-0015 zatwierdzony przez właściciela (wariant hostingu i kwota miesięczna). dowód:
 - [ ] **G-02** środowisko `production`: zasoby z `terraform apply` (właściciel), osobna baza, osobne sekrety (`production.enc.yaml`, klucz age), GitHub Environment `production` z wymaganym recenzentem, tylko gałęzią `main` i `can_admins_bypass: false` (wynik `gh api …/environments/production` w raporcie; ta polityka, nie kroki workflow, chroni sekrety). dowód:
-- [ ] **G-03** zmiany aplikacji dla produkcji (ADR-0014, „Konsekwencje”): adres panelu w CORS API z konfiguracji, `noindex` zależny od środowiska w panelu (`apps/web/app/layout.tsx`) i w Caddy (`X-Robots-Tag` dziedziczony ze stagingu przez `render.py`; zdjęty przy GA, warunek G-18). dowód:
+- [ ] **G-03** zmiany aplikacji dla produkcji (ADR-0015, „Konsekwencje”): adres panelu w CORS API z konfiguracji, `noindex` zależny od środowiska w panelu (`apps/web/app/layout.tsx`) i w Caddy (`X-Robots-Tag` dziedziczony ze stagingu przez `render.py`; zdjęty przy GA, warunek G-18). dowód:
 - [ ] **G-04** bot w produkcji wyłącznie papierowo albo na testnecie (twardy stop, `CLAUDE.md`), bez executora do decyzji właściciela. dowód:
 
 ## Wdrożenie, kopie, testy dymne
