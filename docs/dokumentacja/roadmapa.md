@@ -1709,7 +1709,7 @@ Użytkownik → API (walidacja DSL, limity) → kolejka → worker: dane z Times
 
 ## E11a. Pętla samouczenia: filtr decyzji, dobór strategii, strojenie
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku: rozmowa 06 ścieżki produktu od 21.12.2026 (moduł `learning`: etykiety trzech barier, bandyta, strojenie ±20%, rejestr polityk z automatycznym powrotem, strażnik granic, bramka filtra decyzji; `gates/G11a.yaml` w `gate-next`; decyzje w `docs/produkt/stan/06.md`); meta-model (L4) i mistrz/pretendent: kroki M3 i M6 Mózgu AI; G11a niezaliczona (konto logowania procesu uczenia po tygodniu pomiaru G20a)
 
 Etap kończy się, gdy system sam uczy się z wyników transakcji z backtestów i paper tradingu, które sygnały realizować, którą strategię wybrać w danym reżimie i jak stroić parametry. Każda zmiana jest wersjonowana, testowana w trybie cienia i odwracalna, a limity ryzyka pozostają poza zasięgiem uczenia (zakładka Fundamenty, sekcja 1a).
 
