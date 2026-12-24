@@ -39,5 +39,9 @@ export function Tabela(props: ComponentPropsWithoutRef<"table">) {
       media.removeEventListener("change", uloz);
     };
   }, []);
-  return <table ref={ref} {...props} />;
+  // `data-pion` już w HTML z serwera: style układu pionowego działają tylko na wąskim ekranie
+  // (app/atlas.css, @media max-width 860 px), a bez nich szeroka tabela poszerzała stronę na
+  // telefonie do czasu hydratacji i przesuwała cały układ (CLS 0,29 Przeglądu rynku, E12-10).
+  // Skrypt wyżej zdejmuje znacznik na szerokim ekranie i dopisuje etykiety kolumn.
+  return <table ref={ref} data-pion="" {...props} />;
 }
