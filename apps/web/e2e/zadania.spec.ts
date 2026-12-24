@@ -27,9 +27,13 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   expect(spadajace).toBeGreaterThan(10);
   expect(wysokie).toBeGreaterThanOrEqual(5);
   expect(podwyzszone).toBeGreaterThan(0);
-  await expect(page.getByTestId("zdanie-odpowiedz")).toHaveText(
-    `W ostatnich 24 h większość par spada: ${spadajace} z 20. Wysokie ryzyko mają ${wysokie} par. Stan rynku BTC: wysoka zmienność.`,
-  );
+  const karty = page.getByTestId("zdanie-odpowiedz").locator(".wynik-karta");
+  await expect(karty.locator("strong")).toHaveText(["Kierunek · 24 h", "Ryzyko", "Bitcoin"]);
+  await expect(karty.locator(":scope > div")).toHaveText([
+    `W ostatnich 24 h większość par spada: ${spadajace} z 20.`,
+    `Wysokie ryzyko mają ${wysokie} par.`,
+    "Stan rynku BTC: wysoka zmienność.",
+  ]);
   await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
   // kolumna werdyktu (ADR-0010 „Zmiany” 09.12.2026): znak i słowo, szansa w nawiasie
   await expect(page.getByRole("columnheader", { name: /Kierunek 24 h/ })).toBeVisible();

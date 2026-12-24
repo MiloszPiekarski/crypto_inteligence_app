@@ -338,7 +338,7 @@ def test_email_request_has_idempotency_key_and_unsubscribe() -> None:
         "GoatCash <alerty@goatcash.app>",
         opener=rec,
         unsubscribe_url=lambda ch: (
-            f"https://app.goatcash.app/v1/alerts/unsubscribe?c={ch.channel_id}"
+            f"https://api.goatcash.app/v1/alerts/unsubscribe?token=t{ch.channel_id}"
         ),
     )
     send(Channel(7, "u", "email", "ja@example.com"), MSG, "delivery:15")
@@ -350,7 +350,14 @@ def test_email_request_has_idempotency_key_and_unsubscribe() -> None:
     body = json.loads(req.data)
     assert body["to"] == ["ja@example.com"]
     assert body["subject"] == MSG.title
-    assert body["text"].endswith("To nie jest porada inwestycyjna.")
+    assert "To nie jest porada inwestycyjna." in body["text"]
+    # widoczny link do strony panelu (U5) obok nagłówka one-click do API
+    assert body["text"].endswith("e-mail: https://app.goatcash.app/alerty?wypisz=t7")
+    no_token = email_sender(
+        RESEND_KEY, "a@b", opener=rec, unsubscribe_url=lambda ch: "https://x/bez-tokenu"
+    )
+    no_token(Channel(7, "u", "email", "ja@example.com"), MSG, "k")  # bez wyjątku, bez linku
+    assert json.loads(rec.requests[-1].data)["text"] == MSG.body
     assert body["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
     for code, kind in (
         (409, TransientError),
@@ -370,6 +377,39 @@ def _vapid_pem() -> str:
     return key.private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     ).decode()
+
+
+def test_vapid_key_in_one_line_base64_der_equals_pem() -> None:
+    """Staging: goatcash-render-env odrzuca wartości wielolinijkowe, więc klucz VAPID w SOPS jest
+    jedną linią base64 DER (PKCS#8 albo SEC1); daje ten sam klucz publiczny i podpis co PEM."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+    for fmt in (serialization.PrivateFormat.PKCS8, serialization.PrivateFormat.TraditionalOpenSSL):
+        der = key.private_bytes(serialization.Encoding.DER, fmt, serialization.NoEncryption())
+        line = base64.b64encode(der).decode()
+        assert "\n" not in line
+        assert vapid_public_key(line) == vapid_public_key(pem)
+        assert vapid_public_key(f"  {line}\n") == vapid_public_key(pem)
+    env = {
+        "GOATCASH_VAPID_PRIVATE_KEY": base64.b64encode(
+            key.private_bytes(
+                serialization.Encoding.DER,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+        ).decode()
+    }
+    assert "web_push" in senders_from_env(env)
+    # nagłówek składany z części: to celowo zepsuty PEM, nie klucz (hook detect-private-key)
+    label = "PRIVATE " + "KEY"
+    bad_pem = f"-----BEGIN {label}-----\nQUJD\n-----END {label}-----\n"
+    for bad in ("nie-klucz", "QUJD", base64.b64encode(b"x" * 40).decode(), bad_pem):
+        with pytest.raises(ValueError, match="klucz VAPID"):
+            vapid_public_key(bad)
+        # zły klucz w środowisku nie zatrzymuje workera: kanał push po prostu nie ma nadawcy
+        assert "web_push" not in senders_from_env({"GOATCASH_VAPID_PRIVATE_KEY": bad})
 
 
 def test_web_push_vapid_jwt_verifies_with_public_key_and_has_no_payload() -> None:

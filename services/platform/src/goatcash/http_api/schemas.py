@@ -745,10 +745,19 @@ class SavedStrategyList(Model):
 
 
 class ChatQuestion(Model):
-    """Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane)."""
+    """Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane,
+    poprzednie tury wraca klient w podpisanym tokenie `context`)."""
 
     question: str = Field(
         min_length=1, max_length=500, pattern=r"\S", description="pytanie po polsku"
+    )
+    context: str | None = Field(
+        default=None,
+        max_length=1900,
+        pattern=r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$",
+        description="token pamięci rozmowy z pola `context` poprzedniej odpowiedzi (pytania "
+        "uzupełniające, np. „a Ethereum?”); bez niego pytanie jest pierwszym w rozmowie. "
+        "Podpisany przez serwer, ważny 30 min, tylko dla tego konta; serwer go nie zapisuje",
     )
 
 
@@ -787,6 +796,11 @@ class ChatAnswer(Model):
     steps: list[ChatStep] = Field(description="wywołane narzędzia, w kolejności")
     note: str = Field(description="skąd pochodzi tekst i jak jest sprawdzany")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+    context: str | None = Field(
+        default=None,
+        description="token pamięci rozmowy do odesłania z następnym pytaniem (ostatnie 3 tury, "
+        "ważny 30 min); null: pamięć rozmów wyłączona",
+    )
 
 
 class StrategySentence(Model):
@@ -818,6 +832,13 @@ class StrategyDraftAnswer(Model):
         description="pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee"
     )
     invalid_fields: list[str] = Field(description="pola poza zakresem (status invalid)")
+    period_skipped: str | None = Field(
+        default=None,
+        description="okres ze zdania spoza listy obsługiwanych okresów testu, np. „50 dni”, "
+        "gdy podgląd liczy okres domyślny (tylko przy status ready). Obsługiwane okresy: 1, 3 "
+        "i 6 miesięcy oraz 1, 2 i 3 lata (kody generatora: 1m, 3m, 6m, 1y, 2y, 3y); null: zdanie "
+        "nie podaje okresu spoza listy",
+    )
     note: str = Field(description="skąd pochodzi konfiguracja i jak jest sprawdzana")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 

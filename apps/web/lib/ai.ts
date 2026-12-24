@@ -19,6 +19,23 @@ const lista = (x: unknown, czy: (e: unknown) => boolean): boolean =>
 
 const ID_WYMIANY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** Kształt tokenu pamięci rozmowy z kontraktu `ChatQuestion.context` (base64url.mac,
+ * najwyżej 1900 znaków). Token z przeglądarki o innym kształcie nie trafia do API. */
+const KONTEKST = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/;
+export const MAKS_KONTEKSTU = 1900;
+export function kontekstPoprawny(k: unknown): k is string {
+  return typeof k === "string" && k.length <= MAKS_KONTEKSTU && KONTEKST.test(k);
+}
+
+/** Okresy testu, które obsługuje generator strategii (opis pola `period_skipped`
+ * w `StrategyDraftAnswer`; kontrakt nie ma na nie enumu, zgodność pilnuje `lib/ai.test.ts`). */
+export const OKRESY_GENERATORA = "1, 3 i 6 miesięcy oraz 1, 2 i 3 lata";
+
+/** Zdanie pod podglądem szkicu, gdy opis podał okres spoza listy (rozmowa 05, #496). */
+export function opisOkresuPominietego(okres: string): string {
+  return `Okres „${okres}” jest spoza listy obsługiwanych (${OKRESY_GENERATORA}); test liczy okres domyślny.`;
+}
+
 export function wymianaPoprawna(w: unknown): boolean {
   if (!obiekt(w) || !tekst(w.pytanie, MAKS_PYTANIA) || !obiekt(w.odpowiedz) || !obiekt(w.adresy)) {
     return false;

@@ -12,12 +12,20 @@ import pytest
 
 from goatcash.brain.api import (
     EnsembleConfig,
+    FamilyEpisodes,
     ScanParams,
     StudyConfig,
+    bootstrap_block,
+    chosen_periods,
     difference_lower_bound,
+    evaluate_episodes,
+    family_episodes,
+    pool_episodes,
     regime_labels,
     study_family,
+    variance_ratio,
 )
+from goatcash.features.api import MINUTE_FEATURES
 
 M = 60_000
 T0 = 1_704_067_200_000
@@ -138,3 +146,117 @@ def test_study_applies_cost_floor_and_reports_rejected() -> None:
     assert out["candidates_raw"] > 0
     assert out["candidates"] == 0
     assert out["status"] == "brak epizodów"
+
+
+def test_pooled_single_pair_equals_study_family() -> None:
+    """Rozdzielenie na epizody i ocenę nie zmienia wyniku pary (M59)."""
+    df = candles(80, 1)
+    cfg = StudyConfig(
+        family="mean_reversion",
+        t_calib=T0 + 40 * 1440 * M,
+        t_proof=T0 + 60 * 1440 * M,
+        embargo_ms=12 * 3_600_000,
+        ensemble=EnsembleConfig(n_models=5, rounds=40, min_data_in_leaf=20),
+    )
+    ep = family_episodes(df, cfg)
+    assert evaluate_episodes(pool_episodes([ep]), cfg) == study_family(df, cfg)
+
+
+def _ep(decided: list[int], y: list[float], raw: int) -> FamilyEpisodes:
+    d = np.array(decided, dtype=np.int64)
+    return FamilyEpisodes(
+        np.array([[float(v)] for v in y]), np.array(y), d, d + 65_000, raw, len(y)
+    )
+
+
+def test_pool_episodes_orders_by_decision_time_and_sums_counts() -> None:
+    a = _ep([10, 30, 50], [1.0, 3.0, 5.0], 7)
+    b = _ep([20, 30, 40], [2.0, 3.5, 4.0], 5)
+    pooled = pool_episodes([a, b])
+    assert pooled.decided.tolist() == [10, 20, 30, 30, 40, 50]
+    assert pooled.y.tolist() == [1.0, 2.0, 3.0, 3.5, 4.0, 5.0]  # remis: kolejność par
+    assert pooled.x[:, 0].tolist() == pooled.y.tolist()  # cechy idą z wynikiem
+    assert pooled.known.tolist() == [t + 65_000 for t in pooled.decided.tolist()]
+    assert (pooled.candidates_raw, pooled.candidates, pooled.pairs) == (12, 6, 2)
+    with pytest.raises(ValueError, match="brak par"):
+        pool_episodes([])
+
+
+def test_bootstrap_block_is_episodes_per_21_days() -> None:
+    """Zasada 12: blok = epizody z 21 dni okna; liczba bloków n / blok = dni / 21."""
+    for n in (1, 37, 256, 23_169):
+        for days in (30.0, 182.0, 500.0):
+            block = bootstrap_block(n, days)
+            assert block >= 1.0
+            if n * 21 / days >= 1.0:
+                assert math.isclose(n / block, days / 21)
+    assert bootstrap_block(5, 0.0) == 5 * 21  # okno krótsze niż dzień liczone jako 1 dzień
+
+
+def test_ml_subset_spread_over_time_can_be_tested() -> None:
+    """M62: rzadki, ale rozłożony w czasie podzbiór „z ML” (ok. 3% epizodów) jest liczony
+    z prób pełnej serii (bloki w czasie kalendarza) i z prawdziwą przewagą zostaje odrzucony;
+    dawniej podzbiór dostawał blok całości liczony w swoich epizodach i zawsze p = 1. Trening
+    ≥ 10 okresów 126 dni, żeby zależność w czasie dała się zmierzyć (M63)."""
+    rng = np.random.default_rng(7)
+    days, per_day = 1_900, 20
+    n = days * per_day
+    decided = np.sort(rng.integers(0, days * 1440, size=n)).astype(np.int64) * M + T0
+    archival = [f for f in MINUTE_FEATURES if f.origin == "archival"]
+    x = rng.normal(size=(n, len(archival)))
+    signal = x[:, 0] > 1.9
+    y = np.where(signal, 1.0, -0.2) + rng.normal(scale=0.3, size=n)
+    ep = FamilyEpisodes(x, y, decided, decided + 65_000, n, n)
+    cfg = StudyConfig(
+        family="breakout",
+        t_calib=T0 + 1_300 * 1440 * M,
+        t_proof=T0 + 1_450 * 1440 * M,
+        embargo_ms=12 * 3_600_000,
+        ensemble=EnsembleConfig(n_models=20, rounds=40, min_data_in_leaf=20),
+    )
+    out = evaluate_episodes(ep, cfg)
+    assert out["status"] == "ok"
+    assert out["dependence"]["df"] >= 9
+    subsets = {s["stat"]["key"]: s for s in out["subsets"]}
+    ml = subsets["z ML"]
+    assert ml["stat"]["df"] == out["dependence"]["df"]
+    assert ml["stat"]["n"] >= 200
+    assert out["ml_periods"] >= 20
+    assert ml["stat"]["enough"]
+    assert ml["decision"]["p"] < 1e-6
+    assert ml["decision"]["rejected"]
+    assert ml["decision"]["lower_r"] > 0.5
+
+
+def test_chosen_periods_counts_distinct_21_day_periods() -> None:
+    day = 86_400_000
+    decided = np.array([0, 1, 20, 21, 22, 41, 42, 100], dtype=np.int64) * day + T0
+    chosen = np.array([True, True, True, True, False, False, True, False])
+    # okresy od pierwszej decyzji: [0, 21) → 0, 1, 20; [21, 42) → 21; [42, 63) → 42
+    assert chosen_periods(decided, chosen) == 3
+    assert chosen_periods(decided, np.zeros(8, dtype=bool)) == 0
+    assert chosen_periods(decided[:0], chosen[:0]) == 0
+
+
+def test_variance_ratio_matches_hand_example_and_detects_regime() -> None:
+    day = 86_400_000
+    # dwa okresy 21 dni: [1, 3] i [2, 2, 5]; m = 13/5 = 2,6
+    decided = np.array([0, 5, 21, 30, 40], dtype=np.int64) * day + T0
+    y = np.array([1.0, 3.0, 2.0, 2.0, 5.0])
+    num = (4.0 - 2.6 * 2) ** 2 + (9.0 - 2.6 * 3) ** 2
+    den = float(((y - 2.6) ** 2).sum())
+    assert variance_ratio(decided[:5], y, 21) is None  # < 10 okresów: brak oceny
+    many = np.concatenate([decided + k * 42 * day for k in range(5)])
+    ys = np.tile(y, 5)
+    assert variance_ratio(many, ys, 21) == pytest.approx(5 * num / (5 * den), rel=1e-12)
+    rng = np.random.default_rng(1)
+    days = np.sort(rng.integers(0, 600, size=20_000)).astype(np.int64)
+    iid = rng.normal(size=days.size)
+    vr_iid = variance_ratio(days * day + T0, iid, 21)
+    assert vr_iid is not None
+    assert 0.6 < vr_iid < 1.5
+    regime = np.repeat(rng.normal(size=600 // 21 + 1), 21)[days] * 0.3 + iid
+    vr_regime = variance_ratio(days * day + T0, regime, 21)
+    assert vr_regime is not None
+    assert vr_regime > 5
+    assert variance_ratio(days * day + T0, np.ones(days.size), 21) is None

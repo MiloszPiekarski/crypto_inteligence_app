@@ -318,6 +318,72 @@ def _role_before(norm: str, start: int) -> Role | None:
     return _nearest(norm, start, _ROLE_RE)
 
 
+# Rola ze słowa tuż za liczbą procentową (#293): po angielsku słowo roli często stoi za
+# liczbą („3% stop loss”, „0.1% fee”). Tylko role pól procentowych i tylko słowo zaraz za
+# liczbą (same odstępy między nimi).
+_AFTER_ROLES: frozenset[Role] = frozenset({"stop", "take", "fee", "slip"})
+
+
+_GAP = re.compile(r"[ \t\u00a0]*%?[ \t\u00a0]+")  # same odstępy w wierszu (bez nowej linii)
+# za frazą roli liczba, także po etykiecie albo przyimku („Fee: 0.1%”, „stop loss at 3%”):
+# fraza należy do następnej liczby (recenzja #293, ustalenia 1 i 3)
+_NUMBER_AFTER = re.compile(
+    r"[ \t\u00a0]*(?:(?:at|of|na|w|z|do|=|:)[ \t\u00a0]+)?[-−+]?\d[\d.,]*(?:[ \t\u00a0]*%)?"
+)
+
+
+_PHRASE_TAIL = re.compile(r"[ \t\u00a0-]+(?:loss\w*|profit\w*)", re.IGNORECASE)
+
+
+def _role_phrase(norm: str, end: int) -> tuple[Role, int] | None:
+    """Fraza roli z `_AFTER_ROLES` zaraz za liczbą (cała: „take profit”) i jej koniec."""
+    gap = _GAP.match(norm, end)
+    if gap is None:
+        return None
+    for role, pattern in _ROLE_RE:
+        m = pattern.match(norm, gap.end())
+        if role in _AFTER_ROLES and m is not None:
+            stop = m.end()
+            while (nxt := _GAP.match(norm, stop)) is not None and (
+                more := pattern.match(norm, nxt.end())
+            ) is not None:
+                stop = more.end()
+            if (tail := _PHRASE_TAIL.match(norm, stop)) is not None:
+                stop = tail.end()  # „stop loss”, „stop-lossem”
+            return role, stop
+    return None
+
+
+def _role_after(norm: str, end: int) -> tuple[Role, int] | None:
+    """Rola i koniec frazy roli stojącej zaraz za liczbą (#293), gdy ta fraza nie jest
+    etykietą następnej liczby: bez liczby za nią (także po „:”, „=” albo przyimku), chyba że
+    tamta liczba sama ma frazę roli za sobą („3% stop loss 6% take profit”)."""
+    found = _role_phrase(norm, end)
+    if found is None:
+        return None
+    _, stop = found
+    if (num := _NUMBER_AFTER.match(norm, stop)) is not None and _role_phrase(
+        norm, num.end()
+    ) is None:
+        return None
+    return found
+
+
+def _before_is_foreign(norm: str, start: int, starts: Sequence[int], used_end: int) -> bool:
+    """Słowo roli przed liczbą należy do innej liczby (#293): między nim a liczbą stoi inna
+    liczba („EMA 12/26 na BTC z 3% stop loss”) albo zabrała je już poprzednia liczba jako
+    słowo za sobą („3% stop loss i 6% take profit”)."""
+    clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
+    last = None
+    for _, pattern in _ROLE_RE:
+        for m in pattern.finditer(norm, clause_start, start):
+            if last is None or m.end() > last:
+                last = m.end()
+    if last is None:
+        return True
+    return last <= used_end or any(last <= s < start for s in starts)
+
+
 _NEGATION = re.compile(r"\bnie\b|\bnot\b|\bno\s+longer\b|\bnever\b|n't\b", re.IGNORECASE)
 
 
@@ -337,6 +403,29 @@ def _direction(norm: str, start: int, prev_end: int) -> Direction | None:
     return found
 
 
+# Przyimek za liczbą (#295, N10): „enter at 60% or above and exit at 45% or below” — „or
+# above” dotyczy liczby przed nim, nie następnej.
+_DIR_AFTER = re.compile(
+    r"\s*%?\s*(?:or|and|lub|albo|bądź|i)\s+"
+    r"(?:(?P<enter>powyżej|above)|(?P<exit>poniżej|below))\b"
+    # „and above 45%”, „and below that”: przyimek następnej liczby albo zaimek
+    r"(?!\s*(?:od\s+|of\s+)?[-−+]?\d|\s+(?:that|it|tego|niej|niego)\b)",
+    re.IGNORECASE,
+)
+
+
+def _direction_after(norm: str, end: int, prev_end: int = 0) -> tuple[Direction, int] | None:
+    """Kierunek z przyimka zaraz za liczbą („60% or above”) i koniec tego przyimka; bez
+    kierunku przy przeczeniu w członie przed liczbą („nie wchodź przy 60% lub powyżej”)."""
+    m = _DIR_AFTER.match(norm, end)
+    if m is None:
+        return None
+    clause_start = max((c.end() for c in _CLAUSE_END.finditer(norm, 0, end)), default=0)
+    if _NEGATION.search(norm, max(clause_start, prev_end), end):
+        return None
+    return ("enter" if m.group("enter") else "exit"), m.end()
+
+
 def _is_year(values: frozenset[Decimal], norm: str, f: Found) -> bool:
     if not any(_MIN_YEAR <= v <= _MAX_YEAR and v == v.to_integral_value() for v in values):
         return False
@@ -349,6 +438,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
     norm = unicodedata.normalize("NFKC", sentence)
     out: list[SentenceNumber] = []
     prev_end = 0  # koniec poprzedniej liczby (kierunek progu, `_direction`)
+    used_end = -1  # koniec słowa roli zabranego przez liczbę przed nim (#293)
     starts: list[int] = []
     ends: list[int] = []
     for f in find_numbers(sentence):
@@ -361,6 +451,20 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             scale = 1_000_000 if word.startswith(("mln", "milion")) else 1000
             rest = after[m.end() :]
         role = _role_before(norm, f.start)
+        own_direction = _direction(norm, f.start, prev_end) is not None or (
+            _direction_after(norm, f.end, prev_end) is not None
+        )
+        foreign = percent and (role is None or _before_is_foreign(norm, f.start, starts, used_end))
+        if (
+            foreign
+            # liczba progu z własnym kierunkiem („exit below 45% fee 0.1%”) nie bierze słowa
+            # kosztu zza siebie (recenzja #293, ustalenie 2)
+            and not (own_direction and role in {None, "threshold"})
+            and (after_role := _role_after(norm, f.end)) is not None
+        ):
+            role, used_end = after_role
+        elif foreign and role is not None:
+            role = None  # słowo przed liczbą należy do innej liczby (ustalenie 4)
         # „EMA 50 dni” zostaje EMA; „EMA 12/26 przez 30 dni”: okres (#284), tylko po pełnej
         # parze EMA (dwie liczby EMA bez dni i bez długiej jednostki) w tym samym członie
         day_unit = _DAY_UNIT.match(after) is not None
@@ -391,6 +495,10 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             role = "period"
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
+        direction = _direction(norm, f.start, prev_end)
+        end = f.end
+        if (post := _direction_after(norm, f.end, prev_end)) is not None:
+            direction, end = post  # następna liczba szuka przyimka dopiero za nim
         out.append(
             SentenceNumber(
                 f.text,
@@ -399,12 +507,12 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
                 scale,
                 role,
                 _EMA_DAYS.match(after) is not None,
-                _direction(norm, f.start, prev_end),
+                direction,
                 long,
                 plain_ema,
             )
         )
-        prev_end = f.end
+        prev_end = end
         starts.append(f.start)
         ends.append(f.end)
     return _share_long_unit(norm, out, starts, ends)
@@ -652,12 +760,15 @@ class SentencePeriod:
 
     periods: frozenset[str]
     other: bool
+    # tekst okresów spoza listy z liczbą („50 dni”, „5 lat”), w kolejności ze zdania (#291)
+    other_texts: tuple[str, ...] = ()
 
 
 def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> SentencePeriod:
     norm = unicodedata.normalize("NFKC", sentence)
     found: set[str] = set()
     other = False
+    other_texts: list[str] = []
     ema_days = {v for n in numbers if n.plain_ema for v in n.values}
     for m in _PERIOD_RE.finditer(norm):
         unit = m.group("u").lower()
@@ -676,13 +787,55 @@ def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> Sente
             p = "1y" if n is None else _YEARS.get(n)
         elif unit in ("dni", "dzień", "day", "days"):
             if n is not None and Decimal(n) in ema_days:
-                continue  # „EMA 50 dni”: okres średniej, nie testu
+                # „EMA 50 dni”: okres średniej, nie testu; „EMA 12/26 przez 26 dni” ze słowem
+                # okresu: tylko tekst pominiętego okresu (#291, recenzja, ustalenie 2)
+                if _DAYS.get(n) is None and (t := _skipped_text(norm, m, n)) is not None:
+                    other_texts.append(t)
+                continue
             p = None if n is None else _DAYS.get(n)
         if p is None:
             other = True
+            if (t := _skipped_text(norm, m, n)) is not None:
+                other_texts.append(t)
         else:
             found.add(p)
-    return SentencePeriod(frozenset(found), other)
+    return SentencePeriod(frozenset(found), other, tuple(other_texts))
+
+
+# Tekst pominiętego okresu dla `period_skipped` (#291, recenzja `E10-generator-okres.md`): tylko
+# okres ze słowem okresu przed nim („przez 45 dni”, „over 45 days”, „przez tydzień”), bo „trzymaj
+# 5 dni” albo „RSI 14 dni” to nie okres testu; pełna liczba („1,5 roku”, „1 000 dni”), tekst
+# w stałej postaci (pojedyncze spacje, cyfry ASCII) i najwyżej `MAX_SKIPPED` znaków.
+MAX_SKIPPED = 32
+_NUMBER_BACK = re.compile(r"\d[\d.,\u00a0\u202f ]*$")
+_PERIOD_WORD = re.compile(
+    r"(?:\bprzez|\bw\s+ci[aą]gu|\bostatni\w*|\bover(?:\s+the\s+(?:last|past))?"
+    r"|\b(?:for|in|during)\s+the\s+(?:last|past)|\bfor|\blast|\bpast)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _skipped_text(norm: str, m: re.Match[str], n: int | None) -> str | None:
+    unit = m.group("u")
+    if n is None and unit.lower() in ("dni", "days"):
+        return None  # samo „dni” bez liczby („z ostatnich dni”) zostaje bez tekstu
+    if m.group("n"):
+        start = m.start("n")
+        if (back := _NUMBER_BACK.search(norm, 0, start)) is not None:
+            start = back.start()  # „1,5 roku”: liczba od pierwszej cyfry, nie od „5”
+        number = re.sub(r"[\u00a0\u202f ]+", " ", norm[start : m.start("u")]).strip()
+        number = "".join(str(int(c)) if c.isdigit() else c for c in number)
+    elif m.group("w"):
+        start, number = m.start("w"), m.group("w")
+    else:
+        start, number = m.start("u"), ""
+    if not _PERIOD_WORD.search(norm, 0, start):
+        return None
+    text = re.sub(r"\s+", " ", f"{number} {unit}").strip()
+    if len(text) > MAX_SKIPPED:  # bardzo długa liczba: skrót, ale z jednostką
+        head = text[: MAX_SKIPPED - len(unit) - 2].rstrip()
+        text = f"{head}… {unit}"[:MAX_SKIPPED]
+    return text
 
 
 # Nazwy strategii, także po angielsku (ADR-0009 (43): „assessment threshold … on ETH” nie
@@ -784,21 +937,56 @@ class DraftContext:
 _WORD = re.compile(r"\w+")
 _CODE = re.compile(r"[{}]|```|\bdef\s+\w+\s*\(|^\s*(?:from\s+\S+\s+)?import\s|\blambda\b", re.M)
 _MIN_STEM = 4
-# Słowa, które nie są nazwą aktywa (recenzja v4, W1 i W6): słowa zdania o strategii, okresie
-# i parametrach, waluty, giełdy i nazwy ogólne. `asset_text` złożony tylko z nich nie daje
-# odmowy `aktywo_spoza_listy` (np. „Kup”, „na”, „kryptowaluty”, „EUR”, „Binance”).
-_NOT_ASSET = re.compile(
+# Słowa, które nie są nazwą aktywa (recenzja v4, W1 i W6; #295 N8). `asset_text` złożony
+# tylko z nich nie daje odmowy `aktywo_spoza_listy` (np. „Kup”, „na”, „kryptowaluty”, „EUR”,
+# „Binance”, „stop loss”, „wejście powyżej”): słowa funkcyjne, słowa zdania o strategii
+# i parametrach oraz nazwy ogólne (waluty, giełdy, „moneta”, „token”). Słowa angielskie
+# i te, od których zaczynają się nazwy prawdziwych aktywów, tylko w formach dokładnych
+# („Yearn”, „Monetha”, „Fasttoken”, „Lossless”, „Enterprise” to nie słowa parametrów;
+# druga runda, N8, i recenzja `docs/recenzje/E10-generator-n8-n11.md`).
+_FUNCTION_WORDS = re.compile(
     r"\d+|na|dla|i|w|we|z|ze|o|do|od|po|za|przez|oraz|lub|albo|on|for|the|a|an|of|with|in|at"
-    r"|to|and|or|kup\w*|kupn\w*|trzym\w*|hold\w*|buy|sprzeda\w*|sell|strateg\w*|test\w*"
-    r"|backtest\w*|kryptowalut\w*|krypto|crypto\w*|aktyw\w*|assets?|altcoin\w*"
-    r"|stablecoin\w*|token\w*|tokens?|monet\w*|coins?|giełd\w*|exchange\w*|binance\w*"
-    r"|kraken\w*|coinbase\w*|bybit\w*|okx|kapita\w*|capital|budżet\w*|kwot\w*|prowizj\w*"
-    r"|fee\w*|poślizg\w*|slippage|eur|euro|pln|zł|złot\w*|dolar\w*|dollar\w*|gbp|chf|jpy|funt\w*"
-    r"|pound\w*|frank\w*|amerykańsk\w*|american|rok\w*|lat\w*"
-    r"|mies\w*|dni|dzień|tydz\w*|year\w*|months?|days?|okres\w*|ostatni\w*|period"
-    r"|ema|średni\w*|sredni\w*|przecięci\w*|cross\w*|próg|prog\w*|ocen\w*|threshold\w*",
+    r"|to|and|or",
     re.IGNORECASE,
 )
+_COIN_WORD = re.compile(r"coin(?:s|a|y|em|ie|ów|om|ach|ami)?", re.IGNORECASE)
+_PARAM_WORDS = re.compile(
+    # strategia, okres, średnie i progi
+    r"kup\w*|kupn\w*|trzym\w*|hold|holding|hodl|buy|sprzeda\w*|sell|strategi\w*|strategy"
+    r"|strategies|test\w*|backtest\w*|rok|roku|roki|lata|lat|latach|latami|mies\w*|dni|dzień"
+    r"|tydz\w*|tygod\w*|years?|yearly|months?|days?|weeks?|okres\w*|ostatni\w*|period"
+    r"|ema|średni\w*|sredni\w*|wykładnicz\w*|przecięci\w*|przeciec\w*|cross|crossover"
+    r"|crossing|próg|prog\w*|ocen\w*|threshold|thresholds|wariant\w*|variant|szybk\w*"
+    r"|woln\w*|fast|slow"
+    # parametry i kierunek progów (polskie z odmianą, angielskie dokładnie)
+    r"|stop|stops|loss|lossem|losses|sl|take|profit|profits|tp|realizacj\w*|prowizj\w*"
+    r"|opłat\w*|fee|fees|poślizg\w*|slippage|kapita\w*|capital|budżet\w*|kwot\w*|wkład\w*"
+    r"|powyżej|poniżej|above|below|wejści\w*|wyjści\w*|wchodz\w*|wychodz\w*|otwarci\w*"
+    r"|zamknięci\w*|enter|entry|exit|exits",
+    re.IGNORECASE,
+)
+# Nazwy ogólne: same nie są aktywem i nie tworzą nazwy z „coin” („krypto coin”).
+_GENERIC_WORDS = re.compile(
+    r"kryptowalut\w*|krypto|crypto|cryptos?|cryptocurrenc\w*|aktyw\w*|assets?|altcoin\w*"
+    r"|stablecoin\w*|tokens?|token(?:a|y|em|ie|ów|om|ach|ami)|monet(?:a|y|ę|ą|e|om|ami|ach)?"
+    r"|monecie|giełd\w*|exchange|exchanges",
+    re.IGNORECASE,
+)
+# Giełdy i waluty: same nie są aktywem, ale tuż przed „coin” są nazwą („Binance Coin”).
+_VENUE_WORDS = re.compile(
+    r"binance\w*|kraken\w*|coinbase\w*|bybit\w*|okx|eur|euro|pln|zł|złot\w*|dolar\w*"
+    r"|dollar\w*|gbp|chf|jpy|funt\w*|pound\w*|frank\w*|amerykańsk\w*|american",
+    re.IGNORECASE,
+)
+
+
+def _not_asset(token: str) -> bool:
+    return any(
+        p.fullmatch(token) is not None
+        for p in (_FUNCTION_WORDS, _COIN_WORD, _PARAM_WORDS, _GENERIC_WORDS, _VENUE_WORDS)
+    )
+
+
 # Stablecoin jest aktywem („Kup i trzymaj USDC”), ale nie wtedy, gdy stoi przy kwocie
 # kapitału („kapitał 3000 USDT”, „kapitałem USDT 2500”).
 _STABLE = re.compile(r"usdt|usdc|usd|tether\w*", re.IGNORECASE)
@@ -869,8 +1057,26 @@ def grounded(text: str, sentence: str) -> bool:
 
 
 def _asset_words(text: str) -> list[str]:
-    """Słowa tekstu, które mogą być nazwą aktywa (bez `_NOT_ASSET`)."""
-    return [t for t in _words(text) if not _NOT_ASSET.fullmatch(t)]
+    """Słowa tekstu, które mogą być nazwą aktywa (bez słów z `_not_asset`)."""
+    return [t for t in _words(text) if not _not_asset(t)]
+
+
+def _coin_name(text: str) -> bool:
+    """Nazwa z „coin” („Binance Coin”, „Euro Coin”; #295 N8): słowo tuż przed „coin”, które
+    nie jest funkcyjne, słowem strategii lub parametru ani nazwą ogólną, a tekst nie ma
+    słowa strategii lub parametru. Wtedy cały tekst jest nazwą aktywa, choć każde słowo
+    z osobna jest giełdą, walutą albo „coin” („coin na Binance”, „krypto coin”: nie)."""
+    tokens = _words(text)
+    if any(_PARAM_WORDS.fullmatch(t) for t in tokens):
+        return False
+    return any(
+        _COIN_WORD.fullmatch(t) is not None
+        and i > 0
+        and _FUNCTION_WORDS.fullmatch(tokens[i - 1]) is None
+        and _GENERIC_WORDS.fullmatch(tokens[i - 1]) is None
+        and _COIN_WORD.fullmatch(tokens[i - 1]) is None
+        for i, t in enumerate(tokens)
+    )
 
 
 def _listed(text: str, ctx: DraftContext) -> set[str]:
@@ -963,7 +1169,7 @@ def off_list_asset(draft: StrategyDraft, ctx: DraftContext) -> str | None:
         text is None
         or ctx.mentioned()
         or not grounded(text, ctx.sentence)
-        or not _asset_words(text)
+        or not (_asset_words(text) or _coin_name(text))
         or _stable_amount(text, ctx.sentence)
         or _like_listed_name(text, ctx)
     ):
@@ -981,6 +1187,49 @@ def _strategy_signal(ctx: DraftContext) -> bool:
     return bool(ctx.mentioned() or ctx.unknown() or has_param)
 
 
+# Pytanie o pojęcie (#295 N11): „What is an EMA?”, „Wyjaśnij, co to jest EMA”, „Ile wynosi
+# próg wejścia dla BTC?”. Zdanie zaczyna się od słów pytania o definicję albo wartość, nie ma
+# żadnej cyfry ani słowa wyniku, testu lub okresu („Jaki wynik da EMA 20/50 na BTC?”, „How
+# does buy and hold perform?”, „Jak działa kup i trzymaj na BTC przez ostatni rok?”), więc
+# odmowa `poza_tematem` jest słuszna i nie daje wątpliwości.
+_CONCEPT_QUESTION = re.compile(
+    r"^\W*(?:what(?:'s|\s+is|\s+are|\s+does|\s+do)|explain|define|tell\s+me\s+what"
+    r"|how\s+(?:does|do|is|are)|wyjaśnij|wytłumacz|objaśnij|zdefiniuj|co\s+to\s+(?:jest|są)"
+    r"|co\s+(?:oznacza|znaczy|to\s+znaczy)|czym\s+(?:jest|są)|jak\s+działa\w*"
+    r"|ile\s+wynosi|jaki\s+jest|jaka\s+jest|jakie\s+jest|jakie\s+są)\b",
+    re.IGNORECASE,
+)
+_RESULT_WORD = re.compile(
+    r"wyni\w*|zysk\w*|zarobi\w*|strat(?!eg)\w*|zwrot\w*|rentown\w*|sprawd\w*|przetest\w*|test\w*"
+    r"|backtest\w*|symul\w*|gdyby|dałby|dałaby|dałoby|da\b|dadzą|result\w*|returns?\b"
+    r"|profit\w*|perform\w*|earn\w*|gain\w*|loss\w*|simulat\w*|would|if\s+i\b"
+    # tryb przypuszczający („działałaby”), miary wyniku, polecenie w drugim członie
+    r"|\w+(?:łaby|łoby|łby|łyby|liby)\b|skuteczn\w*|efekt\w*|opłacaln\w*|bilans\w*"
+    r"|drawdown\w*|sharpe|\broi\b|outcome\w*|doing|fare\w*|\bwent\b|look\s+like"
+    r"|pokaż\w*|uruchom\w*|policz\w*|zrób|\brun\b|\bshow\b|\bapply\b"
+    r"|kwarta\w*|quarter\w*|\bsince\b|\bfrom\b|\bod\s+\w+"
+    r"|\b(?:stycz|lut|marc|kwie|maj|czerw|lip|sierp|wrze|paźdz|listopad|grud)\w*"
+    r"|\b(?:january|february|march|april|may|june|july|august|september|october|november"
+    r"|december)\b"
+    # okres testu bez cyfry („przez ostatni rok”, „over the past year”) to prośba o test
+    r"|\brok\w*|\blat\b|\blata\b|\bmiesi\w*|\btydz\w*|\btygod\w*|\bdni\b|\byears?\b"
+    r"|\bmonths?\b|\bweeks?\b|\bdays?\b",
+    re.IGNORECASE,
+)
+
+
+def concept_question(sentence: str) -> bool:
+    """Pytanie o pojęcie albo wartość parametru, nie prośba o test (#295 N11). Zdanie z aktywem
+    nie jest pytaniem o pojęcie (`_refusal_doubts`): lista słów wyniku nie będzie pełna, więc
+    pytanie z aktywem („Jaka jest skuteczność EMA na BTC?”) zawsze dostaje wątpliwość."""
+    norm = unicodedata.normalize("NFKC", sentence)
+    return (
+        _CONCEPT_QUESTION.search(norm) is not None
+        and not any(c.isdigit() for c in norm)
+        and _RESULT_WORD.search(norm) is None
+    )
+
+
 def _refusal_doubts(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     mentioned = ctx.mentioned()
     unknown = ctx.unknown()
@@ -990,6 +1239,7 @@ def _refusal_doubts(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
             named
             and len(mentioned) + len(unknown) <= 1
             and not _CODE.search(ctx.sentence)
+            and not (concept_question(ctx.sentence) and not mentioned and not unknown)
             and _strategy_signal(ctx)
         ):
             return [Doubt(DOUBT_OFF_TOPIC.format(names=", ".join(sorted(named))))]
@@ -1680,6 +1930,17 @@ def _paths(prefix: str, error: pydantic.ValidationError, given: Mapping[str, Any
 Status = Literal["ready", "declined", "invalid", "unavailable"]
 
 
+def period_skipped(sentence: str, result: BacktestDraft) -> str | None:
+    """Okres ze zdania spoza listy, gdy podgląd liczy okres domyślny (#291): tekst pierwszego
+    takiego okresu („przez 50 dni” → „50 dni”), inaczej None. `defaults` z „period” ma tylko
+    podgląd (odmowa i komunikat mają pustą krotkę), a szkic bez okresu przy okresie z listy
+    w zdaniu nie przechodzi `check_draft`, więc innych warunków nie trzeba."""
+    if "period" not in result.defaults:
+        return None
+    texts = parse_period(sentence, parse_numbers(sentence)).other_texts
+    return texts[0] if texts else None
+
+
 @dataclass(frozen=True, slots=True)
 class BacktestDraft:
     """Wynik generatora dla API: JSON E11 do podglądu albo stały tekst odmowy/komunikatu."""
@@ -1694,6 +1955,10 @@ class BacktestDraft:
     attempts: int
     # uwagi kontroli do pierwszej odpowiedzi modelu, gdy była druga próba (ewaluacja, W7)
     retried: tuple[str, ...] = ()
+    # powód nieudanej drugiej próby, po której został szkic z wątpliwością (#295 N12)
+    kept_after: str | None = None
+    # okres ze zdania spoza listy (np. „50 dni”), gdy podgląd liczy okres domyślny (#291)
+    period_skipped: str | None = None
 
 
 @dataclass
@@ -1725,7 +1990,13 @@ class Generator:
         o = self.gateway.structured(
             ROLE, data, StrategyDraft, lambda d: check_draft(d, ctx), owner=owner
         )
-        return replace(self._result(o, ctx, asset_ids, end), retried=o.retried)
+        result = self._result(o, ctx, asset_ids, end)
+        return replace(
+            result,
+            retried=o.retried,
+            kept_after=o.kept_after,
+            period_skipped=period_skipped(text, result),
+        )
 
     def _result(
         self,

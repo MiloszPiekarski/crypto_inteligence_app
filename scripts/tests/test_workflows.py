@@ -993,6 +993,53 @@ def test_mail_overlay_is_minimal() -> None:
     assert _overlay("compose.mail.yaml") == {"web": {"env_file": ["./env/mail.env"]}}
 
 
+def test_alerts_overlays_are_minimal() -> None:
+    """Alerty E13: worker z kontem goatcash_alerts i własną siecią wyjścia (zdefiniowaną
+    w compose.yaml bez żadnej usługi), api tylko z sekretem wypisania i kluczem VAPID; e-mail
+    alertów osobną nakładką z kluczem Resend tylko dla workera."""
+    assert _overlay("compose.alerts.yaml") == {
+        "worker": {
+            "env_file": ["./env/alerts.env", "./env/worker-alerts.env"],
+            "networks": ["backend", "alerts-egress"],
+        },
+        "api": {"env_file": ["./env/alerts.env"]},
+    }
+    assert _overlay("compose.alerts-mail.yaml") == {"worker": {"env_file": ["./env/mail.env"]}}
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["alerts-egress"] == {}
+    for name, service in _services().items():
+        assert "alerts-egress" not in cast(list[str], service["networks"]), name
+
+
+def test_deploy_enables_alerts_only_with_login_flag_and_secret() -> None:
+    """Bez sekcji `alerts` w SOPS wdrożenie niczego nie zmienia: ani nakładki, ani konta
+    goatcash_alerts i jego hasła (tydzień pomiaru G20a); e-mail alertów tylko z pocztą konta."""
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
+    block = code[code.index("ALERTS_ON=0") : code.index("compose.override.yaml")]
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/alerts.env GOATCASH_ALERTS_ENABLED '^1$' \\\n"
+        "  && has_format env/alerts.env GOATCASH_ALERTS_UNSUBSCRIBE_SECRET "
+        "'^[A-Za-z0-9_-]{32,}$'; then\n"
+        "  ALERTS_ON=1\n"
+        "  FILES+=(-f compose.alerts.yaml)\n"
+        "  db_secret env/alerts-db.env alerts\n"
+    ) in block
+    assert block.index("FILES+=(-f compose.alerts-mail.yaml)") > block.index(
+        '*" compose.mail.yaml "*'
+    )
+    assert code.index("ALERTS_ON=0") > code.index("FILES+=(-f compose.mail.yaml)")
+    assert "db_secret env/alerts-db.env" not in code.replace(block, "")
+    assert '[ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"' in code
+    assert code.index('./ensure-writer-role.sh alerts "$TAG"') > code.index(
+        'compose "$TAG" run --rm --no-deps -T migrate'
+    )
+    # hasło konta w adresie bazy tylko w pliku prywatnym (tryb 600), zmienna usunięta
+    assert "private_env env/worker-alerts.env" in block
+    assert "unset ALERTS_PASS" in block
+
+
 def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
@@ -1025,7 +1072,7 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
         "  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then\n"
         "  FILES+=(-f compose.telegram.yaml)"
     ) in code
-    assert code.count("FILES+=") == 5
+    assert code.count("FILES+=") == 7
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
@@ -1520,7 +1567,7 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
     assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
 
 
-@pytest.mark.parametrize("name", ["brain-study.yml", "brain-frozen.yml"])
+@pytest.mark.parametrize("name", ["brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"])
 def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     """Badanie M3 (krok M3 c) i jedna próba na zamrożonym okresie (dowód G20c): ten sam
     kontener co lab-report, polecenie brain study, pipefail (błąd ssh nie znika za `tee`)."""
@@ -1546,11 +1593,14 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     assert "${{" not in runs
     assert steps[-1].get("if") == "always()"
     assert ("--frozen" in runs) == (name == "brain-frozen.yml")
+    assert ("--entry limit" in runs) == (name == "brain-study-limit.yml")  # M61
     for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
         assert forbidden not in text
 
 
-@pytest.mark.parametrize("name", ["lab-report.yml", "brain-study.yml", "brain-frozen.yml"])
+@pytest.mark.parametrize(
+    "name", ["lab-report.yml", "brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"]
+)
 def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
     """Recenzja G20c (Ś10, P1): jeden przebieg naraz pisze do rejestru prób (wspólna grupa,
     plus `flock` w rejestrze), a raport trafia do artefaktu także przy błędzie."""

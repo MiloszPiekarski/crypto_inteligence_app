@@ -3,7 +3,25 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-22
+**Ostatnia aktualizacja:** 2026-12-23
+
+## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
+
+Prośba właściciela: Mózg AI ma działać jak systemy na 12 zdjęciach, a wszystko najpierw ma być
+w dokumentacji, z planem i bieżącym postępem. **Plan i postęp: `docs/mozg-ai/biurko-ai.md`**
+(mapa funkcji ze zdjęć na kod, kroki BA0–BA9). Specyfikacja przekazana drugi raz jest ta sama co
+w `docs/dokumentacja/mozg-ai.md`. Prowadzi rozmowa z gałęzią `claude/tender-cori-nzfjpo`;
+M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
+
+- **Znalezione:** M4 (strażnik ryzyka) stoi w pętli: `E21a` → G20c → próba na zamrożonym
+  okresie → M56 wymaga kandydata z przewagą, którego nie ma.
+- **Zgoda właściciela 23.12.2026 („Zaczynaj oba”):** D1 (M4 bez czekania na G20c, `E21a`
+  przejściowo [G19a]) i D2 (biurko papierowe w trybie cienia po M4), ADR-0014. Karty A i B
+  nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). BA1 (strażnik ryzyka i limity,
+  `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
+  niepodłączony. **Następne:** BA2, mózg na żywo z kartą i dziennikiem.
+- **Równolegle:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
+  laboratorium (BA5).
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -261,7 +279,7 @@ jest zgoda ode mnie”. Etykiety `E20b` (M2, laboratorium) i `E20c` (M3, modele)
 przejściowy [G19a] w obu mapach `gates/requirements.yaml`; wracają do [G20a] i [G20b] po
 dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal tylko z jego
 bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
-wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
+wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B dalej wymagają G20c (od 23.12.2026 sam start `E21a` nie: ADR-0014). Odnośniki do M51:
 roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
 Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione), PR #434.
 
@@ -293,6 +311,46 @@ w koszcie względem stopu 2×ATR(60) na 1 min i w etykiecie carry bez fundingu
 (`docs/mozg-ai/brain-study-2026-12-22.md`, decyzja M56: bez `brain-frozen`, dopóki walk-forward
 nie da kandydata). Decyzja M57: funding w etykiecie, skaner odrzuca okazje z kosztem > 0,25 R.
 Dalej: scalenie, wdrożenie, nowy `brain-study`.
+**22.12.2026 wieczór:** scalony #475 (M57, M58, raport G20b). Dowód G20b zebrany: CI
+51133479919 na `d0acdcd6` (job „8 bramka G20b”) i `lab-report` 51150403105 na `59a59c56`
+(wynik jak w 50997858343: obie strategie odniesienia tracą w każdym roku i na obu giełdach).
+`G20b.passed.json` powstanie dopiero po dowodzie G20a (24.12; test kolejności dowodów
+Mózgu AI), w tym samym PR co G20a, razem z powrotem E20b i E20c na pełne bramki (niezależny
+recenzent). `brain-study` 51150732844 po M57 i M58: próg kosztu zmniejszył stratę powrotu do
+średniej i ściśnięcia o połowę (mediana ok. −0,22 R), wybicie bez zmian (−0,08 R), żadna para
+dodatnia, 0 z 322 podzbiorów odrzuconych; carry ma za mało epizodów na parę
+(`docs/mozg-ai/brain-study-2026-12-22-wieczor.md`). Decyzja M59: badanie łączne, jeden zespół
+na rodzinę ze wszystkich par, okna na wspólnym kalendarzu (`study --pooled`); M60: skaner
+także na świecach 1 h (etykiety na minutach). PR #484; dalej scalenie, wdrożenie,
+`brain-study` (oba horyzonty) i `brain-study-limit` (M61: wejście zleceniem z limitem,
+prowizja maker, wypełnienie tylko przy przejściu ceny, osobne rodziny prób); bez kandydata:
+cechy M43. Kontrola nocna 23.12 01:00: kompaktacja 22.12 kompletna (wersja 2, 6 dni gotowych,
+0 uszkodzeń), stream bez dq_events i błędów giełd, p99 ≤ 221 ms poza minutą startu po
+wdrożeniu 00:11 (882 ms) i kompaktacją (556 ms), derywaty i likwidacje REST bez błędów.
+
+**23.12.2026:** scalony #484 (M59 badanie łączne, M60 horyzont 1 h, M61 wejście z limitem).
+`brain-study` 51343137577 i `brain-study-limit` 51343205270: przewagi brak
+(`docs/mozg-ai/brain-study-2026-12-23.md`). Wszystkie pary razem: breakout −0,08 R na minutach
+i −0,04 R na godzinach, powrót do średniej i ściśnięcie −0,21 R (1 h: −0,08 do −0,11), carry
+bez dowodu (n ≈ 130–300); 0 z 88 podzbiorów przez Holma. Wejście z limitem pogarsza minuty
+(−0,27 R: próg kosztu wpuszcza marginalne transakcje, wypełnienie to negatywna selekcja).
+Jedyna wskazówka: breakout 1 h z filtrem ML w tę samą stronę na obu giełdach, bez istotności.
+Znaleziony błąd: „z ML” zawsze p = 1 (blok bootstrapu z gęstości wszystkich epizodów);
+poprawka M62 po niezależnej recenzji (`docs/recenzje/M62-blok-bootstrapu.md`): średnia „z ML”
+z bloków w czasie kalendarza i warunek ≥ 20 okresów 21 dni. Recenzja wykazała też, że przy
+dryfie reżimu bootstrap 21 dni daje 6–9% fałszywych odkryć zamiast 0,5%, a próba `--frozen`
+(ok. 182 dni) nie może mieć 20 bloków: następny krok M63, przed kandydatem i próbą.
+
+**24.12.2026 (noc):** scalony #495 (M62). `brain-study` 51445754376
+(`docs/mozg-ai/brain-study-2026-12-23-noc.md`): „z ML” ma już prawdziwe p, przewagi dalej brak
+(najlepsze: różnica breakout Bybit 1 h +0,153 R, p = 0,029, poziom Holma 0,0004). Pierwszy
+pomiar zależności w czasie: VR 3–5 (21 dni) i do 7 (63 dni), czyli wyniki silnie zależne od
+reżimu. M63 (roadmapa, `docs/recenzje/M63-zaleznosc-w-czasie.md`, dwie rundy niezależnego
+recenzenta): dolna granica odchylenia z jądra kowariancji par dni (do 182 dni) z treningu
+i kalibracji, rozkład t z jackknife, jądra reżimów dla „z ML”, warunek rozłożenia także dla
+różnicy, w próbie zamrożonej wybrane w ≥ 70% okresów 21 dni, warunek najgorszego roku. Dotąd
+bootstrap 21 dni miał przy dryfie reżimu 4–22% fałszywych odkryć zamiast 0,5%; teraz
+0,17–1,83%. Moc próby zamrożonej przy α = 0,005: +0,2 R 14–17%, +0,5 R 73–78%.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

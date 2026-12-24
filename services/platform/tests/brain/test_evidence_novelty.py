@@ -15,9 +15,11 @@ from goatcash.brain.api import (
     AdaptiveConformal,
     NoveltyDetector,
     bootstrap_p_value,
+    difference_stat,
     holm_levels,
     holm_reject,
     lower_bound,
+    selected_stat,
     shrunk_mean,
     stationary_bootstrap_means,
 )
@@ -174,3 +176,81 @@ def test_families_evidence_matches_arch_sd_and_holm() -> None:
         assert e.sd_boot == pytest.approx(max(float(np.std(ref, ddof=1)), iid), rel=0.05)
     assert ev[0].lower_r > 0
     assert ev[2].lower_r < 0
+
+
+def _regime_series(
+    rng: np.random.Generator, days: int = 500, per_day: int = 24
+) -> tuple[np.ndarray, np.ndarray]:
+    """Wyniki bez przewagi ze wspólnym dryfem reżimu w dniu (OU, korelacja ok. 21 dni)."""
+    a = np.empty(days)
+    a[0] = rng.normal()
+    phi = math.exp(-1 / 21)
+    for t in range(1, days):
+        a[t] = phi * a[t - 1] + math.sqrt(1 - phi * phi) * rng.normal()
+    day = np.repeat(np.arange(days), per_day)
+    y = 0.4 * a[day] + rng.normal(size=day.size)
+    return y, day
+
+
+def test_selected_stat_equals_mean_and_paired_with_difference() -> None:
+    """„z ML” = średnia wybranych; ta sama losowość co różnica (wspólne próby pełnej serii)."""
+    rng = np.random.default_rng(11)
+    y, _ = _regime_series(rng, days=120)
+    chosen = rng.random(y.size) < 0.1
+    st = selected_stat("z ML", y.tolist(), chosen.tolist(), periods=25, block=500.0, seed=3)
+    assert st.mean == pytest.approx(float(y[chosen].mean()), abs=1e-12)
+    assert st.n == int(chosen.sum())
+    # odchylenie nie mniejsze niż klasyczne s/√n wybranych
+    assert st.sd >= float(y[chosen].std(ddof=1)) / math.sqrt(st.n) - 1e-12
+    d = difference_stat("d", y.tolist(), chosen.tolist(), block=500.0, seed=3)
+    assert d.mean == pytest.approx(st.mean - float(y.mean()), abs=1e-12)
+    with pytest.raises(ValueError, match="brak wybranych"):
+        selected_stat("z ML", [1.0, 2.0], [False, False], periods=25)
+
+
+def test_selected_stat_needs_choices_spread_over_periods() -> None:
+    """Recenzja M62 P1: wybrane skupione w kilku okresach 21 dni to za mało danych, choćby
+    okno było długie i wybranych dużo; od MIN_BLOCKS okresów statystyka jest liczona."""
+    rng = np.random.default_rng(5)
+    y, day = _regime_series(rng)
+    chosen = (day // 21) % 3 == 0
+    block = y.size * 21 / 500
+    few = selected_stat("z ML", y.tolist(), chosen.tolist(), periods=19, block=block)
+    many = selected_stat("z ML", y.tolist(), chosen.tolist(), periods=20, block=block)
+    assert few.n >= 200
+    assert not few.enough
+    assert few.p_value() == 1.0
+    assert many.enough
+
+
+def test_difference_stat_needs_choices_spread_over_periods() -> None:
+    """Recenzja M63 P1-d: różnica „z ML − bez ML” ma ten sam warunek rozłożenia wybranych
+    w czasie co „z ML”; bez `periods` (stare wywołania) warunek nie obowiązuje."""
+    rng = np.random.default_rng(5)
+    y, day = _regime_series(rng)
+    chosen = (day // 21) % 3 == 0
+    block = y.size * 21 / 500
+    few = difference_stat("d", y.tolist(), chosen.tolist(), block=block, periods=19)
+    many = difference_stat("d", y.tolist(), chosen.tolist(), block=block, periods=20)
+    free = difference_stat("d", y.tolist(), chosen.tolist(), block=block)
+    assert not few.enough
+    assert many.enough
+    assert free.enough
+    low = difference_stat("d", y.tolist(), chosen.tolist(), block=block, periods=7, min_periods=7)
+    assert low.enough
+
+
+def test_selected_stat_keeps_clustered_choice_together_in_calendar_blocks() -> None:
+    """Wybór skupiony w reżimach: bloki w czasie kalendarza (pełna seria) dają odchylenie
+    średniej co najmniej takie jak blok z gęstości samych wybranych, który tnie reżim."""
+    rng = np.random.default_rng(9)
+    y, day = _regime_series(rng)
+    hot = np.isin(day // 7, rng.choice(500 // 7, size=12, replace=False))
+    chosen = hot & (rng.random(y.size) < 0.5)
+    full_block = y.size * 21 / 500
+    calendar = selected_stat("z ML", y.tolist(), chosen.tolist(), periods=20, block=full_block)
+    own_block = max(1.0, int(chosen.sum()) * 21 / 500)
+    from goatcash.brain.api import subset_stat  # noqa: PLC0415
+
+    naive = subset_stat("z ML", y[chosen].tolist(), block=own_block)
+    assert calendar.sd > 1.3 * naive.sd

@@ -20,11 +20,11 @@ export function opisLimitu(sekundy: number | undefined, rzecz: keyof typeof LIMI
   return `${limit} ${kolejne} za ${Math.ceil(minuty / 60)} h.`;
 }
 
+/** Pusta rozmowa: bez historii i bez tokenu pamięci (`context`). */
+const NOWA_ROZMOWA: StanCzatu = { historia: [], kontekst: null, blad: null };
+
 export function Czat() {
-  const [stan, akcja, trwa] = useActionState<StanCzatu, FormData>(zapytaj, {
-    historia: [],
-    blad: null,
-  });
+  const [stan, akcja, trwa] = useActionState<StanCzatu, FormData>(zapytaj, NOWA_ROZMOWA);
   const [gotowy, setGotowy] = useState(false);
   useEffect(() => setGotowy(true), []);
   const b = stan.blad;
@@ -59,10 +59,24 @@ export function Czat() {
             </p>
           ) : null}
         </div>
-        <div>
+        <div className="rzad">
           <button type="submit" className="przycisk przycisk--glowny" disabled={trwa || !gotowy}>
             {trwa ? "Trwa odpowiedź…" : "Zapytaj"}
           </button>
+          {stan.historia.length > 0 ? (
+            // pamięć rozmowy (token `context`) i historia giną; następne pytanie jest pierwsze
+            <button
+              type="submit"
+              name="nowa"
+              value="tak"
+              formNoValidate
+              className="przycisk"
+              disabled={trwa || !gotowy}
+              data-pamiec={stan.kontekst === null ? "brak" : "jest"}
+            >
+              Nowa rozmowa
+            </button>
+          ) : null}
         </div>
       </form>
       {b?.rodzaj === "limit" ? (
