@@ -1,0 +1,573 @@
+"""Pętla na żywo: jedna minuta = jeden cykl, a awaria giełdy lub bazy kończy się odmową."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable
+from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, cast
+
+import psycopg
+import pytest
+from test_decision_engine import CALM, OPP
+from test_feed import NOW, Exchange
+
+from goatcash.bot_core.api import LimitBook
+from goatcash.brain.__main__ import main
+from goatcash.brain._impl import feed as feed_module
+from goatcash.brain._impl import service
+from goatcash.brain._impl.feed import OKX_CANDLES, OKX_FUNDING, OKX_HISTORY, OKX_TICKER, LiveFeed
+from goatcash.brain._impl.journal import JournalError
+from goatcash.brain._impl.ledger import (
+    ChangeLimit,
+    OwnerRestart,
+    Prices,
+    ReduceRisk,
+    Row,
+    Start,
+    State,
+    Stop,
+    restore,
+    verify,
+)
+from goatcash.brain._impl.live import DAY_MS, HOUR_MS, MINUTE_MS
+from goatcash.brain._impl.regime import RegimeError
+from goatcash.brain._impl.results import closed_trades
+from goatcash.brain._impl.service import LiveBrain, next_run, run_loop, summary
+from goatcash.brain._impl.store import Brain, BrainLedger, ClockError, StaleStateError
+from goatcash.brain.api import CycleInput, Regime
+
+D = Decimal
+SYMBOLS = ("BTC-USDT", "ETH-USDT")
+
+
+class Memory:
+    """Dziennik w pamięci; `before` udaje, że ktoś inny zapisał wcześniej."""
+
+    def __init__(self, clock: Callable[[], int]) -> None:
+        self.now_ms = clock  # zegar bazy
+        self.saved: list[Row] = []
+        self.stale = 0
+        self.down = 0
+
+    def last(self, _portfolio: str) -> State | None:
+        if self.down:
+            self.down -= 1
+            raise psycopg.OperationalError("host=tajny user=tajny")
+        return restore(self.saved[-1]) if self.saved else None
+
+    def append(self, row: Row) -> None:
+        if self.stale:
+            self.stale -= 1
+            raise StaleStateError
+        self.saved.append(row)
+
+    def kinds(self) -> list[str]:
+        return [r.kind for r in self.saved]
+
+    def brain(self) -> Brain:
+        return Brain(cast(BrainLedger, self))
+
+
+class World:
+    """Giełda, dziennik i zegar, który przesuwa się tylko podczas czekania."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        self.ex = Exchange()
+        self.memory = Memory(self.ex.clock)
+        self.live = LiveBrain(LiveFeed(self.ex.fetch, SYMBOLS, self.ex.clock), None)
+        self.stop = asyncio.Event()
+        self.heartbeat = tmp_path / "heartbeat"
+        self.connections = self.closed = 0
+        self.pauses: list[float] = []
+        monkeypatch.setattr(service, "BrainLedger", lambda _conn: self.memory)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+
+    def connect(self) -> psycopg.Connection:
+        self.connections += 1
+        return cast(psycopg.Connection, self)
+
+    def close(self) -> None:
+        self.closed += 1
+
+    def run(self, until: int) -> int:
+        async def pause(stop: asyncio.Event, seconds: float) -> bool:
+            self.pauses.append(seconds)
+            self.ex.now += round(seconds * 1000)
+            if self.ex.now > until:
+                stop.set()
+            return stop.is_set()
+
+        return asyncio.run(
+            run_loop(
+                self.live,
+                self.connect,
+                stop=self.stop,
+                heartbeat=self.heartbeat,
+                clock=self.ex.clock,
+                pause=pause,
+            )
+        )
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> World:
+    return World(monkeypatch, tmp_path)
+
+
+def cycles(world: World) -> list[dict[str, Any]]:
+    return [json.loads(r.body)["cycle"]["input"] for r in world.memory.saved if r.kind == "cycle"]
+
+
+def test_next_run_is_always_in_the_next_minute() -> None:
+    minute = NOW // MINUTE_MS * MINUTE_MS
+    for at in (0, 1, 1_999, 2_000, 59_999):
+        assert next_run(minute + at) == minute + MINUTE_MS + 2_000
+
+
+def test_every_minute_once_and_the_chain_agrees(world: World) -> None:
+    assert world.run(NOW + 10 * MINUTE_MS) == 10
+    got = [c["now_ms"] for c in cycles(world)]
+    assert got == [NOW + i * MINUTE_MS for i in range(1, 11)]
+    # kapitał: wpis początkowy, potem świeża wycena, zanim strażnik uzna ją za starą
+    assert world.memory.kinds()[:2] == ["start", "cycle"]
+    assert world.memory.kinds().count("prices") == 3
+    done = verify(world.memory.saved)
+    assert done.replayed == len(world.memory.saved)
+    codes = {
+        r["code"]
+        for row in world.memory.saved
+        if row.kind == "cycle"
+        for r in json.loads(row.body)["cycle"]["output"]["idle"]
+    }
+    assert "equity_stale" not in codes
+    assert (world.connections, world.closed) == (1, 1)
+    assert world.heartbeat.exists()
+
+
+def test_new_day_gets_a_valuation_at_once(world: World) -> None:
+    midnight = (NOW // DAY_MS + 1) * DAY_MS
+    world.ex.now = midnight - MINUTE_MS + 2_000
+    asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
+    world.live.decide(world.memory.brain())
+    world.run(midnight + 3_000)
+    assert world.memory.kinds() == ["start", "cycle", "prices", "cycle"]
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert state.guard.day == midnight // DAY_MS
+
+
+def test_silent_exchange_is_asked_again_then_refused(world: World) -> None:
+    world.run(NOW + MINUTE_MS)
+    world.ex.fail = {"BTC-USDT-SWAP"}
+    world.stop = asyncio.Event()
+    world.pauses.clear()
+    world.run(NOW + 3 * MINUTE_MS + 25_000)
+    assert world.pauses[1:8] == [service.RETRY_S] * 7  # 7 × 3 s ≥ 20 s
+    last = cycles(world)[-1]
+    assert last["market"]["data_age_ms"] == 2 * MINUTE_MS + 2_000 + 21_000
+    assert last["market"]["btc_move_15m"] is None
+
+
+def test_stop_during_retries_ends_without_a_cycle(world: World) -> None:
+    world.ex.fail = {"BTC-USDT-SWAP"}
+    assert world.run(NOW + MINUTE_MS + 4_000) == 0
+    assert world.memory.saved == []
+    assert not world.heartbeat.exists()
+    assert len(world.pauses) == 3  # koniec od razu, bez dalszych prób
+
+
+def test_owner_stop_in_the_middle_is_seen_by_the_recount(world: World) -> None:
+    """Zapis przegrał ze zatrzymaniem: cykl liczy się od nowa i widzi zatrzymanie."""
+    asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
+    world.live.decide(world.memory.brain())
+    world.ex.now += MINUTE_MS
+    real = world.memory.append
+
+    def late(row: Row) -> None:
+        world.memory.append = real  # type: ignore[method-assign]
+        world.ex.now += 700  # zatrzymanie przyszło po zrobieniu zdjęcia rynku
+        world.memory.brain().stop(Stop("stop", "owner", False, 0))
+        raise StaleStateError
+
+    world.memory.append = late  # type: ignore[method-assign]
+    result = world.live.decide(world.memory.brain())
+    assert world.memory.kinds() == ["start", "cycle", "stop", "cycle"]
+    assert "halt" in {r.code for r in result.output.idle}
+
+
+def test_lost_race_three_times_skips_the_minute(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    world.memory.stale = 3
+    assert world.run(NOW + 2 * MINUTE_MS) == 1
+    assert "cykl niezapisany (StaleStateError)" in caplog.text
+
+
+def test_database_error_costs_one_minute_and_hides_the_address(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    world.memory.down = 1
+    assert world.run(NOW + 3 * MINUTE_MS) == 2
+    assert (world.connections, world.closed) == (2, 2)
+    assert "OperationalError" in caplog.text
+    assert "tajny" not in caplog.text
+
+
+def test_broken_ledger_stops_the_process(world: World) -> None:
+    world.run(NOW + MINUTE_MS)
+    row = world.memory.saved[-1]
+    world.memory.saved[-1] = Row(
+        row.portfolio, row.seq, row.kind, row.prev_digest, "{}", row.digest
+    )
+    world.stop = asyncio.Event()
+    with pytest.raises(JournalError):
+        world.run(NOW + 3 * MINUTE_MS)
+    assert world.closed == 2
+
+
+def test_regime_error_means_unknown_regime(
+    world: World, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(*_args: object) -> None:
+        raise RegimeError("model z przyszłości")
+
+    monkeypatch.setattr(service, "regime_now", broken)
+    assert world.run(NOW + MINUTE_MS) == 1
+    assert cycles(world)[0]["regime"] is None
+    assert "model z przyszłości" in caplog.text
+
+
+def test_log_line_says_what_happened(world: World, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, "goatcash.brain")
+    asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
+    result = world.live.decide(world.memory.brain())
+    assert summary(result).startswith("wpis 2: okazje 0, zgody 0, pominięte 0, odmowy []")
+    assert "no_opportunity" in summary(result)
+
+
+def test_start_needs_a_database_and_a_good_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(service.URL_VAR, raising=False)
+    assert main(["live"]) == 2
+    monkeypatch.setenv(service.URL_VAR, "postgresql://nikt@127.0.0.1:1/nic")
+    monkeypatch.setattr(asyncio, "run", lambda job: job.close())  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType, reportUnknownMemberType]
+    assert main(["live"]) == 0  # bez modelu działa, ale strażnik odmawia
+    bad = tmp_path / "model.json"
+    assert main(["live", "--regime", str(bad)]) == 2
+    bad.write_text("{}", encoding="utf-8")
+    assert main(["live", "--regime", str(bad)]) == 2
+
+
+def test_pause_ends_early_on_stop() -> None:
+    async def check() -> None:
+        stop = asyncio.Event()
+        assert not await service.stopped(stop, 0.001)
+        stop.set()
+        assert await service.stopped(stop, 3_600)
+
+    asyncio.run(check())
+
+
+# --- biurko papierowe na żywo -------------------------------------------------------------
+
+
+def _with_an_order(world: World) -> None:
+    """Dziennik z jednym przyjętym zleceniem ETH: limit 100, stop 95, cel 110."""
+    now = world.ex.now
+    brain = world.memory.brain()
+    brain.run(Start(D(10_000), now))
+    regime = Regime("calm_up", D("0.9"), now, "rg")
+    opp = replace(OPP, decided_ms=now - 5_000)
+    _, out = brain.cycle(
+        lambda s: CycleInput(now, regime, CALM, s.guard, s.book, s.desk.positions(), (opp,))
+    )
+    assert out.cards[0].accepted
+
+
+def _prices(world: World, by_minute: list[float]) -> None:
+    """Cena giełdy w kolejnych minutach; ostatnia zostaje."""
+    fetch, first = world.ex.fetch, world.ex.now
+
+    async def moving(url: str, params: dict[str, str]) -> dict[str, Any]:
+        i = max(0, (world.ex.now - first) // MINUTE_MS - 1)
+        world.ex.price = by_minute[min(i, len(by_minute) - 1)]
+        return await fetch(url, params)
+
+    world.live = LiveBrain(LiveFeed(moving, SYMBOLS, world.ex.clock), None)
+
+
+def test_order_is_filled_and_closed_by_live_prices(world: World) -> None:
+    _with_an_order(world)
+    _prices(world, [101, 99, 99, 111, 111])
+    world.run(NOW + 6 * MINUTE_MS)
+    done = verify(world.memory.saved)
+    assert done.replayed == len(world.memory.saved)
+    assert done.state is not None
+    assert done.state.desk.trades == ()
+    closed = [
+        c for r in world.memory.saved if r.kind == "prices" for c in json.loads(r.body)["closed"]
+    ]
+    assert [(c["end"], D(c["price"]), D(c["net"])) for c in closed] == [("target", 110, D("49.79"))]
+    assert done.state.guard.equity == D("10049.79")
+    # cykl decyzji w tej samej minucie widzi już nową pozycję
+    seen = [[p["notional"] for p in c["positions"]] for c in cycles(world)]
+    assert [len(x) for x in seen] == [0, 1, 1, 1, 0, 0, 0]
+    assert D(seen[2][0]) == 495
+
+
+def test_break_in_work_is_replayed_candle_by_candle(world: World) -> None:
+    """Po przerwie biurko dostaje brakujące świece, więc stop z przerwy nie ginie."""
+    _with_an_order(world)
+    asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
+    world.ex.now += 40 * MINUTE_MS
+    world.ex.price = 94.0
+    world.run(world.ex.now + MINUTE_MS)
+    (body,) = [json.loads(r.body) for r in world.memory.saved if r.kind == "prices"][:1]
+    assert len(body["command"]["minutes"]) >= 40
+    assert [c["end"] for c in body["closed"]] == ["stop"]
+
+
+def test_minute_already_decided_is_skipped_not_fatal(world: World) -> None:
+    """R4: drugi proces albo cofnięty zegar nie dopisze tej samej minuty i nie zabije pętli."""
+    world.run(NOW + 2 * MINUTE_MS)
+    before = len(cycles(world))
+    world.stop.clear()
+    world.ex.now -= 2 * MINUTE_MS
+    world.run(NOW + 4 * MINUTE_MS)
+    times = [c["now_ms"] // MINUTE_MS for c in cycles(world)]
+    assert len(times) > before
+    assert times == sorted(set(times))
+
+
+def test_owner_command_gets_the_time_of_the_ledger() -> None:
+    """R3: data podana przez wywołującego nie ma znaczenia, a zatrzymanie wchodzi zawsze."""
+    now = [NOW]
+    memory = Memory(lambda: now[0])
+    brain = memory.brain()
+    stopped = brain.stop(Stop("\ud800 stop\0", "owner", flatten=False, at_ms=1))
+    assert memory.kinds() == ["start", "stop"]
+    assert stopped.guard.halt is not None
+    assert (stopped.guard.halt.reason, stopped.guard.halt.at_ms) == ("? stop?", NOW)
+    now[0] = NOW - 5_000  # zegar cofnięty
+    loose = ChangeLimit("risk_per_trade", D("0.01"), "owner", NOW - DAY_MS)
+    after = brain.run(loose)
+    assert after.times.at_ms == NOW
+    assert after.book.at(NOW + DAY_MS - 1).active.risk_per_trade == D("0.005")
+    assert after.book.at(NOW + DAY_MS).active.risk_per_trade == D("0.01")
+
+
+def test_silent_pair_with_a_position_makes_the_valuation_old(world: World) -> None:
+    """Bez świeżej ceny otwartej pozycji nie udajemy wyceny: strażnik przestaje się zgadzać."""
+    _with_an_order(world)
+    _prices(world, [99])
+    world.run(NOW + 3 * MINUTE_MS)
+    world.stop.clear()
+    world.ex.fail = {"ETH-USDT-SWAP"}
+    world.run(NOW + 13 * MINUTE_MS)
+    assert world.memory.kinds().count("prices") == 2
+    last = cycles(world)[-1]
+    assert len(last["positions"]) == 1
+    # wycena z ostatniej znanej świecy, choć zegar poszedł dalej o ponad 5 minut
+    assert last["guard"]["equity_at_ms"] == NOW + 3 * MINUTE_MS - 2_000
+    assert last["now_ms"] - last["guard"]["equity_at_ms"] > LimitBook().active.max_equity_age_ms
+    # funding atrapy był przed wejściem, więc się nie liczy
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert state.desk.trades[0].funding == 0
+
+
+def test_wrong_clock_cannot_poison_the_ledger(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Recenzja U3: jeden wpis z przyszłości zatrzymywał mózg na dobę."""
+    owner = world.memory.brain()
+    owner.run(Start(D(10_000), NOW))
+    owner.run(ReduceRisk("owner", NOW + DAY_MS))  # komputer z zegarem o dobę do przodu
+    assert restore(world.memory.saved[-1]).times.at_ms == NOW
+    # zegar serwera ucieka względem bazy: minuta przepada, ale nic złego się nie zapisze
+    world.memory.now_ms = lambda: world.ex.now - 2 * MINUTE_MS
+    assert world.run(NOW + 2 * MINUTE_MS) == 0
+    assert "minuta pominięta (chwila wpisu różni się od zegara bazy o 120 s)" in caplog.text
+    world.memory.now_ms = world.ex.clock
+    world.stop.clear()
+    assert world.run(NOW + 4 * MINUTE_MS) > 0
+    late = world.ex.now + 2 * MINUTE_MS
+    with pytest.raises(ClockError):
+        owner.run(Prices((), (), late))
+    # zatrzymanie wchodzi nawet wtedy, gdy dziennik wyprzedził zegar
+    world.memory.now_ms = lambda: NOW - DAY_MS
+    assert world.memory.brain().stop(Stop("stop", "owner", flatten=True, at_ms=0)).guard.halt
+
+
+def test_text_of_every_command_is_cleaned() -> None:
+    """Recenzja U10: znak NUL w nazwisku psuł `replay` na zawsze."""
+    memory = Memory(lambda: NOW)
+    brain = memory.brain()
+    brain.run(Start(D(10_000), NOW))
+    brain.run(ReduceRisk("wła\0sciciel", 0))
+    brain.run(ChangeLimit("risk_per_trade", D("0.001"), "x\0\ud800", 0))
+    brain.run(OwnerRestart("a\0", accept_drawdown=False, at_ms=0))
+    assert all("\\u0000" not in r.body and "\0" not in r.body for r in memory.saved)
+    assert '"by":"x??"' in memory.saved[2].body
+
+
+def test_position_of_a_pair_off_the_list_still_closes(world: World) -> None:
+    """Recenzja U4: po restarcie z listą bez ETH pozycja wisiała bez końca."""
+    _with_an_order(world)
+    _prices(world, [99, 99, 99, 111])
+    world.live = LiveBrain(LiveFeed(world.live._feed._fetch, ("BTC-USDT",), world.ex.clock), None)  # pyright: ignore[reportPrivateUsage]
+    world.run(NOW + 6 * MINUTE_MS)
+    state = verify(world.memory.saved).state
+    assert state is not None
+    assert (state.desk.trades, state.guard.equity) == ((), D("10049.79"))
+
+
+def test_position_of_a_dead_pair_is_given_up_after_a_day(world: World) -> None:
+    _with_an_order(world)
+    _prices(world, [99])
+    world.run(NOW + 2 * MINUTE_MS)
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert state.desk.trades[0].opened_ms is not None
+    world.stop.clear()
+    world.ex.fail = {"ETH-USDT-SWAP"}
+    world.ex.now += DAY_MS - 30 * MINUTE_MS
+    world.run(world.ex.now + 32 * MINUTE_MS)
+    state = verify(world.memory.saved).state
+    assert state is not None
+    assert state.desk.trades == ()
+    assert "gap" in "".join(r.body for r in world.memory.saved if r.kind == "prices")
+
+
+def test_funding_known_after_the_exit_reaches_the_capital(world: World) -> None:
+    """Recenzja U1: stawka przyszła 3 minuty po rozliczeniu, transakcja zamknęła się wcześniej."""
+    hour = (NOW // HOUR_MS + 1) * HOUR_MS
+    world.ex.now = hour - 3 * MINUTE_MS + 2_000
+    asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
+    _with_an_order(world)
+    _prices(world, [99, 99, 99, 111])
+    moving = world.live._feed._fetch  # pyright: ignore[reportPrivateUsage]
+
+    async def slow_funding(url: str, params: dict[str, str]) -> dict[str, Any]:
+        if url != OKX_FUNDING:
+            return await moving(url, params)
+        old = [hour - 8 * HOUR_MS, hour - 16 * HOUR_MS]
+        times = [hour, *old] if world.ex.now >= hour + 4 * MINUTE_MS else old
+        rows = [{"fundingTime": str(t), "fundingRate": "0.01"} for t in times]
+        return {"code": "0", "data": rows}
+
+    world.live = LiveBrain(LiveFeed(slow_funding, SYMBOLS, world.ex.clock), None)
+    world.run(hour + 6 * MINUTE_MS)
+    state = verify(world.memory.saved).state
+    assert state is not None
+    (done,) = closed_trades(world.memory.saved)
+    assert (done.end, done.at_ms) == ("target", hour)
+    # rozliczenie w minucie wyjścia, cena otwarcia 111: −5 × 111 × 0,01
+    assert done.trade.funding == D("-5.55")
+    assert done.net == D("49.79") - D("5.55")
+    assert state.guard.equity == D(10_000) + done.net
+    assert state.desk.owed == ()
+
+
+def test_order_filled_during_a_break_still_pays_funding(world: World) -> None:
+    """Recenzja U1: czekające zlecenie nie dostawało stawek, więc po przerwie funding ginął."""
+    hour = (NOW // HOUR_MS + 1) * HOUR_MS
+    world.ex.now = hour - 3 * MINUTE_MS + 2_000
+    _with_an_order(world)
+    _prices(world, [99])
+    moving = world.live._feed._fetch  # pyright: ignore[reportPrivateUsage]
+
+    async def funding(url: str, params: dict[str, str]) -> dict[str, Any]:
+        if url != OKX_FUNDING:
+            return await moving(url, params)
+        return {"code": "0", "data": [{"fundingTime": str(hour), "fundingRate": "0.01"}]}
+
+    world.live = LiveBrain(LiveFeed(funding, SYMBOLS, world.ex.clock), None)
+    world.ex.now = hour + 2 * MINUTE_MS
+    world.run(hour + 3 * MINUTE_MS + 30_000)
+    assert world.memory.kinds().count("prices") == 1
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert state.desk.trades[0].funding == D("-4.95")  # 5 × 99 × 0,01
+
+
+def test_our_own_outage_is_not_an_anomaly(world: World) -> None:
+    """Recenzja W2: minuta bez sieci kasowała zlecenia i zacieśniała stopy na godzinę."""
+    _with_an_order(world)
+    _prices(world, [101, 101, 99])
+    world.run(NOW + MINUTE_MS + 30_000)
+    everything = {OKX_CANDLES, OKX_HISTORY, OKX_TICKER, OKX_FUNDING}
+    world.ex.fail = everything
+    world.stop.clear()
+    world.run(NOW + 3 * MINUTE_MS + 25_000)
+    assert cycles(world)[-1]["market"]["exchange_ok"] is None
+    world.ex.fail = set()
+    world.stop.clear()
+    world.run(NOW + 6 * MINUTE_MS)
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert state.guard.anomaly_until_ms == 0
+    assert state.desk.trades[0].opened_ms is not None
+    assert state.desk.trades[0].stop == 95
+
+
+@pytest.mark.parametrize("symbols", [SYMBOLS, ("BTC-USDT",)])
+def test_long_break_is_replayed_also_for_a_pair_off_the_list(
+    world: World, symbols: tuple[str, ...]
+) -> None:
+    """Recenzja W4: po 25 h przerwy para spoza listy traciła pozycję, choć giełda ma świece."""
+    _with_an_order(world)
+    _prices(world, [99])
+    world.live = LiveBrain(LiveFeed(world.live._feed._fetch, symbols, world.ex.clock), None)  # pyright: ignore[reportPrivateUsage]
+    world.ex.now += 25 * HOUR_MS
+    world.run(world.ex.now + 3 * MINUTE_MS)
+    (done,) = closed_trades(world.memory.saved)
+    assert done.end == "time"
+
+
+def test_hanging_funding_does_not_delay_the_candles(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Recenzja W5: funding, który nie odpowiada, trzymał świece ponad 30 s."""
+    monkeypatch.setattr(feed_module, "SLOW_BUDGET_S", 0.05)
+    order: list[str] = []
+
+    async def fetch(url: str, params: dict[str, str]) -> dict[str, Any]:
+        order.append(url)
+        if url == OKX_FUNDING:
+            await asyncio.sleep(3600)
+        return await world.ex.fetch(url, params)
+
+    world.live = LiveBrain(LiveFeed(fetch, SYMBOLS, world.ex.clock), None)
+    asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
+    first = order.index(OKX_FUNDING)
+    assert not {OKX_CANDLES, OKX_HISTORY} & set(order[first:])
+    # w tej samej minucie nie ma drugiej próby o funding, w następnej jest
+    for step, tries in ((3_000, 0), (MINUTE_MS, 2)):
+        order.clear()
+        world.ex.now += step
+        asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
+        assert order.count(OKX_FUNDING) == tries
+
+
+def test_day_without_any_answer_does_not_end_the_position(world: World) -> None:
+    """Recenzja X5: proces działa, a milczy wszystko; świece da się potem odtworzyć."""
+    _with_an_order(world)
+    _prices(world, [99])
+    world.run(NOW + 2 * MINUTE_MS)
+    world.ex.fail = {"ETH-USDT-SWAP", "BTC-USDT-SWAP", OKX_TICKER}
+    world.ex.now += DAY_MS + 5 * MINUTE_MS
+    world.stop.clear()
+    world.run(world.ex.now + 2 * MINUTE_MS)
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert len(state.desk.trades) == 1
+    world.ex.fail = set()
+    world.stop.clear()
+    world.run(world.ex.now + 2 * MINUTE_MS)
+    assert [c.end for c in closed_trades(world.memory.saved)] == ["time"]

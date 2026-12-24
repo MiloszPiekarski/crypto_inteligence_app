@@ -159,6 +159,12 @@ body:has(> main .kino) > main.ramka.widok {
   letter-spacing: 0.02em;
 }
 
+/* Przewijanie do fokusu i kotwic kończy się pod przypiętym nagłówkiem (wysokość mierzy
+ * Scena.tsx; WCAG 2.4.11, fokus niezasłonięty). */
+html {
+  scroll-padding-top: calc(var(--wysokosc-naglowka, 0px) + 12px);
+}
+
 /* Nagłówek sceny */
 .kino-naglowek {
   position: sticky;

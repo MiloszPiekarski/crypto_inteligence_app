@@ -1,0 +1,60 @@
+# Mózg AI, krok BA2: pomiar detektora stanu rynku na historii sprzed zamrożonego okresu
+# (python -m goatcash.brain regime: uczenie co 45 dni, odczyt następnych 45 dni). Bez tego pomiaru
+# detektora nie wolno podłączyć (ADR-0014, BA-10). Ten sam kontener co brain-study, ale bez
+# rejestru prób: polecenie nie bada żadnej rodziny. Raport w logu i jako artefakt.
+name: brain-regime
+
+# Bez wejść ręcznych: stała konfiguracja, 20 kontraktów wieczystych OKX.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # wspólna grupa z badaniami: jeden ciężki przebieg naraz na serwerze
+  group: labdata
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: report
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: pomiar detektora (historia tylko do odczytu)
+        # pipefail: błąd ssh, dockera, timeout albo kod 1 polecenia oblewa krok, zamiast zniknąć
+        # za `tee`. Uruchamiać po wdrożeniu obrazu z poleceniem `regime`.
+        run: |
+          set -o pipefail
+          mkdir -p out
+          # shellcheck disable=SC2016 # $tag celowo po stronie serwera
+          ssh goatcash-staging \
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" >&2 && docker run --rm --name goatcash-brain-regime --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:$tag" timeout 12600 python -m goatcash.brain regime --history-root /data/stream/history --out /tmp/regime.json' \
+            | tee out/brain-regime.txt
+      - if: always() # raport także przy błędzie albo limicie czasu
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brain-regime
+          path: out/
+          retention-days: 90
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
