@@ -6043,13 +6043,18 @@
             "title": "Disclaimer",
             "type": "string"
           },
+          "ended": {
+            "description": "true: minęło 1096 dni od startu i konto nic już nie robi",
+            "title": "Ended",
+            "type": "boolean"
+          },
           "equity": {
             "description": "kapitał po kosztach, gdyby pozycję zamknąć teraz",
             "title": "Equity",
             "type": "number"
           },
           "equity_double_costs": {
-            "description": "to samo przy podwojonych kosztach",
+            "description": "to samo przy podwojonych kosztach, liczonych co najmniej od domyślnych (0.10% prowizji i 0.05% poślizgu)",
             "title": "Equity Double Costs",
             "type": "number"
           },
@@ -6070,6 +6075,14 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "notes": {
+            "description": "uwagi do wyniku",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
           },
           "orders": {
             "description": "ostatnie zlecenia, od najstarszego",
@@ -6155,6 +6168,7 @@
           "costs",
           "started_at",
           "until",
+          "ended",
           "initial_capital",
           "equity",
           "equity_double_costs",
@@ -6163,7 +6177,8 @@
           "orders_total",
           "pending",
           "curve",
-          "backtest"
+          "backtest",
+          "notes"
         ],
         "title": "PaperAccountOut",
         "type": "object"
@@ -6182,7 +6197,7 @@
             "type": "number"
           },
           "final_capital_double_costs": {
-            "description": "ten sam test z podwojoną prowizją i poślizgiem",
+            "description": "ten sam test z podwojoną prowizją i poślizgiem, co najmniej od domyślnych",
             "title": "Final Capital Double Costs",
             "type": "number"
           },
@@ -6217,6 +6232,11 @@
           },
           "backtest": {
             "$ref": "#/components/schemas/PaperBacktest"
+          },
+          "engine": {
+            "description": "wersja silnika testów z chwili włączenia",
+            "title": "Engine",
+            "type": "string"
           },
           "exits": {
             "anyOf": [
@@ -6281,6 +6301,7 @@
           "asset_id",
           "started_at",
           "initial_capital",
+          "engine",
           "backtest"
         ],
         "title": "PaperDefinition",

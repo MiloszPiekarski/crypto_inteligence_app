@@ -109,7 +109,7 @@ export async function wlaczNaKoncie(_p: StanFormularza, dane: FormData): Promise
   return {
     rodzaj: "ok",
     tekst:
-      "Strategia działa na koncie papierowym od następnej pełnej godziny. Pieniądze są wirtualne, a zlecenia nie trafiają na giełdę. Stan konta: „Moje konto” → „Dane”.",
+      "Strategia działa na koncie papierowym od następnej pełnej godziny. Pieniądze są wirtualne, a zlecenia nie trafiają na giełdę. To sprawdzian, nie dowód przewagi. Stan konta: „Moje konto” → „Dane”.",
   };
 }
 

@@ -153,7 +153,10 @@ def test_position_and_equity_by_hand() -> None:
     got = account(idea, bars, k, scores(1))
     assert got.position == pytest.approx(10.0)  # 1001 = 10 sztuk po 100 i prowizja 1
     assert got.equity == pytest.approx(1_100 * 0.999)
-    assert got.equity_double_costs == pytest.approx(1_001 / (100 * 1.002) * 110 * 0.998)
+    assert got.equity_double_costs == pytest.approx(
+        # poślizg 0 z panelu nie zeruje próby: podwajany jest wtedy domyślny 0,05%
+        1_001 / (100 * 1.001 * 1.002) * 110 * 0.999 * 0.998
+    )
     (order,) = got.orders
     assert (order.ts_ms, order.action, order.price) == (START, "buy", 100.0)
     assert not got.pending

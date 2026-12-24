@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import auth_data as ad
 import pytest
@@ -232,14 +232,84 @@ def test_strategy_limit_covers_paper_accounts(client: ad.Api) -> None:
     assert client.post(PAPER, json=body(), headers=A).status_code == 409
 
 
+def test_zero_costs_do_not_switch_the_double_cost_test_off(client: ad.Api) -> None:
+    """Zysk mniejszy niż podwojone koszty domyślne: koszty 0 z formularza nie dają wstępu."""
+    small = next(
+        (i, j)
+        for i in range(1, 90)
+        for j in range(i + 1, 96)
+        if 1.0005 < CLOSES[j - 1] / CLOSES[i - 1] < 1.004
+    )
+    for costs in ({"taker_fee": 0, "slippage": 0}, {"taker_fee": 1e-6, "slippage": 1e-6}):
+        r = client.post(PAPER, json=body(small, costs=costs), headers=A)
+        assert r.status_code == 422, r.text
+        assert "zysk znika przy podwojonych kosztach" in r.json()["detail"]
+    got = create(client, costs={"taker_fee": 0, "slippage": 0})
+    at(client, 24 * 9)
+    now = state(client, got).json()
+    assert now["equity_double_costs"] < now["equity"]
+
+
+def test_saved_account_is_never_an_error(client: ad.Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Po zapisie serwer jest zajęty albo bez danych: odpowiedź i tak mówi, że konto powstało."""
+    accounts = client.app.state.accounts
+    save = accounts.create_strategy
+
+    def save_then_break(*args: Any) -> Any:
+        saved = save(*args)
+        for _ in range(2):
+            assert client.app.state.backtest_slots.acquire(blocking=False)
+        client.app.state.backtests = None
+        return saved
+
+    monkeypatch.setattr(accounts, "create_strategy", save_then_break)
+    got = create(client)
+    (item,) = client.get("/v1/me/strategies", headers=A).json()["items"]
+    assert item["id"] == got["id"]
+
+
+def test_answer_after_saving_is_the_state_of_a_new_account(client: ad.Api) -> None:
+    got = create(client)
+    assert state(client, got).json() == got
+
+
 def test_old_account_stops_at_the_longest_backtest(
     client: ad.Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Po końcu okresu nie ma już zleceń oczekujących, bo ich cena nigdy by się nie pojawiła."""
     assert BACKTEST_MAX_DAYS > 365
-    got = create(client)
     monkeypatch.setattr(paper, "BACKTEST_MAX_DAYS", 1)
-    at(client, 24 * 9)
-    assert state(client, got).json()["until"] == "2026-01-10T01:00:00Z"
+    plan = {"strategy": {"type": "rsi", "period": 2, "oversold": 45, "overbought": 55}}
+    waiting = 0
+    for hour in range(24 * 4, 24 * 6):
+        at(client, 24 * 4)
+        got = create(client)
+        saved = client.app.state.accounts.strategy(UUID(got["id"]))
+        saved.definition["strategy"] = Rsi.model_validate(plan["strategy"]).model_dump()
+        started = T0 + timedelta(hours=hour)
+        saved.definition["paper"]["started_at"] = started.isoformat()
+        at(client, hour + 23)
+        before = state(client, got).json()
+        assert before["ended"] is False
+        waiting += len(before["pending"])
+        at(client, hour + 24, minute=0)
+        ended = state(client, got).json()
+        assert (ended["ended"], ended["pending"]) == (True, [])
+        at(client, hour + 40)
+        assert state(client, got).json() == ended
+        client.delete(f"/v1/me/strategies/{got['id']}", headers=A)
+    assert waiting > 0
+
+
+def test_notes_say_what_the_number_leaves_out(client: ad.Api) -> None:
+    got = create(client)
+    assert got["notes"] == []
+    saved = client.app.state.accounts.strategy(UUID(got["id"]))
+    saved.definition["strategy"] = Rsi(direction="long_short").model_dump()
+    saved.definition["paper"]["engine"] = "stary"
+    short, engine = state(client, got).json()["notes"]
+    assert "Pozycje krótkie są liczone bez fundingu" in short
+    assert "zmieniły się reguły silnika" in engine
 
 
 def test_unreadable_record_is_not_a_server_error(client: ad.Api) -> None:

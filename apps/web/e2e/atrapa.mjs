@@ -463,6 +463,7 @@ function wlaczKontoPapierowe(sub, cialo) {
     exits: r.exits ?? null,
     sizing: r.sizing ?? null,
     limits: r.limits ?? null,
+    engine: "e11-dsl-2",
     backtest,
   };
   const costs = { taker_fee: 0.001, slippage: 0.0005 };
@@ -497,6 +498,8 @@ function wlaczKontoPapierowe(sub, cialo) {
     pending: [zlecenie("2026-12-06T11:00:00Z", "sell", false, null, "signal")],
     curve: [{ ts: "2026-12-06T11:00:00Z", equity: 10120, drawdown: 0 }],
     backtest,
+    ended: false,
+    notes: [],
     label: "wirtualne, bez dowodu przewagi",
     disclaimer: "To nie jest porada inwestycyjna.",
   };

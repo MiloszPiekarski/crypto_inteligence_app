@@ -73,6 +73,10 @@ from goatcash.marketdata.api import HOUR_MS, AssetInfo, load_universe
 log = logging.getLogger("goatcash.api.backtests")
 MAX_CONCURRENT = 2
 TIME_LIMIT_S = 10.0
+SHORT_NOTE = (
+    "Pozycje krótkie są liczone bez fundingu i kosztu pożyczki aktywa (tylko prowizja "
+    "i poślizg), więc wynik pozycji krótkich może być lepszy niż w rzeczywistości."
+)
 RETRY_AFTER_S = "10"
 DAY_MS = 24 * HOUR_MS
 router = APIRouter(tags=["backtest"])
@@ -217,10 +221,7 @@ def notes(res: BacktestResult, *, daily: bool) -> list[str]:
             "niepewne i łatwo o przypadek (docs/produkt/jakosc-wynikow.md)."
         )
     if strategy_direction(res.strategy) != "long":
-        out.append(
-            "Pozycje krótkie są liczone bez fundingu i kosztu pożyczki aktywa (tylko prowizja "
-            "i poślizg), więc wynik pozycji krótkich może być lepszy niż w rzeczywistości."
-        )
+        out.append(SHORT_NOTE)
     if run.entries_without_size:
         out.append(
             f"{run.entries_without_size} sygnałów wejścia pominięto: przed nimi było za mało "

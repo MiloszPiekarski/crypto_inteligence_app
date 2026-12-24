@@ -20,15 +20,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ConfigDict, Field, ValidationError
 
 from goatcash.backtest.api import (
+    ENGINE_VERSION,
+    SLIPPAGE,
+    TAKER_FEE,
     AssessmentThreshold,
     Costs,
+    PaperAccount,
     PaperError,
     PaperIdea,
     PaperOrder,
     StrategyConfig,
     data_start_ms,
+    new_account,
     paper_account,
     paper_check,
+    strategy_direction,
 )
 from goatcash.features.api import Pair
 from goatcash.http_api import backtests
@@ -50,7 +56,7 @@ from goatcash.http_api.schemas import (
     Symbol,
     Timestamp,
 )
-from goatcash.marketdata.api import HOUR_MS
+from goatcash.marketdata.api import HOUR_MS, AssetInfo
 from goatcash.users.api import MAX_STRATEGIES, StoredStrategy, TooManyError, UnknownUserError
 
 log = logging.getLogger("goatcash.api.paper")
@@ -86,9 +92,15 @@ class PaperAccountOut(Model):
     costs: Costs
     started_at: Timestamp
     until: Timestamp = Field(description="stan po ostatniej zapisanej godzinie")
+    ended: bool = Field(
+        description=f"true: minęło {BACKTEST_MAX_DAYS} dni od startu i konto nic już nie robi"
+    )
     initial_capital: float
     equity: float = Field(description="kapitał po kosztach, gdyby pozycję zamknąć teraz")
-    equity_double_costs: float = Field(description="to samo przy podwojonych kosztach")
+    equity_double_costs: float = Field(
+        description="to samo przy podwojonych kosztach, liczonych co najmniej od domyślnych "
+        f"({TAKER_FEE:.2%} prowizji i {SLIPPAGE:.2%} poślizgu)"
+    )
     position: float = Field(description="ilość aktywa: > 0 długa, < 0 krótka, 0 brak")
     orders: list[PaperOrderOut] = Field(description="ostatnie zlecenia, od najstarszego")
     orders_total: int
@@ -97,6 +109,7 @@ class PaperAccountOut(Model):
     )
     curve: list[EquityPoint] = Field(description="kapitał dziennie (o północy UTC i na końcu)")
     backtest: PaperBacktest
+    notes: list[str] = Field(description="uwagi do wyniku")
     label: str = LABEL
     disclaimer: str = DISCLAIMER
 
@@ -159,6 +172,7 @@ def create_paper_account(
         exits=asked.exits,
         sizing=asked.sizing,
         limits=asked.limits,
+        engine=ENGINE_VERSION,
         backtest=PaperBacktest(
             start=asked.start,
             end=asked.end,
@@ -175,7 +189,9 @@ def create_paper_account(
         raise HTTPException(409, f"Najwyżej {MAX_STRATEGIES} zapisanych strategii.") from exc
     except UnknownUserError as exc:
         raise HTTPException(401, GONE) from exc
-    return _state(saved, store, request)
+    # Konto jest już zapisane, więc odtąd nic nie może się nie udać: bez liczenia i bez bazy.
+    account = new_account(idea, backtests.ms(paper.started_at))
+    return _out(saved, paper, asked, asset, account, ended=False)
 
 
 @router.get(
@@ -218,16 +234,42 @@ def _state(saved: StoredStrategy, store: Reader, request: Request) -> PaperAccou
     deadline = time.monotonic() + backtests.TIME_LIMIT_S
     source = backtests.data(request).until(deadline)
     now_ms = backtests.ms(request.app.state.clock())
+    # jak długi może być backtest, tak długo działa konto
+    ends_ms = started_ms + BACKTEST_MAX_DAYS * 24 * HOUR_MS
     with backtests.running(request, asset):
         got = paper_account(
             _idea(asset.symbol, body),
             source.candles(since_ms=data_start_ms(body.strategy, started_ms, body.sizing)),
             started_ms=started_ms,
-            # jak długi może być backtest, tak długo działa konto
-            now_ms=min(now_ms, started_ms + BACKTEST_MAX_DAYS * 24 * HOUR_MS),
+            now_ms=now_ms,
+            ends_ms=ends_ms,
             assessments=source if isinstance(body.strategy, AssessmentThreshold) else None,
             deadline=deadline,
         )
+    return _out(saved, paper, body, asset, got, ended=now_ms >= ends_ms)
+
+
+def _notes(paper: PaperDefinition, strategy: StrategyConfig) -> list[str]:
+    out: list[str] = []
+    if strategy_direction(strategy) != "long":
+        out.append(backtests.SHORT_NOTE)
+    if paper.engine != ENGINE_VERSION:
+        out.append(
+            "Od włączenia konta zmieniły się reguły silnika testów, więc także dawne zlecenia "
+            "są policzone według nowych reguł."
+        )
+    return out
+
+
+def _out(  # noqa: PLR0913
+    saved: StoredStrategy,
+    paper: PaperDefinition,
+    body: BacktestRequest,
+    asset: AssetInfo,
+    got: PaperAccount,
+    *,
+    ended: bool,
+) -> PaperAccountOut:
     return PaperAccountOut(
         id=saved.public_id,
         name=saved.name,
@@ -237,6 +279,7 @@ def _state(saved: StoredStrategy, store: Reader, request: Request) -> PaperAccou
         costs=body.costs,
         started_at=paper.started_at,
         until=from_ms(got.until_ms),
+        ended=ended,
         initial_capital=body.initial_capital,
         equity=got.equity,
         equity_double_costs=got.equity_double_costs,
@@ -246,6 +289,7 @@ def _state(saved: StoredStrategy, store: Reader, request: Request) -> PaperAccou
         pending=[_order(o, pending=True) for o in got.pending],
         curve=backtests.curve(got.run, daily=True) if got.run is not None else [],
         backtest=paper.backtest,
+        notes=_notes(paper, body.strategy),
     )
 
 

@@ -1,6 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { type StanKontaPapierowego, stanKontaPapierowego } from "@/app/konto/strategie-akcje";
+import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { Tabela } from "@/components/kino/Tabela";
 import { StanBledu } from "@/components/Stany";
 import { powodWyjscia } from "@/lib/etykiety";
@@ -82,7 +83,11 @@ export function WidokKonta({ konto: k, strefa }: { konto: PaperAccount; strefa: 
       <p>{pozycjaKonta(k)}</p>
       <p className="drugorzedny">
         Stan na {czas(k.until, strefa)}. Zleceń od początku: {k.orders_total}.
+        {k.ended ? " Konto zakończone: minął najdłuższy okres, jaki liczy test." : ""}
       </p>
+      {k.notes.map((n) => (
+        <KomunikatOstrzegawczy key={n} rodzaj="ostrzeżenie" tekst={n} />
+      ))}
       {k.pending.map((z) => (
         <p key={`${z.ts}-${z.action}-${z.opens}`}>
           Teraz: {nazwaZlecenia(z)}. Cena pojawi się po zamknięciu godziny.

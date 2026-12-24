@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from goatcash.backtest._impl.config import (
+    SLIPPAGE,
+    TAKER_FEE,
     Costs,
     Exits,
     Limits,
@@ -70,9 +72,11 @@ class PaperIdea:
     ) -> Run:
         costs = self.costs
         if double_costs:
-            # bez walidacji: podwojony koszt może przekroczyć limit pola w panelu
+            # Podwajamy co najmniej koszty domyślne: przy kosztach 0 podwojenie nic by nie
+            # sprawdzało. Bez walidacji, bo wynik może przekroczyć limit pola w panelu.
             costs = Costs.model_construct(
-                taker_fee=2 * costs.taker_fee, slippage=2 * costs.slippage
+                taker_fee=2 * max(costs.taker_fee, TAKER_FEE),
+                slippage=2 * max(costs.slippage, SLIPPAGE),
             )
         return run_backtest(
             source,
@@ -158,6 +162,11 @@ class PaperAccount:
     run: Run | None  # None: od włączenia nie zamknęła się żadna godzina
 
 
+def new_account(idea: PaperIdea, started_ms: int) -> PaperAccount:
+    """Konto, na którym nic się jeszcze nie wydarzyło."""
+    return PaperAccount(started_ms, (), (), 0.0, idea.capital, idea.capital, None)
+
+
 def orders_of(run: Run) -> tuple[PaperOrder, ...]:
     """Zlecenia przebiegu. Zamknięcie na końcu testu to rozliczenie, nie zlecenie."""
     out: list[PaperOrder] = []
@@ -200,11 +209,14 @@ def paper_account(  # noqa: PLR0913
     *,
     started_ms: int,
     now_ms: int,
+    ends_ms: int | None = None,
     assessments: AssessmentSource | None = None,
     deadline: float | None = None,
 ) -> PaperAccount:
-    """Stan konta włączonego w `started_ms` (pełna godzina), widziany w chwili `now_ms`."""
-    bars = source.ref_bars(idea.pair, close_until_ms=now_ms, known_at_ms=None)
+    """Stan konta włączonego w `started_ms` (pełna godzina), widziany w chwili `now_ms`.
+    Od `ends_ms` konto nie robi już nic."""
+    last_ms = now_ms if ends_ms is None else min(now_ms, ends_ms)
+    bars = source.ref_bars(idea.pair, close_until_ms=last_ms, known_at_ms=None)
     until = bars[-1].ts_ms + HOUR_MS if bars else started_ms
     if until <= started_ms:
         # od włączenia nie zamknęła się jeszcze żadna godzina
@@ -223,7 +235,8 @@ def paper_account(  # noqa: PLR0913
             for twice in (False, True)
         )
     pending: tuple[PaperOrder, ...] = ()
-    if bars and bars[-1].ts_ms + HOUR_MS == until and now_ms < until + HOUR_MS:
+    ended = ends_ms is not None and now_ms >= ends_ms
+    if not ended and bars and bars[-1].ts_ms + HOUR_MS == until and now_ms < until + HOUR_MS:
         ahead = idea.run(
             _WithNextHour(bars),
             started_ms,

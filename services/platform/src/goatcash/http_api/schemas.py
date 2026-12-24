@@ -740,7 +740,7 @@ class PaperBacktest(Model):
     trades: int
     final_capital: float
     final_capital_double_costs: float = Field(
-        description="ten sam test z podwojoną prowizją i poślizgiem"
+        description="ten sam test z podwojoną prowizją i poślizgiem, co najmniej od domyślnych"
     )
 
 
@@ -753,6 +753,7 @@ class PaperDefinition(Model):
     exits: Exits | None = None
     sizing: Sizing | None = None
     limits: Limits | None = None
+    engine: str = Field(description="wersja silnika testów z chwili włączenia")
     backtest: PaperBacktest
 
 

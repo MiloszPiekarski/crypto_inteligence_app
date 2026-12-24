@@ -42,7 +42,8 @@ export function NaKontoPapierowe({
     >
       <p className="drugorzedny">
         Konto papierowe prowadzi strategię dalej na nowych cenach, wirtualnymi pieniędzmi. Przyjmuje
-        tylko strategię, która w tym teście zarobiła także przy podwojonych kosztach.
+        tylko strategię, która w tym teście zarobiła także przy podwojonych kosztach. Zysk w teście
+        nie jest dowodem przewagi.
       </p>
       <Pole
         formularz={`konto-papierowe-${miejsce}`}

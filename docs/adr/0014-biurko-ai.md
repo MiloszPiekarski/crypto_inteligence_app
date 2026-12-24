@@ -264,6 +264,10 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - konto to zapisana strategia (`strategies.definition`, klucz `paper`), bez nowej tabeli i bez
     nowych uprawnień bazy. Chwilę startu ustawia serwer (następna pełna godzina), a zmiana
     strategii kończy konto, więc wyniku nie da się cofnąć w czasie ani podmienić;
+  - podwajane są co najmniej koszty domyślne (0,1% prowizji i 0,05% poślizgu): inaczej koszty 0
+    z formularza wyłączałyby cały warunek (recenzja BA7, ustalenie 1);
+  - konto pamięta wersję silnika z chwili włączenia. Zmiana reguł silnika przelicza też dawne
+    zlecenia i konto mówi o tym w uwagach. Po 1096 dniach (najdłuższy backtest) konto się kończy;
   - wstęp: co najmniej jedna transakcja i zysk w backteście także przy kosztach ×2. To nie jest
     dowód przewagi, więc wynik ma podpis „wirtualne, bez dowodu przewagi”;
   - to osobne wirtualne konto, a nie biurko mózgu: strażnik ryzyka go nie pilnuje, limity ma

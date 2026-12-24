@@ -3962,13 +3962,18 @@ export interface components {
              */
             disclaimer: string;
             /**
+             * Ended
+             * @description true: minęło 1096 dni od startu i konto nic już nie robi
+             */
+            ended: boolean;
+            /**
              * Equity
              * @description kapitał po kosztach, gdyby pozycję zamknąć teraz
              */
             equity: number;
             /**
              * Equity Double Costs
-             * @description to samo przy podwojonych kosztach
+             * @description to samo przy podwojonych kosztach, liczonych co najmniej od domyślnych (0.10% prowizji i 0.05% poślizgu)
              */
             equity_double_costs: number;
             /**
@@ -3985,6 +3990,11 @@ export interface components {
             label: string;
             /** Name */
             name: string;
+            /**
+             * Notes
+             * @description uwagi do wyniku
+             */
+            notes: string[];
             /**
              * Orders
              * @description ostatnie zlecenia, od najstarszego
@@ -4035,7 +4045,7 @@ export interface components {
             final_capital: number;
             /**
              * Final Capital Double Costs
-             * @description ten sam test z podwojoną prowizją i poślizgiem
+             * @description ten sam test z podwojoną prowizją i poślizgiem, co najmniej od domyślnych
              */
             final_capital_double_costs: number;
             /**
@@ -4057,6 +4067,11 @@ export interface components {
              */
             asset_id: string;
             backtest: components["schemas"]["PaperBacktest"];
+            /**
+             * Engine
+             * @description wersja silnika testów z chwili włączenia
+             */
+            engine: string;
             exits?: components["schemas"]["Exits"] | null;
             /** Initial Capital */
             initial_capital: number;

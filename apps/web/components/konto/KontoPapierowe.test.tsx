@@ -30,6 +30,8 @@ const KONTO = {
   position: -0.25,
   orders: Array.from({ length: 12 }, (_, i) => zlecenie(i)),
   orders_total: 512,
+  ended: false,
+  notes: ["Pozycje krótkie bez fundingu."],
   pending: [{ ...zlecenie(12), quantity: null, price: null, fill: null }],
 } as unknown as PaperAccount;
 
@@ -59,5 +61,12 @@ describe("konto papierowe", () => {
       "Cena pojawi się po zamknięciu godziny",
     );
     expect(screen.getByText(/Zleceń od początku: 512/)).toBeTruthy();
+    expect(screen.getByText(/Pozycje krótkie bez fundingu/)).toBeTruthy();
+    expect(screen.queryByText(/Konto zakończone/)).toBeNull();
+  });
+
+  it("mówi, że konto się zakończyło", () => {
+    render(<WidokKonta konto={{ ...KONTO, ended: true, pending: [] }} strefa="UTC" />);
+    expect(screen.getByText(/Konto zakończone/)).toBeTruthy();
   });
 });
