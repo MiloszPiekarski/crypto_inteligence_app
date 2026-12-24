@@ -1,7 +1,8 @@
 # ADR-0014: Biurko AI: strażnik i mózg na żywo przed dowodem przewagi
 
 - **Status:** przyjęta 23.12.2026. Właściciel, pytany o D1 i D2 („Czy zaczynam strażnika ryzyka
-  i biurko na wirtualnych pieniądzach, zanim mamy dowód przewagi?”): „Zaczynaj oba”. Zmienia
+  i biurko na wirtualnych pieniądzach, zanim mamy dowód przewagi?”): „Zaczynaj oba”. Decyzja D3
+  (zespół agentów i ekran) przyjęta 24.12.2026. Zmienia
   ADR-0012 tylko w kolejności startu M4 i w trybie cienia; reszta ADR-0012 bez zmian.
 - **Data:** 2026-12-23
 - **Etap:** E21 (M4–M6), pośrednio E20b, E20c i E14
@@ -38,6 +39,23 @@ osłabieniem kontroli bramek, więc asystent nie wprowadził go sam, tylko zapyt
 Koszt obu decyzji: 0 (obecny serwer i darmowe dane; obciążenie procesora mierzone przed
 włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłączenie usługi.
 
+### D3: zespół agentów i ekran biurka przed dowodem przewagi (zgoda 24.12.2026)
+
+Asystent zapytał: „Czy mogę zacząć zespół agentów i ekran biurka teraz, bez czekania na dowód
+przewagi?”, z zakresem: atrapa modelu AI, zero kosztów, tylko wirtualne pieniądze, strażnik bez
+zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo”.
+
+- **Wykładnia asystenta:** to zgoda na start BA6 i BA8 (`E21b`) w zakresie z pytania.
+  Właściciel dostał tę wykładnię wprost i może ją cofnąć jednym zdaniem. „Porządnie” znaczy:
+  najpierw projekt ([`zespol-i-ekran.md`](../mozg-ai/zespol-i-ekran.md)), potem kod z testami
+  i niezależnym recenzentem.
+- **Zmiana:** `E21b` dostaje wpis przejściowy [G19a] w obu mapach, jak `E21a` w D1.
+- **Bez zmian:** zaliczenie G21b dopiero po G21a, a G21a po G20c; karty A i B tylko dla rodziny
+  po części ekonomicznej G20c; `E21c` i `E14a–c` pełne.
+- **Czego zgoda nie obejmuje:** budżetu modeli językowych (W3), serwera (W4), testnetu
+  i prawdziwych pieniędzy (BA9).
+- **Koszt:** 0. **Cofnięcie:** jeden PR przywracający `E21b: [G21a]`.
+
 ## Decyzje asystenta (zgoda ogólna właściciela 16.12.2026)
 
 - **BA-1:** kroki BA0–BA9 porządkują pracę i nie tworzą nowych bramek: liczą się dalej
@@ -59,7 +77,8 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   stąd, a karta i dziennik mają odrzucać A/B dla rodziny spoza listy.
 - **BA-6:** kod BA4 idzie pod etykietą `E21a`. Dotyczy to tylko wirtualnego portfela w trybie
   cienia, bez klas A i B. Pod `E14a` i M6 (`E21c`) zostają: tryb Paper z kartami A/B, G14a i G21c;
-  pod `E14b` i `E14c` testnet i prawdziwe pieniądze. Wpisy `E21b`, `E21c` i `E14a–c` bez zmian.
+  pod `E14b` i `E14c` testnet i prawdziwe pieniądze. Wpisy `E21b`, `E21c` i `E14a–c` bez zmian
+  (`E21b` od 24.12.2026 przejściowo, D3).
 - **BA-7 (wykładnia zgody):** właściciel odpowiadał na pytanie o strażnika i biurko. Asystent
   rozumie D1 jako cały krok M4 (także reżim, silnik decyzji i dziennik), bo biurko bez nich nie
   działa. Właściciel może to zawęzić.
@@ -322,12 +341,22 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 
+- **BA-20 (zespół agentów i ekran, D3):** pełny projekt:
+  [`zespol-i-ekran.md`](../mozg-ai/zespol-i-ekran.md). Najważniejsze: dowody agentów powstają po
+  decyzji i na nią nie wpływają; panel umie tylko zatrzymać albo zmniejszyć ryzyko, a wznawia
+  właściciel poleceniem na serwerze; ekran ma osobne konto bazy `goatcash_desk`; atrapa modelu
+  językowego działa wyłącznie w testach.
+- **BA-21 (odstępstwo od planu ze zdjęć):** nie robimy mapy skupisk likwidacji („Liq Mapper”).
+  Giełdy nie podają cen likwidacji otwartych pozycji, więc mapa byłaby zgadywaniem z założonej
+  dźwigni. Agent Likwidacje pokazuje tylko te, które zaszły.
+  Obie decyzje asystenta, zgoda ogólna właściciela 16.12.2026.
+
 ## Skutki
 
 - Pierwszy PR zmienia wpis bramki (niezależny recenzent, symulacja `gate_guard` dla otwartych
   PR-ów), drugi to strażnik (BA1).
-- BA6 i BA8 (`E21b`) nadal czekają: `E21b` → G21a → G20c, a G20c na kandydata z przewagą (M56).
-  Wyjątek ich nie obejmuje; jeśli będą następne w kolejce, asystent zapyta właściciela osobno.
+- BA6 i BA8 (`E21b`) czekały na G21a do 24.12.2026; od decyzji D3 mogą powstawać, ale ich
+  zaliczenie (G21b) nadal wymaga G21a.
 - Ryzyko D2: ktoś weźmie wynik wirtualny za obietnicę. Ogranicza je podpis przy każdej
   liczbie i brak sygnałów z trybu cienia.
 

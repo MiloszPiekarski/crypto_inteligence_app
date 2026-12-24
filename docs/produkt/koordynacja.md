@@ -97,8 +97,8 @@ G19a ──► M1 (G20a) ──► 03/E4 (G4) ──► 03/E5 (G5) ──► 04 
   ADR-0013). PR rozmowy produktu ma etykietę swojego etapu (`E4`, `E6`…). Do 20.12.2026 etap startował
   dopiero, gdy wymagane pełne bramki miały dowód; od reguły przyspieszenia (ADR-0013 „Zmiany”)
   etapy E5–E13 i E15–E18 przechodzą `gate-guard` z wpisem przejściowym (G19a; G6 i G19b),
-  a zaliczenie etapu nadal wymaga jego pełnej bramki. E14a–c (bot), E21b i E21c zostają pełne
-  (E21a od 23.12.2026 przejściowo G19a, ADR-0014 D1).
+  a zaliczenie etapu nadal wymaga jego pełnej bramki. E14a–c (bot) i E21c zostają pełne
+  (E21a od 23.12.2026 i E21b od 24.12.2026 przejściowo G19a, ADR-0014 D1 i D3).
 - **Reguła przejściowa** (ADR-0013 pkt 4; komentarz w `requirements.yaml`): `E11` → G19a,
   `E19a` → G19a, `E19b` → G19a i G19b, `E12d` → G19b. Etykiety `E11` używają tylko otwarte już
   PR-y E19 i Mózgu AI oraz dwa PR-y rozmowy 01 (dokumentacja i przełącznik, przed
