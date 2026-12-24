@@ -210,6 +210,12 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   w `GET …/future` (pole `recalibrated`), blok „sprawdzone” liczony `ml/sygnaly/s27c_sprawdzenie.py`
   z pliku pomiaru, teksty „pasmo 90% (skalibrowane)” i błąd szans zamiast „dolnej granicy”.
   Zostaje: warunkowo w stanach rynku przy 7 dniach do 9,7 pkt (pomiar na etykietach z walk-forward).
+  **S27e (21.12.2026):** etykiety stanu z walk-forward (`ml/sygnaly/s27e_stany.py`) zgadzają się
+  z produkcyjnymi w 48,8%; na nich agent Ryzyko trzyma ±3 pkt (trend wzrostowy 88,5%, K2 zbędne),
+  a wachlarz i dotknięcia nie w trendzie wzrostowym, wysokiej zmienności i (7 dni) skrajnych
+  wahaniach; mapa koszyk × stan nie przenosi się poza próbę. Strona: pole `regime_check` w
+  `GET …/future`, w stanie bez potwierdzenia pokrycie zmierzone w stanie zamiast „90%” i bez szans
+  dotknięcia. Raport `docs/praca/raport-sygnaly-s27e.md`.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez

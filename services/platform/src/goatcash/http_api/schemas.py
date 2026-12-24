@@ -1303,6 +1303,27 @@ class FundingForecast(Model):
     period_to: date
 
 
+class FutureRegimeCheck(Model):
+    """Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e)."""
+
+    regime: Regime | None = Field(
+        description="stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: "
+        "wtedy strona nie podaje szans dotknięcia)"
+    )
+    days: int | None = Field(default=None, ge=1, description="dni testu w tym stanie")
+    coverage_90: Probability | None = Field(
+        default=None, description="pokrycie pasma 90% w tym stanie"
+    )
+    touch_max_abs_error: Probability | None = Field(
+        default=None, description="największy błąd szansy dotknięcia"
+    )
+    reliable: bool = Field(
+        description="pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na "
+        "etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast "
+        "„90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%"
+    )
+
+
 class FutureChart(Model):
     """Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek."""
@@ -1321,6 +1342,10 @@ class FutureChart(Model):
     recalibrated: bool = Field(
         description="pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: "
         "surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej"
+    )
+    regime_check: FutureRegimeCheck | None = Field(
+        default=None,
+        description="wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim)",
     )
     confident: ConfidentForecast
     funding: FundingForecast | None = Field(

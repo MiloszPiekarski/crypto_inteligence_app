@@ -4439,6 +4439,17 @@
             "title": "Recalibrated",
             "type": "boolean"
           },
+          "regime_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FutureRegimeCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim)"
+          },
           "sigma_1h": {
             "description": "bieżąca zmienność godzinowa (EWMA)",
             "exclusiveMinimum": 0.0,
@@ -4601,6 +4612,83 @@
           "prices"
         ],
         "title": "FutureLevel",
+        "type": "object"
+      },
+      "FutureRegimeCheck": {
+        "additionalProperties": false,
+        "description": "Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).",
+        "properties": {
+          "coverage_90": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pokrycie pasma 90% w tym stanie",
+            "title": "Coverage 90"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dni testu w tym stanie",
+            "title": "Days"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trend_up",
+                  "trend_down",
+                  "range",
+                  "high_volatility",
+                  "crisis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: wtedy strona nie podaje szans dotknięcia)",
+            "title": "Regime"
+          },
+          "reliable": {
+            "description": "pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%",
+            "title": "Reliable",
+            "type": "boolean"
+          },
+          "touch_max_abs_error": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "największy błąd szansy dotknięcia",
+            "title": "Touch Max Abs Error"
+          }
+        },
+        "required": [
+          "regime",
+          "reliable"
+        ],
+        "title": "FutureRegimeCheck",
         "type": "object"
       },
       "Health": {
