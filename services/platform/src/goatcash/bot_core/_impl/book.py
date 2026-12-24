@@ -26,7 +26,7 @@ Zasady:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Literal
 
 Side = Literal["buy", "sell"]
@@ -34,6 +34,7 @@ Market = Literal["spot", "perp"]
 Liquidity = Literal["maker", "taker"]
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
+DUST = Decimal("1e-12")
 
 
 class BookError(ValueError):
@@ -41,8 +42,12 @@ class BookError(ValueError):
 
 
 def quantize_quote(value: Decimal) -> Decimal:
-    """Kwota do 0,01 waluty kwotowania (zaokrąglenie bankierskie), tylko do raportów."""
-    return value.quantize(CENT, rounding=ROUND_HALF_EVEN)
+    """Kwota do 0,01 waluty kwotowania (zaokrąglenie bankierskie), tylko do raportów.
+
+    Najpierw do 1e-12: szum z podziału kosztu przy częściowym zamknięciu (< 1e-20) nie może
+    przerzucić kwoty leżącej równo na pół grosza (−503,7350 → −503,73 zamiast −503,74)."""
+    with localcontext(prec=60):
+        return value.quantize(DUST).quantize(CENT, rounding=ROUND_HALF_EVEN)
 
 
 @dataclass(frozen=True, slots=True)
