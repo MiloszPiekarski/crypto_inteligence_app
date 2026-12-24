@@ -439,7 +439,7 @@ def test_command_runs_on_history(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert command.main(argv) == 0
     out = capsys.readouterr().out
     assert "brak historii okx/perp/PUSTA" in out
-    assert "## m3-breakout: " in out
+    assert "## m3-breakout-limit: " in out
     assert "przyjęte reguły: brak" in out
     assert not log.exists() or not [json.loads(x) for x in log.read_text().splitlines()]
     assert command.main([*argv, "--symbols", "PUSTA"]) == 1

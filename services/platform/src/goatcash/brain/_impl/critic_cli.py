@@ -77,7 +77,7 @@ def critic_from_args(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=FAMILIES)
     parser.add_argument("--bar-minutes", type=int, default=60, choices=(1, 60))
     args = parser.parse_args(argv)
-    params, entry = setup(args.bar_minutes, "market")
+    params, entry = setup(args.bar_minutes, "limit")  # plan z kart (M61)
     registry = TrialRegistry(args.registry)
     registry.verify()
     base = args.history_root / args.exchange / "perp"

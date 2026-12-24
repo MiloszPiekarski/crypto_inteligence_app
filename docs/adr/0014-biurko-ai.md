@@ -252,6 +252,8 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - **słabość:** mała poprawka przejdzie rzadko (w symulacji z ok. 1900 transakcji w sprawdzianie:
     zysk 0,10–0,17 R przyjęty 8 razy na 8, a 0,05–0,11 R 2 razy na 8). Wolimy przegapić poprawkę
     niż przyjąć przypadek;
+  - bada transakcje z wejściem z limitem (M61), bo taki plan wystawiają karty. Wersja z #509 brała
+    wejście po rynku; poprawiona, zanim zużyła pierwszą próbę;
   - przyjęta reguła niczego nie włącza. Mniejsza strata to nadal strata, a karty A i B wymagają
     dowodu z G20c. Podłączenie reguł do silnika decyzji to osobna zmiana z niezależnym recenzentem.
     Horyzont, podział i progi: decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
