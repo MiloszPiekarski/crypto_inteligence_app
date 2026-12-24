@@ -1,7 +1,7 @@
 """Dziennik decyzji Mózgu AI: łańcuch wpisów portfela (E21a, M4, BA2; ADR-0014 BA-11).
 
-Revision ID: 0030
-Poprzednia: 0029
+Revision ID: 0031
+Poprzednia: 0030
 Utworzono: 2026-12-24
 
 Tabela `brain_ledger` jest jedynym miejscem, w którym żyje stan strażnika: każdy wpis (cykl
@@ -17,8 +17,8 @@ Treść (`body`) sprawdza `goatcash.brain` (`ledger.verify`): baza nie zna regu�
 
 from alembic import op
 
-revision = "0030"
-down_revision = "0029"
+revision = "0031"
+down_revision = "0030"
 branch_labels = None
 depends_on = None
 

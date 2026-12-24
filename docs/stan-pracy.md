@@ -20,7 +20,7 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). BA1 (strażnik ryzyka i limity,
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
-  dziennik w bazie z odtwarzaniem (migracja 0030) oraz pobieranie danych i pętla co minutę.
+  dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
   Zostały: konto bazy i usługa na stagingu, pomiar detektora na prawdziwej historii (bez niego
   detektora nie podłączamy) i pomiar obciążenia serwera.
 - BA1 na `main` (PR #505).

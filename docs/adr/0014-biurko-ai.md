@@ -136,7 +136,7 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
     Odmowa modelu na żywo nie jest powodem do zmiany progów, a dowód na zamrożonym okresie używa
     tylko modeli uczonych krocząco, nigdy modelu na żywo.
 
-- **BA-11 (dziennik w bazie, `brain_ledger`, migracja 0030; domyka warunek N2 z recenzji BA1):**
+- **BA-11 (dziennik w bazie, `brain_ledger`, migracja 0031; domyka warunek N2 z recenzji BA1):**
   - stan strażnika i limity żyją tylko w dzienniku: każdy wpis (cykl, nowe ceny, wpłata,
     zatrzymanie, wznowienie, zmiana limitu) wynika z poprzedniego i ma kolejny numer;
   - **porównaj i zamień:** dwa wpisy o tym samym numerze nie wejdą. Cykl policzony przed

@@ -1,4 +1,4 @@
-"""Dziennik mózgu w Postgresie (migracja 0030): porównaj i zamień, tylko dopisywanie (BA2, N2;
+"""Dziennik mózgu w Postgresie (migracja 0031): porównaj i zamień, tylko dopisywanie (BA2, N2;
 w dół i znów w górę).
 
 Marker `migration` (Docker)."""
@@ -98,9 +98,9 @@ def alembic(url: str, target: str, *, down: bool = False) -> None:
 @pytest.fixture
 def url(server: str) -> str:
     """Pusta tabela w każdym teście; przy okazji migracja w dół i znów w górę."""
-    alembic(server, "0030")
-    alembic(server, "0029", down=True)
-    alembic(server, "0030")
+    alembic(server, "0031")
+    alembic(server, "0030", down=True)
+    alembic(server, "0031")
     return server
 
 

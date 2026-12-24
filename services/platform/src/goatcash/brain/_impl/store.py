@@ -1,4 +1,4 @@
-"""Zapis łańcucha wpisów w Postgresie metodą „porównaj i zamień” (BA2, N2; migracja 0030).
+"""Zapis łańcucha wpisów w Postgresie metodą „porównaj i zamień” (BA2, N2; migracja 0031).
 
 `append` albo zapisuje następny wpis, albo rzuca `StaleStateError`: ktoś zapisał wcześniej
 (np. właściciel zatrzymał handel), więc wynik policzony na starym stanie przepada. Nie ma

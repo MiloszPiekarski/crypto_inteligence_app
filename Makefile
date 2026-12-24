@@ -271,7 +271,7 @@ brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, 
 	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py
 
 brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
-	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030.py
+	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
 
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
