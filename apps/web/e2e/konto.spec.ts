@@ -914,6 +914,10 @@ function kodTotp(sekret: string, teraz = Date.now()): string {
 test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod zapasowy działa raz", async ({
   page,
 }) => {
+  // Rejestracja, włączenie TOTP i pięć logowań z wylogowaniem w jednym teście: przy domyślnych
+  // 60 s padł na wolniejszym runnerze macOS (main ded9dc5, 24.12.2026, przebieg 51552589484,
+  // „Test timeout of 60000ms exceeded” po 1,1 min). Jak test sesji wyżej: test.slow() (3 × 60 s).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
