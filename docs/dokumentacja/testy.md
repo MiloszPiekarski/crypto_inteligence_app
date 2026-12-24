@@ -277,7 +277,12 @@ specyfikacji „brak przewagi oznacza brak transakcji” zostaje w całości.
 12. **Wyniki według lat, reżimów i coinów** (lekcje S9 i S10a): każda liczba ekonomiczna
     w raporcie ma rozbicie na lata i reżimy; decyzja opiera się na najgorszym roku
     i dolnej granicy z bootstrapu stacjonarnego (średni blok 2–4 tygodnie, ≥ 20 bloków
-    w oknie), nie na średniej.
+    w oknie), nie na średniej. **Od M63 (24.12.2026):** odchylenie średniej nie mniejsze niż
+    z jądra kowariancji wyników par dni (do 182 dni) zmierzonego na oknie treningu
+    i kalibracji, wartość p i dolna granica z rozkładu t (stopnie swobody z jackknife);
+    każdy rok okna dowodu z ≥ 30 epizodami podzbioru ma dodatni wynik. W próbie na
+    zamrożonym okresie (182 dni, < 20 bloków) warunek 20 bloków zastępuje pomiar zależności
+    przed oknem dowodu i wybrane w ≥ 70% okresów 21 dni (roadmapa, M63).
 13. **Niezmienniki strażnika przed transakcją** (decyzja M21): planowane ryzyko każdej
     karty ≤ limit; po przekroczeniu dziennego limitu albo progu obsunięcia zero nowego
     ryzyka; łączne planowane ryzyko i ekspozycja ≤ limity. Strata zrealizowana (np. przy
