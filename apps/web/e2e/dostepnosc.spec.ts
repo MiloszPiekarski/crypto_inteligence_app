@@ -238,3 +238,23 @@ test("fokus z klawiatury w treści nie chowa się pod przypiętym nagłówkiem (
   }
   expect(zasloniete).toEqual([]);
 });
+
+test("odstęp przewijania = wysokość przypiętego nagłówka; na telefonie nagłówek nie jest przypięty", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  const odstep = () =>
+    page.evaluate(() => ({
+      odstep: getComputedStyle(document.documentElement).scrollPaddingTop,
+      naglowek: document.querySelector<HTMLElement>(".kino-naglowek")?.offsetHeight ?? 0,
+      pozycja: getComputedStyle(document.querySelector(".kino-naglowek") as Element).position,
+    }));
+  await page.goto("/rynek");
+  await expect.poll(async () => (await odstep()).odstep).not.toBe("12px");
+  const komputer = await odstep();
+  expect(komputer.pozycja).toBe("sticky");
+  expect(komputer.odstep).toBe(`${komputer.naglowek + 12}px`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await odstep()).odstep).toBe("12px");
+  expect((await odstep()).pozycja).toBe("relative");
+});

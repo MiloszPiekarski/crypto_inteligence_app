@@ -293,13 +293,18 @@ export function Scena({
   routerRef.current = router;
 
   // Wysokość przypiętego nagłówka dla `scroll-padding-top` (app/kino.css): przewijanie do
-  // fokusu z klawiatury i do kotwic zatrzymuje się pod nagłówkiem, a nie pod nim schowane
+  // fokusu z klawiatury i do kotwic kończy się pod nagłówkiem, a nie schowane pod nim
   // (WCAG 2.4.11; nagłówek ma 1 albo 2 rzędy zakładek, zależnie od szerokości)
   useEffect(() => {
     const n = naglowek.current;
     if (!n) return;
     const html = document.documentElement;
-    const ustaw = () => html.style.setProperty("--wysokosc-naglowka", `${n.offsetHeight}px`);
+    // na telefonie nagłówek nie jest przypięty (app/atlas.css, ≤ 860 px): wtedy 0
+    const ustaw = () =>
+      html.style.setProperty(
+        "--wysokosc-naglowka",
+        `${getComputedStyle(n).position === "sticky" ? n.offsetHeight : 0}px`,
+      );
     ustaw();
     const obserwator = new ResizeObserver(ustaw);
     obserwator.observe(n);
