@@ -937,21 +937,56 @@ class DraftContext:
 _WORD = re.compile(r"\w+")
 _CODE = re.compile(r"[{}]|```|\bdef\s+\w+\s*\(|^\s*(?:from\s+\S+\s+)?import\s|\blambda\b", re.M)
 _MIN_STEM = 4
-# Słowa, które nie są nazwą aktywa (recenzja v4, W1 i W6): słowa zdania o strategii, okresie
-# i parametrach, waluty, giełdy i nazwy ogólne. `asset_text` złożony tylko z nich nie daje
-# odmowy `aktywo_spoza_listy` (np. „Kup”, „na”, „kryptowaluty”, „EUR”, „Binance”).
-_NOT_ASSET = re.compile(
+# Słowa, które nie są nazwą aktywa (recenzja v4, W1 i W6; #295 N8). `asset_text` złożony
+# tylko z nich nie daje odmowy `aktywo_spoza_listy` (np. „Kup”, „na”, „kryptowaluty”, „EUR”,
+# „Binance”, „stop loss”, „wejście powyżej”): słowa funkcyjne, słowa zdania o strategii
+# i parametrach oraz nazwy ogólne (waluty, giełdy, „moneta”, „token”). Słowa angielskie
+# i te, od których zaczynają się nazwy prawdziwych aktywów, tylko w formach dokładnych
+# („Yearn”, „Monetha”, „Fasttoken”, „Lossless”, „Enterprise” to nie słowa parametrów;
+# druga runda, N8, i recenzja `docs/recenzje/E10-generator-n8-n11.md`).
+_FUNCTION_WORDS = re.compile(
     r"\d+|na|dla|i|w|we|z|ze|o|do|od|po|za|przez|oraz|lub|albo|on|for|the|a|an|of|with|in|at"
-    r"|to|and|or|kup\w*|kupn\w*|trzym\w*|hold\w*|buy|sprzeda\w*|sell|strateg\w*|test\w*"
-    r"|backtest\w*|kryptowalut\w*|krypto|crypto\w*|aktyw\w*|assets?|altcoin\w*"
-    r"|stablecoin\w*|token\w*|tokens?|monet\w*|coins?|giełd\w*|exchange\w*|binance\w*"
-    r"|kraken\w*|coinbase\w*|bybit\w*|okx|kapita\w*|capital|budżet\w*|kwot\w*|prowizj\w*"
-    r"|fee\w*|poślizg\w*|slippage|eur|euro|pln|zł|złot\w*|dolar\w*|dollar\w*|gbp|chf|jpy|funt\w*"
-    r"|pound\w*|frank\w*|amerykańsk\w*|american|rok\w*|lat\w*"
-    r"|mies\w*|dni|dzień|tydz\w*|year\w*|months?|days?|okres\w*|ostatni\w*|period"
-    r"|ema|średni\w*|sredni\w*|przecięci\w*|cross\w*|próg|prog\w*|ocen\w*|threshold\w*",
+    r"|to|and|or",
     re.IGNORECASE,
 )
+_COIN_WORD = re.compile(r"coin(?:s|a|y|em|ie|ów|om|ach|ami)?", re.IGNORECASE)
+_PARAM_WORDS = re.compile(
+    # strategia, okres, średnie i progi
+    r"kup\w*|kupn\w*|trzym\w*|hold|holding|hodl|buy|sprzeda\w*|sell|strategi\w*|strategy"
+    r"|strategies|test\w*|backtest\w*|rok|roku|roki|lata|lat|latach|latami|mies\w*|dni|dzień"
+    r"|tydz\w*|tygod\w*|years?|yearly|months?|days?|weeks?|okres\w*|ostatni\w*|period"
+    r"|ema|średni\w*|sredni\w*|wykładnicz\w*|przecięci\w*|przeciec\w*|cross|crossover"
+    r"|crossing|próg|prog\w*|ocen\w*|threshold|thresholds|wariant\w*|variant|szybk\w*"
+    r"|woln\w*|fast|slow"
+    # parametry i kierunek progów (polskie z odmianą, angielskie dokładnie)
+    r"|stop|stops|loss|lossem|losses|sl|take|profit|profits|tp|realizacj\w*|prowizj\w*"
+    r"|opłat\w*|fee|fees|poślizg\w*|slippage|kapita\w*|capital|budżet\w*|kwot\w*|wkład\w*"
+    r"|powyżej|poniżej|above|below|wejści\w*|wyjści\w*|wchodz\w*|wychodz\w*|otwarci\w*"
+    r"|zamknięci\w*|enter|entry|exit|exits",
+    re.IGNORECASE,
+)
+# Nazwy ogólne: same nie są aktywem i nie tworzą nazwy z „coin” („krypto coin”).
+_GENERIC_WORDS = re.compile(
+    r"kryptowalut\w*|krypto|crypto|cryptos?|cryptocurrenc\w*|aktyw\w*|assets?|altcoin\w*"
+    r"|stablecoin\w*|tokens?|token(?:a|y|em|ie|ów|om|ach|ami)|monet(?:a|y|ę|ą|e|om|ami|ach)?"
+    r"|monecie|giełd\w*|exchange|exchanges",
+    re.IGNORECASE,
+)
+# Giełdy i waluty: same nie są aktywem, ale tuż przed „coin” są nazwą („Binance Coin”).
+_VENUE_WORDS = re.compile(
+    r"binance\w*|kraken\w*|coinbase\w*|bybit\w*|okx|eur|euro|pln|zł|złot\w*|dolar\w*"
+    r"|dollar\w*|gbp|chf|jpy|funt\w*|pound\w*|frank\w*|amerykańsk\w*|american",
+    re.IGNORECASE,
+)
+
+
+def _not_asset(token: str) -> bool:
+    return any(
+        p.fullmatch(token) is not None
+        for p in (_FUNCTION_WORDS, _COIN_WORD, _PARAM_WORDS, _GENERIC_WORDS, _VENUE_WORDS)
+    )
+
+
 # Stablecoin jest aktywem („Kup i trzymaj USDC”), ale nie wtedy, gdy stoi przy kwocie
 # kapitału („kapitał 3000 USDT”, „kapitałem USDT 2500”).
 _STABLE = re.compile(r"usdt|usdc|usd|tether\w*", re.IGNORECASE)
@@ -1022,8 +1057,26 @@ def grounded(text: str, sentence: str) -> bool:
 
 
 def _asset_words(text: str) -> list[str]:
-    """Słowa tekstu, które mogą być nazwą aktywa (bez `_NOT_ASSET`)."""
-    return [t for t in _words(text) if not _NOT_ASSET.fullmatch(t)]
+    """Słowa tekstu, które mogą być nazwą aktywa (bez słów z `_not_asset`)."""
+    return [t for t in _words(text) if not _not_asset(t)]
+
+
+def _coin_name(text: str) -> bool:
+    """Nazwa z „coin” („Binance Coin”, „Euro Coin”; #295 N8): słowo tuż przed „coin”, które
+    nie jest funkcyjne, słowem strategii lub parametru ani nazwą ogólną, a tekst nie ma
+    słowa strategii lub parametru. Wtedy cały tekst jest nazwą aktywa, choć każde słowo
+    z osobna jest giełdą, walutą albo „coin” („coin na Binance”, „krypto coin”: nie)."""
+    tokens = _words(text)
+    if any(_PARAM_WORDS.fullmatch(t) for t in tokens):
+        return False
+    return any(
+        _COIN_WORD.fullmatch(t) is not None
+        and i > 0
+        and _FUNCTION_WORDS.fullmatch(tokens[i - 1]) is None
+        and _GENERIC_WORDS.fullmatch(tokens[i - 1]) is None
+        and _COIN_WORD.fullmatch(tokens[i - 1]) is None
+        for i, t in enumerate(tokens)
+    )
 
 
 def _listed(text: str, ctx: DraftContext) -> set[str]:
@@ -1116,7 +1169,7 @@ def off_list_asset(draft: StrategyDraft, ctx: DraftContext) -> str | None:
         text is None
         or ctx.mentioned()
         or not grounded(text, ctx.sentence)
-        or not _asset_words(text)
+        or not (_asset_words(text) or _coin_name(text))
         or _stable_amount(text, ctx.sentence)
         or _like_listed_name(text, ctx)
     ):
@@ -1134,6 +1187,49 @@ def _strategy_signal(ctx: DraftContext) -> bool:
     return bool(ctx.mentioned() or ctx.unknown() or has_param)
 
 
+# Pytanie o pojęcie (#295 N11): „What is an EMA?”, „Wyjaśnij, co to jest EMA”, „Ile wynosi
+# próg wejścia dla BTC?”. Zdanie zaczyna się od słów pytania o definicję albo wartość, nie ma
+# żadnej cyfry ani słowa wyniku, testu lub okresu („Jaki wynik da EMA 20/50 na BTC?”, „How
+# does buy and hold perform?”, „Jak działa kup i trzymaj na BTC przez ostatni rok?”), więc
+# odmowa `poza_tematem` jest słuszna i nie daje wątpliwości.
+_CONCEPT_QUESTION = re.compile(
+    r"^\W*(?:what(?:'s|\s+is|\s+are|\s+does|\s+do)|explain|define|tell\s+me\s+what"
+    r"|how\s+(?:does|do|is|are)|wyjaśnij|wytłumacz|objaśnij|zdefiniuj|co\s+to\s+(?:jest|są)"
+    r"|co\s+(?:oznacza|znaczy|to\s+znaczy)|czym\s+(?:jest|są)|jak\s+działa\w*"
+    r"|ile\s+wynosi|jaki\s+jest|jaka\s+jest|jakie\s+jest|jakie\s+są)\b",
+    re.IGNORECASE,
+)
+_RESULT_WORD = re.compile(
+    r"wyni\w*|zysk\w*|zarobi\w*|strat(?!eg)\w*|zwrot\w*|rentown\w*|sprawd\w*|przetest\w*|test\w*"
+    r"|backtest\w*|symul\w*|gdyby|dałby|dałaby|dałoby|da\b|dadzą|result\w*|returns?\b"
+    r"|profit\w*|perform\w*|earn\w*|gain\w*|loss\w*|simulat\w*|would|if\s+i\b"
+    # tryb przypuszczający („działałaby”), miary wyniku, polecenie w drugim członie
+    r"|\w+(?:łaby|łoby|łby|łyby|liby)\b|skuteczn\w*|efekt\w*|opłacaln\w*|bilans\w*"
+    r"|drawdown\w*|sharpe|\broi\b|outcome\w*|doing|fare\w*|\bwent\b|look\s+like"
+    r"|pokaż\w*|uruchom\w*|policz\w*|zrób|\brun\b|\bshow\b|\bapply\b"
+    r"|kwarta\w*|quarter\w*|\bsince\b|\bfrom\b|\bod\s+\w+"
+    r"|\b(?:stycz|lut|marc|kwie|maj|czerw|lip|sierp|wrze|paźdz|listopad|grud)\w*"
+    r"|\b(?:january|february|march|april|may|june|july|august|september|october|november"
+    r"|december)\b"
+    # okres testu bez cyfry („przez ostatni rok”, „over the past year”) to prośba o test
+    r"|\brok\w*|\blat\b|\blata\b|\bmiesi\w*|\btydz\w*|\btygod\w*|\bdni\b|\byears?\b"
+    r"|\bmonths?\b|\bweeks?\b|\bdays?\b",
+    re.IGNORECASE,
+)
+
+
+def concept_question(sentence: str) -> bool:
+    """Pytanie o pojęcie albo wartość parametru, nie prośba o test (#295 N11). Zdanie z aktywem
+    nie jest pytaniem o pojęcie (`_refusal_doubts`): lista słów wyniku nie będzie pełna, więc
+    pytanie z aktywem („Jaka jest skuteczność EMA na BTC?”) zawsze dostaje wątpliwość."""
+    norm = unicodedata.normalize("NFKC", sentence)
+    return (
+        _CONCEPT_QUESTION.search(norm) is not None
+        and not any(c.isdigit() for c in norm)
+        and _RESULT_WORD.search(norm) is None
+    )
+
+
 def _refusal_doubts(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     mentioned = ctx.mentioned()
     unknown = ctx.unknown()
@@ -1143,6 +1239,7 @@ def _refusal_doubts(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
             named
             and len(mentioned) + len(unknown) <= 1
             and not _CODE.search(ctx.sentence)
+            and not (concept_question(ctx.sentence) and not mentioned and not unknown)
             and _strategy_signal(ctx)
         ):
             return [Doubt(DOUBT_OFF_TOPIC.format(names=", ".join(sorted(named))))]

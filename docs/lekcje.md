@@ -1500,3 +1500,23 @@ rozmowa dopisuje na końcu pliku).
 - **Przed wypchnięciem pełny `uv run pre-commit run --all-files`:** Biome formatuje też tabele
   Markdown, a CI odrzuca plik zmieniony przez hook (PR #403, jedno zbędne koło CI). Lokalnie
   brak `gitleaks` daje „Failed” bez znaczenia; ten krok sprawdza CI.
+
+## E12: frontend pełny (20–24.12.2026, ścieżka produktu, rozmowa 07)
+
+- **Wzorce regresji wizualnej tylko z CI.** Zrzuty z lokalnego Chromium sesji różniły się od
+  runnera o 2–4% pikseli (renderowanie czcionek), więc #479 wprowadził na `main` 12 złych
+  wzorców. Raport bramki wypisuje przy rozbieżności `✘ wzorzec <plik> <base64>`; wzorce
+  odtwarzamy z tych wierszy (artefakty CI są w sesji niedostępne), nie z lokalnego przebiegu.
+- **Usunięty widok to też dane do kontroli.** Po usunięciu `loading.tsx` kontrola języka G12p
+  (bramka wymagana) nie znalazła tekstów `stan-ladowanie-*`. Przy usuwaniu stanu widoku
+  szukamy jego nazwy w `scripts/` (listy wymaganych tekstów, `WIDOKI`) i przenosimy zapis do
+  testu nowego stanu, zamiast zmieniać listę kontroli.
+- **Pre-commit po scaleniu `main` do gałęzi, przed wypchnięciem.** Scalenie przyniosło tabelę,
+  którą Biome przeformatował; lint na #479 padł i trzeba było zdjąć `scalanie`.
+- **Zmiana etykiety odpala nowy `gate-guard`.** Scalenie przez API zaraz po dodaniu
+  `czeka-scalanie` i `scalanie` dostało 405 („gate-guard is in progress”). Przed scaleniem
+  czekamy na najnowszy przebieg każdej wymaganej nazwy, a etykiety zdejmujemy tylko po
+  udanym scaleniu (skrypt #497 zdjął je mimo błędu).
+- **`reuseExistingServer` w Playwright trzyma starą atrapę.** Proces `node e2e/atrapa.mjs`
+  z poprzedniego przebiegu obsługiwał nowy test bez nowego scenariusza; przed testem zmian
+  w atrapie zatrzymujemy własny proces atrapy.

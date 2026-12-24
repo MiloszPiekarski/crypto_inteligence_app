@@ -3,7 +3,23 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-22
+**Ostatnia aktualizacja:** 2026-12-23
+
+## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
+
+Prośba właściciela: Mózg AI ma działać jak systemy na 12 zdjęciach, a wszystko najpierw ma być
+w dokumentacji, z planem i bieżącym postępem. **Plan i postęp: `docs/mozg-ai/biurko-ai.md`**
+(mapa funkcji ze zdjęć na kod, kroki BA0–BA9). Specyfikacja przekazana drugi raz jest ta sama co
+w `docs/dokumentacja/mozg-ai.md`. Prowadzi rozmowa z gałęzią `claude/tender-cori-nzfjpo`;
+M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
+
+- **Znalezione:** M4 (strażnik ryzyka) stoi w pętli: `E21a` → G20c → próba na zamrożonym
+  okresie → M56 wymaga kandydata z przewagą, którego nie ma.
+- **Zgoda właściciela 23.12.2026 („Zaczynaj oba”):** D1 (M4 bez czekania na G20c, `E21a`
+  przejściowo [G19a]) i D2 (biurko papierowe w trybie cienia po M4), ADR-0014. Karty A i B
+  nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). **Następne:** BA1, strażnik ryzyka.
+- **Równolegle:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
+  laboratorium (BA5).
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -261,7 +277,7 @@ jest zgoda ode mnie”. Etykiety `E20b` (M2, laboratorium) i `E20c` (M3, modele)
 przejściowy [G19a] w obu mapach `gates/requirements.yaml`; wracają do [G20a] i [G20b] po
 dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal tylko z jego
 bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
-wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
+wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B dalej wymagają G20c (od 23.12.2026 sam start `E21a` nie: ADR-0014). Odnośniki do M51:
 roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
 Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione), PR #434.
 

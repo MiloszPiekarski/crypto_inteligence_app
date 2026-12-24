@@ -1,0 +1,287 @@
+.kino .wynik-belki {
+  padding: 18px 20px;
+  display: grid;
+  gap: 22px;
+  background: #ffffff06;
+  border: 1px solid #ffffff1f;
+  border-radius: 15px;
+  margin: 0;
+}
+.kino .wynik-belki > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+.kino .wynik-belki dd {
+  margin: 0;
+  font-size: clamp(19px, 1.65vw, 28px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.kino .wynik-karta > div {
+  margin-top: 12px;
+}
+.kino .wynik-siatka,
+.kino .wynik-notowanie,
+.kino [aria-labelledby="metody-tytul"] .akapity,
+.kino [data-testid="lista-newsow"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 14px;
+  padding: 0;
+  margin: 10px 0;
+  width: 100%;
+  max-width: none;
+  grid-column: 1 / -1;
+}
+.kino .wynik-siatka.wynik-prawa {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kino .wynik-karta,
+.kino .wynik-notowanie > div,
+.kino [aria-labelledby="metody-tytul"] .akapity > div,
+.kino [data-testid="lista-newsow"] > li,
+.kino .wynik-sygnaly > li {
+  min-width: 0;
+  padding: clamp(16px, 1.5vw, 26px);
+  border: 1px solid #ffffff20;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #ffffff09, transparent 70%), #141415;
+  color: #cdcac7;
+  font-size: clamp(15px, 1.1vw, 18px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+.kino .wynik-karta > strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fcf8f4;
+  font-size: clamp(17px, 1.3vw, 21px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.kino .wynik-karta > strong svg {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 11px;
+  background: #ffc59214;
+  color: var(--lod);
+}
+.kino .wynik-kroki {
+  counter-reset: krok;
+}
+.kino .wynik-kroki .wynik-karta {
+  counter-increment: krok;
+}
+.kino .wynik-kroki strong::after {
+  content: counter(krok, decimal-leading-zero);
+  margin-left: auto;
+  color: var(--lod);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.kino .wynik-rynek .wynik-karta,
+.kino .wynik-rynek .wynik-karta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kino .wynik-rynek .wynik-karta > div {
+  margin-top: 2px;
+  flex: 1;
+  justify-content: space-between;
+  color: #ece9e6;
+  font-size: clamp(17px, 1.25vw, 21px);
+}
+.kino .wynik-rynek .udzialy {
+  width: 100%;
+  margin-top: 5px;
+}
+.kino .wynik-notowanie {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.kino .wynik-notowanie dt {
+  color: #c6c2bf;
+  font-size: 15px;
+}
+.kino .wynik-notowanie dd {
+  color: #fff;
+  margin: 6px 0 0;
+  font-size: clamp(22px, 1.9vw, 32px);
+  font-weight: 610;
+  line-height: 1.24;
+  letter-spacing: -0.025em;
+}
+.kino .wynik-notowanie > :nth-child(3) dd {
+  font-size: 16px;
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+.wynik-linia {
+  display: block;
+  color: var(--lod);
+  width: 100%;
+  height: 44px;
+}
+.kino .wynik-skan {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.kino .wynik-skan p {
+  flex: 1 1 18rem;
+}
+.kino .wynik-skan b {
+  font-size: 23px;
+  color: var(--lod);
+  margin-left: 8px;
+}
+.wynik-kolo {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  fill: none;
+  stroke: #ffffff21;
+  stroke-width: 4;
+  transform: rotate(-90deg);
+}
+.wynik-kolo circle + circle {
+  stroke: var(--lod);
+}
+.kino .wynik-pas {
+  position: relative;
+  display: block;
+  border-radius: 8px;
+  height: 8px;
+  margin-top: 8px;
+  background: #ffffff19;
+  grid-column: 1 / -1;
+  overflow: hidden;
+}
+.wynik-pas > span {
+  display: block;
+  height: 100%;
+  background: var(--lod);
+  transform-origin: left;
+}
+.wynik-pas[data-zero="srodek"]::after {
+  position: absolute;
+  content: "";
+  inset: 0 50% 0 auto;
+  width: 1px;
+  background: white;
+}
+.kino .wynik-sygnaly li {
+  display: flex;
+  gap: 12px 22px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.kino .wynik-sygnaly li > strong {
+  font-size: 20px;
+}
+.kino .wynik-sygnaly li > .drugorzedny {
+  flex-basis: 100%;
+}
+.kino .wynik-sygnaly li > a {
+  margin-left: auto;
+}
+.kino .wynik-sygnaly li b {
+  color: #fff;
+}
+.kino .wymiana__pytanie {
+  border-left: 2px solid var(--lod);
+  padding: 8px 16px;
+  color: #fff;
+}
+.kino [data-testid="tresc-odpowiedzi"] {
+  white-space: pre-line;
+  font-size: clamp(17px, 1.25vw, 20px);
+  overflow-wrap: anywhere;
+}
+.kino :is([data-widok="prywatnosc"], [aria-labelledby="metody-tytul"], .wymiana) .lista {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.kino :is([data-widok="prywatnosc"], [aria-labelledby="metody-tytul"], .wymiana) .lista > li {
+  padding: 14px 0 14px 18px;
+  border-left: 2px solid #ffc59251;
+  max-width: 68ch;
+}
+.kino :is([data-widok="prywatnosc"], [aria-labelledby="metody-tytul"], .wymiana) .lista > li + li {
+  margin-top: 8px;
+  border-top: 1px solid #ffffff19;
+}
+.kino
+  nav[aria-label]:is(
+    [aria-label="Sekcje konta"],
+    [aria-label="Sekcje alertów"],
+    [aria-label="Dostęp do konta"]
+  ) {
+  padding: 8px;
+  gap: 6px;
+  background: #09090a;
+  border-radius: 16px;
+}
+.kino :is([data-widok="konto"], [data-widok="alerty"]) nav.rzad a {
+  min-height: 44px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+@media (max-width: 680px) {
+  .kino .wynik-siatka,
+  .kino .wynik-siatka.wynik-prawa {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .kino .wynik-karta > div {
+    margin-top: 6px;
+  }
+  .kino .wynik-karta > strong svg {
+    width: 28px;
+    height: 28px;
+    padding: 5px;
+  }
+  .kino .wynik-notowanie {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .kino .wynik-notowanie > div {
+    padding: 12px;
+  }
+  .kino .wynik-notowanie > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  .kino .wynik-notowanie dd {
+    font-size: 19px;
+  }
+  .kino .wynik-kroki .wynik-karta {
+    padding: 10px 14px;
+  }
+  .kino .wynik-kroki .wynik-karta > div {
+    margin: 2px 0 0 40px;
+  }
+  .kino .wynik-sygnaly li {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .kino .wynik-sygnaly li > a {
+    margin: 0;
+  }
+  .kino .wynik-kolo {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.kino [data-widok="rynek"] .kino-tytul .wynik-rynek {
+  max-width: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}

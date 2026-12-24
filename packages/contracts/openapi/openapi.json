@@ -12393,6 +12393,16 @@
             },
             "description": "Brak dostępu"
           },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -13909,6 +13919,16 @@
               }
             },
             "description": "Brak dostępu"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
           },
           "422": {
             "content": {

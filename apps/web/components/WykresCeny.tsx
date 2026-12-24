@@ -11,6 +11,7 @@ import {
 } from "lightweight-charts";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Tabela } from "@/components/kino/Tabela";
 import { useStrefa } from "@/components/Strefa";
 import {
   cena,
@@ -309,7 +310,7 @@ export function WykresCeny({
         <summary className="przycisk przycisk--maly">Pokaż dane (ostatnie 24 świece)</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
         <section className="przewijanie" tabIndex={0} aria-label="Tabela świec, przewijana">
-          <table>
+          <Tabela>
             <caption className="tylko-czytnik">
               Ostatnie 24 świece {symbol}/USDT, interwał {interwal}
             </caption>
@@ -341,7 +342,7 @@ export function WykresCeny({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Tabela>
         </section>
         <p className="drugorzedny">
           Liczba świec na wykresie: {liczba(ostatnie.length === 0 ? 0 : dane.length, 0)}.
