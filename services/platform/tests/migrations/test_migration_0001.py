@@ -54,6 +54,8 @@ PUBLIC_TABLES = {
     "shadow_models",
     # Dziennik prognoz wahań (0025, S27b)
     "volatility_ledger",
+    # Wspólna tabela wyników transakcji (0030, E11a-1, rozmowa 06)
+    "trade_outcomes",
     "quarterly_ledger",
     # Nowe źródła danych dla H2 (0017, S17)
     "ext_klines", "ext_daily", "ext_daily_values",
