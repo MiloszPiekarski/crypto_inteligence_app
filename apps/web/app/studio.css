@@ -399,3 +399,8 @@ body:has(> main .kino) > .baner-porady {
   padding-inline: 6px;
   scroll-margin-top: 220px;
 }
+
+/* Przy przejściu do przycisku zachowaj miejsce na pasek nawigacji i parametry strategii. */
+.kino .kino-laboratorium .formularz button[type="submit"] {
+  scroll-margin-top: min(195px, 25vh);
+}
