@@ -1528,4 +1528,3 @@ rozmowa dopisuje na końcu pliku).
 - **Bramka po aktualizacji względem `main` może przekroczyć limit czasu bez błędu w kodzie**
   (G12p2 na #463: wszystkie sprawdzenia PASS, anulowana po 30 min, gdy równolegle budowały się
   obrazy). Jedno ponowienie nieudanych zadań, dowód „zielona na `main`” w opisie.
-
