@@ -430,7 +430,8 @@ def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
     """Bramka przejściowa poświadcza bramki pracy etapu: każda bramka pracy z mapy `praca`
     tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej. Dla E21a (ADR-0014)
     test jest trywialny (w `praca` też [G19a]): jego wpis uzasadnia polecenie właściciela, nie
-    poświadczenie bramek pracy (tak samo było z E20b i E20c, decyzja M51, do dowodów G20a i G20b)."""
+    poświadczenie bramek pracy (tak samo było z E20b i E20c, decyzja M51, do dowodów G20a
+    i G20b)."""
     reqs = gate_guard.requirements()
 
     def recorded(gate: str) -> str:
