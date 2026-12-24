@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal
@@ -26,7 +27,13 @@ from goatcash.brain._impl.live import (
     quality,
     regime_now,
 )
-from goatcash.brain._impl.regime import VERSION
+from goatcash.brain._impl.regime import (
+    NAMES,
+    VERSION,
+    Observations,
+    current_regime,
+    observations,
+)
 from goatcash.brain._impl.scanners import HOURLY, ScanParams, scan
 from goatcash.brain.api import CycleInput, Opportunity, Regime, decide_cycle
 from goatcash.marketdata.api import load_universe
@@ -391,6 +398,11 @@ def test_regime_reads_the_same_hours_as_the_measurement(monkeypatch: pytest.Monk
     # stawka z godziny end-12h znana w wierszu kończącym się o tej godzinie
     assert rates[-13:-5].tolist() == [0.1] * 8  # rozliczenie co 8 h
     assert rates[-5:].tolist() == [0.2] * 5
+    # rozliczenie co 4 h jest liczone na 8 h, a podwójny wpis to nadal jedno rozliczenie
+    often = [end - 8 * HOUR_MS, end - 4 * HOUR_MS, end - 4 * HOUR_MS + 5]
+    paid = pl.DataFrame({"ts_ms": often, "value": [0.1, 0.1, 0.1]})
+    regime_now(replace(snap, funding=dict.fromkeys(symbols, paid)))
+    assert seen["rates"][-1].tolist() == [0.2] * 6
     # stawka starsza niż doba nic nie mówi
     old = pl.DataFrame({"ts_ms": [end - 40 * HOUR_MS], "value": [0.3]})
     regime_now(replace(snap, funding=dict.fromkeys(symbols, old)))
@@ -414,6 +426,38 @@ def test_funding_is_compared_per_eight_hours() -> None:
     got = live.per_eight_hours(at, np.full(6, 0.0001))
     np.testing.assert_allclose(got, [0.0001, 0.0001, 0.0002, 0.0002, 0.0008, 0.0001])
     assert live.per_eight_hours(at[:1], np.array([0.3])).tolist() == [0.3]
+
+
+GOLDEN = {"rg-3-c0805f883589": "b00f0f913553"}  # wersja progów → skrót odczytów na stałej serii
+
+
+def test_golden_readings_need_a_new_version() -> None:
+    """Zmiana wzoru zmienia odczyty. Wtedy: podnieś numer w `VERSION`, wyczyść `MEASURED`, zmierz
+    detektor od nowa (ADR-0014, BA-19) i dopiero wtedy wpisz tu nowy skrót."""
+    n, coins = 24 * 80, 8
+    rng = np.random.default_rng(11)
+    size = np.repeat([0.004, 0.009, 0.005, 0.012], n // 4)[:, None]
+    drift = np.repeat(rng.normal(0, 0.0011, 16), n // 16)[:, None]
+    steps = drift + size * (rng.normal(0, 0.8, (n, 1)) + rng.normal(0, 0.6, (n, coins)))
+    prices = 100 * np.exp(np.cumsum(steps, axis=0))
+    grid = np.arange(n) * HOUR_MS
+    symbols = [f"C{i}" for i in range(coins)]
+    hours = {s: pl.DataFrame({"ts_ms": grid, "close": prices[:, j]}) for j, s in enumerate(symbols)}
+    paid = grid[::4]
+    rates = {
+        s: pl.DataFrame({"ts_ms": paid, "value": 0.00008 + 0.00004 * np.sin(paid / 4e8 + j)})
+        for j, s in enumerate(symbols)
+    }
+    closes, funding = live.hourly_matrix(symbols, hours, rates, grid)
+    obs = observations(closes, funding, n * HOUR_MS)
+    lines: list[str] = []
+    for t in range(500, n):
+        part = Observations(obs.values[: t + 1], obs.mask[: t + 1], int(grid[t]) + HOUR_MS)
+        got = current_regime(part)
+        lines.append("brak" if got is None else f"{got.name} {got.match}")
+    assert {x.split(" ")[0] for x in lines} == {"brak", "panic", *NAMES}
+    digest = hashlib.sha256("\n".join(lines).encode()).hexdigest()[:12]
+    assert {VERSION: digest} == GOLDEN
 
 
 def test_scanner_gets_hours_only_after_the_last_hole() -> None:

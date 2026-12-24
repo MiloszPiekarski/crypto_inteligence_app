@@ -303,7 +303,8 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - **warunki podłączenia, ustalone przed pomiarem** (sprawdza je polecenie `regime`). Pierwszą wersję
     przechodził w recenzji detektor zmieniający nazwę według kalendarza i detektor z zamienionym
     wzrostem i spadkiem, więc doszło sprawdzenie samym BTC, którego detektor osobno nie zna:
-    - odczyt przez co najmniej 80% godzin, a w każdym roku przez co najmniej 70%;
+    - odczyt przez co najmniej 80% godzin poza dobą po krachu (tam nazwy nie ma celowo; decyzja
+      sprzed pomiaru, druga runda recenzji), a w każdym roku przez co najmniej 70% wszystkich godzin;
     - co najmniej połowa odczytów pewna i najwyżej 2 zmiany nazwy na dobę (przerwa w odczycie
       zmiany nie ukrywa);
     - spokojny wzrost, spadek i bok po co najmniej 5%, przegrzany wzrost 1%, żadna nazwa ponad 80%;
@@ -316,7 +317,7 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - **pilnuje tego kod:** pętla na żywo używa detektora tylko wtedy, gdy jego wersja (skrót progów) jest
     wpisana w `MEASURED`. Dziś pole jest puste, więc stan rynku jest nieznany i mózg odmawia każdej
     transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
-    progi, więc zmiana samych wzorów też wymaga wyczyszczenia pola i nowego pomiaru;
+    progi, a zmianę samych wzorów łapie test ze stałą serią cen (`test_golden_readings_need_a_new_version`);
   - zmiana progów po pomiarze wymaga nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
   - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.

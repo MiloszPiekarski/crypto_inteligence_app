@@ -198,6 +198,16 @@ def test_measure_counts_by_hand() -> None:
     json.dumps(got)
 
 
+def test_the_day_after_a_crash_is_not_a_missing_reading() -> None:
+    history = fake_history(10)
+    history.obs.values[100, 0] = PANIC_TREND
+    names = {t: Regime("range", D(1), t, "m") for t in range(80, 200) if not 101 <= t < 130}
+    got = cli.measure(history, [(t, names.get(t)) for t in range(80, 200)])
+    assert got["hours_after_crash"] == 23  # godziny 101–123, a 124–129 to zwykły brak
+    assert got["coverage"] == 91 / 97
+    assert got["years"]["1970"]["brak"] == 29 / 120
+
+
 def test_btc_judges_the_names() -> None:
     n = 24 * 20
     btc = np.zeros(n)
@@ -273,6 +283,7 @@ GOOD: dict[str, Any] = {
         ({"btc": BTC | {"crash_hours": {"brak": 51, "panic": 49}}}, "krach BTC"),
         ({"btc": BTC | {"crash_hours": NONE}}, "krach BTC"),
         ({"btc": BTC | {"crash_hours": {"panic": 97, "calm_up": 3}}}, "dopuszczających"),
+        ({"btc": BTC | {"crash_hours": {"panic": 97, "range": 3}}}, "dopuszczających"),
         ({"btc": BTC | {"crash_hours": {"panic": 97, "hot_up": 3}}}, "dopuszczających"),
     ],
 )

@@ -357,7 +357,8 @@ def hourly_matrix(
             closes[(ts[inside] - grid[0]) // HOUR_MS, j] = frame["close"].to_numpy()[inside]
         paid = funding.get(symbol)
         if paid is not None and paid.height:
-            f = paid.sort("ts_ms")
+            # to samo rozliczenie zapisane dwa razy (inne milisekundy) nie jest osobnym okresem
+            f = paid.sort("ts_ms").filter(pl.col("ts_ms").diff().fill_null(HOUR_MS) >= HOUR_MS // 2)
             # stawka znana na końcu godziny; starsza niż doba już nic nie mówi
             at: npt.NDArray[np.int64] = f["ts_ms"].to_numpy()
             pos = np.searchsorted(at, grid + HOUR_MS, side="right") - 1

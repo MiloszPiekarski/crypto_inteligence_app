@@ -28,6 +28,21 @@ Warunek „krach to panika” wymaga połowy godzin, bo krach BTC i krach typowe
 Bezpieczeństwa pilnuje osobny warunek: nazwa dopuszczająca kupno w najwyżej 2% takich godzin.
 Obie liczby ustalone przed pomiarem.
 
+## Druga runda (same poprawki, commit `ec293a22`)
+
+Wniosek recenzenta: **można scalić sam detektor i uruchomić drugi pomiar.** Wszystkie sześć ustaleń
+naprawionych, bezwartościowe detektory odpadają, żaden warunek nie jest z góry nieosiągalny.
+
+| Uwaga                                                                              | Co zrobiono                                                                                                        |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Próg odczytu 80% miał mały zapas, bo liczył też celową odmowę przez dobę po krachu | Ta doba nie wchodzi do odczytu; warunek dla każdego roku liczy dalej wszystkie godziny. Zdecydowane przed pomiarem |
+| Zmiana wzoru bez zmiany progów nie wyłączała detektora                             | Test na stałej serii cen wymaga nowej wersji                                                                       |
+| Dwie luki w testach (`range` w krachu BTC, podłączenie przeliczenia fundingu)      | Dopisane testy                                                                                                     |
+| Podwójny wpis tego samego rozliczenia zawyżałby funding ośmiokrotnie               | Odstęp poniżej 30 minut nie jest nowym rozliczeniem                                                                |
+
+Zostaje znane ryzyko: gdy inne coiny są słabo związane z BTC, warunek krachu BTC może nie przejść
+z powodu rynku, a nie błędu detektora. Tych ostatnich czterech poprawek recenzent już nie oglądał.
+
 ## Sprawdzone po poprawkach
 
 Na sztucznych cenach detektor z kalendarza, detektor z zamienionymi nazwami i detektor mówiący

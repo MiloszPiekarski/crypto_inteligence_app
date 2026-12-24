@@ -36,6 +36,7 @@ from goatcash.brain._impl.regime import (
     PANIC_TREND,
     VERSION,
     Observations,
+    after_crash,
     current_regime,
     observations,
 )
@@ -45,7 +46,7 @@ Readings = list[tuple[int, Regime | None]]
 NEXT_HOURS = 24
 BTC = "BTC-USDT"
 # Warunki podłączenia (ADR-0014, BA-19), ustalone przed pomiarem.
-MIN_COVERAGE = 0.80
+MIN_COVERAGE = 0.80  # bez doby po krachu, w której nazwy nie ma celowo
 MIN_YEAR = 0.70  # odczyt w każdym roku, w którym jest co najmniej YEAR_HOURS godzin
 YEAR_HOURS = 90 * 24
 MIN_SURE = 0.50
@@ -169,11 +170,13 @@ def measure(history: History, readings: Readings) -> dict[str, Any]:
             path = history.market[t : t + NEXT_HOURS + 1]
             moves = np.diff(path)
             after[name].append((float(path[-1] - path[0]), float(np.sqrt(np.sum(moves**2)))))
+    quiet = sum(n is None and after_crash(history.until(t + 1)) for t, n in names)
     sure = [r.match >= SURE_REGIME for _, r in readings if r is not None]
     return {
         "detector": VERSION,
         "hours": len(names),
-        "coverage": len(known) / len(names),
+        "hours_after_crash": quiet,
+        "coverage": len(known) / max(len(names) - quiet, 1),
         "sure_share": sum(sure) / len(sure) if sure else 0.0,
         "names": {k: v / len(known) for k, v in sorted(Counter(known).items())},
         "changes_per_day": changes * 24 / len(names),
@@ -200,7 +203,9 @@ def problems(report: dict[str, Any]) -> list[str]:
     nervous = {n: d["median_volatility"] for n, d in report["next_day"].items()}
     years = [y for y in report["years"].values() if y["hours"] >= YEAR_HOURS]
     rules = {
-        f"odczyt przez co najmniej {MIN_COVERAGE:.0%} godzin": report["coverage"] >= MIN_COVERAGE,
+        f"odczyt przez co najmniej {MIN_COVERAGE:.0%} godzin poza dobą po krachu": (
+            report["coverage"] >= MIN_COVERAGE
+        ),
         f"odczyt przez co najmniej {MIN_YEAR:.0%} godzin każdego roku": bool(years)
         and all(1 - y.get("brak", 0.0) >= MIN_YEAR for y in years),
         f"pewny przez co najmniej {MIN_SURE:.0%} odczytów": report["sure_share"] >= MIN_SURE,

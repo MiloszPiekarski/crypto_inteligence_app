@@ -166,6 +166,12 @@ def _contradicts(name: RegimeName, observation: FloatArray, usual: float) -> boo
     return move <= -AGAINST * usual
 
 
+def after_crash(obs: Observations) -> bool:
+    """Doba po krachu, bez samego krachu: celowo bez nazwy."""
+    recent = obs.values[-DAY_HOURS:][obs.mask[-DAY_HOURS:]]
+    return any(is_panic(row) for row in recent)
+
+
 def current_regime(obs: Observations) -> Regime | None:
     """Reżim w ostatniej godzinie `obs` albo `None`, gdy nieznany. Krach nie czeka na historię."""
     size = len(obs.mask)
@@ -173,9 +179,8 @@ def current_regime(obs: Observations) -> Regime | None:
         return None
     if is_panic(obs.values[-1]):
         return Regime("panic", Decimal(1), obs.end_ms, VERSION)
-    recent = obs.values[-DAY_HOURS:][obs.mask[-DAY_HOURS:]]
-    if any(is_panic(row) for row in recent):
-        return None  # doba po krachu
+    if after_crash(obs):
+        return None
     usual = usual_day(obs)
     name = None if usual is None else name_at(obs, size - 1, usual)
     if usual is None or name is None or _contradicts(name, obs.values[-1], usual):
