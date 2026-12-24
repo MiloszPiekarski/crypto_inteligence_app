@@ -9,7 +9,7 @@
  */
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   type ReactNode,
   useCallback,
@@ -215,6 +215,7 @@ export function Scena({
   aktywa?: readonly AktywoSzukane[];
 }) {
   const router = useRouter();
+  const sciezka = usePathname();
   const t = napisy.rama;
   const [obecna, setObecna] = useState<Rejestracja | null>(null);
   const [poIntro, setPoIntro] = useState(false);
@@ -1449,12 +1450,16 @@ export function Scena({
                   <span className="kino-nawigacja__zakladka">{t.rynek}</span>
                 </Link>
               </li>
-              {miejsce === "obserwatorium" && obecna ? (
+              {/* Zakładka aktywa jest w HTML z serwera (ścieżka `/aktywa/…`), zanim widok się
+                  zarejestruje: dodana dopiero po hydratacji zawijała pasek zakładek do drugiej
+                  linii i przesuwała całą treść (CLS 0,73 na komputerze, Lighthouse, E12-10). */}
+              {miejsce === "obserwatorium" ||
+              (miejsce === null && sciezka.startsWith("/aktywa/")) ? (
                 <li className="zakladka-aktywa">
-                  <Link href={obecna.klucz} aria-current="page">
+                  <Link href={obecna?.klucz ?? sciezka} aria-current="page">
                     <Ikona nazwa="aktywo" />
                     <span className="kino-nawigacja__zakladka">
-                      {obecna.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
+                      {obecna?.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
                     </span>
                   </Link>
                 </li>

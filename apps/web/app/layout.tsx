@@ -47,7 +47,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // barwa paska przeglądarki = tło sceny (token `kino.tlo`)
-export const viewport: Viewport = { themeColor: "#090908" };
+export const viewport: Viewport = { themeColor: "#04060B" };
 
 // Strony zależą od danych z API i od nagłówka CSP z nonce: zawsze renderowane na żądanie.
 export const dynamic = "force-dynamic";
