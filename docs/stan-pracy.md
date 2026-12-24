@@ -341,6 +341,17 @@ z bloków w czasie kalendarza i warunek ≥ 20 okresów 21 dni. Recenzja wykaza�
 dryfie reżimu bootstrap 21 dni daje 6–9% fałszywych odkryć zamiast 0,5%, a próba `--frozen`
 (ok. 182 dni) nie może mieć 20 bloków: następny krok M63, przed kandydatem i próbą.
 
+**24.12.2026 (noc):** scalony #495 (M62). `brain-study` 51445754376
+(`docs/mozg-ai/brain-study-2026-12-23-noc.md`): „z ML” ma już prawdziwe p, przewagi dalej brak
+(najlepsze: różnica breakout Bybit 1 h +0,153 R, p = 0,029, poziom Holma 0,0004). Pierwszy
+pomiar zależności w czasie: VR 3–5 (21 dni) i do 7 (63 dni), czyli wyniki silnie zależne od
+reżimu. M63 (roadmapa, `docs/recenzje/M63-zaleznosc-w-czasie.md`, dwie rundy niezależnego
+recenzenta): dolna granica odchylenia z jądra kowariancji par dni (do 182 dni) z treningu
+i kalibracji, rozkład t z jackknife, jądra reżimów dla „z ML”, warunek rozłożenia także dla
+różnicy, w próbie zamrożonej wybrane w ≥ 70% okresów 21 dni, warunek najgorszego roku. Dotąd
+bootstrap 21 dni miał przy dryfie reżimu 4–22% fałszywych odkryć zamiast 0,5%; teraz
+0,17–1,83%. Moc próby zamrożonej przy α = 0,005: +0,2 R 14–17%, +0,5 R 73–78%.
+
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 
 Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:

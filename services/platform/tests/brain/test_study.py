@@ -196,9 +196,10 @@ def test_bootstrap_block_is_episodes_per_21_days() -> None:
 def test_ml_subset_spread_over_time_can_be_tested() -> None:
     """M62: rzadki, ale rozłożony w czasie podzbiór „z ML” (ok. 3% epizodów) jest liczony
     z prób pełnej serii (bloki w czasie kalendarza) i z prawdziwą przewagą zostaje odrzucony;
-    dawniej podzbiór dostawał blok całości liczony w swoich epizodach i zawsze p = 1."""
+    dawniej podzbiór dostawał blok całości liczony w swoich epizodach i zawsze p = 1. Trening
+    ≥ 10 okresów 126 dni, żeby zależność w czasie dała się zmierzyć (M63)."""
     rng = np.random.default_rng(7)
-    days, per_day = 1_100, 24
+    days, per_day = 1_900, 20
     n = days * per_day
     decided = np.sort(rng.integers(0, days * 1440, size=n)).astype(np.int64) * M + T0
     archival = [f for f in MINUTE_FEATURES if f.origin == "archival"]
@@ -208,15 +209,17 @@ def test_ml_subset_spread_over_time_can_be_tested() -> None:
     ep = FamilyEpisodes(x, y, decided, decided + 65_000, n, n)
     cfg = StudyConfig(
         family="breakout",
-        t_calib=T0 + 400 * 1440 * M,
-        t_proof=T0 + 550 * 1440 * M,
+        t_calib=T0 + 1_300 * 1440 * M,
+        t_proof=T0 + 1_450 * 1440 * M,
         embargo_ms=12 * 3_600_000,
         ensemble=EnsembleConfig(n_models=20, rounds=40, min_data_in_leaf=20),
     )
     out = evaluate_episodes(ep, cfg)
     assert out["status"] == "ok"
+    assert out["dependence"]["df"] >= 9
     subsets = {s["stat"]["key"]: s for s in out["subsets"]}
     ml = subsets["z ML"]
+    assert ml["stat"]["df"] == out["dependence"]["df"]
     assert ml["stat"]["n"] >= 200
     assert out["ml_periods"] >= 20
     assert ml["stat"]["enough"]

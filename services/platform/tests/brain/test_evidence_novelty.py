@@ -223,6 +223,23 @@ def test_selected_stat_needs_choices_spread_over_periods() -> None:
     assert many.enough
 
 
+def test_difference_stat_needs_choices_spread_over_periods() -> None:
+    """Recenzja M63 P1-d: różnica „z ML − bez ML” ma ten sam warunek rozłożenia wybranych
+    w czasie co „z ML”; bez `periods` (stare wywołania) warunek nie obowiązuje."""
+    rng = np.random.default_rng(5)
+    y, day = _regime_series(rng)
+    chosen = (day // 21) % 3 == 0
+    block = y.size * 21 / 500
+    few = difference_stat("d", y.tolist(), chosen.tolist(), block=block, periods=19)
+    many = difference_stat("d", y.tolist(), chosen.tolist(), block=block, periods=20)
+    free = difference_stat("d", y.tolist(), chosen.tolist(), block=block)
+    assert not few.enough
+    assert many.enough
+    assert free.enough
+    low = difference_stat("d", y.tolist(), chosen.tolist(), block=block, periods=7, min_periods=7)
+    assert low.enough
+
+
 def test_selected_stat_keeps_clustered_choice_together_in_calendar_blocks() -> None:
     """Wybór skupiony w reżimach: bloki w czasie kalendarza (pełna seria) dają odchylenie
     średniej co najmniej takie jak blok z gęstości samych wybranych, który tnie reżim."""

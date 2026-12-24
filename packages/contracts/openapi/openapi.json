@@ -9744,6 +9744,16 @@
             },
             "description": "Nie znaleziono"
           },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -10639,6 +10649,16 @@
             },
             "description": "Konflikt"
           },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
           "429": {
             "content": {
               "application/problem+json": {
@@ -10725,6 +10745,16 @@
               }
             },
             "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
           },
           "422": {
             "content": {
@@ -10820,6 +10850,16 @@
               }
             },
             "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
           },
           "422": {
             "content": {
