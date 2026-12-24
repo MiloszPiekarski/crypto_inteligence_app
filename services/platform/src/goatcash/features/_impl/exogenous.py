@@ -295,13 +295,35 @@ class ExoSource(Protocol):
         """Seria dzienna (`SERIES[key]`) rosnąco po `available_ms` (z opóźnieniem publikacji)."""
         ...
 
-    def funding(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
-        """Stopy funding kontraktów wieczystych pary: giełda → rozliczenia rosnąco."""
+    def funding(self, pair: Pair, since_ms: int | None = None) -> Mapping[str, Sequence[ExoPoint]]:
+        """Stopy funding kontraktów wieczystych pary: giełda → rozliczenia rosnąco.
+
+        `since_ms`: rozliczenia z `available_ms ≥ since_ms` i ostatnie przed tą chwilą (jego
+        odstęp normalizuje pierwsze w zakresie); `None` = cała historia.
+        """
         ...
 
-    def open_interest(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
-        """OI kontraktów wieczystych pary: giełda → pomiary rosnąco (dostępność +1 h)."""
+    def open_interest(
+        self, pair: Pair, since_ms: int | None = None
+    ) -> Mapping[str, Sequence[ExoPoint]]:
+        """OI kontraktów wieczystych pary: giełda → pomiary rosnąco (dostępność +1 h);
+        `since_ms`: tylko pomiary z `available_ms ≥ since_ms`."""
         ...
+
+
+def funding_since(first_as_of_ms: int) -> int:
+    """Dolna granica rozliczeń funding potrzebnych dla chwil od `first_as_of_ms`: okno
+    z-score (`FUNDING_Z_DAYS`) plus dzień zapasu. Rozliczenia wcześniejsze nie wchodzą ani
+    do okna, ani jako ostatnia wartość (wiek ≤ `FUNDING_MAX_AGE_MS`), więc wynik jest taki
+    sam jak z całej historii (test `test_bounded_sources_give_the_same_values`)."""
+    return first_as_of_ms - (FUNDING_Z_DAYS + 1) * DAY_MS
+
+
+def oi_since(first_as_of_ms: int) -> int:
+    """Dolna granica pomiarów OI: najdłuższa zmiana w `EXO` plus `OI_MAX_AGE_MS`; pomiar
+    starszy byłby odrzucony jako zbyt stary, więc wynik jest taki sam jak z całej historii."""
+    hours = max(f.param("hours") for f in EXO if f.formula == "oi_change")
+    return first_as_of_ms - hours * HOUR_MS - OI_MAX_AGE_MS
 
 
 def _visible(points: Sequence[ExoPoint], known_at_ms: int | None) -> list[ExoPoint]:
@@ -428,8 +450,9 @@ def exo_values(
     daily: dict[str, tuple[list[ExoPoint], list[int]]] = {}
     for key in SERIES_ORDER:
         daily[key] = _sorted_index(_visible(source.daily(key), known_at_ms))
-    funding = per_basis(_index(source.funding(pair), known_at_ms))
-    oi = _index(source.open_interest(pair), known_at_ms)
+    first = as_of[0] if as_of else 0
+    funding = per_basis(_index(source.funding(pair, funding_since(first)), known_at_ms))
+    oi = _index(source.open_interest(pair, oi_since(first)), known_at_ms)
     out: dict[str, list[Value]] = {name: [] for name in EXO_NAMES}
     for t in as_of:
         for f in EXO:
@@ -462,11 +485,27 @@ class InMemoryExoSource:
     def daily(self, key: str) -> Sequence[ExoPoint]:
         return self._daily.get(key, [])
 
-    def funding(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
-        return self._funding.get(pair, {})
+    def funding(self, pair: Pair, since_ms: int | None = None) -> Mapping[str, Sequence[ExoPoint]]:
+        series = self._funding.get(pair, {})
+        if since_ms is None:
+            return series
+        out: dict[str, list[ExoPoint]] = {}
+        for ex, pts in series.items():
+            before = [p.available_ms for p in pts if p.available_ms < since_ms]
+            lo = max(before) if before else since_ms
+            kept = [p for p in pts if p.available_ms >= lo]
+            if kept:  # jak zapytanie w bazie: giełda bez punktów w zakresie nie występuje
+                out[ex] = kept
+        return out
 
-    def open_interest(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
-        return self._oi.get(pair, {})
+    def open_interest(
+        self, pair: Pair, since_ms: int | None = None
+    ) -> Mapping[str, Sequence[ExoPoint]]:
+        series = self._oi.get(pair, {})
+        if since_ms is None:
+            return series
+        out = {ex: [p for p in pts if p.available_ms >= since_ms] for ex, pts in series.items()}
+        return {ex: pts for ex, pts in out.items() if pts}
 
 
 FS1_NAME = "fs-1"

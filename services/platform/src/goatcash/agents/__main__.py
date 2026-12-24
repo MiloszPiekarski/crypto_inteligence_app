@@ -118,14 +118,26 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
     )
     from goatcash.agents._impl.worker import AgentWorker, utc_now_ms  # noqa: PLC0415
     from goatcash.common.api import package_version  # noqa: PLC0415
-    from goatcash.features.api import FeatureJob, PostgresFeatureStore, PostgresRefSource  # noqa: PLC0415
+    from goatcash.features.api import (  # noqa: PLC0415
+        FeatureJob,
+        PostgresExoSource,
+        PostgresFeatureStore,
+        PostgresRefSource,
+    )
     from goatcash.ledger.api import PostgresLedgerStore  # noqa: PLC0415
     from goatcash.marketdata.api import PostgresStore  # noqa: PLC0415
 
     clock = now_ms or utc_now_ms
     feature_store = PostgresFeatureStore(_connect(url))
+    # E5 (rozmowa 03): zadanie liczy też fs-1 na żywo (bez zdarzeń); dane spoza świec czyta tym
+    # samym połączeniem co świece (oba tylko odczyt w autocommit, w wątku pętli), więc budżet
+    # `WORKER_DB_CONNECTIONS` bez zmian
+    ref_conn = _connect(url)
     job = FeatureJob(
-        feature_store, PostgresRefSource(_connect(url)), code_version=package_version()
+        feature_store,
+        PostgresRefSource(ref_conn),
+        code_version=package_version(),
+        exo=PostgresExoSource(ref_conn),
     )
     HEARTBEAT.touch()
     recompute_missing(job, _connect(url), clock())
@@ -549,7 +561,8 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     print(
-        f"worker: start {producer}, fs-1p {job.version}, agenci: {len(agent_worker.agents.agents)}"
+        f"worker: start {producer}, fs-1p {job.version}, fs-1 {job.fs1_version}, "
+        f"agenci: {len(agent_worker.agents.agents)}"
     )
     last_settle = 0.0
     schedule = SignalSchedule()
