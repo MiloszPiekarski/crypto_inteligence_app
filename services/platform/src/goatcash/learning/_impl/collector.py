@@ -10,10 +10,10 @@ rozliczony sygnał daje jeden wiersz `trade_outcomes` (tylko do dopisywania, mig
   worker nie ma UPDATE kolumn planu, a CHECK `signals_written_before` dopuszcza zapis najwyżej
   godzinę po `as_of`; `check_features` jest tu tylko wspólnym kształtem cech (recenzja, drobne 3);
 - **reżim** ze świec 1 h zamkniętych najpóźniej w chwili decyzji (ta sama reguła co raport
-  backtestu E11, `regime_labels`), tylko z ciągłego okna 224 h przed decyzją: luka w danych
-  albo za mało historii = `brak_historii`. Ceny w bieżącej wersji `candles_ref` (świeca
-  poprawiona po decyzji zmienia reżim; wersje „jak wiedzieliśmy wtedy” z `candles_ref_versions`
-  to osobny krok, ograniczenie jawne);
+  backtestu E11, `regime_labels`), tylko z pełnego okna 224 h przed decyzją: choćby jedna
+  brakująca świeca albo za mało historii = `brak_historii`. Ceny w bieżącej wersji
+  `candles_ref` (świeca poprawiona po decyzji zmienia reżim; wersje „jak wiedzieliśmy
+  wtedy” z `candles_ref_versions` to osobny krok, ograniczenie jawne);
 - **etykieta** z rozliczenia Ledgera (trzy bariery sygnału: cel 1 = 1, stop = −1, „zamknij
   najpóźniej” = 0), **wynik** = zwrot netto po kosztach z rozliczenia (`net`).
 
@@ -90,7 +90,7 @@ SELECT ts, open, high, low, close, volume FROM (
     FROM candles_ref
     WHERE asset_id = %(asset)s AND quote_asset_id = %(quote)s AND timeframe = '1h'
       AND ts <= %(as_of)s - interval '1 hour'
-      AND ts > %(as_of)s - interval '226 hours'
+      AND ts > %(as_of)s - interval '225 hours'
     ORDER BY ts DESC
     LIMIT %(bars)s
 ) c ORDER BY ts
@@ -147,11 +147,12 @@ def signal_features(s: SettledSignal) -> dict[str, FeatureValue]:
 def regime_at(history: Sequence[Candle], decision_ms: int) -> str:
     """Reżim w chwili decyzji ze świec zamkniętych najpóźniej wtedy (reguła raportu E11)."""
     closed = [c for c in history if c.ts_ms + HOUR_MS <= decision_ms]
-    # ciągłe okno: 224 świece zamknięte w ostatnich 225 h (luka = za mało świec w oknie)
-    if (
-        len(closed) < REGIME_BARS
-        or closed[-REGIME_BARS].ts_ms < decision_ms - (REGIME_BARS + 1) * HOUR_MS
-    ):
+    # ciągłe okno bez tolerancji luk: 224 świece kończące się ostatnią godziną zamkniętą
+    # w chwili decyzji (świece mają różne `ts` co godzinę, więc 224 świece od `anchor - 223 h`
+    # do `anchor` to dokładnie pełne okno; recenzja, U2)
+    anchor = decision_ms // HOUR_MS * HOUR_MS - HOUR_MS
+    first = anchor - (REGIME_BARS - 1) * HOUR_MS
+    if len(closed) < REGIME_BARS or closed[-REGIME_BARS].ts_ms < first:
         return "brak_historii"
     # `regime_labels` etykietuje świece `candles` zamknięciami sprzed nich; świeca decyzji jest
     # tu tylko miejscem na etykietę (jej ceny nie wchodzą do reguły).

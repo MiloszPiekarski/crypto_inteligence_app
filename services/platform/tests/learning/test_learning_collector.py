@@ -104,7 +104,11 @@ def test_regime_with_gap_in_window_is_unknown() -> None:
     assert regime_at(gap, d) == "brak_historii"
     stale = candles(collector.REGIME_BARS, d - 5 * HOUR_MS)  # ostatnia świeca 5 h przed decyzją
     assert regime_at(stale, d) == "brak_historii"
-    assert regime_at(candles(collector.REGIME_BARS, d - HOUR_MS // 2), d) == "wzrostowy"
+    # decyzja w połowie godziny: ostatnia zamknięta świeca to ta zamknięta o pełnej godzinie
+    assert regime_at(candles(collector.REGIME_BARS, d), d + HOUR_MS // 2) == "wzrostowy"
+    # jedna brakująca świeca w oknie też daje brak historii (bez tolerancji luk)
+    one = candles(collector.REGIME_BARS + 1, d)
+    assert regime_at(one[:50] + one[51:], d) == "brak_historii"
 
 
 def test_regime_ignores_candles_not_closed_at_decision() -> None:
