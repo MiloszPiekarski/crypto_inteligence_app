@@ -1,6 +1,13 @@
 """Publiczny interfejs modułu learning (roadmapa E11a: pętla samouczenia; rozmowa 06)."""
 
 from goatcash.learning._impl.bandit import ContextualBandit, Mode
+from goatcash.learning._impl.collector import (
+    SettledSignal,
+    collect_once,
+    outcome_from_signal,
+    regime_at,
+    signal_features,
+)
 from goatcash.learning._impl.guard import (
     RISK_KEYS,
     AuditEntry,
@@ -52,13 +59,18 @@ __all__ = [
     "PolicyRegistry",
     "PolicyVersion",
     "RiskLimits",
+    "SettledSignal",
     "Source",
     "TradeOutcome",
     "TradeResult",
     "TuningResult",
     "check_features",
+    "collect_once",
     "evaluate_filter",
+    "outcome_from_signal",
     "outcomes_from_backtest",
+    "regime_at",
+    "signal_features",
     "trade_sharpe",
     "triple_barrier",
     "tune",
