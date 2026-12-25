@@ -29,7 +29,7 @@ jobs:
   deploy:
     name: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 180 # CI do 120 min + blokada kopii do 15 min + wdrożenie z rollbackiem 15 min + mózg do 25 min
+    timeout-minutes: 270 # CI do 210 min + blokada kopii do 15 min + wdrożenie z rollbackiem 15 min + mózg do 25 min
     environment: staging
     permissions:
       contents: read

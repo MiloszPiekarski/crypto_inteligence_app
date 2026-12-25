@@ -955,7 +955,12 @@ def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
     # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s)
     worst = 3 * 60 + 840 + 300 + 30
     assert worst < int(limit[1])
-    assert cast(int, job["timeout-minutes"]) >= 120 + 15 + 15 + int(limit[1]) / 60
+    wait = re.search(
+        r"\$\{WAIT_MAX_SECONDS:-(\d+)\}",
+        (ROOT / "scripts/ci/wait-for-ci.sh").read_text(encoding="utf-8"),
+    )
+    assert wait
+    assert cast(int, job["timeout-minutes"]) >= int(wait[1]) / 60 + 15 + 15 + int(limit[1]) / 60
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     code = [line for line in deploy.splitlines() if not line.lstrip().startswith("#")]
     assert not [line for line in code if "brain-up.sh" in line]

@@ -1480,6 +1480,16 @@ rozmowa dopisuje na końcu pliku).
 - **Zanim wstrzymasz kolejkę dla przebiegu na stagingu, zapytaj jego właściciela.** 01 wstrzymało
   scalenia na czas brain-study, a ten jest osobnym `docker run --rm` poza compose
   (`--cpus 1`, niski priorytet) i przeżywa restart wdrożenia; wstrzymanie trwało kilka minut.
+- **Koniec pierwszeństwa ogłaszamy tej samej liście co początek, z przeglądem Dependabota.**
+  25.12 kolejka stała 09:20–10:13: rutyna Dependabota nie dostała końca pierwszeństwa z 03:00
+  i czekała na „PR z E7”, a #527 (E7) czekał na najniższy numer (#419); wzajemna blokada.
+- **Wdrożenie czeka na CI liczone od scalenia, a przebiegi na `main` idą jeden po drugim.** Po #520
+  (macOS tylko dla wymaganych grup) przebieg trwał ok. 85 min, ale startował do 60 min po
+  scaleniu, bo czekał na poprzedni; wdrożenie 7d103b1 (#526) odpadło na 120 min. Limit
+  `wait-for-ci.sh` 210 min (#538); następny krok, jeśli to nie wystarczy: skrócić grupę „panel”.
+- **Hipotezę wydajności sprawdzamy profilem na danych jak na stagingu, zanim zlecimy poprawkę.**
+  Pula połączeń w `read.py` (#529) dała ok. 4%; profil przy 0 rozliczonych sygnałach (jak
+  staging) pokazał nasycenie CPU całej maszyny, nie kolejkę na połączeniu.
 - **Polskie cudzysłowy „…” w skryptach powłoki zatrzymują `make audit`** (shellcheck SC1111,
   #520). W sesji bez narzędzi z `make tools` shellcheck działa przez
   `uvx --from shellcheck-py shellcheck <plik>`; uruchamiamy go przed wypchnięciem każdej
