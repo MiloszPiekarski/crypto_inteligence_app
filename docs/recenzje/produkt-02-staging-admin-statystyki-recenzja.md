@@ -55,3 +55,18 @@ Recenzent sprawdził poprawki i uznał K1 za zamknięte; zmianę można scalić.
 | N2  | drobne | Wycinanie komentarzy i dollar-quote jest zachłanne: od pierwszego `/*` do ostatniego `*/`.                                                                         | Przyjęte: błąd w bezpieczną stronę, bo maskowane jest więcej. Odczytu top zapytań to nie psuje.                                                                                                                                           |
 | N3  | drobne | `REVOKE … FROM …` bez `GRANTED BY` nie usuwa nadań od innego nadającego, a krok nie sprawdzał wyniku.                                                              | ✅ `REVOKE %I FROM %I GRANTED BY %I CASCADE` (nadający z `pg_auth_members.grantor`), a po pętli `RAISE EXCEPTION`, gdy zostało jakiekolwiek członkostwo poza `pg_read_all_stats`.                                                         |
 | N4  | drobne | `ALTER EXTENSION … UPDATE` po zmianie obrazu może przywrócić prawa PUBLIC. Asercje ról zatrzymają wtedy wdrożenie, aż ktoś ponownie uruchomi akcję.                | Przyjęte jako uwaga operacyjna. Skutek jest bezpieczny: wdrożenie stoi, nic nie wycieka. Naprawa to ponowne uruchomienie `top-zapytan` albo `reset-statystyk-zapytan`, które odbiera prawa PUBLIC.                                        |
+
+## Po recenzji: moduł w konfiguracji Postgresa (CI #534)
+
+CI pokazało, że obraz `timescaledb-ha:pg17` ładuje tylko `timescaledb,pg_textsearch`, a compose
+staging nie ustawiało `shared_preload_libraries`. Akcje kończyłyby się więc jawnym błędem.
+Usługa `postgres` w `infra/compose/staging/compose.yaml` dostaje dwa argumenty:
+
+- `-c shared_preload_libraries=timescaledb,pg_textsearch,pg_stat_statements`;
+- `-c pg_stat_statements.track_utility=off`: polecenia narzędziowe, np. `ALTER ROLE … PASSWORD`,
+  w ogóle nie trafiają do statystyk, co dodatkowo zabezpiecza ten sam przypadek co filtr „tylko
+  DML” w zapytaniu.
+
+Test DB uruchamia kontener z tymi samymi argumentami, czytanymi z compose. Na bazie bez modułu
+sprawdza jawny błąd. Wdrożenie odtworzy kontener bazy, czyli krótki restart Postgresa; na to
+potrzebna jest zgoda rozmowy 01 przed scaleniem.

@@ -204,7 +204,7 @@ def stats_sql() -> str:
     return found.group(1) + "\n"
 
 
-def stats(db: Db, tryb: str) -> str:
+def stats(db: Db, tryb: str, *, check: bool = True) -> str:
     """Jak polecenie zdalne workflow: psql -X -q -v tryb -f - (superużytkownik, jak postgres)."""
     args = ["-X", "-q", "-v", f"tryb={tryb}", "-f", "-"]
     if db.container:
@@ -214,41 +214,74 @@ def stats(db: Db, tryb: str) -> str:
         assert psql, "bez Dockera test wymaga psql w PATH"
         cmd = [psql, "-d", db.url]
     out = subprocess.run(  # noqa: S603 (stała lista argumentów, bez powłoki)
-        [*cmd, *args], input=stats_sql(), capture_output=True, text=True, check=True
+        [*cmd, *args], input=stats_sql(), capture_output=True, text=True, check=check
     )
-    return out.stdout
+    return out.stdout + out.stderr
 
 
-def test_query_stats_top_and_reset_with_least_privilege(db: Db) -> None:
+def compose_stats_args() -> list[str]:
+    """Argumenty `-c` usługi postgres z compose staging dotyczące pg_stat_statements."""
+    compose = yaml.safe_load(
+        (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
+    )
+    command = [str(c) for c in compose["services"]["postgres"]["command"]]
+    pairs = [command[i + 1] for i, c in enumerate(command) if c == "-c"]
+    found = [p for p in pairs if "pg_stat_statements" in p]
+    assert any(p.startswith("shared_preload_libraries=") for p in found), found
+    return found
+
+
+@pytest.fixture(scope="module")
+def stats_db() -> Iterator[Db]:
+    """Baza z modułem załadowanym tak jak na stagingu (argumenty z compose)."""
+    if url := os.environ.get("GOATCASH_TEST_STATS_DB_URL"):
+        yield Db(url, None)
+        return
+    flags = " ".join(f"-c {a}" for a in compose_stats_args())
+    with PostgresContainer(PG_IMAGE, driver=None).with_command(f"postgres {flags}") as pg:
+        yield Db(pg.get_connection_url(), pg.get_wrapped_container().id)
+
+
+def test_query_stats_without_module_fails_loudly(db: Db) -> None:
+    """Obraz bez pg_stat_statements w shared_preload_libraries (stan sprzed tej zmiany):
+    jawny błąd, nie pusty wynik."""
+    if "pg_stat_statements" in str(db.sql("SHOW shared_preload_libraries")[0][0]):
+        pytest.skip("baza testowa ma moduł załadowany")
+    out = stats(db, "top", check=False)
+    assert "pg_stat_statements nie jest w shared_preload_libraries" in out
+
+
+def test_query_stats_top_and_reset_with_least_privilege(stats_db: Db) -> None:
     """Obraz bazy staging ładuje pg_stat_statements; rozszerzenie w schemacie `goatcash_stats`
     bez praw PUBLIC (recenzja K1); odczyt pokazuje okno i tylko DML bez literałów i komentarzy;
     reset czyści statystyki; rola `goatcash_stats` bez logowania, bez zapisu, nikomu nienadana."""
-    assert "pg_stat_statements" in str(db.sql("SHOW shared_preload_libraries")[0][0])
-    db.sql("DROP ROLE IF EXISTS stats_probe")
-    db.sql("CREATE ROLE stats_probe NOLOGIN")  # jak konto procesu: tylko prawa PUBLIC
-    reset = stats(db, "reset")
+    assert "pg_stat_statements" in str(stats_db.sql("SHOW shared_preload_libraries")[0][0])
+    stats_db.sql("CREATE TABLE IF NOT EXISTS dane_probne (x text)")
+    stats_db.sql("DROP ROLE IF EXISTS stats_probe")
+    stats_db.sql("CREATE ROLE stats_probe NOLOGIN")  # jak konto procesu: tylko prawa PUBLIC
+    reset = stats(stats_db, "reset")
     assert re.search(r"reset 20\d\d-\d\d-\d\dT", reset), reset
     # zapytanie z literałem, komentarz z adresem i polecenie z hasłem: nie mogą trafić do wyniku
-    db.sql("SELECT count(*) FROM pg_class WHERE relname = 'tajny@example.test'")
-    db.sql("SELECT 1 /* email: komentarz@example.test */ AS a")
-    db.sql("CREATE ROLE stats_probe_role LOGIN PASSWORD 'sekret-testowy-123'")
-    db.sql("DROP ROLE stats_probe_role")
-    top = stats(db, "top")
+    stats_db.sql("SELECT count(*) FROM pg_class WHERE relname = 'tajny@example.test'")
+    stats_db.sql("SELECT 1 /* email: komentarz@example.test */ AS a")
+    stats_db.sql("CREATE ROLE stats_probe_role LOGIN PASSWORD 'sekret-testowy-123'")
+    stats_db.sql("DROP ROLE stats_probe_role")
+    top = stats(stats_db, "top")
     assert re.search(r"od resetu 20\d\d-\d\d-\d\dT", top), top
     assert "pg_class" in top  # zapytanie widać (znormalizowane)
     for leak in ("tajny@example.test", "komentarz@example.test", "sekret-testowy-123"):
         assert leak not in top
     assert "CREATE ROLE stats_probe_role" not in top  # polecenia nie-DML pominięte
     # reset czyści: po nim zapytania z pg_class już nie ma
-    assert re.search(r"reset 20", stats(db, "reset"))
-    assert "relname" not in stats(db, "top")
+    assert re.search(r"reset 20", stats(stats_db, "reset"))
+    assert "relname" not in stats(stats_db, "top")
     # rozszerzenie poza `public`, a jego obiekty niedostępne dla PUBLIC (konto procesu)
-    ((schema,),) = db.sql(
+    ((schema,),) = stats_db.sql(
         "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace "
         "WHERE e.extname = 'pg_stat_statements'"
     )
     assert schema == "goatcash_stats"
-    leaks = db.sql(
+    leaks = stats_db.sql(
         "SELECT c.oid::regclass::text FROM pg_class c JOIN pg_depend d ON d.objid = c.oid "
         "JOIN pg_extension e ON e.oid = d.refobjid WHERE e.extname = 'pg_stat_statements' "
         "AND has_any_column_privilege('stats_probe', c.oid, 'SELECT') "
@@ -258,31 +291,33 @@ def test_query_stats_top_and_reset_with_least_privilege(db: Db) -> None:
         "AND has_function_privilege('stats_probe', p.oid, 'EXECUTE')"
     )
     assert leaks == []
-    ((usage,),) = db.sql("SELECT has_schema_privilege('stats_probe', 'goatcash_stats', 'USAGE')")
+    ((usage,),) = stats_db.sql(
+        "SELECT has_schema_privilege('stats_probe', 'goatcash_stats', 'USAGE')"
+    )
     assert usage is False
     # najmniejsze uprawnienia i członkostwa w obie strony (recenzja D3)
-    ((login, superuser, createrole),) = db.sql(
+    ((login, superuser, createrole),) = stats_db.sql(
         "SELECT rolcanlogin, rolsuper, rolcreaterole FROM pg_roles WHERE rolname = 'goatcash_stats'"
     )
     assert (login, superuser, createrole) == (False, False, False)
-    ((members,),) = db.sql(
+    ((members,),) = stats_db.sql(
         "SELECT array_agg(b.rolname ORDER BY b.rolname) FROM pg_auth_members m "
         "JOIN pg_roles b ON b.oid = m.roleid JOIN pg_roles u ON u.oid = m.member "
         "WHERE u.rolname = 'goatcash_stats'"
     )
     assert members == ["pg_read_all_stats"]
-    db.sql("GRANT goatcash_stats TO stats_probe")  # przypadkowe nadanie kontu procesu
-    stats(db, "top")
-    ((granted,),) = db.sql(
+    stats_db.sql("GRANT goatcash_stats TO stats_probe")  # przypadkowe nadanie kontu procesu
+    stats(stats_db, "top")
+    ((granted,),) = stats_db.sql(
         "SELECT count(*) FROM pg_auth_members m JOIN pg_roles b ON b.oid = m.roleid "
         "WHERE b.rolname = 'goatcash_stats'"
     )
     assert granted == 0  # akcja odbiera rolę statystyk każdemu
-    ((can_write,),) = db.sql(
-        "SELECT has_table_privilege('goatcash_stats', 'profiles', 'INSERT,UPDATE,DELETE,SELECT')"
+    ((can_write,),) = stats_db.sql(
+        "SELECT has_table_privilege('goatcash_stats', 'dane_probne', 'INSERT,UPDATE,DELETE,SELECT')"
     )
     assert can_write is False
-    db.sql("DROP ROLE stats_probe")
+    stats_db.sql("DROP ROLE stats_probe")
 
 
 def test_query_stats_masking_on_unnormalized_text(db: Db) -> None:
