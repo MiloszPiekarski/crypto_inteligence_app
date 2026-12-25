@@ -1,0 +1,68 @@
+# Pełna bramka G8 (E8: modele ML, trening, walidacja, rejestr i MLOps). Ścieżka produktu,
+# rozmowa 04 (docs/produkt/stan/04.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md,
+# sekcja 3 (wiersz G8), tabela „Testy” karty E8; wymaganie F-14 (docs/wymagania.yaml).
+# Uruchomienie: make gate G=8.
+#
+# Zakres rozmowy 04: horyzonty 4 h i 7 d (E8-1), wydajność inferencji (E8-9), sprawdzenia
+# ścieżki pracy (G8p) dla każdego horyzontu. Tryb cienia, promocja, dryf i retrening (E8-6…E8-8)
+# biorą mechanizm z kroku M6 Mózgu AI (ADR-0012): ich sprawdzenia i raport cienia dochodzą do tej
+# bramki dopiero po G21c, więc do tego czasu bramka jest czerwona (brak raportu
+# docs/gates/G8.md) i uczciwie niezaliczona. Do zaliczenia bramka jest w jobie `gate-next`.
+gate: G8
+stage: E8
+criteria: >-
+  Odtwarzalność treningu (ten sam hash danych i seed = identyczne predykcje), brak wycieku
+  w walidacji (cecha-pułapka odrzucona, purging równy horyzontowi 4 h, 24 h i 7 d), raport
+  walk-forward z punktami odniesienia dla każdego horyzontu, inferencja 150 par × 3 horyzonty
+  ≤ 10 s, działający tryb cienia z promocją i monitorem dryfu (mechanizm M6)
+checks:
+  - id: determinism
+    name: "dwa treningi (ten sam hash danych i seed) = identyczne predykcje bit w bit (F-14)"
+    run: make -s ml-determinism-test
+  - id: leakage
+    name: "cecha-pułapka z przyszłym zwrotem odrzucona, etykieta po horyzoncie, purging i przerwa embarga, zbiór zamknięty poza wyborem (F-14)"
+    run: make -s ml-leakage-test
+  - id: signal-noise
+    name: "sygnał: AUC > 0,6; szum: AUC w [0,45; 0,55]"
+    run: make -s ml-signal-noise-test
+  - id: reference
+    name: "wartości referencyjne metryk, izotonicznej i CQR vs sklearn i rachunek ręczny"
+    run: make -s ml-reference-test
+  - id: horizons
+    name: "horyzonty 4 h i 7 d: etykiety = zwrot w horyzoncie (przeliczenie ręczne), definicja 24 h bez zmian, purging równy horyzontowi, artefakt z horyzontem, agent ml_forecaster_4h/7d wydaje dowód swojego horyzontu, zły horyzont artefaktu = agent wyłączony, fuzja 24 h ich nie oczekuje"
+    run: make -s ml-horizons-test
+  - id: inference
+    name: "inferencja z SHAP: 150 par × 3 horyzonty ≤ 10 s"
+    run: make -s ml-inference-test
+  - id: forecaster
+    name: "ml_forecaster w rejestrze agentów: Evidence v1, replay = pełne dane, przypięty artefakt z SHA-256"
+    run: make -s ml-forecaster-test
+  - id: report
+    name: "raport walk-forward kompletny, metryki = Ledger E7, CLI train i export"
+    run: make -s ml-report-test
+  - id: export-db
+    name: "export-candles na Postgresie: sesja tylko do odczytu, Parquet = świece z bazy"
+    run: make -s ml-export-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+reports:
+  - docs/gates/G8.md
+evidence:
+  # Przebiegi workflow na main (jedno z tych zdarzeń, sukces przebiegu i joba, commit nie
+  # starszy niż część `ci` dowodu). Raport cienia i promocji dojdzie z krokiem M6 (G21c).
+  workflows:
+    ml-report:
+      workflow: .github/workflows/ml-report.yml
+      job: ml-report
+      events: [workflow_dispatch]
+      what: "raport walk-forward 24 h na danych staging vs punkty odniesienia i agenci E7"
+    ml-horizon-4h:
+      workflow: .github/workflows/ml-horizons.yml
+      job: ml-horizon-4h
+      events: [workflow_dispatch]
+      what: "raport walk-forward 4 h na danych staging (zbiór zamknięty vs punkty odniesienia, ECE, pokrycie)"
+    ml-horizon-7d:
+      workflow: .github/workflows/ml-horizons.yml
+      job: ml-horizon-7d
+      events: [workflow_dispatch]
+      what: "raport walk-forward 7 d na danych staging (zbiór zamknięty vs punkty odniesienia, ECE, pokrycie)"
