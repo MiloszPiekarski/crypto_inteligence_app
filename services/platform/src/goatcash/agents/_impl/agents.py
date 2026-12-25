@@ -6,7 +6,9 @@ Dane: wyłącznie `MarketView` (`run`) albo panel z niego zbudowany i obcięty d
 = `InsufficientDataError` (brak dowodu), nigdy dowód ze starych danych.
 
 Agenci: Trend, Ryzyko i zmienność, Reżim, Historyczny; punkty odniesienia `baseline_50`
-i `baseline_freq`; od E8 `ml_forecaster` (model ML z artefaktu, `goatcash.ml`). Wzory:
+i `baseline_freq`; od E8 `ml_forecaster` (model ML z artefaktu, `goatcash.ml`); od E7 pełnego
+(ścieżka produktu, rozmowa 04): Mean Reversion (Ornstein-Uhlenbeck), Levels, punkty odniesienia
+`baseline_persistence` i `baseline_vol`, filtr Kalmana, Donchian i momentum w Trendzie. Wzory:
 docstringi funkcji niżej i `docs/praca/metody.md` (sekcje 3 i 5).
 """
 
@@ -34,6 +36,7 @@ from goatcash.agents._impl.evidence import (
 )
 from goatcash.agents._impl.garch import ewma_next_variance, fit_garch
 from goatcash.agents._impl.hmm import BoolArray
+from goatcash.agents._impl.kalman import fit_ou, local_level_filter
 from goatcash.agents._impl.knn import nearest, standardize
 from goatcash.agents._impl.logistic import sigmoid
 from goatcash.agents._impl.panel import (
@@ -81,6 +84,17 @@ class AgentSpec:
 
     def hp(self, key: str) -> Number:
         return self.hyperparameters[key]
+
+
+def finite_facts(facts: Mapping[str, FactValue]) -> dict[str, FactValue]:
+    """Fakty bez liczb nieskończonych i NaN (kontrakt Evidence v1 przyjmuje tylko liczby skończone).
+
+    Cecha z panelu bywa NaN (np. z-score przy płaskiej cenie, okno rozgrzewki), a fakt jest tylko
+    opisem: brakująca wartość nie może unieważnić całego dowodu ani przerwać zdarzenia pary
+    w workerze (raport `agents-report` 24.12.2026 padł na `zscore_close_168h` agenta
+    Mean Reversion). Fakty wpływające na `p_up` agenci sprawdzają sami przed obliczeniem.
+    """
+    return {k: v for k, v in facts.items() if not (isinstance(v, float) and not math.isfinite(v))}
 
 
 class Agent(ABC):
@@ -143,7 +157,7 @@ class Agent(ABC):
             p_up=p_up,
             quantiles=quantiles,
             regime_view=regime_view,
-            facts=dict(facts),
+            facts=finite_facts(facts),
             invalidation=self.invalidation,
             status="active",
         )
@@ -152,53 +166,97 @@ class Agent(ABC):
 # ---------------------------------------------------------------- Trend
 
 
-def trend_design(features: FloatArray) -> FloatArray:
-    """Zmienne regresji Trendu z cech fs-1p (wiersze (n, 19) → (n, 3), NaN przy braku).
+TREND_WIDTH = 6  # liczba zmiennych regresji Trendu od wersji 1.1.0 (E7 pełne)
 
-    x1 = ema_20_dist / σ24, x2 = ema_50_slope_24h / σ24, x3 = (ADX14 / 100) · znak(x2),
-    σ24 = vol_realized_24h. Normalizacja zmiennością porównuje pary o różnej zmienności;
-    x3 to siła trendu z kierunkiem nachylenia (ADX sam nie ma kierunku).
+
+def kalman_deviation(hist: PairHistory, q_over_r: float) -> tuple[FloatArray, FloatArray]:
+    """(ln close − ln uczciwa cena z filtru Kalmana, wzmocnienie K) dla każdego wiersza."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        y = np.log(hist.close)
+    path = local_level_filter(y, q_over_r)
+    return y - path.level, path.gain
+
+
+def trend_design(features: FloatArray, kalman_dev: FloatArray) -> FloatArray:
+    """Zmienne regresji Trendu (wiersze (n, 19) cech i (n,) odchyleń Kalmana → (n, 6)).
+
+    x1 = ema_20_dist / σ24, x2 = ema_50_slope_24h / σ24, x3 = (ADX14 / 100) · znak(x2)
+    (wersja 1.0.0), od 1.1.0 (E7 pełne): x4 = (ln c − ln uczciwa cena z filtru Kalmana) / σ24,
+    x5 = pozycja w kanale Donchiana 168 h − 0,5, x6 = momentum szeregu czasowego
+    ret_log_168h / (σ24 · √7). σ24 = vol_realized_24h (zwrot 24 h w jednostkach zmienności,
+    więc pary o różnej zmienności są porównywalne); x3 to siła trendu z kierunkiem nachylenia
+    (ADX sam nie ma kierunku).
     """
     f = np.atleast_2d(features)
+    dev = np.atleast_1d(kalman_dev)
     vol = f[:, FEATURE_INDEX["vol_realized_24h"]]
     dist = f[:, FEATURE_INDEX["ema_20_dist"]]
     slope = f[:, FEATURE_INDEX["ema_50_slope_24h"]]
     adx = f[:, FEATURE_INDEX["adx_14"]]
+    donchian = f[:, FEATURE_INDEX["donchian_pos_168h"]]
+    mom = f[:, FEATURE_INDEX["ret_log_168h"]]
     with np.errstate(divide="ignore", invalid="ignore"):
-        x = np.column_stack([dist / vol, slope / vol, adx / 100.0 * np.sign(slope)])
+        x = np.column_stack(
+            [
+                dist / vol,
+                slope / vol,
+                adx / 100.0 * np.sign(slope),
+                dev / vol,
+                donchian - 0.5,
+                mom / (vol * math.sqrt(7.0)),
+            ]
+        )
     x[~(vol > 0)] = math.nan
     return x
 
 
 class TrendAgent(Agent):
     kind = "trend"
-    invalidation = "Dowód traci ważność po 24 h albo wcześniej, gdy nachylenie EMA 50 zmieni znak."
+    invalidation = (
+        "Dowód traci ważność po 24 h albo wcześniej, gdy nachylenie EMA 50 zmieni znak"
+        " albo cena przetnie uczciwą wartość z filtru Kalmana."
+    )
 
     def _params(self) -> TrendParams:
         if self.params is None or self.params.trend is None:
             raise InsufficientDataError("trend: brak parametrów kalibracji")
+        if len(self.params.trend.model.coef) != TREND_WIDTH:
+            raise InsufficientDataError("trend: parametry kalibracji z innej wersji agenta")
         return self.params.trend
 
     def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
         model = self._params().model
         hist, i = panel.current(pair)
-        x = trend_design(hist.features[i])[0]
+        dev, gain = kalman_deviation(hist, float(self.spec.hp("kalman_q_over_r")))
+        x = trend_design(hist.features[i], dev[i : i + 1])[0]
         if not np.all(np.isfinite(x)):
             raise InsufficientDataError(f"{pair}: cechy trendu niedostępne")
         logit = model.logit(x)
         p_up = sigmoid(logit)
         row = hist.features[i]
+        names = (
+            "ema_20_dist",
+            "ema_50_slope",
+            "adx_directional",
+            "kalman_dev",
+            "donchian",
+            "momentum_168h",
+        )
         facts: dict[str, FactValue] = {
             "ema_20_dist": float(row[FEATURE_INDEX["ema_20_dist"]]),
             "ema_50_slope_24h": float(row[FEATURE_INDEX["ema_50_slope_24h"]]),
             "adx_14": float(row[FEATURE_INDEX["adx_14"]]),
             "vol_realized_24h": float(row[FEATURE_INDEX["vol_realized_24h"]]),
+            "donchian_pos_168h": float(row[FEATURE_INDEX["donchian_pos_168h"]]),
+            "ret_log_168h": float(row[FEATURE_INDEX["ret_log_168h"]]),
+            "kalman_fair_value": float(hist.close[i] * math.exp(-dev[i])),
+            "kalman_gain": float(gain[i]),
+            "kalman_deviation_sigma": float(x[3]),
             "logit": logit,
-            "coef_ema_20_dist": model.coef[0],
-            "coef_ema_50_slope": model.coef[1],
-            "coef_adx_directional": model.coef[2],
             "fit_samples": model.n,
         }
+        for name, coef in zip(names, model.coef, strict=True):
+            facts[f"coef_{name}"] = coef
         return self._evidence(panel, hist, i, p_up=p_up, facts=facts)
 
 
@@ -510,6 +568,325 @@ class BaselineFreqAgent(Agent):
         return self._evidence(panel, hist, i, p_up=(n_up + 1) / (n + 2), facts=facts)
 
 
+def persistence_counts(hist: PairHistory) -> tuple[int, int]:
+    """(liczba okien, w których kierunek 24 h powtórzył kierunek poprzednich 24 h, liczba
+    takich par okien) wśród okien zakończonych w panelu pary; zero = brak zmiany = brak pary."""
+    fwd: FloatArray = hist.forward_log_returns()
+    back: FloatArray = np.full(hist.n, math.nan)
+    if hist.n > HORIZON_HOURS:
+        back[HORIZON_HOURS:] = fwd[: hist.n - HORIZON_HOURS]
+    ok = np.isfinite(fwd) & np.isfinite(back) & (fwd != 0) & (back != 0)
+    same = np.sign(fwd[ok]) == np.sign(back[ok])
+    return int(np.count_nonzero(same)), int(np.count_nonzero(ok))
+
+
+class BaselinePersistenceAgent(Agent):
+    """`baseline_persistence` (karta E7, punkt 4: „kierunek jak ostatnio”): kierunek 24 h taki
+    jak w ostatnich 24 h, z prawdopodobieństwem powtórzenia kierunku z historii pary
+    (poprawka Laplace'a), a nie 0/1 (prognoza 0/1 miałaby Brier ≈ 0,5 i nic by nie mierzyła)."""
+
+    kind = "baseline_persistence"
+    invalidation = "Punkt odniesienia (kierunek jak w ostatnich 24 h); dowód traci ważność po 24 h."
+
+    def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
+        hist, i = panel.current(pair)
+        if i < HORIZON_HOURS or not math.isfinite(float(hist.close[i - HORIZON_HOURS])):
+            raise InsufficientDataError(f"{pair}: brak ceny sprzed 24 h")
+        last = math.log(float(hist.close[i]) / float(hist.close[i - HORIZON_HOURS]))
+        if last == 0:
+            raise InsufficientDataError(f"{pair}: brak zmiany ceny w ostatnich 24 h")
+        same, n = persistence_counts(hist)
+        if n < int(self.spec.hp("min_windows")):
+            raise InsufficientDataError(f"{pair}: za mało zakończonych okien 24 h")
+        p_same = (same + 1) / (n + 2)
+        facts: dict[str, FactValue] = {
+            "method": "laplace",
+            "last_24h_log_return": last,
+            "n_windows": n,
+            "n_same_direction": same,
+            "p_same_direction": p_same,
+        }
+        p_up = p_same if last > 0 else 1.0 - p_same
+        return self._evidence(panel, hist, i, p_up=p_up, facts=facts)
+
+
+class BaselineVolAgent(Agent):
+    """`baseline_vol` (karta E7, punkt 4): kwantyle zwrotu 24 h z historycznej zmienności pary,
+    czyli kwantyle empiryczne wszystkich zakończonych zwrotów 24 h (klimatologia pary, bez
+    warunkowania na bieżącą zmienność); punkt odniesienia dla kwantyli agenta Ryzyko."""
+
+    kind = "baseline_vol"
+    invalidation = "Punkt odniesienia (kwantyle z historii pary); dowód traci ważność po 24 h."
+
+    def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
+        hist, i = panel.current(pair)
+        fwd = hist.forward_log_returns()
+        known = fwd[np.isfinite(fwd)]
+        n = int(known.shape[0])
+        if n < int(self.spec.hp("min_windows")):
+            raise InsufficientDataError(f"{pair}: za mało zakończonych okien 24 h")
+        q = np.quantile(known, [p for _, p in QUANTILE_LEVELS], method="linear")
+        quantiles = Quantiles(
+            q05=float(q[0]), q25=float(q[1]), q50=float(q[2]), q75=float(q[3]), q95=float(q[4])
+        )
+        facts: dict[str, FactValue] = {
+            "method": "empirical",
+            "n_windows": n,
+            "sigma_24h_historical": float(np.std(known)),
+        }
+        return self._evidence(panel, hist, i, p_up=None, quantiles=quantiles, facts=facts)
+
+
+# ---------------------------------------------------------------- Mean Reversion (OU)
+
+
+class MeanReversionAgent(Agent):
+    """Mean Reversion z procesem Ornsteina-Uhlenbecka (karta E7, „Modele ilościowe”).
+
+    AR(1) na logarytmie ceny z ostatnich `window_hours` godzin (`kalman.fit_ou`): b = e^{−κ},
+    uczciwa wartość μ = a / (1 − b), półokres ln 2 / κ. Powrót jest prognozowany tylko, gdy
+    (1) 0 < b < 1, (2) półokres < `max_half_life_hours` (krótszy od horyzontu), (3) κ istotne:
+    t = (b − 1) / se(b) ≤ `t_crit` (Dickey-Fuller, 5%) i (4) rynek nie jest w trendzie:
+    ADX14 ≤ `adx_max` (warunek reżimu z karty: „warunkowo od reżimu”). Wtedy oczekiwana zmiana
+    ceny w 24 h m = (μ − y)(1 − b²⁴), odchylenie s² = σ_e² (1 − b⁴⁸) / (1 − b²) i
+    p_up = Φ(m / s). Bez spełnienia warunków model to błądzenie losowe: p_up = 0,5 i `active`
+    = false z powodem w faktach (dowód jest zawsze, więc brak powrotu też jest informacją).
+
+    Decyzja asystenta (zgoda ogólna właściciela 16.12.2026): AR(1) na cenie, nie na odchyleniu
+    od poziomu z filtru Kalmana z karty, bo to odchylenie powraca do zera mechanicznie także
+    dla czystego błądzenia losowego (dla y − x̂ wychodzi b ≈ 1 − K), więc test istotności κ
+    na nim zawsze by „przechodził”; uczciwą wartością jest tu średnia procesu OU μ.
+    """
+
+    kind = "mean_reversion"
+    invalidation = (
+        "Dowód traci ważność po 24 h albo wcześniej, gdy ADX14 przekroczy próg trendu albo"
+        " cena przetnie uczciwą wartość μ procesu Ornsteina-Uhlenbecka."
+    )
+
+    def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
+        hist, i = panel.current(pair)
+        window = int(self.spec.hp("window_hours"))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            y = np.log(hist.close[max(0, i - window + 1) : i + 1])
+        row = hist.features[i]
+        adx = float(row[FEATURE_INDEX["adx_14"]])
+        if not math.isfinite(adx):
+            raise InsufficientDataError(f"{pair}: ADX niedostępny")
+        try:
+            fit = fit_ou(y)
+        except ValueError as exc:
+            raise InsufficientDataError(f"{pair}: {exc}") from exc
+        if fit.n < int(self.spec.hp("min_pairs")):
+            raise InsufficientDataError(f"{pair}: za mało godzin do AR(1)")
+        reasons: list[str] = []
+        if not 0.0 < fit.b < 1.0:
+            reasons.append("brak powrotu (b poza (0, 1))")
+        elif fit.half_life >= float(self.spec.hp("max_half_life_hours")):
+            reasons.append("półokres nie krótszy od horyzontu")
+        if not fit.t_stat <= float(self.spec.hp("t_crit")):
+            reasons.append("κ nieistotne statystycznie")
+        if adx > float(self.spec.hp("adx_max")):
+            reasons.append("rynek w trendzie (ADX)")
+        y_now = float(y[-1])
+        facts: dict[str, FactValue] = {
+            "ar1_b": fit.b,
+            "t_stat": fit.t_stat,
+            "n_pairs": fit.n,
+            "adx_14": adx,
+            "zscore_close_168h": float(row[FEATURE_INDEX["zscore_close_168h"]]),
+            "rsi_14": float(row[FEATURE_INDEX["rsi_14"]]),
+            "bb_pctb_20": float(row[FEATURE_INDEX["bb_pctb_20"]]),
+        }
+        if 0.0 < fit.b < 1.0:
+            facts |= {
+                "kappa_per_hour": fit.kappa,
+                "half_life_hours": fit.half_life,
+                "fair_value": math.exp(fit.mean),
+            }
+        p_up = 0.5
+        if not reasons:
+            change, sd = fit.forecast(y_now, HORIZON_HOURS)
+            p_up = _STD_NORMAL.cdf(change / sd) if sd > 0 else 0.5
+            facts |= {"expected_log_return_24h": change, "sd_log_24h": sd}
+        facts["active"] = not reasons
+        facts["reason"] = "; ".join(reasons) if reasons else "powrót do średniej istotny"
+        return self._evidence(panel, hist, i, p_up=p_up, facts=facts)
+
+
+# ---------------------------------------------------------------- Levels
+
+
+@dataclass(frozen=True, slots=True)
+class Level:
+    log_price: float
+    touches: int  # liczba punktów zwrotnych w skupisku (0: poziom z profilu wolumenu)
+    kind: str  # "pivot" albo "poc"
+
+
+def pivot_levels(  # noqa: PLR0913, PLR0917 (okno i tolerancja jawnie)
+    log_high: FloatArray, log_low: FloatArray, lo: int, hi: int, w: int, tol: float
+) -> list[Level]:
+    """Skupiska potwierdzonych punktów zwrotnych w wierszach [lo, hi].
+
+    Szczyt w j: log_high[j] = maks. z [j − w, j + w], dołek: log_low[j] = min. z tego okna;
+    punkt jest potwierdzony, gdy j + w ≤ hi (nie korzysta z przyszłości po as_of). Poziomy
+    (szczyty i dołki razem) posortowane i scalane zachłannie, gdy kolejny różni się od średniej
+    skupiska o mniej niż `tol`; poziom = średnia skupiska, siła = liczba punktów.
+    """
+    points: list[float] = []
+    for j in range(lo + w, hi - w + 1):
+        win_h = log_high[j - w : j + w + 1]
+        win_l = log_low[j - w : j + w + 1]
+        if bool(np.all(np.isfinite(win_h))) and float(log_high[j]) >= float(np.max(win_h)):
+            points.append(float(log_high[j]))
+        if bool(np.all(np.isfinite(win_l))) and float(log_low[j]) <= float(np.min(win_l)):
+            points.append(float(log_low[j]))
+    points.sort()
+    levels: list[Level] = []
+    cluster: list[float] = []
+    for v in points:
+        if cluster and v - sum(cluster) / len(cluster) >= tol:
+            levels.append(Level(sum(cluster) / len(cluster), len(cluster), "pivot"))
+            cluster = []
+        cluster.append(v)
+    if cluster:
+        levels.append(Level(sum(cluster) / len(cluster), len(cluster), "pivot"))
+    return levels
+
+
+def volume_poc(
+    log_high: FloatArray, log_low: FloatArray, log_close: FloatArray, volume: FloatArray, bins: int
+) -> float | None:
+    """Poziom największego wolumenu (POC) z profilu: cena typowa ln((H + L + C) / 3) każdej
+    świecy ważona wolumenem w `bins` równych przedziałach; środek przedziału z maksimum."""
+    with np.errstate(invalid="ignore"):
+        typical = np.log((np.exp(log_high) + np.exp(log_low) + np.exp(log_close)) / 3.0)
+    ok = np.isfinite(typical) & np.isfinite(volume) & (volume > 0)
+    if int(np.sum(ok)) < bins:
+        return None
+    t, v = typical[ok], volume[ok]
+    lo, hi = float(np.min(t)), float(np.max(t))
+    if not hi > lo:
+        return lo
+    hist, edges = np.histogram(t, bins=bins, range=(lo, hi), weights=v)
+    k = int(np.argmax(hist))
+    return float((edges[k] + edges[k + 1]) / 2.0)
+
+
+def touch_reactions(  # noqa: PLR0913, PLR0917
+    log_close: FloatArray, band: FloatArray, lo: int, last: int, level: float, tol: float
+) -> tuple[int, int]:
+    """(dotknięcia poziomu, wzrosty po 24 h) dla świec k z [lo, last] (wynik znany w as_of).
+
+    Dotknięcie wsparcia: minimum świecy w odległości ≤ tol od poziomu (`band` = log_low),
+    oporu: maksimum (`band` = log_high). Wzrost: ln c_{k+24} > ln c_k.
+    """
+    touches = ups = 0
+    for k in range(lo, last + 1):
+        b = float(band[k])
+        c0 = float(log_close[k])
+        c1 = float(log_close[k + HORIZON_HOURS])
+        if math.isfinite(b) and math.isfinite(c0) and math.isfinite(c1) and abs(b - level) <= tol:
+            touches += 1
+            ups += int(c1 > c0)
+    return touches, ups
+
+
+class LevelsAgent(Agent):
+    """Levels (karta E7, punkt 3): punkty zwrotne, skupiska i profil wolumenu → najbliższe
+    wsparcie i opór z siłą i historią reakcji ceny.
+
+    Okno `lookback_hours` godzin do as_of, σ = vol_realized_24h, tolerancja skupiska
+    `cluster_sigma` · σ. Poziomy: skupiska punktów zwrotnych (`pivot_levels`) i POC profilu
+    wolumenu z ostatnich `profile_hours` godzin. Wsparcie = najwyższy poziom poniżej ceny,
+    opór = najniższy powyżej. Historia reakcji: dotknięcia poziomu w oknie, których wynik 24 h
+    był znany w as_of (`touch_reactions`). p_up (bez kalibracji, częstości z poprawką
+    Laplace'a): gdy bliżej niż `near_sigma` · σ jest wsparcie → częstość odbicia w górę po
+    dotknięciu; opór → 1 − częstość odbicia w dół; żaden poziom blisko → częstość wzrostów
+    24 h w oknie (`mode` = none).
+    """
+
+    kind = "levels"
+    invalidation = (
+        "Dowód traci ważność po 24 h albo wcześniej, gdy cena zamknie się za najbliższym"
+        " wsparciem lub oporem."
+    )
+
+    def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
+        hist, i = panel.current(pair)
+        if hist.high.shape[0] != hist.n:
+            raise InsufficientDataError(f"{pair}: panel bez maksimów i minimów świec")
+        sigma = float(hist.features[i, FEATURE_INDEX["vol_realized_24h"]])
+        if not sigma > 0:
+            raise InsufficientDataError(f"{pair}: brak zmienności 24 h")
+        lookback = int(self.spec.hp("lookback_hours"))
+        lo = max(0, i - lookback + 1)
+        if i - lo + 1 < lookback // 2:
+            raise InsufficientDataError(f"{pair}: za krótka historia poziomów")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lh, ll, lc = np.log(hist.high), np.log(hist.low), np.log(hist.close)
+        tol = float(self.spec.hp("cluster_sigma")) * sigma
+        levels = pivot_levels(lh, ll, lo, i, int(self.spec.hp("pivot_window")), tol)
+        p_lo = max(0, i - int(self.spec.hp("profile_hours")) + 1)
+        poc = volume_poc(
+            lh[p_lo : i + 1],
+            ll[p_lo : i + 1],
+            lc[p_lo : i + 1],
+            hist.volume[p_lo : i + 1],
+            int(self.spec.hp("profile_bins")),
+        )
+        if poc is not None:
+            levels.append(Level(poc, 0, "poc"))
+        y = float(lc[i])
+        below = [lv for lv in levels if lv.log_price < y]
+        above = [lv for lv in levels if lv.log_price > y]
+        support = max(below, key=lambda lv: lv.log_price) if below else None
+        resistance = min(above, key=lambda lv: lv.log_price) if above else None
+        last = i - HORIZON_HOURS  # dotknięcia z wynikiem znanym w as_of
+        facts: dict[str, FactValue] = {"n_levels": len(levels), "vol_realized_24h": sigma}
+        n_t = n_up = n_t_r = n_up_r = 0
+        if poc is not None:
+            facts["poc"] = math.exp(poc)
+        dist_s = dist_r = math.inf
+        if support is not None:
+            dist_s = (y - support.log_price) / sigma
+            n_t, n_up = touch_reactions(lc, ll, lo, last, support.log_price, tol)
+            facts |= {
+                "support": math.exp(support.log_price),
+                "support_strength": support.touches,
+                "support_kind": support.kind,
+                "support_distance_sigma": dist_s,
+                "support_touches": n_t,
+                "support_bounces": n_up,
+            }
+        if resistance is not None:
+            dist_r = (resistance.log_price - y) / sigma
+            n_t_r, n_up_r = touch_reactions(lc, lh, lo, last, resistance.log_price, tol)
+            facts |= {
+                "resistance": math.exp(resistance.log_price),
+                "resistance_strength": resistance.touches,
+                "resistance_kind": resistance.kind,
+                "resistance_distance_sigma": dist_r,
+                "resistance_touches": n_t_r,
+                "resistance_rejections": n_t_r - n_up_r,
+            }
+        near = float(self.spec.hp("near_sigma"))
+        if support is not None and dist_s <= near and dist_s <= dist_r:
+            mode = "support"
+            p_up = (n_up + 1) / (n_t + 2)
+        elif resistance is not None and dist_r <= near:
+            mode = "resistance"
+            p_up = 1.0 - (n_t_r - n_up_r + 1) / (n_t_r + 2)
+        else:
+            mode = "none"
+            fwd = lc[lo + HORIZON_HOURS : i + 1] - lc[lo : i + 1 - HORIZON_HOURS]
+            known = fwd[np.isfinite(fwd)]
+            p_up = (int(np.sum(known > 0)) + 1) / (int(known.shape[0]) + 2)
+        facts["mode"] = mode
+        return self._evidence(panel, hist, i, p_up=p_up, facts=facts)
+
+
 # ---------------------------------------------------------------- Model ML (E8)
 
 
@@ -576,6 +953,10 @@ AGENT_CLASSES: dict[str, type[Agent]] = {
         Baseline50Agent,
         BaselineFreqAgent,
         MlForecasterAgent,
+        BaselinePersistenceAgent,
+        BaselineVolAgent,
+        MeanReversionAgent,
+        LevelsAgent,
     )
 }
 # Rodzaje agentów z dopasowanymi parametrami (sekcja w `AgentParams`).

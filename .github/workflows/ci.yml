@@ -346,6 +346,8 @@ jobs:
         os: ["ubuntu-latest"]
         # 19a–19c: ścieżka sygnałów (ADR-0011, testy.md 3b), od zamknięcia E19 w macierzy, żeby
         # dowód `G19<faza>.passed.json` miał zielony job bramki na `main` (gate_pass.py).
+        # 20a, 20b: Mózg AI kroki M1 i M2 (ADR-0012, testy.md 3c), w macierzy od zapisu dowodów
+        # 24.12.2026 (z gate-next, recenzja G20a); 20c zostaje w gate-next.
         gate:
           [
             "1",
@@ -368,6 +370,8 @@ jobs:
             "19a",
             "19b",
             "19c",
+            "20a",
+            "20b",
           ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -473,15 +477,11 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
-        # (gates/G20a.yaml, blok evidence); 20b: krok M2 (E20b, decyzja M51), raport
-        # laboratorium na historii (gates/G20b.yaml, blok evidence); 20c: krok M3 (E20c),
-        # raport zamrożonego okresu (gates/G20c.yaml, blok evidence)
+        # 20c: Mózg AI krok M3 (E20c, ADR-0012), raport zamrożonego okresu (gates/G20c.yaml,
+        # blok evidence); 20a i 20b przeniesione do `gate` po zapisie dowodów (24.12.2026)
         # Lista wielowierszowa (rozmowa 09, 21.12.2026): każda rozmowa dopisuje i usuwa własny
         # wiersz, więc równoległe rozmowy z bramką w toku nie zmieniają tej samej linii.
         gate:
-          - "20a"
-          - "20b"
           - "20c"
           # 12: rozmowa 07 ścieżki produktu (E12, docs/produkt/stan/07.md), od PR 1 (20.12.2026)
           - "12"
@@ -502,6 +502,8 @@ jobs:
           # 4: rozmowa 03 ścieżki produktu (pełna bramka E4; czerwona do uniwersum 150 par
           # na 4 giełdach i raportu 72 h ze stagingu, docs/produkt/stan/03.md)
           - "4"
+          # 7: rozmowa 04 ścieżki produktu (E7 pełne, docs/produkt/stan/04.md); raport 14 dni
+          - "7"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -587,7 +589,7 @@ jobs:
     # Suma czasów dawnych jobów (z przygotowaniem każdego) z przebiegów 49809441621
     # i 49799178083: G1 31–39 min; panel 39–40 min; dane 27–30 min; modele 27–33 min.
     # Wspólne przygotowanie skraca grupę o 3–15 min, ale runner macOS zwalnia do 1,4–1,7×
-    # (komentarz przy `gate`), więc limit `limit` z ok. 1,5–2× zapasu: panel 75 min, reszta
+    # (komentarz przy `gate`), więc limit `limit` z ok. 1,5–2× zapasu: panel 85 min, reszta
     # 60 min (`wait-for-ci.sh` czeka na CI do 120 min).
     name: 8 bramki macOS ${{ matrix.grupa }} (G${{ join(matrix.bramki, ', G') }})
     needs: [lint, zmiany]
@@ -607,9 +609,11 @@ jobs:
           - grupa: panel
             bramki: ["6", "6p2", "12p", "12p2", "12p3"]
             przegladarka: true
-            limit: 75
+            # 85 (nie 75): grupa trwała 56–73 min (24.12.2026, przebieg 51573807723 przekroczył 75
+            # przy ponowieniach G6); 85 + ok. 25 min do startu po scaleniu < 120 min `wait-for-ci.sh`
+            limit: 85
           - grupa: dane
-            bramki: ["2", "3", "4p", "5p", "6p", "7p", "11p", "19b", "19c"]
+            bramki: ["2", "3", "4p", "5p", "6p", "7p", "11p", "19b", "19c", "20a", "20b"]
             przegladarka: false
             limit: 60
           - grupa: modele
