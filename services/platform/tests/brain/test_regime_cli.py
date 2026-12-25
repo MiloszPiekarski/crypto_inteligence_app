@@ -335,6 +335,8 @@ def year(name: str, **change: float) -> dict[str, Any]:
         (year("2022", read_or_no_funding=0.699), "tylko fundingu"),
         (year("2022", funding_coverage=0.699), "bez wyjątków"),
         ({"funding_in_time": False}, "funding jest w danych"),
+        ({"years": {"2021": FULL}}, "rok 2020 jest w danych"),
+        ({"years": {"2020": FULL | {"hours": 2159}, "2021": FULL}}, "rok 2020 jest w danych"),
         ({"sure_share": 0.499}, "50% odczytów"),
         ({"changes_per_day": 2.01}, "2 zmiany nazwy"),
         ({"names": GOOD["names"] | {"down": 0.049}}, "każda nazwa się zdarza"),
@@ -359,7 +361,21 @@ def test_conditions_set_before_the_measurement(change: dict[str, Any], text: str
 
 
 def test_no_years_is_no_proof() -> None:
-    assert len(cli.problems(GOOD | {"years": NONE})) == 2
+    assert len(cli.problems(GOOD | {"years": NONE})) == 3
+
+
+def test_late_funding_and_weak_years_reach_the_report() -> None:
+    history = rising(60, 100)
+    history.obs.values[24 : 60 * 24 + 1, 2] = np.nan
+    report = cli.measure(history, cli.read_all(history))
+    assert "funding jest w danych od 09.2021" in cli.problems(report)
+    assert cli.notes(report) == [
+        "przerwa w fundingu: 2021-09-01T00:00:00+00:00 – 2021-09-01T01:00:00+00:00"
+    ]
+    weak = GOOD["years"] | {"2020": FULL | {"read_or_no_funding": 0.799}}
+    weak |= {"2021": FULL | {"read_or_no_funding": 0.8}, "2022": FULL}
+    (note,) = cli.notes({"years": weak, "funding_gaps": []})
+    assert note.startswith("2020: 79.9% poniżej 80%")
 
 
 def test_command_writes_the_report(
@@ -393,7 +409,7 @@ def test_command_writes_the_report(
         "1970": {**whole, "hours": 8760 - 503},
         "1971": {**whole, "hours": 840},
     }
-    assert len(report["problems"]) == 8
+    assert len(report["problems"]) == 9
     assert "żadna nazwa ponad 80% odczytów" in capsys.readouterr().out
     history = fake_history(5)
     assert main(args) == 1

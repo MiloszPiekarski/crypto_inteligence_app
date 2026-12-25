@@ -323,7 +323,8 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     przechodził w recenzji detektor zmieniający nazwę według kalendarza i detektor z zamienionym
     wzrostem i spadkiem, więc doszło sprawdzenie samym BTC, którego detektor osobno nie zna:
     - odczyt przez co najmniej 80% godzin poza dobą po krachu (tam nazwy nie ma celowo; decyzja
-      sprzed pomiaru, druga runda recenzji), a w każdym roku przez co najmniej 70% wszystkich godzin;
+      sprzed pomiaru, druga runda recenzji), a w każdym roku przez co najmniej 70% wszystkich godzin
+      (zmienione po drugim pomiarze, niżej);
     - co najmniej połowa odczytów pewna i najwyżej 2 zmiany nazwy na dobę (przerwa w odczycie
       zmiany nie ukrywa);
     - spokojny wzrost, spadek i bok po co najmniej 5%, przegrzany wzrost 1%, żadna nazwa ponad 80%;
@@ -353,8 +354,10 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
       11 warunków bez zmian;
     - **zapisane przed trzecim pomiarem:** pozostałe lata mają 81–88%. Jeśli 2020 albo 2021 r. dostanie po
       zmianie 70–80%, przed włączeniem detektora trzeba osobno wyjaśnić resztę. W archiwum OKX są też dwie
-      przerwy po 31.08.2021 (według liczby stawek razem ok. 108 dni). Raport poda ich daty. Jeśli to przez
-      nie rok nie przejdzie, uzupełniamy dane, a warunku nie zmieniamy;
+      przerwy po 31.08.2021 (według liczby stawek razem ok. 108 dni, najpewniej przed 19.10.2022). Raport
+      poda ich daty i trzeba je przejrzeć przed włączeniem. Jeśli to przez nie rok nie przejdzie,
+      uzupełniamy dane, a warunku nie zmieniamy: najpierw z archiwum OKX, a gdy tych miesięcy tam nie
+      ma, stawkami Bybit dla tych samych par, tylko w przerwie;
     - **uczciwie:** zmiana powstała po obejrzeniu wyniku i nie jest nowym dowodem na niewidzianych danych.
       To ostatnia zmiana warunków na tej historii. Pierwsza wersja poprawki usuwała 2020 r.
       z warunku; odrzucił ją recenzent (`docs/recenzje/mozg-ai-ba2-warunek-roczny.md`). Decyzja

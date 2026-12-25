@@ -218,7 +218,8 @@ def problems(report: dict[str, Any]) -> list[str]:
     hours = max(sum(crash.values()), 1)
     long = sum(crash.get(n, 0) for n in ("calm_up", "hot_up", "range"))
     nervous = {n: d["median_volatility"] for n, d in report["next_day"].items()}
-    years: list[dict[str, float]] = list(report["years"].values())
+    by_year: dict[str, dict[str, float]] = report["years"]
+    years = list(by_year.values())
     whole = [y["read_or_no_funding"] for y in years if y["hours"] >= YEAR_HOURS]
     later = [y["funding_coverage"] for y in years if y["funding_hours"] >= YEAR_HOURS]
     rules = {
@@ -230,6 +231,7 @@ def problems(report: dict[str, Any]) -> list[str]:
         f"od 09.2021 odczyt przez co najmniej {MIN_YEAR:.0%} godzin każdego roku bez wyjątków": (
             bool(later) and min(later) >= MIN_YEAR
         ),
+        "rok 2020 jest w danych": by_year.get("2020", {}).get("hours", 0) >= YEAR_HOURS,
         "funding jest w danych od 09.2021": report["funding_in_time"],
         f"pewny przez co najmniej {MIN_SURE:.0%} odczytów": report["sure_share"] >= MIN_SURE,
         f"najwyżej {MAX_CHANGES:g} zmiany nazwy na dobę": report["changes_per_day"] <= MAX_CHANGES,
@@ -247,6 +249,17 @@ def problems(report: dict[str, Any]) -> list[str]:
         "w krachu BTC nie ma nazw dopuszczających kupno": long / hours <= MAX_LONG,
     }
     return [text for text, ok in rules.items() if not ok]
+
+
+def notes(report: dict[str, Any]) -> list[str]:
+    """Co człowiek ma sprawdzić przed włączeniem detektora (BA-19). Nie blokuje samo z siebie."""
+    out = [
+        f"{y}: {share:.1%} poniżej {MIN_COVERAGE:.0%}, wymagane osobne wyjaśnienie (BA-19)"
+        for y in ("2020", "2021")
+        if (share := report["years"].get(y, {}).get("read_or_no_funding", 1.0)) < MIN_COVERAGE
+    ]
+    gaps = [f"przerwa w fundingu: {a} – {b}" for a, b in report["funding_gaps"]]
+    return out + gaps
 
 
 def funding_in_time(history: History) -> bool:
@@ -321,10 +334,13 @@ def regime_from_args(argv: Sequence[str]) -> int:
         return 1
     report = measure(history, readings)
     report["problems"] = problems(report)
+    report["notes"] = notes(report)
     text = json.dumps(report, ensure_ascii=False, indent=2)
     args.out.write_text(text + "\n", encoding="utf-8")
     _say(text)
     _say("detektor: " + ("; ".join(report["problems"]) or "warunki spełnione"))
+    for note in report["notes"]:
+        _say(f"uwaga: {note}")
     return 0
 
 
