@@ -78,6 +78,7 @@ def test_disabled_without_pin() -> None:
         "levels",
         "baseline_persistence",
         "baseline_vol",
+        "derivatives",
     }
 
 

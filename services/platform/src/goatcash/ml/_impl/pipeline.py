@@ -168,6 +168,8 @@ def run(
 ) -> TrainResult:
     """Trening i ocena; `log` dostaje komunikaty postępu (fold, czas), np. do stderr."""
     config = config or TrainConfig()
+    # horyzont podziałów (purging, embargo) zawsze z etykiety zbioru (E8 pełne)
+    config = replace(config, split=replace(config.split, horizon_hours=data.horizon_hours))
     timings: dict[str, float] = {}
     t0 = time.perf_counter()
     splits = plan(data.as_of, data.until_ms, config.split)

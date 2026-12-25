@@ -101,6 +101,10 @@ def test_agents_registry_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
         "levels",
         "baseline_persistence",
         "baseline_vol",
+        "derivatives",
+        # E8 pełne: horyzonty 4 h i 7 d
+        "ml_forecaster_4h",
+        "ml_forecaster_7d",
     }
     assert by_name["trend"]["status"] == "disabled"  # przed kalibracją: brak parametrów
     ml = agents_api.load_ml_config()

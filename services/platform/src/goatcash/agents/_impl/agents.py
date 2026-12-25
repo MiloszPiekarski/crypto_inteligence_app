@@ -19,7 +19,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import numpy as np
 
@@ -29,6 +29,7 @@ from goatcash.agents._impl.evidence import (
     AgentRef,
     Evidence,
     FactValue,
+    Horizon,
     Quantiles,
     Regime,
     iso,
@@ -102,18 +103,29 @@ class Agent(ABC):
 
     kind: ClassVar[str]
     invalidation: ClassVar[str]
+    # Agenci E7 liczą na horyzoncie 24 h; model ML od E8 pełnego także 4 h i 7 d (E8-1).
+    horizons_allowed: ClassVar[tuple[str, ...]] = (HORIZON,)
 
     def __init__(self, spec: AgentSpec, params: AgentParams | None = None) -> None:
         if spec.kind != self.kind:
             raise ValueError(f"{spec.name}: rodzaj {spec.kind} ≠ {self.kind}")
-        if HORIZON not in spec.horizons:
-            raise ValueError(f"{spec.name}: ścieżka pracy ma tylko horyzont 24 h ({HORIZON})")
+        if len(spec.horizons) != 1 or spec.horizons[0] not in self.horizons_allowed:
+            raise ValueError(
+                f"{spec.name}: jeden horyzont z {self.horizons_allowed}, jest {spec.horizons}"
+            )
         self.spec = spec
         self.params = params
 
     @property
     def name(self) -> str:
         return self.spec.name
+
+    @property
+    def horizon(self) -> Horizon:
+        return cast(Horizon, self.spec.horizons[0])
+
+    def invalidation_text(self) -> str:
+        return self.invalidation
 
     @property
     def model_version(self) -> str | None:
@@ -151,14 +163,14 @@ class Agent(ABC):
             agent=AgentRef(name=self.spec.name, version=self.spec.version),
             model_version=self.model_version,
             asset=hist.pair.base,
-            horizon=HORIZON,
+            horizon=self.horizon,
             as_of=ms_to_dt(panel.as_of_ms),
             data_cutoff=ms_to_dt(cutoff),
             p_up=p_up,
             quantiles=quantiles,
             regime_view=regime_view,
             facts=finite_facts(facts),
-            invalidation=self.invalidation,
+            invalidation=self.invalidation_text(),
             status="active",
         )
 
@@ -887,6 +899,106 @@ class LevelsAgent(Agent):
         return self._evidence(panel, hist, i, p_up=p_up, facts=facts)
 
 
+# ---------------------------------------------------------------- Derivatives
+
+
+def rolling_zscore(x: FloatArray, window: int, min_obs: int) -> FloatArray:
+    """z_i = (x_i − średnia) / odchylenie z wartości skończonych w wierszach (i − window, i]
+    (NaN, gdy x_i brak, mniej niż `min_obs` wartości albo odchylenie 0); tylko przeszłość."""
+    n = int(x.shape[0])
+    ok = np.isfinite(x)
+    v = np.where(ok, x, 0.0)
+    c1 = np.concatenate([[0.0], np.cumsum(v)])
+    c2 = np.concatenate([[0.0], np.cumsum(v * v)])
+    cn = np.concatenate([[0], np.cumsum(ok.astype(np.int64))])
+    hi = np.arange(1, n + 1)
+    lo = np.maximum(0, hi - window)
+    cnt = cn[hi] - cn[lo]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean = (c1[hi] - c1[lo]) / cnt
+        var = (c2[hi] - c2[lo]) / cnt - mean * mean
+        sd = np.sqrt(np.maximum(var, 0.0))
+        z = (x - mean) / sd
+    z[~ok | (cnt < min_obs) | ~(sd > 0)] = math.nan
+    return z
+
+
+class DerivativesAgent(Agent):
+    """Derivatives (karta E7, punkt 3: funding, zmiana OI, przegrzanie rynku).
+
+    Dane: funding (średnia OKX i Bybit) i open interest (suma) dołożone do panelu przez worker
+    (`derivatives.attach_derivatives`). z-score fundingu z `zscore_days` dni (stawka względem
+    własnej historii pary). Przegrzanie: |z| ≥ `overheat_z`, OI w 24 h rośnie, a cena idzie
+    w stronę fundingu (longi płacą i cena rośnie: przegrzanie longów; odwrotnie shortów).
+    p_up (bez kalibracji): częstość wzrostów 24 h z poprawką Laplace'a w tym samym koszyku
+    fundingu (z ≤ −`bucket_z`, środek, z ≥ `bucket_z`) w historii pary z `lookback_days` dni,
+    tylko wiersze z wynikiem znanym w as_of; przy mniej niż `min_bucket` przypadkach koszyka:
+    częstość ze wszystkich wierszy z fundingiem (`bucket` = all).
+    """
+
+    kind = "derivatives"
+    invalidation = (
+        "Dowód traci ważność po 24 h albo wcześniej po kolejnym rozliczeniu fundingu, które"
+        " zmieni koszyk z-score."
+    )
+
+    def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
+        hist, i = panel.current(pair)
+        if hist.funding.shape[0] != hist.n or not math.isfinite(float(hist.funding[i])):
+            raise InsufficientDataError(f"{pair}: brak fundingu kontraktu wieczystego")
+        window = int(self.spec.hp("zscore_days")) * HORIZON_HOURS
+        z = rolling_zscore(hist.funding, window, window // 2)
+        z_now = float(z[i])
+        if not math.isfinite(z_now):
+            raise InsufficientDataError(f"{pair}: za krótka historia fundingu")
+        thr = float(self.spec.hp("bucket_z"))
+
+        def bucket(v: FloatArray) -> FloatArray:
+            return np.where(v >= thr, 1.0, np.where(v <= -thr, -1.0, 0.0))
+
+        lo = max(0, i - int(self.spec.hp("lookback_days")) * HORIZON_HOURS)
+        fwd = hist.forward_log_returns()[lo : i + 1]
+        zs = z[lo : i + 1]
+        known = np.isfinite(fwd) & np.isfinite(zs)
+        b_now = 1.0 if z_now >= thr else (-1.0 if z_now <= -thr else 0.0)
+        same: BoolArray = known & (bucket(zs) == b_now)
+        label = {-1.0: "low", 0.0: "mid", 1.0: "high"}[b_now]
+        if int(np.count_nonzero(same)) < int(self.spec.hp("min_bucket")):
+            same, label = known, "all"
+        n = int(np.count_nonzero(same))
+        if n == 0:
+            raise InsufficientDataError(f"{pair}: brak historii wyników przy fundingu")
+        ups = int(np.count_nonzero(fwd[same] > 0))
+        facts: dict[str, FactValue] = {
+            "funding_rate": float(hist.funding[i]),
+            "funding_z": z_now,
+            "bucket": label,
+            "bucket_n": n,
+            "bucket_up": ups,
+        }
+        price_chg = math.nan
+        if i >= HORIZON_HOURS:
+            price_chg = math.log(float(hist.close[i]) / float(hist.close[i - HORIZON_HOURS]))
+        oi_chg = math.nan
+        if hist.open_interest.shape[0] == hist.n and i >= HORIZON_HOURS:
+            a, b = float(hist.open_interest[i - HORIZON_HOURS]), float(hist.open_interest[i])
+            if a > 0 and b > 0:
+                oi_chg = math.log(b / a)
+                facts["open_interest"] = b
+                facts["oi_change_24h"] = oi_chg
+        if math.isfinite(price_chg):
+            facts["price_change_24h"] = price_chg
+        hot = float(self.spec.hp("overheat_z"))
+        overheat = "none"
+        if math.isfinite(oi_chg) and oi_chg > 0 and math.isfinite(price_chg):
+            if z_now >= hot and price_chg > 0:
+                overheat = "longs"
+            elif z_now <= -hot and price_chg < 0:
+                overheat = "shorts"
+        facts["overheat"] = overheat
+        return self._evidence(panel, hist, i, p_up=(ups + 1) / (n + 2), facts=facts)
+
+
 # ---------------------------------------------------------------- Model ML (E8)
 
 
@@ -899,10 +1011,13 @@ class MlForecasterAgent(Agent):
     wyłączony w `build_agents` (jawny stan), nigdy nie zgaduje."""
 
     kind = "ml"
+    horizons_allowed = ("4h", "1d", "7d")
+    # tekst 24 h bez zmian (dowody wersji 0.1.0 mają tę samą treść co przed E8 pełnym)
     invalidation = (
         "Prognoza modelu ML na 24 h traci ważność po upływie horyzontu albo przy nowej świecy"
         " (nowy dowód co godzinę); model nie zna wiadomości ani zdarzeń spoza danych cenowych."
     )
+    _HORIZON_WORDS: ClassVar[dict[str, str]] = {"4h": "4 h", "1d": "24 h", "7d": "7 dni"}
 
     def __init__(
         self,
@@ -913,6 +1028,10 @@ class MlForecasterAgent(Agent):
         super().__init__(spec, params)
         if artifact is None:
             raise ValueError(f"{spec.name}: agent ML wymaga artefaktu modelu")
+        if artifact.horizon != spec.horizons[0]:
+            raise ValueError(
+                f"{spec.name}: artefakt ma horyzont {artifact.horizon}, agent {spec.horizons[0]}"
+            )
         unknown = set(artifact.feature_names) - set(FEATURE_INDEX)
         if unknown:
             raise ValueError(f"{spec.name}: cechy artefaktu spoza fs-1p: {sorted(unknown)}")
@@ -921,6 +1040,9 @@ class MlForecasterAgent(Agent):
     @property
     def model_version(self) -> str | None:
         return self.artifact.artifact_id
+
+    def invalidation_text(self) -> str:
+        return self.invalidation.replace("na 24 h", f"na {self._HORIZON_WORDS[self.horizon]}")
 
     def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
         hist, i = panel.current(pair)
@@ -957,6 +1079,7 @@ AGENT_CLASSES: dict[str, type[Agent]] = {
         BaselineVolAgent,
         MeanReversionAgent,
         LevelsAgent,
+        DerivativesAgent,
     )
 }
 # Rodzaje agentów z dopasowanymi parametrami (sekcja w `AgentParams`).

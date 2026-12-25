@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ensure-writer-role.sh KONTO TAG: konta logowania procesów, które zapisują w bazie
-# (KONTO: ingest, worker, users, panel albo alerts). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
+# (KONTO: ingest, worker, users, panel, alerts albo learning). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
 # grupowych (zgłoszenie #155, decyzja właściciela 1.12.2026, E7): goatcash_app i goatcash_readonly
 # widzą dane użytkowników (public."user", profiles, notification_channels) i tabele bota
 # (INSERT do bot.order_intents, UPDATE bot.kill_switches), a ingest parsuje odpowiedzi giełd
@@ -56,7 +56,7 @@
 # asercji cofa też zmianę hasła i REVOKE). Najpierw odbiera wszystko (tabele i kolumny w public,
 # bot i _timescaledb_internal, sekwencje, schematy, członkostwa od dowolnego nadającego), potem
 # nadaje listę. Na końcu asercja, której naruszenie przerywa wdrożenie:
-#   - członkostwo albo atrybut uprzywilejowany;
+#   - członkostwo (konto w roli albo rola w koncie) albo atrybut uprzywilejowany;
 #   - uprawnienie do tabeli albo kolumny spoza listy (także DELETE, TRUNCATE, REFERENCES,
 #     TRIGGER, MAINTAIN od PG17) i jakakolwiek opcja GRANT (recenzja #165, M1, M2);
 #   - w _timescaledb_internal wpis ACL konta, który nie jest uprawnieniem z listy na chunku
@@ -74,7 +74,7 @@
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
 # (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel i od E13 alerts po 10,
-# worker 20) jest
+# worker 20, od E11a learning 3: proces uczenia trzyma 1 połączenie) jest
 # mniejsza niż max_connections obrazu Postgresa minus połączenia zastrzeżone dla superużytkownika
 # (test bazy test_worker_narrates_within_role_connection_limit, ten sam obraz co staging).
 #
@@ -84,8 +84,8 @@
 # serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts sha-<commit>}"
-TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts sha-<commit>}"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts|learning sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts|learning sha-<commit>}"
 CONNLIMIT=10
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
@@ -141,7 +141,8 @@ case "$KIND" in
     # Carry (S9, decyzja S25): odczyt fundingu i premii do cech i rozliczenia; dziennik carry
     # jak Ledger: plan zapisany raz, UPDATE tylko kolumn rozliczenia
     GRANTS+=";funding_rates=SELECT;premium_index=SELECT"
-    # E5-1 (fs-1, rozmowa 03): zmiana otwartych pozycji kontraktów wieczystych, tylko odczyt
+    # E5-1 (fs-1, rozmowa 03) i agent Derivatives (E7 pełne, rozmowa 04): odczyt open
+    # interest; tylko SELECT, zapis OI ma wyłącznie konto ingest
     GRANTS+=";open_interest=SELECT"
     GRANTS+=";carry_signals=SELECT,INSERT(public_id|asset_id|quote_asset_id|exchange|model_version|type_status|as_of|hours|close_by|confidence|expected_net|price|premium_entry),UPDATE(status|funding_sum|premium_exit|net|closed_at)"
     # Trening carry (S11, decyzja S30): model zapisany raz (bez UPDATE i DELETE, wyzwalacz
@@ -247,7 +248,21 @@ case "$KIND" in
     GRANTS+=";notification_channels=SELECT,INSERT(public_id|user_id|kind|address|verified|language),UPDATE(failures|disabled_at|disabled_reason)"
     GRANTS+=";telegram_link_codes=SELECT,UPDATE(used_at);alert_cursor=SELECT,INSERT(name|value),UPDATE(value)"
     ;;
-  *) echo "nieznane konto: $KIND (ingest, worker, users, panel albo alerts)"; exit 1 ;;
+  learning)
+    # Proces uczenia E11a (rozmowa 06 ścieżki produktu; `python -m goatcash.learning`, usługa
+    # `learning` w compose.yaml): rozliczone sygnały E19 jako zbiór uczący. Konto to rola
+    # `goatcash_learning` z migracji 0030 (tu dostaje logowanie i hasło; skrypt zdejmuje jej
+    # uprawnienia z migracji i nadaje tę listę). Odczyt planu i rozliczenia sygnałów, symboli
+    # aktywów (para) i cen referencyjnych (reżim w chwili decyzji); wyniki tylko dopisywane
+    # (INSERT kolumn bez `outcome_id` i `created_at`, bez UPDATE i DELETE: także wyzwalacz
+    # z 0030). Bez tabel ryzyka, zleceń i danych użytkowników (G11a, F-24). Uprawnienia sprawdza
+    # tests/learning/test_learning_collector_db.py.
+    CONNLIMIT=3
+    GRANTS="signals=SELECT(signal_id|signal_type|side|as_of|exit_at|status|net|price|entry_low|entry_high|stop|target1|close_by|confidence|expected_net|asset_id|quote_asset_id)"
+    GRANTS+=";assets=SELECT(asset_id|symbol);candles_ref=SELECT"
+    GRANTS+=";trade_outcomes=SELECT,INSERT(source|strategy_id|pair|side|decision_at|exit_at|regime|features|net_return|label)"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest, worker, users, panel, alerts albo learning)"; exit 1 ;;
 esac
 ENV_FILE="./env/$KIND-db.env"
 PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"
@@ -316,6 +331,14 @@ JOIN pg_roles r ON r.oid = m.roleid
 JOIN pg_roles u ON u.oid = m.member
 JOIN pg_roles g ON g.oid = m.grantor
 WHERE u.rolname = :'account' \gexec
+-- członkowie konta (rola dziedziczyłaby jego prawa; `goatcash_learning` była rolą grupową
+-- w migracji 0030, recenzja E11a, drobne 5): odebrane i sprawdzone w asercji
+SELECT format('REVOKE %I FROM %I GRANTED BY %I', r.rolname, u.rolname, g.rolname)
+FROM pg_auth_members m
+JOIN pg_roles r ON r.oid = m.roleid
+JOIN pg_roles u ON u.oid = m.member
+JOIN pg_roles g ON g.oid = m.grantor
+WHERE r.rolname = :'account' \gexec
 SELECT format('GRANT %s%s ON public.%I TO %I', priv,
               CASE WHEN cols IS NULL THEN ''
                    ELSE format(' (%s)', (SELECT string_agg(quote_ident(c), ', ')
@@ -332,7 +355,7 @@ DECLARE
                 THEN ARRAY['MAINTAIN'] ELSE ARRAY[]::text[] END;
     bad text;
 BEGIN
-    IF EXISTS (SELECT FROM pg_auth_members WHERE member = me) OR (
+    IF EXISTS (SELECT FROM pg_auth_members WHERE member = me OR roleid = me) OR (
         SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls
         FROM pg_roles WHERE oid = me
     ) THEN

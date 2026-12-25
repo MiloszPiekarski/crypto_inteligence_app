@@ -61,6 +61,9 @@ FROZEN_HASHES = {
     ("baseline_vol", "1.0.0"): "81f74e9b7fe29e63",
     ("mean_reversion", "1.0.0"): "21b48527c4966ae2",
     ("levels", "1.0.0"): "a134a5275e6ce37a",
+    ("derivatives", "1.0.0"): "cc63ed4cecca3987",
+    ("ml_forecaster_4h", "0.1.0"): "8e11d74825d3b119",
+    ("ml_forecaster_7d", "0.1.0"): "2cd46722fa6cb072",
 }
 
 
@@ -193,7 +196,9 @@ def test_registry_hashes_frozen_per_version() -> None:
     assert {s.kind for s in specs} == set(AGENT_CLASSES)
     for s in specs:
         assert set(s.required_features) <= set(FEATURE_NAMES)
-        assert s.horizons == ("1d",)
+        assert s.horizons == (
+            ("1d",) if s.name not in {"ml_forecaster_4h", "ml_forecaster_7d"} else (s.name[-2:],)
+        )
         assert s.description
 
 

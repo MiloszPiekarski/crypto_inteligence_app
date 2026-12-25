@@ -4,7 +4,9 @@
 Tak jak worker po zdarzeniu: panel wszystkich 150 par z `MarketView` (cechy kodem E5 z pełnej
 historii, 17 520 h = 2 lata na parę, jak dane stagingu od 2023 r.), kontrola Data Quality
 i każdy aktywny agent z rejestru dla każdej pary. Czas mierzony od budowy panelu do ostatniego
-dowodu (bez zapisu do bazy: ten sprawdza test bazy). Model ML wymaga artefaktu (testy E8).
+dowodu (bez zapisu do bazy: ten sprawdza test bazy), z doczytaniem fundingu i OI z pamięci
+i dołożeniem ich do ocenianej pary (agent Derivatives, recenzja PR 2, W3). Model ML wymaga
+artefaktu (testy E8).
 
 Test trwa ok. minuty (generowanie danych), więc biegnie tylko z `GOATCASH_PERF_TEST=1`
 (cel `make agents-performance-test`, bramka G7), nie w każdym przebiegu pytest.
@@ -22,8 +24,11 @@ from goatcash.agents.api import (
     NORMAL_RISK,
     AgentParams,
     DataQualityAgent,
+    DerivativesCache,
+    InMemoryDerivativesSource,
     InsufficientDataError,
     Panel,
+    attach_pair,
     build_agents,
     fit_regime,
     fit_trend,
@@ -60,17 +65,30 @@ def test_all_agents_150_pairs_within_60_s() -> None:
         regime=fit_regime(calib, spec("regime"), seeds=(0,), max_iter=30),
     )
     built = build_agents(load_registry(), params, pairs)
-    assert set(built.disabled) == {"ml_forecaster"}
+    assert set(built.disabled) == {"ml_forecaster", "ml_forecaster_4h", "ml_forecaster_7d"}
     dq = DataQualityAgent()
+    # funding co 8 h (OKX i Bybit) i OI co godzinę (3 dni) dla każdej pary, jak w bazie
+    deriv: dict[tuple[str, str, str, str], list[tuple[int, float]]] = {}
+    for i, p in enumerate(pairs):
+        for ex in ("okx", "bybit"):
+            deriv[("funding_rates", ex, p.base, "USDT")] = [
+                (end - k * 8 * H, 0.0001 * ((k + i) % 7 - 3)) for k in range(1200)
+            ]
+            deriv[("open_interest", ex, p.base, "USDT")] = [
+                (end - k * H, 1000.0 + k) for k in range(72)
+            ]
+    cache = DerivativesCache(InMemoryDerivativesSource(deriv), "USDT")
     start = time.perf_counter()
     panel = Panel.from_view(MarketView(src, end), pairs)
+    cache.refresh(end)  # jak worker: raz na chwilę as_of
     evidence = 0
     for pair in pairs:
-        hist, i = panel.current(pair)
+        one = attach_pair(panel, pair, cache)  # jak worker: tylko oceniana para
+        hist, i = one.current(pair)
         assert dq.check(hist, i).ok
         for agent in built.agents:
             try:
-                agent.evaluate(panel, pair)
+                agent.evaluate(one, pair)
                 evidence += 1
             except InsufficientDataError:
                 pass

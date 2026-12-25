@@ -1,0 +1,175 @@
+# Zespół agentów i ekran biurka (BA6 i BA8): projekt
+
+- **Zgoda:** ADR-0014, decyzja D3 (24.12.2026). Zakres: atrapa modelu językowego, zero kosztów,
+  tylko wirtualne pieniądze, strażnik ryzyka bez zmian, bez kart A i B bez dowodu przewagi.
+- **Etap:** `E21b` (M5). Zaliczenie: G21b po G21a, bez zmian.
+- **Plan i postęp:** [`biurko-ai.md`](biurko-ai.md). Ten plik opisuje, jak to ma działać.
+
+## Co właściciel ma zobaczyć
+
+Jeden ekran „Mózg AI”. Od góry: czy biurko działa i czy strażnik pozwala handlować, wirtualny
+kapitał i otwarte pozycje, ostatnie okazje z powodem każdej odmowy, a przy każdej okazji głosy
+agentów za i przeciw z liczbą, źródłem i godziną. Jest też przycisk „Zatrzymaj”.
+
+## Zasady
+
+1. **Agent podaje fakt, nie prognozę.** Dowód to jedna liczba ze źródłem i czasem oraz to, czy
+   liczba wspiera kierunek okazji, przeczy mu, czy jest neutralna. Nie ma w nim „pewności” ani
+   szansy na zysk (zasada W1).
+2. **Brak świeżych danych = brak dowodu.** Agent wpisuje powód („brak danych od 14 min”, „za mało
+   minut z ostatnich 60”) i nigdy nie wstawia zera ani ostatniej znanej liczby.
+3. **Dowody niczego nie decydują.** Żaden nie ma zmierzonej przewagi, więc nie wchodzą do
+   `CycleInput`. Powstają dopiero po zapisaniu decyzji i leżą w osobnej tabeli. Cecha, która okaże
+   się przydatna, trafi do decyzji tylko przez laboratorium i rejestr prób.
+4. **Tekst z zewnątrz to dane.** Tytuł newsa nie trafia do instrukcji modelu, a odpowiedź modelu
+   przechodzi przez schemat i walidator liczb. Na ekranie tytuł jest zwykłym tekstem, a odnośnik
+   tylko `https`.
+5. **Tryb cienia nie udaje sygnału** (D2): żaden panel, opis karty ani tekst modelu nie mówi
+   „kup” ani „sprzedaj”, a przy wyniku stoi „wirtualne, bez dowodu przewagi”.
+
+## Zespół
+
+Progi, od których liczba jest warta uwagi, są wartościami startowymi zapisanymi w kodzie z numerem
+wersji zespołu. To opis słowny liczby, a nie strategia, więc progów nie dobiera się do wyników.
+
+| Agent           | Jedna liczba                                                    | Źródło                          | Kiedy milczy                         |
+| --------------- | --------------------------------------------------------------- | ------------------------------- | ------------------------------------ |
+| Trend           | zmiana ceny z 4 h w jednostkach zwykłych wahań                  | świece kontraktów OKX           | dziura albo świeca starsza niż 3 min |
+| Bitcoin         | zmiana BTC z 1 h                                                | świece kontraktów OKX           | jak wyżej; przy okazji na BTC        |
+| Stan rynku      | nazwa z detektora (BA-19)                                       | detektor                        | detektor bez zaliczonego pomiaru     |
+| VWAP            | odległość ceny od średniej ważonej obrotem z 60 min             | transakcje spot OKX i Bybit     | mniej niż 90% minut okna             |
+| Arkusz          | przewaga zleceń kupna nad sprzedażą, średnia z 15 min           | arkusz spot OKX i Bybit         | jak wyżej                            |
+| Przepływ (CVD)  | kupujący minus sprzedający w obrocie z 60 min                   | transakcje spot OKX i Bybit     | jak wyżej                            |
+| Rozpiętość      | różnica cen kupna i sprzedaży; za szeroka przeczy każdej okazji | arkusz spot OKX i Bybit         | jak wyżej                            |
+| Funding         | opłata za 8 h; wysoka przeczy zajmowaniu strony, która płaci    | OKX                             | stawka starsza niż 9 h               |
+| Otwarte pozycje | zmiana OI z 60 min razem ze zmianą ceny                         | kontrakty OKX i Bybit           | mniej niż 90% minut okna             |
+| Basis           | kontrakt wobec rynku spot, średnia z 15 min                     | kontrakty OKX i Bybit           | jak wyżej                            |
+| Likwidacje      | zlikwidowane długie minus krótkie z 60 min, jako część obrotu   | Bybit (OKX podaje tylko próbkę) | jak wyżej                            |
+| Makro           | godziny do najbliższej decyzji Fed albo danych CPI              | kalendarz w repozytorium        | kalendarz się skończył               |
+
+Mózg handluje kontraktami, a arkusz i transakcje zbieramy z rynku spot, więc źródło przy liczbie
+mówi to wprost.
+
+**Sceptyk** dostaje tylko kierunek okazji i odczyty, bez rodziny i uzasadnienia skanera. Wybiera
+najmocniejszy argument przeciw i mówi, czego zespół nie wie. Gdy nie ma żadnego argumentu przeciw,
+mówi to wprost, zamiast go wymyślać. Najpierw jest zwykłym kodem.
+
+**Druga kolej (część 3):** Newsy, Nastroje i Fundamentalny (on-chain, stablecoiny). Dane dzienne
+leżą w bazie, której konto mózgu nie widzi, więc dostanie odczyt tylko potrzebnych kolumn.
+
+**Czego nie robimy:** „Whale Watch” i przepływy ETF (brak darmowego źródła na żywo, decyzja W2)
+oraz mapa skupisk likwidacji (giełdy nie podają cen likwidacji otwartych pozycji, więc byłaby
+zgadywaniem; ADR-0014, BA-21). Pokazujemy tylko likwidacje, które zaszły.
+
+## Dane i przepływ
+
+```mermaid
+flowchart LR
+  S[proces stream] -- agents.json co minutę --> B[mózg]
+  O[OKX] --> B
+  B --> D[(brain_ledger:<br/>decyzja)]
+  B -- po decyzji --> E[(brain_evidence:<br/>głosy agentów)]
+  D --> A[API]
+  E --> A
+  A --> P[ekran Mózg AI]
+  P -- Zatrzymaj --> Q[(brain_requests)]
+  Q --> B
+```
+
+- **`agents.json`:** proces `stream` zapisuje obok `stream.json` ostatnią godzinę minuta po minucie,
+  bez sum. Mózg sam liczy, ile minut okna zna, więc po restarcie zbierania nie powstanie „suma
+  z godziny” z pięciu minut. Plik zepsuty, za duży albo stary = brak dowodu. Danych późniejszych
+  niż chwila decyzji agent nie bierze.
+- **`brain_evidence`:** jeden wiersz na okazję, związany z numerem i sumą wpisu dziennika. Tylko do
+  dopisywania, treść według `packages/contracts/decision/desk-evidence.v1`. Do tego
+  `brain_team`: ostatni odczyt każdej pary, nadpisywany co minutę.
+- **Dowody nie spowalniają mózgu:** liczą się po zapisanym cyklu, z limitem czasu zapisu. Każdy ich
+  błąd trafia do logu i nie cofa decyzji ani nie kończy procesu.
+
+## Zatrzymanie i wznowienie
+
+1. **Prośba z panelu.** Tylko administrator po silnym logowaniu (`require_role`, jak panel
+   administratora). Rodzaje dozwolone w bazie: „zatrzymaj”, „zatrzymaj i zamknij pozycje”,
+   „zmniejsz ryzyko”. W polu „kto” jest publiczny identyfikator konta, nigdy e-mail, bo
+   z dziennika nie da się go usunąć.
+2. **Osobne zadanie w mózgu** z własnym połączeniem zagląda do próśb co 3 s, niezależnie od cyklu,
+   i pierwszy raz przed pierwszym cyklem po starcie. Dziennik i tak zapisuje metodą „porównaj
+   i zamień”, więc zatrzymanie w trakcie cyklu unieważnia cykl.
+3. **Bez powtórzeń.** Wpis w dzienniku i oznaczenie prośby jako wykonanej idą w jednej transakcji.
+   Baza dopuszcza jedną oczekującą prośbę danego rodzaju i najwyżej 3 „zmniejsz ryzyko” na dobę
+   (każda dzieli limity na pół).
+4. **Stare prośby.** „Zmniejsz ryzyko” wygasa po 15 min. „Zatrzymaj” nie wygasa, bo ma zadziałać
+   także po awarii mózgu, ale wznowienie przez właściciela unieważnia wszystkie wcześniejsze.
+5. **Ekran nie udaje.** Osobno pokazuje „prośba wysłana”, „zatrzymane o …” i „mózg nie działa,
+   prośba czeka”.
+6. **Wznowienie tylko na serwerze.** Polecenie `python -m goatcash.brain owner restart` dla
+   właściciela, z osobnym potwierdzeniem przy przekroczonym spadku kapitału. Powstaje razem
+   z przyciskiem i przed nim, żeby zatrzymanie nie było drogą w jedną stronę. Panel nie umie
+   wznowić ani podnieść limitu.
+
+**Konta bazy.** `goatcash_api` zostaje bez zmian (tylko odczyt danych rynkowych). Ekran dostaje
+osobne konto `goatcash_desk`: odczyt dziennika, dowodów i próśb oraz dopisanie prośby (kolumny
+rodzaj i kto). Konto `goatcash_brain` dostaje dopisywanie dowodów, zapis ostatniego odczytu, odczyt
+próśb i oznaczenie wykonania.
+
+## Newsy i wstrzymanie coina (część 3)
+
+- **Wstrzymuje silnik decyzji, nie strażnik.** Strażnik zostaje bez zmian (D3). Wstrzymanie jest
+  polem `CycleInput`, więc widać je w dzienniku i da się odtworzyć. To pole wchodzi do formatu
+  wpisu, zanim mózg ruszy na serwerze: późniejsza zmiana formatu wymaga nowego portfela (BA-11).
+- **Działa tylko w stronę ostrożności:** zakaz nowych pozycji na coinie. Niczego nie otwiera, nie
+  zamyka i nie zmienia limitów.
+- **Ograniczenia, bo news może być fałszywy:** coin musi być z naszych 20 par, wstrzymanie trwa
+  najwyżej 6 h, naraz najwyżej 5 coinów (przy większej liczbie: najpilniejsze i ostrzeżenie), a powód
+  widać na ekranie.
+- **Atrapa modelu działa tylko w testach.** Na serwerze bez budżetu W3 nie ma żadnej analizy
+  newsów: nic nie wstrzymuje, a panel pokazuje „analiza newsów wyłączona”.
+
+## Ekran
+
+| Panel             | Co pokazuje                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| Stan biurka       | jedno zdanie: działa, zatrzymane (przez co) albo nie działa od kiedy; przycisk „Zatrzymaj”     |
+| Wynik i pozycje   | wirtualny kapitał, wynik po kosztach, otwarte pozycje; podpis „wirtualne, bez dowodu przewagi” |
+| Okazje            | ostatnie karty: przyjęte i odrzucone z powodem; po rozwinięciu głosy agentów i sceptyk         |
+| Zespół            | ostatni odczyt każdego agenta dla wybranej pary                                                |
+| Limity            | wykorzystanie limitów strażnika                                                                |
+| Zdrowie strategii | wynik rodzin w R i liczba transakcji; poniżej 100 transakcji „za mała próba” (jak BA-14)       |
+| Dane na żywo      | dzisiejsza treść zakładki, bez zmian                                                           |
+
+Odczyt jest tylko dla administratora: właściciel jest dziś jedynym użytkownikiem, a okazje z trybu
+cienia nie mogą wyglądać na sygnały. Gość widzi dzisiejszą treść zakładki. Wygląd według
+[`spojnosc.md`](../frontend-kinowy/spojnosc.md), bez nowych kolorów i animacji.
+
+## Podział na PR-y
+
+1. **Agenci z liczb:** `agents.json`, zespół i sceptyk w kodzie, kontrakt, migracja, zapis dowodów.
+2. **Ekran i „Zatrzymaj”:** polecenia właściciela na serwerze, konto `goatcash_desk`, API, prośby,
+   widok, testy przeglądarki. Niezależny recenzent obowiązkowo.
+3. **Część językowa na atrapie:** rekord zdarzenia z newsa (5 przebiegów), wstrzymanie coina, opis
+   karty zwykłym językiem, agenci drugiej kolei. Niezależny recenzent obowiązkowo.
+
+**Zostaje do G21b poza tymi trzema PR-ami:** pogoda rynkowa (historia stanów rynku), światła
+modułów, kalibracja z Brier, log loss i pokryciem przedziałów, dziennik z wyszukiwaniem, katalog
+zdarzeń z reakcją cen, czat na dzienniku, alerty Telegram i raport tygodniowy.
+
+Prawdziwy model wymaga budżetu W3. Asystent poda kwotę z policzonej liczby wywołań, gdy część 3
+przejdzie testy na atrapie. Dopóki mózg nie działa na serwerze (czeka na zaliczony detektor), ekran
+pokazuje „mózg nie działa”, a testy biegną na nagranych danych.
+
+**Obciążenie serwera:** przed włączeniem mierzymy procesor (p95 to dziś ok. 64–67% przy progu 70%).
+Dowodów nie kasujemy; ich rozmiar sprawdzamy po pierwszym miesiącu.
+
+## Testy
+
+| Co                     | Kryterium                                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| Dowody                 | 100% zgodnych ze schematem; liczby = niezależne przeliczenie                                             |
+| Brak danych            | usunięcie, zestarzenie, zepsucie albo niepełne okno każdego źródła = brak dowodu z powodem, nigdy liczba |
+| Patrzenie w przyszłość | dopisanie późniejszych danych nie zmienia dowodu                                                         |
+| Dowody bez wpływu      | ten sam cykl z zespołem, bez niego i z zepsutym zespołem = te same wpisy dziennika co do bajtu           |
+| Wstrzymanie po newsie  | osobny test: może tylko odjąć zgodę, nigdy jej dodać; `replay` odtwarza; limity czasu i liczby coinów    |
+| Zatrzymanie            | od prośby do wpisu ≤ 10 s, także w trakcie pobierania danych; awaria w dowolnej chwili = dokładnie raz   |
+| Uprawnienia            | gość, zwykły użytkownik i administrator bez silnego logowania: odmowa; prawa kont na prawdziwej bazie    |
+| Ekran                  | liczby = API; 390 px; axe 0 krytycznych i poważnych; stany: dane, brak danych, mózg nie działa, błąd     |
+| Część językowa         | 100% rekordów według schematu; polecenia ukryte w newsie nie zmieniają decyzji, limitów ani instrukcji   |

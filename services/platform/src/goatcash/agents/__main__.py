@@ -58,8 +58,14 @@ def _env(name: str) -> str:
 
 def _connect(url: str, *, read_only: bool = False) -> psycopg.Connection[Any]:
     options = "-c default_transaction_read_only=on" if read_only else ""
+    # connect_timeout (#464): nawiązanie połączenia nie wisi bez końca, gdy baza nie odpowiada
+    # (worker i raporty mają jedno połączenie na wątek; healthcheck heartbeat restartuje proces,
+    # gdy wywołanie na otwartym połączeniu się zawiesi)
     return psycopg.connect(
-        url.replace("postgresql+psycopg://", "postgresql://"), autocommit=True, options=options
+        url.replace("postgresql+psycopg://", "postgresql://"),
+        autocommit=True,
+        options=options,
+        connect_timeout=10,
     )
 
 
@@ -109,10 +115,14 @@ NOTIFY_LOOKBACK_MS = 48 * HOUR_MS
 
 def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> WorkerWiring:
     """Zależności workera po kolei (start procesu); `now_ms` tylko dla testu bazy."""
+    from goatcash.agents._impl.derivatives import (  # noqa: PLC0415
+        DerivativesCache,
+        PostgresDerivativesReader,
+    )
     from goatcash.agents._impl.pgstore import PostgresEvidenceStore  # noqa: PLC0415
     from goatcash.agents._impl.registry import (  # noqa: PLC0415
         build_agents,
-        load_ml_artifact,
+        load_ml_artifacts,
         load_params,
         load_registry,
     )
@@ -144,14 +154,20 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
     specs = load_registry()
     params = load_params()
     universe = _universe()
-    ml_artifact, ml_missing = load_ml_artifact()
-    agent_set = build_agents(
-        specs, params, universe, ml_artifact=ml_artifact, ml_missing=ml_missing
-    )
+    agent_set = build_agents(specs, params, universe, ml_artifacts=load_ml_artifacts(specs))
     for name, reason in sorted(agent_set.disabled.items()):
         print(f"worker: agent {name} wyłączony: {reason}")
-    evidence = PostgresEvidenceStore(_connect(url))
+    evidence_conn = _connect(url)
+    evidence = PostgresEvidenceStore(evidence_conn)
     evidence.ensure_agents([s for s in specs if s.name not in agent_set.disabled])
+    # Agent Derivatives (E7 pełne): odczyt fundingu i OI tym samym połączeniem co dowody
+    # (ten sam wątek, kolejno), więc bez 16. połączenia konta workera.
+    derivatives = DerivativesCache(
+        PostgresDerivativesReader(
+            lambda sql, params: evidence_conn.execute(sql, params).fetchall()
+        ),
+        universe[0].quote if universe else "USDT",
+    )
     narration = narration_job(url, valkey_url, now_ms)
     narrations = narration_runner(narration)
     agent_worker = AgentWorker(
@@ -163,6 +179,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         now_ms=clock,
         assessments=assessment_job(url, evidence, agent_set),
         narrations=narrations.submit,
+        derivatives=derivatives,
     )
     outbox = PostgresStore(_connect(url))
     from goatcash.alerts.api import PostgresNotificationStore  # noqa: PLC0415
@@ -923,6 +940,10 @@ def recompute_missing(job: Any, conn: psycopg.Connection[Any], now_ms: int) -> i
 
 def report_main(until: str | None) -> int:
     from goatcash.agents._impl.contract import validate_evidence  # noqa: PLC0415
+    from goatcash.agents._impl.derivatives import (  # noqa: PLC0415
+        DerivativesCache,
+        PostgresDerivativesReader,
+    )
     from goatcash.agents._impl.registry import load_registry  # noqa: PLC0415
     from goatcash.agents._impl.walkforward import report, run_walk_forward  # noqa: PLC0415
     from goatcash.common.api import package_version  # noqa: PLC0415
@@ -930,14 +951,25 @@ def report_main(until: str | None) -> int:
 
     day = datetime.now(tz=UTC).date() if until is None else datetime.fromisoformat(until).date()
     until_ms = round(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp() * 1000)
-    source = PostgresRefSource(_connect(_env("GOATCASH_DATABASE_URL"), read_only=True))
+    ref_conn = _connect(_env("GOATCASH_DATABASE_URL"), read_only=True)
+    source = PostgresRefSource(ref_conn)
+    universe = _universe()
+    deriv_conn = ref_conn  # to samo połączenie (kolejno): raport nadal 2 połączenia
+    # pełna historia fundingu, bez OI (agent Derivatives liczy p_up z fundingu; OI co godzinę
+    # z całej historii to miliony punktów w pamięci raportu)
+    derivatives = DerivativesCache(
+        PostgresDerivativesReader(lambda sql, params: deriv_conn.execute(sql, params).fetchall()),
+        universe[0].quote if universe else "USDT",
+        lookback_days={"funding_rates": 10_000, "open_interest": 0},
+    )
     result = run_walk_forward(
         source,
-        _universe(),
+        universe,
         until_ms=until_ms,
         specs=load_registry(),
         code_version=package_version(),
         validate=validate_evidence,
+        derivatives=derivatives,
     )
     md, doc = report(result)
     print(md)
@@ -1044,12 +1076,71 @@ def ml_check_main(directory: str | None, artifact_id: str | None) -> int:
     return 0
 
 
+_CONTINUITY_ROWS = (
+    "SELECT a.name, b.symbol, (extract(epoch FROM e.as_of) * 1000)::bigint "
+    "FROM evidence e JOIN agents a ON a.agent_id = e.agent_id "
+    "JOIN assets b ON b.asset_id = e.asset_id JOIN assets q ON q.asset_id = e.quote_asset_id "
+    "WHERE e.horizon = '1d' AND q.symbol = %s AND e.as_of >= %s AND e.as_of < %s"
+)
+_PERP_BASES = (
+    "SELECT DISTINCT b.symbol FROM instruments i JOIN assets b ON b.asset_id = i.base_asset_id "
+    "JOIN assets q ON q.asset_id = i.quote_asset_id WHERE i.kind = 'perp' AND q.symbol = %s"
+)
+
+
+def continuity_main(until: str | None, days: int) -> int:
+    """Raport ciągłości dowodów (G7, E7-9): aktywni agenci (jak przy starcie workera) × pary
+    uniwersum × pełne godziny `days` dni przed `until`; kod 1, gdy jest choć jedna luka."""
+    from goatcash.agents._impl.continuity import continuity, markdown  # noqa: PLC0415
+    from goatcash.agents._impl.registry import (  # noqa: PLC0415
+        build_agents,
+        load_ml_artifacts,
+        load_params,
+        load_registry,
+    )
+
+    day = datetime.now(tz=UTC).date() if until is None else datetime.fromisoformat(until).date()
+    end = datetime(day.year, day.month, day.day, tzinfo=UTC)
+    end_ms = round(end.timestamp() * 1000)
+    start_ms = end_ms - days * 24 * HOUR_MS
+    universe = _universe()
+    specs = load_registry()
+    agent_set = build_agents(specs, load_params(), universe, ml_artifacts=load_ml_artifacts(specs))
+    for name, reason in sorted(agent_set.disabled.items()):
+        print(f"agent {name} wyłączony przy starcie workera: {reason} (poza raportem)")
+    quote = universe[0].quote if universe else "USDT"
+    with _connect(_env("GOATCASH_DATABASE_URL"), read_only=True) as conn:
+        start = datetime.fromtimestamp(start_ms / 1000, UTC)
+        rows = [
+            (str(a), str(b), int(t))
+            for a, b, t in conn.execute(_CONTINUITY_ROWS, (quote, start, end))
+        ]
+        perp = {str(r[0]) for r in conn.execute(_PERP_BASES, (quote,))}
+    bases = [p.base for p in universe]
+    result = continuity(
+        rows,
+        [a.name for a in agent_set.agents if a.horizon == "1d"],
+        bases,
+        start_ms=start_ms,
+        end_ms=end_ms,
+        excluded={"derivatives": set(bases) - perp},
+    )
+    print(markdown(result, days))
+    if agent_set.disabled:
+        print("BŁĄD: wyłączeni agenci nie mają dowodów (kryterium G7 dotyczy wszystkich)")
+        return 1
+    return 0 if result.passed else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m goatcash.agents")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("worker", help="cechy, agenci i Evaluator (Valkey + Postgres)")
     rep = sub.add_parser("report", help="kalibracja i raport walk-forward (dowód G7p)")
     rep.add_argument("--until", help="granica danych YYYY-MM-DD (00:00 UTC); domyślnie dziś")
+    cont = sub.add_parser("continuity", help="ciągłość dowodów na stagingu (dowód G7)")
+    cont.add_argument("--until", help="koniec okna YYYY-MM-DD (00:00 UTC); domyślnie dziś")
+    cont.add_argument("--days", type=int, default=14, help="liczba pełnych dni okna")
     chk = sub.add_parser("ml-check", help="weryfikacja artefaktu modelu ML (E8)")
     chk.add_argument("--dir", help="katalog z podkatalogami <id> (domyślnie z env)")
     chk.add_argument(
@@ -1060,6 +1151,8 @@ def main(argv: list[str] | None = None) -> int:
         return worker_main()
     if args.command == "ml-check":
         return ml_check_main(args.dir, args.id)
+    if args.command == "continuity":
+        return continuity_main(args.until, args.days)
     return report_main(args.until)
 
 

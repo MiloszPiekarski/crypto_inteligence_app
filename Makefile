@@ -127,10 +127,21 @@ event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, b�
 agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie; od G7: OU, poziomy, punkty odniesienia, DQ) (G7p, G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py services/platform/tests/agents/test_agent_properties_e7.py
 
-.PHONY: agents-kalman-ou-test agents-performance-test
+.PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
+
+.PHONY: ml-horizons-test ml-inference-test
+
+ml-horizons-test: ## ML: horyzonty 4 h i 7 d (etykiety, purging, artefakt, agenci) (G8)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_horizons.py -k "not inference"
+
+ml-inference-test: ## ML: inferencja z SHAP, 150 par × 3 horyzonty ≤ 10 s (G8)
+	uv run pytest --no-cov -s services/platform/tests/ml/test_ml_horizons.py -k inference
 
 agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
+
+agents-derivatives-test: ## Agent Derivatives (funding, OI, przegrzanie) i raport ciągłości 14 dni (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_derivatives.py services/platform/tests/agents/test_agent_continuity.py
 
 agents-performance-test: ## Agenci: wszyscy dla 150 par (2 lata historii) ≤ 60 s od features.ready (G7)
 	GOATCASH_PERF_TEST=1 uv run pytest --no-cov -s services/platform/tests/agents/test_agent_performance.py
@@ -383,14 +394,15 @@ learning-loop-test: ## Learning: bandyta (≥ 80% najlepszej po 500 rundach), st
 learning-imports-test: ## Learning: kontrakty import-linter (tylko przez api; bez zapisu ryzyka i zleceń, także pośrednio) (G11a, F-24)
 	uv run lint-imports
 
-learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy (Docker; G11a, F-24)
+learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy; proces uczenia kontem z ensure-writer-role.sh (Docker; G11a, F-24)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030_wyniki.py
+	uv run pytest --no-cov -m db services/platform/tests/learning/test_learning_collector_db.py
 
 learning-coverage-test: ## Learning: pokrycie modułu ≥ 95% (G11a)
 	uv run pytest --cov=goatcash.learning --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/learning
 
-backtest-overfit-test: ## Backtest: DSR i PBO (F-36) — przejęte przez krok M3 Mózgu AI; do tego czasu bramka G11 niezaliczona (G11)
-	@echo "F-36 (DSR, PBO): przejęte przez M3 Mózgu AI (docs/produkt/inwentaryzacja.md, E11-5); brak implementacji, G11 niezaliczona"; exit 1
+backtest-overfit-test: ## Backtest: DSR < 0,95 oznacza 20/20 strategii szumowych i 0/5 referencyjnych, PBO szumu > 0,5, z przewagą < 0,5, kalibracja na 500 ziarnach (F-36; G11)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_overfit.py
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py

@@ -34,6 +34,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from goatcash.agents._impl.contract import validate_evidence
+from goatcash.agents._impl.derivatives import DerivativesCache, attach_pair
 from goatcash.agents._impl.evidence import ms_to_dt
 from goatcash.agents._impl.panel import (
     HORIZON_MS,
@@ -88,6 +89,7 @@ class AgentWorker:
         assessments: AssessmentJob | None = None,
         narrations: Callable[[str], object] | None = None,
         quality: DataQualityAgent | None = None,
+        derivatives: DerivativesCache | None = None,
     ) -> None:
         require_unique_bases(universe)
         self.source = source
@@ -99,6 +101,7 @@ class AgentWorker:
         self.assessments = assessments
         self.narrations = narrations
         self.quality = quality if quality is not None else DataQualityAgent()
+        self.derivatives = derivatives
         self.stats = WorkerStats()
         self._panels: dict[int, Panel] = {}
 
@@ -108,9 +111,23 @@ class AgentWorker:
         if cached is None:
             cached = Panel.from_view(view, self.universe)
             self._panels = {as_of_ms: cached}  # tylko bieżąca chwila
+            self._refresh_derivatives()
         histories = dict(cached.histories)
         histories[pair] = pair_history(view, pair)
-        return Panel(as_of_ms, histories)
+        panel = Panel(as_of_ms, histories)
+        if self.derivatives is None:
+            return panel
+        return attach_pair(panel, pair, self.derivatives)
+
+    def _refresh_derivatives(self) -> None:
+        """Doczytanie fundingu i OI raz na chwilę as_of; błąd bazy nie zatrzymuje innych
+        agentów (agent Derivatives bez świeżych danych sam zgłosi brak dowodu)."""
+        if self.derivatives is None:
+            return
+        try:
+            self.derivatives.refresh(self.now_ms())
+        except Exception:
+            log.exception("derywaty: odczyt fundingu i OI nieudany")
 
     def on_features_ready(self, event: dict[str, Any]) -> int:
         payload = event["payload"]
@@ -139,6 +156,10 @@ class AgentWorker:
             self._assess(pair, as_of_ms, produced, rows, event, now)
             return 0
         for agent in self.agents.agents:
+            if as_of_ms + LEDGER_HORIZON_MS[agent.horizon] <= now:
+                # horyzont krótszy niż 24 h (E8 pełne, 4 h): zaległe zdarzenie po jego końcu
+                self.stats.skipped[agent.name] = self.stats.skipped.get(agent.name, 0) + 1
+                continue
             try:
                 ev = agent.evaluate(panel, pair)
             except InsufficientDataError as exc:
