@@ -4814,7 +4814,7 @@
             "anyOf": [
               {
                 "items": {
-                  "maximum": 9.223372036854776e+18,
+                  "maximum": 9007199254740991.0,
                   "minimum": 1.0,
                   "type": "integer"
                 },
@@ -10340,7 +10340,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maximum": 9223372036854775807,
+                  "maximum": 9007199254740991,
                   "minimum": 1,
                   "type": "integer"
                 },
