@@ -3,9 +3,8 @@ od ścieżki produktu (rozmowa 06) także pełny DSL (wyjścia, wielkość pozyc
 RSI, rebalans), wyniki per reżim, eksport CSV (`POST /v1/backtests/csv`), szablony
 (`GET /v1/strategies/templates`) i cache wyników identycznych konfiguracji w procesie.
 
-Synchroniczny: wynik w odpowiedzi, bez kolejki i bez zapisu (kolejka arq, limity na konto
-i `GET /v1/backtests/{id}` czekają na koniec tygodnia pomiaru G20a: nowa usługa na stagingu;
-decyzja w `docs/produkt/stan/06.md`). Ochrona przed zalaniem API
+Synchroniczny: wynik w odpowiedzi, bez zapisu (dłuższe backtesty zalogowanych: kolejka
+`backtest_jobs`, E11-7; decyzja w `docs/produkt/stan/06.md`). Ochrona przed zalaniem API
 (`docs/architektura/stride.md`, D): zakres od 1 h do 1096 dni na pełnych godzinach, koniec
 nie później niż ostatnia pełna godzina, najwyżej `MAX_CONCURRENT` backtesty naraz w procesie
 (kolejne od razu 503 z `Retry-After`), limit czasu `TIME_LIMIT_S` na wywołanie razem
@@ -391,6 +390,29 @@ def tested_asset(body: BacktestRequest, store: Reader, request: Request) -> Asse
     return asset
 
 
+def compute(
+    body: BacktestRequest, asset: AssetInfo, source: BacktestData, deadline: float
+) -> BacktestResult:
+    """Sam backtest (bez warstwy HTTP): endpoint synchroniczny i worker kolejki (E11-7)
+    liczą tak samo. Rzuca `NoDataError` i `BacktestTimeoutError`."""
+    start_ms, end_ms = ms(body.start), ms(body.end)
+    return run_backtest(
+        source.candles(since_ms=data_start_ms(body.strategy, start_ms, body.sizing)),
+        Pair(asset.symbol, quote_symbol()),
+        start_ms=start_ms,
+        end_ms=end_ms,
+        strategy=body.strategy,
+        costs=body.costs,
+        initial_capital=body.initial_capital,
+        assessments=source if isinstance(body.strategy, AssessmentThreshold) else None,
+        deadline=deadline,
+        exits=body.exits,
+        sizing=body.sizing,
+        limits=body.limits,
+        cache=RESULTS,
+    )
+
+
 def _execute(
     body: BacktestRequest, store: Reader, request: Request
 ) -> tuple[BacktestResult, AssetInfo]:
@@ -398,23 +420,7 @@ def _execute(
     source = data(request).until(deadline)
     asset = tested_asset(body, store, request)
     with running(request, asset):
-        start_ms, end_ms = ms(body.start), ms(body.end)
-        res = run_backtest(
-            source.candles(since_ms=data_start_ms(body.strategy, start_ms, body.sizing)),
-            Pair(asset.symbol, quote_symbol()),
-            start_ms=start_ms,
-            end_ms=end_ms,
-            strategy=body.strategy,
-            costs=body.costs,
-            initial_capital=body.initial_capital,
-            assessments=source if isinstance(body.strategy, AssessmentThreshold) else None,
-            deadline=deadline,
-            exits=body.exits,
-            sizing=body.sizing,
-            limits=body.limits,
-            cache=RESULTS,
-        )
-        return res, asset
+        return compute(body, asset, source, deadline), asset
 
 
 @contextmanager

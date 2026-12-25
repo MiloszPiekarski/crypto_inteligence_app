@@ -61,6 +61,7 @@ FROZEN_HASHES = {
     ("baseline_vol", "1.0.0"): "81f74e9b7fe29e63",
     ("mean_reversion", "1.0.0"): "21b48527c4966ae2",
     ("levels", "1.0.0"): "a134a5275e6ce37a",
+    ("derivatives", "1.0.0"): "cc63ed4cecca3987",
 }
 
 

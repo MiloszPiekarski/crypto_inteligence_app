@@ -153,7 +153,12 @@ def test_ci_wires_change_detection() -> None:
         assert jobs["gate-next"]["continue-on-error"] is True
         assert "zmiany" in cast(list[str], jobs["gate-next"]["needs"])
         next_strategy = cast(dict[str, dict[str, object]], jobs["gate-next"]["strategy"])
-        assert next_strategy["matrix"]["os"] == "${{ fromJSON(needs.zmiany.outputs.systemy) }}"
+        # Na `main` (push) tylko ubuntu (25.12.2026, test w test_workflows.py);
+        # w PR systemy z `zmiany` (macOS z etykietą `macos`).
+        assert next_strategy["matrix"]["os"] == (
+            "${{ github.event_name == 'push' && fromJSON('[\"ubuntu-latest\"]')"
+            " || fromJSON(needs.zmiany.outputs.systemy) }}"
+        )
         # macOS w gate-next (etykieta `macos`): libomp dla LightGBM jak w `gate-macos`
         next_steps = cast(list[dict[str, object]], jobs["gate-next"]["steps"])
         assert any(

@@ -57,6 +57,11 @@ class PairHistory:
     high: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
     low: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
     volume: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
+    # E7 pełne (agent Derivatives): funding (średnia giełd, ostatnia stawka znana w as_of)
+    # i open interest w walucie bazowej (suma giełd) na tej samej siatce; puste = bez danych
+    # derywatów (`derivatives.attach_derivatives` je dokłada).
+    funding: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
+    open_interest: FloatArray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
 
     @property
     def n(self) -> int:
@@ -92,6 +97,8 @@ class PairHistory:
             self.high[:end],
             self.low[:end],
             self.volume[:end],
+            self.funding[:end],
+            self.open_interest[:end],
         )
 
     def feature(self, name: str) -> FloatArray:

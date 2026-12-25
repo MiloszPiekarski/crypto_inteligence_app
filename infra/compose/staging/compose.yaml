@@ -479,6 +479,44 @@ services:
       start_period: 120s
     logging: *logging
 
+  backtest-worker:
+    # E11-7 (rozmowa 06 ścieżki produktu): kolejka backtestów zalogowanych użytkowników
+    # (`POST /v1/backtests/jobs`, `GET /v1/backtests/{id}`), strumień Valkey `bt:jobs`, po jednym
+    # zleceniu, limit 120 s na zlecenie. Konto bazy jak api: goatcash_api tylko do odczytu
+    # (SELECT na tabelach rynkowych, ensure-api-role.sh), bez zapisu do bazy; wynik w Valkey
+    # przez dobę. Tylko sieć backend. Limity: 0,5 CPU i 512 MB, żeby backtest 5 lat nie zajął
+    # serwera (zgoda 01 z 25.12.2026, wpływ na CPU stagingu w opisie PR).
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.http_api.backtest_worker"]
+    env_file: [./env/api-read.env]
+    environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_api@postgres:5432/postgres
+      GOATCASH_VALKEY_URL: redis://valkey:6379/0
+    mem_limit: 512m
+    cpus: 0.5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks: [backend]
+    healthcheck:
+      # Heartbeat w każdym obiegu pętli (co najwyżej 5 s czekania na zlecenie) i po każdym
+      # zleceniu (najwyżej 120 s); brak dłużej niż 5 min = unhealthy.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-backtest-worker.heartbeat') < 300 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
   caddy:
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     restart: unless-stopped
