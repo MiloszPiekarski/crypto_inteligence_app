@@ -20,6 +20,7 @@ i `GOATCASH_AUTH_ISSUER` (bez nich endpointy konta 503), dane konta kontem
 W testach: `verifier=`, `accounts=`, `ratelimit=`.
 """
 
+import functools
 import os
 import threading
 from collections.abc import AsyncGenerator, Callable
@@ -86,12 +87,16 @@ from goatcash.users.api import (
 )
 
 system = APIRouter(tags=["system"])
+# Wersja zainstalowanego pakietu nie zmienia się w działającym procesie; `importlib.metadata`
+# przegląda przy każdym wywołaniu katalog site-packages (profil 25.12.2026: 71% CPU żądania
+# `/v1/health`, w które uderzają sprawdzenia zdrowia kontenerów i monitoring).
+_version = functools.cache(package_version)
 
 
 @system.get("/health", summary="Stan procesu api", operation_id="getHealth")
 def health() -> Health:
     """Stan procesu i wersja pakietu; nie wymaga uwierzytelnienia ani bazy."""
-    return Health(status="ok", version=package_version())
+    return Health(status="ok", version=_version())
 
 
 def reader_from_env() -> MarketReader | None:
