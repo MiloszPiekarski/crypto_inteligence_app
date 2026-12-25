@@ -19,8 +19,13 @@ Prowadzi rozmowa z gałęzią `claude/tender-ptolemy-9g3dfb`.
   [G20a] i [G20b]. `G20a` i `G20b` przeszły w `ci.yml` z `gate-next` do macierzy `gate`. Zmianę
   sprawdził niezależny recenzent: `docs/recenzje/G20a-zamkniecie-mapy.md`. `E21a` zostaje
   przy [G19a] (ADR-0014).
-- **Dalej:** `brain-study` po wdrożeniu #508, czyli pierwszy pomiar cech kontekstu reżimu fc-1
-  (M64) z estymatorem odpornym M63. Potem M3 (G20c): zamrożony okres, jedna próba na rodzinę.
+- **#516 scalony 19:44 (`f8791f7e`).** `brain-study` 51670883191 na nim
+  (`docs/mozg-ai/brain-study-2026-12-24.md`): kontekst reżimu fc-1 (M64) nie dał przewagi.
+  0 z 44 podzbiorów przeszło Holma, najlepsze p = 0,079 (różnica breakout OKX 1 h). Na minutach
+  filtr ML z kontekstem jest gorszy niż bez niego. Jedyna stała wskazówka to breakout 1 h
+  z ML (+0,08 do +0,15 R w obu przebiegach), za słaba na α = 0,005.
+- **Dalej:** mikrostruktura M43 (archiwum dopiero od 17.12, za krótkie na walk-forward), progi
+  bez zmian. Zamrożonego okresu (G20c) nie zużywamy bez kandydata z walk-forward.
 
 ## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
 
