@@ -25,6 +25,19 @@ minut odrzucamy (ustalenie z rozmową 01).
 Artefakt `zap-full-staging` (raporty JSON i HTML, 90 dni) jest w przebiegu; z sesji w chmurze
 nie da się go pobrać (magazyn artefaktów za proxy), ocena wyżej opiera się na logu joba i kodzie.
 
+## Odtworzenie lokalne alertu 40018
+
+Ten sam ZAP 2.17.1 z tymi samymi regułami na lokalnym API (dane testowe), tylko lokalna witryna
+(`-O` i `--add-host`): z limitami jak na stagingu i bez limitów 40018 PASS, 0 alertów wysokich
+(szczegóły i zgłoszony błąd pierwszej próby: `docs/recenzje/E15-pr4.md`).
+
+## Lista fałszywych alarmów
+
+`tests/zap/falszywe-alarmy.json`, ocena w `scripts/zap_ocena.py` (PR #537, recenzja E15-pr4):
+wpis = reguła, metoda, dokładny adres i parametr, test-dowód w repo, data ważności ≤ 120 dni.
+Wpis przeterminowany psuje test `scripts/tests/test_zap_ocena.py` w CI każdego PR (świadomie,
+recenzja R9: wymusza ponowną ocenę). Wpis 40018 wraca po przebiegu, który wypisze parametr.
+
 ## Dalej
 
 Bramka G15 wymaga zielonego przebiegu. Plan: lista fałszywych alarmów w repo (identyfikator
