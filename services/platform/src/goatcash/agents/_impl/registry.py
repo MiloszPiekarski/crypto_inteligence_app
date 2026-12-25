@@ -15,6 +15,7 @@ import yaml
 
 from goatcash.agents._impl.agents import (
     AGENT_CLASSES,
+    HORIZON,
     TREND_WIDTH,
     Agent,
     AgentSpec,
@@ -133,8 +134,11 @@ class MlConfig:
     manifest_sha256: str | None = None
 
 
-def load_ml_config() -> MlConfig:
-    text = _config_text("ml_forecaster.json")
+def load_ml_config(name: str = "ml_forecaster") -> MlConfig:
+    """Przypięcie artefaktu agenta ML `name` z `config/<name>.json` (E8 pełne: także
+    `ml_forecaster_4h` i `ml_forecaster_7d`)."""
+    fname = f"{name}.json"
+    text = _config_text(fname)
     if text is None:
         return MlConfig(None, None)
     raw = cast(dict[str, Any], json.loads(text))
@@ -143,28 +147,28 @@ def load_ml_config() -> MlConfig:
     exp = raw.get("experimental")
     if art is None:
         if sha is not None:
-            raise ValueError("ml_forecaster.json: manifest_sha256 bez artifact_id")
+            raise ValueError(f"{fname}: manifest_sha256 bez artifact_id")
         return MlConfig(None, None if exp is None else bool(exp))
     if not _ID.fullmatch(str(art)):
-        raise ValueError(f"ml_forecaster.json: zły identyfikator artefaktu {art!r}")
+        raise ValueError(f"{fname}: zły identyfikator artefaktu {art!r}")
     if not _SHA256.fullmatch(str(sha)) or not str(sha).startswith(str(art)):
         raise ValueError(
-            "ml_forecaster.json: manifest_sha256 musi mieć 64 znaki hex i zaczynać się od"
+            f"{fname}: manifest_sha256 musi mieć 64 znaki hex i zaczynać się od"
             f" artifact_id (jest {sha!r})"
         )
     return MlConfig(str(art), None if exp is None else bool(exp), str(sha))
 
 
 def load_ml_artifact(
-    config: MlConfig | None = None, directory: Path | None = None
+    config: MlConfig | None = None, directory: Path | None = None, name: str = "ml_forecaster"
 ) -> tuple[ml.Artifact | None, str]:
     """Przypięty artefakt modelu ML z wolumenu albo (None, powód wyłączenia agenta).
 
     Nigdy nie rzuca: każdy błąd artefaktu wyłącza tylko agenta ML (z powodem), a nie
     cały worker z agentami E7, cechami i outboxem."""
-    cfg = config if config is not None else load_ml_config()
+    cfg = config if config is not None else load_ml_config(name)
     if cfg.artifact_id is None:
-        return None, "brak przypiętego artefaktu modelu ML (config/ml_forecaster.json)"
+        return None, f"brak przypiętego artefaktu modelu ML (config/{name}.json)"
     if not _ID.fullmatch(cfg.artifact_id):
         return None, f"zły identyfikator artefaktu modelu ML: {cfg.artifact_id!r}"
     if cfg.manifest_sha256 is not None and not (
@@ -181,6 +185,17 @@ def load_ml_artifact(
         return None, f"artefakt modelu ML {cfg.artifact_id} odrzucony: {exc!r}"[:500]
 
 
+def load_ml_artifacts(
+    specs: Sequence[AgentSpec], directory: Path | None = None
+) -> dict[str, tuple[ml.Artifact | None, str]]:
+    """Artefakty wszystkich agentów ML z rejestru (każdy z własnym przypięciem)."""
+    return {
+        s.name: load_ml_artifact(None, directory, s.name)
+        for s in specs
+        if s.kind == MlForecasterAgent.kind
+    }
+
+
 def load_registry() -> tuple[AgentSpec, ...]:
     """Rejestr z pliku w pakiecie (działa także z obrazu)."""
     text = files("goatcash.agents").joinpath("config/agents.yaml").read_text("utf-8")
@@ -191,6 +206,9 @@ def load_registry() -> tuple[AgentSpec, ...]:
 class AgentSet:
     agents: tuple[Agent, ...]
     disabled: Mapping[str, str]  # nazwa → powód (np. brak parametrów kalibracji)
+    # agenci z horyzontem innym niż 24 h (E8 pełne): fuzja ich nie czyta, więc ocena ich
+    # nie oczekuje
+    other_horizons: frozenset[str] = frozenset()
 
     def by_name(self, name: str) -> Agent:
         for agent in self.agents:
@@ -204,27 +222,52 @@ class AgentSet:
         agent skalibrowany bez parametrów. Wyłączony agent nie ma dowodu, więc ocena ma
         adnotację „Ocena bez agenta …” (trzeci audyt E9, P1: wcześniej worker przekazywał tylko
         aktywnych i brak wyłączonego agenta był niewidoczny)."""
-        return tuple(a.name for a in self.agents) + tuple(sorted(self.disabled))
+        active = tuple(a.name for a in self.agents if a.name not in self.other_horizons)
+        return active + tuple(sorted(set(self.disabled) - self.other_horizons))
 
 
-def build_agents(
+def _ml_agent(
+    spec: AgentSpec,
+    params: AgentParams | None,
+    ml_artifacts: Mapping[str, tuple[ml.Artifact | None, str]] | None,
+    ml_artifact: ml.Artifact | None,
+    ml_missing: str,
+) -> Agent | str:
+    """Agent ML z jego przypiętym artefaktem albo powód wyłączenia."""
+    if ml_artifacts is not None and spec.name in ml_artifacts:
+        art, missing = ml_artifacts[spec.name]
+    elif spec.name == "ml_forecaster":
+        art, missing = ml_artifact, ml_missing
+    else:
+        art, missing = None, f"brak artefaktu modelu ML (config/{spec.name}.json)"
+    if art is None:
+        return missing
+    if art.horizon != spec.horizons[0]:
+        return f"artefakt {art.artifact_id} ma horyzont {art.horizon}, agent {spec.horizons[0]}"
+    return MlForecasterAgent(spec, params, art)
+
+
+def build_agents(  # noqa: PLR0913 (artefakty ML: wspólny i per agent)
     specs: Sequence[AgentSpec],
     params: AgentParams | None,
     universe: Sequence[Pair],
     *,
     ml_artifact: ml.Artifact | None = None,
     ml_missing: str = "brak artefaktu modelu ML",
+    ml_artifacts: Mapping[str, tuple[ml.Artifact | None, str]] | None = None,
 ) -> AgentSet:
     """Agenci z rejestru; skalibrowani bez parametrów i model ML bez artefaktu są wyłączeni
     (z powodem), nie zgadywani."""
     agents: list[Agent] = []
     disabled: dict[str, str] = {}
+    other = frozenset(s.name for s in specs if s.horizons != (HORIZON,))
     for spec in specs:
         if spec.kind == MlForecasterAgent.kind:
-            if ml_artifact is None:
-                disabled[spec.name] = ml_missing
+            built = _ml_agent(spec, params, ml_artifacts, ml_artifact, ml_missing)
+            if isinstance(built, str):
+                disabled[spec.name] = built
             else:
-                agents.append(MlForecasterAgent(spec, params, ml_artifact))
+                agents.append(built)
             continue
         if spec.calibrated and (params is None or params.section_json(spec.kind) is None):
             disabled[spec.name] = "brak parametrów kalibracji"
@@ -242,4 +285,4 @@ def build_agents(
             agents.append(HistoricalAgent(spec, params, universe))
         else:
             agents.append(cls(spec, params))
-    return AgentSet(tuple(agents), disabled)
+    return AgentSet(tuple(agents), disabled, other)

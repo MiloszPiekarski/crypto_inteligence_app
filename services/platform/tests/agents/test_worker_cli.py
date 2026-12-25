@@ -85,8 +85,12 @@ def test_expected_agents_include_agents_disabled_at_start() -> None:
     active = tuple(a.name for a in agent_set.agents)
     assert "ml_forecaster" in agent_set.disabled
     assert "ml_forecaster" not in active
-    assert agent_set.expected() == active + tuple(sorted(agent_set.disabled))
-    assert sorted(agent_set.expected()) == sorted(s.name for s in load_registry())
+    # agenci ML 4 h i 7 d (E8 pełne) poza oceną: fuzja czyta tylko horyzont 24 h
+    other = {"ml_forecaster_4h", "ml_forecaster_7d"}
+    assert agent_set.expected() == active + tuple(sorted(set(agent_set.disabled) - other))
+    assert sorted(agent_set.expected()) == sorted(
+        s.name for s in load_registry() if s.name not in other
+    )
 
 
 def _job_without_database(monkeypatch: pytest.MonkeyPatch, agent_set: Any) -> Any:
