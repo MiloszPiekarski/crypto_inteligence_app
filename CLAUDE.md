@@ -30,7 +30,8 @@ Każdy krok zaczyna się dopiero po bramce poprzedniego (wyjątek: M2 i M3 szły
 M1, decyzja właściciela 20.12.2026, M51, zakończony dowodami G20a i G20b 24.12.2026; zaliczenie kroku nadal tylko z jego bramką). Sposób pracy jak w „Tryb ścieżki
 sygnałów”. Mapa „funkcje ze zdjęć właściciela → kod”, kroki BA0–BA9 i bieżący postęp:
 `docs/mozg-ai/biurko-ai.md` (ADR-0014: za zgodą właściciela z 23.12.2026 M4 rusza bez czekania
-na G20c, a biurko papierowe rusza po M4 w trybie cienia, przed dowodem przewagi; po każdym kroku uzupełnij sekcję „Postęp”). Do scalenia S13 (druga rozmowa właściciela) kod E20 powstaje tylko w nowych
+na G20c, a biurko papierowe rusza po M4 w trybie cienia, przed dowodem przewagi; od 24.12.2026
+(D3) także zespół agentów i ekran biurka, `docs/mozg-ai/zespol-i-ekran.md`; po każdym kroku uzupełnij sekcję „Postęp”). Do scalenia S13 (druga rozmowa właściciela) kod E20 powstaje tylko w nowych
 plikach i modułach (ADR-0012, decyzja M6). **Zasada pewności w Mózgu AI (W1, decyzja
 właściciela 16.12.2026):** karta A/B tylko przy dolnej granicy oczekiwanego wyniku po
 kosztach > 0 (5. percentyl bootstrapu, czyli pewność przewagi ≥ 95%); jedyna liczba

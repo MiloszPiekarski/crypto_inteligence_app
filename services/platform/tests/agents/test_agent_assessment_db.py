@@ -664,6 +664,7 @@ ROLE_LIMITS = {
     "users": 10,
     "panel": 10,
     "alerts": 10,  # E13 (rozmowa 08): zadanie alertów w workerze, konto goatcash_alerts
+    "learning": 3,  # E11a (rozmowa 06): proces uczenia, konto goatcash_learning
 }
 
 

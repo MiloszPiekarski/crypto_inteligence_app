@@ -101,6 +101,7 @@ def test_agents_registry_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
         "levels",
         "baseline_persistence",
         "baseline_vol",
+        "derivatives",
     }
     assert by_name["trend"]["status"] == "disabled"  # przed kalibracją: brak parametrów
     ml = agents_api.load_ml_config()

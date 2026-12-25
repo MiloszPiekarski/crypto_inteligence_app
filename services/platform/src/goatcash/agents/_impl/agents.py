@@ -887,6 +887,106 @@ class LevelsAgent(Agent):
         return self._evidence(panel, hist, i, p_up=p_up, facts=facts)
 
 
+# ---------------------------------------------------------------- Derivatives
+
+
+def rolling_zscore(x: FloatArray, window: int, min_obs: int) -> FloatArray:
+    """z_i = (x_i − średnia) / odchylenie z wartości skończonych w wierszach (i − window, i]
+    (NaN, gdy x_i brak, mniej niż `min_obs` wartości albo odchylenie 0); tylko przeszłość."""
+    n = int(x.shape[0])
+    ok = np.isfinite(x)
+    v = np.where(ok, x, 0.0)
+    c1 = np.concatenate([[0.0], np.cumsum(v)])
+    c2 = np.concatenate([[0.0], np.cumsum(v * v)])
+    cn = np.concatenate([[0], np.cumsum(ok.astype(np.int64))])
+    hi = np.arange(1, n + 1)
+    lo = np.maximum(0, hi - window)
+    cnt = cn[hi] - cn[lo]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean = (c1[hi] - c1[lo]) / cnt
+        var = (c2[hi] - c2[lo]) / cnt - mean * mean
+        sd = np.sqrt(np.maximum(var, 0.0))
+        z = (x - mean) / sd
+    z[~ok | (cnt < min_obs) | ~(sd > 0)] = math.nan
+    return z
+
+
+class DerivativesAgent(Agent):
+    """Derivatives (karta E7, punkt 3: funding, zmiana OI, przegrzanie rynku).
+
+    Dane: funding (średnia OKX i Bybit) i open interest (suma) dołożone do panelu przez worker
+    (`derivatives.attach_derivatives`). z-score fundingu z `zscore_days` dni (stawka względem
+    własnej historii pary). Przegrzanie: |z| ≥ `overheat_z`, OI w 24 h rośnie, a cena idzie
+    w stronę fundingu (longi płacą i cena rośnie: przegrzanie longów; odwrotnie shortów).
+    p_up (bez kalibracji): częstość wzrostów 24 h z poprawką Laplace'a w tym samym koszyku
+    fundingu (z ≤ −`bucket_z`, środek, z ≥ `bucket_z`) w historii pary z `lookback_days` dni,
+    tylko wiersze z wynikiem znanym w as_of; przy mniej niż `min_bucket` przypadkach koszyka:
+    częstość ze wszystkich wierszy z fundingiem (`bucket` = all).
+    """
+
+    kind = "derivatives"
+    invalidation = (
+        "Dowód traci ważność po 24 h albo wcześniej po kolejnym rozliczeniu fundingu, które"
+        " zmieni koszyk z-score."
+    )
+
+    def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
+        hist, i = panel.current(pair)
+        if hist.funding.shape[0] != hist.n or not math.isfinite(float(hist.funding[i])):
+            raise InsufficientDataError(f"{pair}: brak fundingu kontraktu wieczystego")
+        window = int(self.spec.hp("zscore_days")) * HORIZON_HOURS
+        z = rolling_zscore(hist.funding, window, window // 2)
+        z_now = float(z[i])
+        if not math.isfinite(z_now):
+            raise InsufficientDataError(f"{pair}: za krótka historia fundingu")
+        thr = float(self.spec.hp("bucket_z"))
+
+        def bucket(v: FloatArray) -> FloatArray:
+            return np.where(v >= thr, 1.0, np.where(v <= -thr, -1.0, 0.0))
+
+        lo = max(0, i - int(self.spec.hp("lookback_days")) * HORIZON_HOURS)
+        fwd = hist.forward_log_returns()[lo : i + 1]
+        zs = z[lo : i + 1]
+        known = np.isfinite(fwd) & np.isfinite(zs)
+        b_now = 1.0 if z_now >= thr else (-1.0 if z_now <= -thr else 0.0)
+        same: BoolArray = known & (bucket(zs) == b_now)
+        label = {-1.0: "low", 0.0: "mid", 1.0: "high"}[b_now]
+        if int(np.count_nonzero(same)) < int(self.spec.hp("min_bucket")):
+            same, label = known, "all"
+        n = int(np.count_nonzero(same))
+        if n == 0:
+            raise InsufficientDataError(f"{pair}: brak historii wyników przy fundingu")
+        ups = int(np.count_nonzero(fwd[same] > 0))
+        facts: dict[str, FactValue] = {
+            "funding_rate": float(hist.funding[i]),
+            "funding_z": z_now,
+            "bucket": label,
+            "bucket_n": n,
+            "bucket_up": ups,
+        }
+        price_chg = math.nan
+        if i >= HORIZON_HOURS:
+            price_chg = math.log(float(hist.close[i]) / float(hist.close[i - HORIZON_HOURS]))
+        oi_chg = math.nan
+        if hist.open_interest.shape[0] == hist.n and i >= HORIZON_HOURS:
+            a, b = float(hist.open_interest[i - HORIZON_HOURS]), float(hist.open_interest[i])
+            if a > 0 and b > 0:
+                oi_chg = math.log(b / a)
+                facts["open_interest"] = b
+                facts["oi_change_24h"] = oi_chg
+        if math.isfinite(price_chg):
+            facts["price_change_24h"] = price_chg
+        hot = float(self.spec.hp("overheat_z"))
+        overheat = "none"
+        if math.isfinite(oi_chg) and oi_chg > 0 and math.isfinite(price_chg):
+            if z_now >= hot and price_chg > 0:
+                overheat = "longs"
+            elif z_now <= -hot and price_chg < 0:
+                overheat = "shorts"
+        facts["overheat"] = overheat
+        return self._evidence(panel, hist, i, p_up=(ups + 1) / (n + 2), facts=facts)
+
+
 # ---------------------------------------------------------------- Model ML (E8)
 
 
@@ -957,6 +1057,7 @@ AGENT_CLASSES: dict[str, type[Agent]] = {
         BaselineVolAgent,
         MeanReversionAgent,
         LevelsAgent,
+        DerivativesAgent,
     )
 }
 # Rodzaje agentów z dopasowanymi parametrami (sekcja w `AgentParams`).
