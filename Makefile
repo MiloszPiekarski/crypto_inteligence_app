@@ -389,8 +389,8 @@ learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia
 learning-coverage-test: ## Learning: pokrycie modułu ≥ 95% (G11a)
 	uv run pytest --cov=goatcash.learning --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/learning
 
-backtest-overfit-test: ## Backtest: DSR i PBO (F-36) — przejęte przez krok M3 Mózgu AI; do tego czasu bramka G11 niezaliczona (G11)
-	@echo "F-36 (DSR, PBO): przejęte przez M3 Mózgu AI (docs/produkt/inwentaryzacja.md, E11-5); brak implementacji, G11 niezaliczona"; exit 1
+backtest-overfit-test: ## Backtest: DSR < 0,95 oznacza 20/20 strategii szumowych i 0/5 referencyjnych, PBO szumu > 0,5, z przewagą < 0,5, kalibracja na 500 ziarnach (F-36; G11)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_overfit.py
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py
