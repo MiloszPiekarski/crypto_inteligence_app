@@ -181,7 +181,7 @@ def simulate(
         if now > start:
             desk, closed, _ = advance(desk, fresh, (), state, now)
             out.closed += closed
-        move = _btc_move(bars, now)
+        move = btc_move(bars, now)
         state = on_equity(state, desk.equity(), now, book)
         before = state.anomaly_until_ms
         state, _ = on_market(state, _market(move), now, book)  # jak na żywo: co minutę
@@ -273,7 +273,7 @@ def _order(bar: Minute, now: int, stop: Decimal, *, short: bool) -> OrderCard:
     )
 
 
-def _btc_move(bars: Bars, now: int) -> Decimal | None:
+def btc_move(bars: Bars, now: int) -> Decimal | None:
     """Zmiana ceny BTC w ostatnich 15 zamkniętych minutach."""
     btc = bars.get(BTC, {})
     last, old = btc.get(now - MINUTE_MS), btc.get(now - 16 * MINUTE_MS)

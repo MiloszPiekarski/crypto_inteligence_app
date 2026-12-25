@@ -261,6 +261,43 @@ resource "grafana_rule_group" "infra" {
     }
   }
 
+  # Metryka z procesu mózgu (python -m goatcash.brain live --metrics-dir), odświeżana po każdym
+  # zapisanym cyklu, czyli co minutę. Wdrożenie z pełnym sprawdzeniem dziennika trwa do 14 minut
+  # (brain-up.sh), więc próg 20 minut nie alarmuje przy zwykłej aktualizacji.
+  rule {
+    name           = "Mozg AI nie zapisuje decyzji > 20 min"
+    condition      = "C"
+    for            = "0s"
+    no_data_state  = "Alerting"
+    exec_err_state = "Alerting"
+    annotations = {
+      summary = "Mózg AI od ponad 20 minut nie zapisał cyklu (albo brak metryki). Biurko papierowe stoi; docs/runbooks/mozg-ai-staging.md."
+    }
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      relative_time_range {
+        from = 600
+        to   = 0
+      }
+      model = jsonencode({
+        refId   = "A"
+        instant = true
+        range   = false
+        expr    = "(time() - max(goatcash_brain_last_cycle_timestamp_seconds)) / 60"
+      })
+    }
+    data {
+      ref_id         = "C"
+      datasource_uid = "__expr__"
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+      model = jsonencode({ refId = "C", type = "threshold", expression = "A", conditions = [{ evaluator = { type = "gt", params = [20] } }] })
+    }
+  }
+
   rule {
     name           = "API /v1/health niedostepne (Synthetic Monitoring)"
     condition      = "C"

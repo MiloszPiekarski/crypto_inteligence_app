@@ -115,6 +115,36 @@ def test_l03_both_barriers_in_one_minute_is_stop() -> None:
     assert label_r(bars_of(rows), cand(), NO_COST).reason == "stop"
 
 
+def test_scaled_exit_by_hand() -> None:
+    """BA-18: 1 R = 5, pierwszy cel 105, potem stop 5 pod zamknięciem minuty.
+    Połowa daje 1 R, druga wychodzi po 101 (0,2 R), razem 0,6 R. Funding: pełna, potem pół."""
+    rows = [FLAT, FLAT, FLAT, (101, 105.5, 100, 104), (104, 107, 103, 106), (105, 105, 101, 102)]
+    rows += [FLAT] * 3
+    rates = funding_at((3, 0.001), (5, 0.001))
+    lab = label_r(bars_of(rows), cand(), NO_COST, funding=rates, exits="scaled")
+    assert (lab.reason, lab.exit, lab.exit_ms) == ("stop", 101.0, T0 + 5 * M)
+    assert lab.r_gross == pytest.approx(0.6)
+    assert lab.funding_r == pytest.approx(-(0.101 + 0.105 / 2) / 5)
+    fees = Costs(taker=0.001, maker=0.0001, slippage=0.002)
+    paid = label_r(bars_of(rows), cand(), fees, exits="scaled")
+    assert paid.cost_r == pytest.approx((100 * 0.003 + (105 * 0.0001 + 101 * 0.003) / 2) / 5)
+
+
+def test_scaled_exit_without_the_first_target_equals_the_single_one() -> None:
+    compared = 0
+    for seed in range(200):
+        bars = bars_of(random_rows(seed))
+        single = label_r(bars, cand(n=20), NO_COST)
+        scaled = label_r(bars, cand(n=20), NO_COST, exits="scaled")
+        end = int(np.searchsorted(bars.ts, single.exit_ms)) + 1
+        start = int(np.searchsorted(bars.ts, single.entry_ms))
+        half_way = 2 * single.entry - 95  # cel 2 R, więc połowa drogi to 1 R
+        if single.reason in {"stop", "time"} and bars.high[start:end].max() <= half_way:
+            assert scaled == single
+            compared += 1
+    assert compared > 50
+
+
 def test_l04_time_limit_exits_at_last_close() -> None:
     rows = [FLAT, FLAT, (100, 101, 99, 100), (100, 102, 99, 101), (101, 103, 100, 102.5)]
     rows += [FLAT] * 3

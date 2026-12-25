@@ -272,14 +272,14 @@ brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i
 brain-class-test: ## Mózg AI M4: klasa A/B tylko dla rodziny po części ekonomicznej G20c (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_proven.py
 
-brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, łańcuch dziennika, detektor reżimu (G21a)
+brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, kontrakt JSON karty, łańcuch dziennika, detektor reżimu (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_decision_engine.py services/platform/tests/brain/test_ledger.py services/platform/tests/brain/test_regime.py
 
 brain-live-test: ## Mózg AI M4: dane z giełd co minutę, okazje jak w laboratorium, pętla, pomiar detektora na historii (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_feed.py services/platform/tests/brain/test_live.py services/platform/tests/brain/test_service.py services/platform/tests/brain/test_regime_cli.py
 
 brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, koszty ×2 co do grosza, strażnik w sztucznych krachach (G21a)
-	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py
+	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py services/platform/tests/brain/test_crash_live.py services/platform/tests/brain/test_plans.py
 
 brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum, prawdziwa poprawka, granice prób (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
@@ -287,8 +287,9 @@ brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum,
 brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
 
-brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
+brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay, konto goatcash_brain (Docker) (G21a)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_brain_role_db.py
 
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 

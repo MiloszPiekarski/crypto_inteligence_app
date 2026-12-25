@@ -473,7 +473,9 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     for event in ("derivs_pass", "liq_rest_poll", "news_poll"):
         assert event in remote
     assert 'grep "history_month" | tail -n 12' in remote
-    assert remote.count('exit "$s"') == 4
+    assert remote.count('exit "$s"') == 5
+    # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
+    assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
     assert "postgres-exporter valkey-exporter otel-collector" in remote
@@ -897,6 +899,67 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
     assert svc["cpus"] == 1.0
     health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])
     assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
+
+
+def test_brain_is_optional_paper_only_and_hardened() -> None:
+    """Mózg AI (E21a, ADR-0014 BA-17): profil `brain`, więc główne `up` go nie startuje; bez
+    sekretów poza hasłem własnego konta bazy i jeden wolumen, na metrykę."""
+    compose = yaml.safe_load(COMPOSE.read_text("utf-8"))
+    services = cast(dict[str, dict[str, object]], compose["services"])
+    brain = services["brain"]
+    assert brain["read_only"] is True
+    assert brain["cap_drop"] == ["ALL"]
+    assert brain["security_opt"] == ["no-new-privileges:true"]
+    assert brain["pids_limit"] == 64
+    assert brain["cpus"] == 1.0
+    assert "mem_limit" in brain
+    assert "ports" not in brain
+    # jedyny zapis poza bazą: chwila ostatniego cyklu dla node-exportera
+    assert brain["volumes"] == ["brainmetrics:/data/metrics"]
+    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {"brain"}
+    assert cast(int, brain["cpu_shares"]) < 1024  # aplikacja ma domyślne 1024
+    assert brain["env_file"] == ["./env/brain-db.env"]
+    assert brain["environment"] == {
+        "GOATCASH_DATABASE_URL": "postgresql://goatcash_brain@postgres:5432/postgres"
+    }
+    assert brain["networks"] == ["backend", "brain-egress"]
+    for name, other in services.items():
+        nets = set(cast(list[str], other["networks"]))
+        assert ("brain-egress" in nets) == (name == "brain"), name
+
+
+def test_deploy_keeps_brain_state_files() -> None:
+    """rsync --delete usunąłby pliki stanu mózgu: następna wersja ruszyłaby bez sprawdzenia
+    dziennika przez starą."""
+    text = (WF / "deploy-staging.yml").read_text(encoding="utf-8")
+    assert "--exclude '.brain-*' " in text
+    assert not list((ROOT / "infra/compose/staging").glob(".brain-*"))
+
+
+def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
+    """ADR-0014 BA-17: mózg jest ostatnim krokiem, z własnym limitem; jego błąd to ostrzeżenie."""
+    wf = load_wf("deploy-staging.yml")
+    job = cast(dict[str, dict[str, object]], wf["jobs"])["deploy"]
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = [str(s.get("run", "")) for s in steps]
+    at = [i for i, run in enumerate(runs) if "brain-up.sh" in run]
+    assert at == [len(steps) - 1]
+    step = steps[at[0]]
+    assert "continue-on-error" not in step  # job jest dowodem G3
+    run = "\n".join(ln for ln in runs[at[0]].splitlines() if not ln.strip().startswith("#"))
+    assert run.startswith("if ! ")
+    assert run.rstrip().endswith("fi")
+    assert "::warning" in run
+    limit = re.search(r"\| timeout (\d+) ssh ", run)
+    assert limit
+    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s)
+    worst = 3 * 60 + 840 + 300 + 30
+    assert worst < int(limit[1])
+    assert cast(int, job["timeout-minutes"]) >= 120 + 15 + 15 + int(limit[1]) / 60
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    code = [line for line in deploy.splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in code if "brain-up.sh" in line]
+    assert "db_secret env/brain-db.env brain" in code
 
 
 def test_api_reads_only_collection_status_read_only() -> None:
@@ -1610,7 +1673,10 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
     assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
 
 
-@pytest.mark.parametrize("name", ["brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"])
+@pytest.mark.parametrize(
+    "name",
+    ["brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"],
+)
 def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     """Badanie M3 (krok M3 c) i jedna próba na zamrożonym okresie (dowód G20c): ten sam
     kontener co lab-report, polecenie brain study, pipefail (błąd ssh nie znika za `tee`)."""
@@ -1637,14 +1703,15 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     assert steps[-1].get("if") == "always()"
     assert ("--frozen" in runs) == (name == "brain-frozen.yml")
     assert ("--entry limit" in runs) == (name == "brain-study-limit.yml")  # M61
+    assert "--exits" not in runs  # BA-18: raty tylko po wygranym porównaniu `plans`
     for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
         assert forbidden not in text
 
 
-@pytest.mark.parametrize("command", ["regime", "critic"])
+@pytest.mark.parametrize("command", ["regime", "critic", "plans", "crash"])
 def test_brain_reports_only_read_history(command: str) -> None:
-    """Pomiar detektora (BA2) i krytyk (BA5): bez sieci i bez uczenia na zamrożonym okresie
-    (`--live` robi model dla procesu, nie raport); zapis tylko do rejestru prób krytyka."""
+    """Pomiar detektora (BA2), krytyk (BA5), porównanie planów (BA-18) i krachy (BA3): bez sieci,
+    historia tylko do odczytu, zapis tylko do rejestru prób."""
     text = (WF / f"brain-{command}.yml").read_text(encoding="utf-8")
     wf = load_wf(f"brain-{command}.yml")
     assert wf["on"] == {"workflow_dispatch": None}
@@ -1668,10 +1735,10 @@ def test_brain_reports_only_read_history(command: str) -> None:
         "set -o pipefail",
         f"python -m goatcash.brain {command}",
     ):
-        assert flag in runs
-    assert runs.count(" -v ") == (2 if command == "critic" else 1)
-    assert ("-v goatcash_labdata:/data/lab " in runs) == (command == "critic")
-    assert "--live" not in runs
+        assert runs.count(flag) >= (2 if command == "crash" else 1)  # `crash` i `crash-live`
+    assert runs.count(" -v ") == (1 if command == "regime" else 2)
+    assert ("-v goatcash_labdata:/data/lab " in runs) == (command in {"critic", "plans"})
+    assert runs.count("-v goatcash_streamdata:/data/stream:ro") == runs.count("docker run")
     assert "${{" not in runs
     assert steps[-1].get("if") == "always()"
     assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
@@ -1682,7 +1749,13 @@ def test_brain_reports_only_read_history(command: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["lab-report.yml", "brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"]
+    "name",
+    [
+        "lab-report.yml",
+        "brain-study.yml",
+        "brain-study-limit.yml",
+        "brain-frozen.yml",
+    ],
 )
 def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
     """Recenzja G20c (Ś10, P1): jeden przebieg naraz pisze do rejestru prób (wspólna grupa,

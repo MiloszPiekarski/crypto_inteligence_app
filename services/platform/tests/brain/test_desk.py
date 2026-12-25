@@ -18,7 +18,8 @@ from goatcash.bot_core.api import GuardState
 from goatcash.brain._impl import desk as desk_module
 from goatcash.brain._impl.desk import Closed, Desk, Late, Minute, Rate, Trade, accept, advance
 from goatcash.brain._impl.journal import canonical, encode
-from goatcash.brain._impl.labels import Candidate, FundingRates, MinuteBars, label_r
+from goatcash.brain._impl.labels import Candidate, Exits, FundingRates, MinuteBars, label_r
+from goatcash.brain._impl.results import by_strategy
 
 D = Decimal
 ETH = "ETH-USDT"
@@ -294,6 +295,127 @@ def test_only_accepted_cards_reach_the_desk() -> None:
     assert desk.next_number == 3
 
 
+# --- wyjście na raty (BA-18) ----------------------------------------------------------------
+
+# 5 sztuk po 100, stop 95, pierwszy cel 105 (2 sztuki), cel 110
+RATES = {"scale_at": D(105), "scale_qty": D(2)}
+
+
+def test_scaling_out_by_hand() -> None:
+    """Pierwsza część: 2 × 5 = 10 zysku, koszty 2 × (100 + 105) × 0,0002 = 0,082. Zamknięcie
+    104,5 daje stop 99,5; reszta 3 × −0,5 = −1,5, koszty 3 × (100 × 0,0002 + 99,5 × 0,0008)."""
+    opened, _ = play(order(**RATES), FILL, candle(1, "101", "105", "100", "104"))
+    assert opened.trades[0].qty == 5  # dotknięcie to jeszcze nie cel
+    scaled, _ = play(opened, candle(2, "104", "105.01", "103", "104.5"))
+    (trade,) = scaled.trades
+    assert (trade.qty, trade.stop, trade.banked) == (3, D("99.5"), D("9.918"))
+    assert (trade.position().planned_risk, trade.position().notional) == (15, D("313.5"))  # 3/5
+    assert scaled.equity() == 10_000 + D("9.918") + D("13.5") - 3 * (D("0.02") + D("0.0836"))
+    _, (done,) = play(scaled, candle(3, "101", "101", "99.5", "100"))
+    costs = D("0.082") + 3 * (D("0.02") + D("0.0796"))
+    assert (done.end, done.price, done.costs) == ("stop", D("99.5"), costs)
+    assert done.net == 10 - D("1.5") - costs
+    assert done.net_r == done.net / 25  # R z całej pozycji z karty
+
+
+def test_trailing_stop_never_goes_back_and_starts_next_minute() -> None:
+    desk, _ = play(
+        order(**RATES),
+        FILL,
+        # w minucie pierwszego celu dołek 96 jest nad starym stopem: nowy działa od następnej
+        candle(1, "101", "109", "96", "108"),
+        candle(2, "108", "108", "104", "105"),
+    )
+    assert desk.trades[0].stop == 103
+    desk, _ = play(desk, candle(3, "105", "109.5", "104", "109"))
+    assert desk.trades[0].stop == 104
+
+
+def test_both_targets_in_one_minute() -> None:
+    _, (done,) = play(order(**RATES), FILL, candle(1, "101", "111", "100", "110"))
+    assert (done.end, done.price, done.trade.qty) == ("target", 110, 3)
+    assert done.net == 2 * 5 + 3 * 10 - done.costs
+
+
+def test_stop_wins_over_the_first_target_in_the_same_minute() -> None:
+    _, (done,) = play(order(**RATES), FILL, candle(1, "101", "106", "95", "105"))
+    assert (done.end, done.trade.scaled, done.trade.qty) == ("stop", False, 5)
+
+
+def test_short_scales_out_the_other_way() -> None:
+    short = order(
+        direction="short",
+        stop=D(105),
+        first_stop=D(105),
+        target=D(90),
+        scale_at=D(95),
+        scale_qty=D(2),
+    )
+    desk, _ = play(
+        short, candle(0, "99", "101", "98", "100"), candle(1, "99", "100", "94.9", "95.5")
+    )
+    assert (desk.trades[0].qty, desk.trades[0].stop) == (3, D("100.5"))
+    desk, _ = play(desk, candle(2, "95.5", "99", "95", "98"))
+    assert desk.trades[0].stop == D("100.5")
+
+
+def test_funding_known_later_uses_the_size_from_that_hour() -> None:
+    """Rozliczenie, gdy było 5 sztuk; stawka poznana, gdy zostały 3."""
+    bars = [candle(i, "100", "101", "99", "100") for i in range(61)]
+    bars[-1] = candle(60, "100", "105.5", "99", "104")
+    desk, _ = play(order(**RATES, valid_until_ms=NOW + 120 * MIN), *bars)
+    (trade,) = desk.trades
+    assert trade.qty == 3
+    (hour,) = trade.hours
+    assert hour.signed_qty == 5
+    now = NOW + 62 * MIN
+    rate = Rate(ETH, hour.ts_ms, D("0.001"))
+    after, _, _ = advance(desk, (candle(61, "104", "104", "103", "104"),), (rate,), GUARD, now)
+    assert after.trades[0].funding == -D("0.001") * 100 * 5
+
+
+def test_smallest_position_only_trails() -> None:
+    """Jednego kroku ilości nie da się podzielić: nic się nie zamyka, a stop i tak idzie."""
+    whole = order(**{**RATES, "scale_qty": D(0)})
+    desk, _ = play(whole, FILL, candle(1, "101", "106", "100", "105"))
+    assert (desk.trades[0].qty, desk.trades[0].banked, desk.trades[0].stop) == (5, 0, 100)
+
+
+def test_anomaly_after_the_first_target_moves_the_trailing_stop_once() -> None:
+    desk, _ = play(order(**RATES), FILL, candle(1, "101", "106", "100", "106"))
+    anomaly = replace(GUARD, anomaly_until_ms=NOW + 10 * MIN)
+    desk, _ = play(desk, candle(2, "106", "107", "105", "106"), guard=anomaly)
+    assert (desk.trades[0].stop, desk.trades[0].tightened) == (D("103.5"), True)
+    desk, (done,) = play(desk, candle(3, "106", "107", "103", "106"), guard=anomaly)
+    assert (done.end, by_strategy(done)) == ("stop", False)
+
+
+def test_trailed_stop_is_still_the_plan() -> None:
+    _, (done,) = play(
+        order(**RATES),
+        FILL,
+        candle(1, "101", "106", "100", "106"),
+        candle(2, "106", "106", "100", "102"),
+    )
+    assert (done.end, done.trade.stop, by_strategy(done)) == ("stop", 101, True)
+
+
+@pytest.mark.parametrize(
+    ("qty", "lot", "half"), [("5", "1", "2"), ("5", "0.1", "2.5"), ("1", "1", "0"), ("7", "2", "2")]
+)
+def test_card_with_two_targets_scales_out(qty: str, lot: str, half: str) -> None:
+    card = one()
+    assert card.approval is not None
+    card = replace(
+        card,
+        order=replace(card.order, targets=(D(105), D(110)), lot_step=D(lot)),
+        approval=replace(card.approval, qty=D(qty)),
+    )
+    (trade,) = accept(Desk(D(10_000)), [card]).trades
+    assert (trade.scale_at, trade.scale_qty, trade.target) == (D(105), D(half), D(110))
+    assert (trade.qty, trade.first_qty) == (D(qty), D(qty))
+
+
 # --- zgodność z badaniami -----------------------------------------------------------------
 
 
@@ -305,9 +427,16 @@ def test_only_accepted_cards_reach_the_desk() -> None:
     offset=st.sampled_from([-0.01, -0.003, 0.0, 0.003]),
     window=st.sampled_from([1, 5, 30]),
     rate=st.sampled_from([0.0, 0.0001, -0.002]),
+    exits=st.sampled_from(["single", "scaled"]),
 )
 def test_desk_equals_the_research_label(  # noqa: PLR0913, PLR0917
-    seed: int, long: bool, target_r: float, offset: float, window: int, rate: float
+    seed: int,
+    long: bool,
+    target_r: float,
+    offset: float,
+    window: int,
+    rate: float,
+    exits: Exits,
 ) -> None:
     """Ta sama okazja na tych samych świecach: biurko minuta po minucie i etykieta naraz."""
     rows: Bars = random_rows(seed)
@@ -318,14 +447,17 @@ def test_desk_equals_the_research_label(  # noqa: PLR0913, PLR0917
     stop = round(ref - dist if long else ref + dist, 2)
     cand = Candidate("t", "long" if long else "short", NOW + 2 * MIN - 500, ref, stop, target_r, 20)
     paid = FundingRates(np.arange(0, 60, 7) * MIN + NOW, np.full(9, rate))
-    label = label_r(bars, cand, funding=paid, entry_mode="limit", fill_minutes=window)
+    label = label_r(bars, cand, funding=paid, entry_mode="limit", fill_minutes=window, exits=exits)
     entry, first = D(repr(ref)), D(repr(stop))
+    target = entry + D(repr(target_r)) * (entry - first)
     start = order(
         direction=cand.side,
         entry=entry,
         stop=first,
         first_stop=first,
-        target=entry + D(repr(target_r)) * (entry - first),
+        target=target,
+        scale_at=(entry + target) / 2 if exits == "scaled" else None,
+        scale_qty=D("2.5") if exits == "scaled" else D(0),
         next_ms=NOW + 2 * MIN,
         valid_until_ms=NOW + (2 + window) * MIN,
         max_minutes=20,
@@ -359,7 +491,8 @@ def test_golden_desk_needs_a_new_engine_version() -> None:
     """Zmiana reguł biurka zmienia wyniki wzorca: wpisz nowy odcisk do `desk.DESK_RULES`."""
     seen: list[object] = []
     ends: set[str] = set()
-    for seed in range(60):
+    scaled: set[str] = set()
+    for seed in range(240):
         rows = random_rows(seed)
         long = seed % 2 == 0
         entry = D(repr(round(rows[0][3], 2)))
@@ -372,8 +505,10 @@ def test_golden_desk_needs_a_new_engine_version() -> None:
             stop=entry - gap,
             first_stop=entry - gap,
             target=entry + 2 * gap,
+            scale_at=entry + gap if seed % 3 == 0 else None,
+            scale_qty=D(2) if seed % 3 == 0 else D(0),
             valid_until_ms=NOW + 8 * MIN,
-            max_minutes=20,
+            max_minutes=8 if seed % 9 == 0 else 20,
         )
         bars = [
             Minute(ETH, NOW + i * MIN, *(D(repr(float(p))) for p in row))
@@ -388,8 +523,10 @@ def test_golden_desk_needs_a_new_engine_version() -> None:
         rates = tuple(Rate(ETH, NOW + i * MIN, D("0.0003")) for i in range(0, 60, 11))
         desk, done = play(desk, *bars, rates=rates, guard=guard)
         ends |= {c.end for c in done}
+        scaled |= {c.end for c in done if c.trade.scaled}
         seen.append([encode(desk), encode(tuple(done))])
     assert ends == {"target", "stop", "time", "expired", "cancelled", "flatten", "gap"}
+    assert {"target", "stop", "time"} <= scaled
     digest = hashlib.sha256(canonical(seen).encode()).hexdigest()[:12]
     assert digest == desk_module.DESK_RULES, json.dumps(digest)
 

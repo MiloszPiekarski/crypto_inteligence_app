@@ -438,6 +438,47 @@ services:
       start_period: 60s
     logging: *logging
 
+  brain:
+    # Mózg AI, biurko papierowe (E21a, BA2; ADR-0014 BA-17): co minutę publiczne ceny z OKX,
+    # decyzje i wpis w dzienniku `brain_ledger`. Portfel wirtualny: proces nie zna kluczy giełd
+    # i nie umie wysłać zlecenia. Konto bazy goatcash_brain widzi tylko dziennik. Profil `brain`:
+    # główne `up` w deploy.sh go pomija, startuje go brain-up.sh po testach dymnych, więc awaria
+    # mózgu nie cofa wdrożenia aplikacji.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    profiles: [brain]
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.brain", "live", "--metrics-dir", "/data/metrics"]
+    env_file: [./env/brain-db.env]
+    environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_brain@postgres:5432/postgres
+    volumes:
+      - brainmetrics:/data/metrics # chwila ostatniego cyklu dla node-exportera
+    networks: [backend, brain-egress]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 1.0
+    # niżej niż aplikacja, wyżej niż badania: `replay` przy wdrożeniu liczy kilka minut
+    cpu_shares: 512
+    pids_limit: 64
+    stop_grace_period: 30s
+    healthcheck:
+      # Plik odświeża się dopiero po zapisanym cyklu: 5 minut bez wpisu = unhealthy.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/brain-heartbeat') < 300 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+    logging: *logging
+
   caddy:
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     restart: unless-stopped
@@ -501,10 +542,12 @@ services:
     command:
       - --path.rootfs=/host
       - --collector.textfile.directory=/textfile
+      - --collector.textfile.directory=/textfile-brain
       - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)
     volumes:
       - /:/host:ro
       - ${GOATCASH_METRICS_DIR:-../metrics}:/textfile:ro
+      - brainmetrics:/textfile-brain:ro
     networks: [backend]
     logging: *logging
 
@@ -553,6 +596,8 @@ networks:
   # E20a (decyzja M38): kompaktacja archiwum bez żadnego wyjścia i bez innych usług w sieci
   stream-offline:
     internal: true
+  # E21a (ADR-0014 BA-17): wyjście mózgu do publicznego API OKX, bez innych usług w sieci
+  brain-egress: {}
 
 volumes:
   pgdata: {}
@@ -561,3 +606,4 @@ volumes:
   streamdata: {}
   streamparquet: {}
   streamstatus: {}
+  brainmetrics: {}
