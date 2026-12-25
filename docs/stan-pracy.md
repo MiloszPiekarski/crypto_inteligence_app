@@ -19,8 +19,13 @@ Prowadzi rozmowa z gałęzią `claude/tender-ptolemy-9g3dfb`.
   [G20a] i [G20b]. `G20a` i `G20b` przeszły w `ci.yml` z `gate-next` do macierzy `gate`. Zmianę
   sprawdził niezależny recenzent: `docs/recenzje/G20a-zamkniecie-mapy.md`. `E21a` zostaje
   przy [G19a] (ADR-0014).
-- **Dalej:** `brain-study` po wdrożeniu #508, czyli pierwszy pomiar cech kontekstu reżimu fc-1
-  (M64) z estymatorem odpornym M63. Potem M3 (G20c): zamrożony okres, jedna próba na rodzinę.
+- **#516 scalony 19:44 (`f8791f7e`).** `brain-study` 51670883191 na nim
+  (`docs/mozg-ai/brain-study-2026-12-24.md`): kontekst reżimu fc-1 (M64) nie dał przewagi.
+  0 z 44 podzbiorów przeszło Holma, najlepsze p = 0,079 (różnica breakout OKX 1 h). Na minutach
+  filtr ML z kontekstem jest gorszy niż bez niego. Jedyna stała wskazówka to breakout 1 h
+  z ML (+0,08 do +0,15 R w obu przebiegach), za słaba na α = 0,005.
+- **Dalej:** mikrostruktura M43 (archiwum dopiero od 17.12, za krótkie na walk-forward), progi
+  bez zmian. Zamrożonego okresu (G20c) nie zużywamy bez kandydata z walk-forward.
 
 ## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
 
@@ -38,9 +43,14 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
-  Zostały: konto bazy i usługa na stagingu, drugi pomiar detektora (pierwszy, z modelem HMM, wypadł źle:
-  `docs/mozg-ai/regime-2026-12-24.md`; teraz jawne reguły, BA-19, z warunkami
-  podłączenia, których pilnuje kod) i pomiar obciążenia serwera.
+  Zostały: konto bazy i usługa na stagingu, trzeci pomiar detektora i pomiar obciążenia serwera.
+  Drugi pomiar (25.12.2026, jawne reguły BA-19) spełnił 11 z 12 warunków podłączenia, których
+  pilnuje kod; brakuje odczytu w 2020 i 2021 r., najpewniej z braku fundingu
+  (`docs/mozg-ai/regime-2026-12-24.md`). Mózg zostaje wyłączony do zaliczonego pomiaru.
+- **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
+  agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
+  modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
+  `docs/mozg-ai/zespol-i-ekran.md`.
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
 - **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
   przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
