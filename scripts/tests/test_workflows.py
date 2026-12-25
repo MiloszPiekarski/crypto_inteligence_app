@@ -504,7 +504,13 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
         "akcja": {
             "description": "co zrobić na serwerze staging",
             "type": "choice",
-            "options": ["uprawnienia-logow", "nadaj-admina", "odbierz-admina"],
+            "options": [
+                "uprawnienia-logow",
+                "nadaj-admina",
+                "odbierz-admina",
+                "top-zapytan",
+                "reset-statystyk-zapytan",
+            ],
             "default": "uprawnienia-logow",
         }
     }
@@ -542,6 +548,37 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
     assert 'stat -c "%a %u:%g %n"' in logi
     for forbidden in ("cat /c", "head /c", "jq", "grep -r", "SOPS_AGE_KEY", "deploy.sh", "rsync"):
         assert forbidden not in text
+
+
+def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
+    """Statystyki zapytań do powtórki beta10 (E15, decyzja rozmowy 01 z 25.12.2026): akcja tylko
+    z listy, tryb przez stdin i sprawdzony na serwerze, stały SQL bez wejścia workflow; odczyt
+    i reset jako rola bez logowania z `pg_read_all_stats`; tylko DML, literały zamaskowane.
+    SQL na Postgresie: test_staging_admin_db.py."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    step = next(s for s in steps if s.get("name") == "statystyki zapytań (pg_stat_statements)")
+    assert (
+        step["if"] == "inputs.akcja == 'top-zapytan' || inputs.akcja == 'reset-statystyk-zapytan'"
+    )
+    assert step["env"] == {"AKCJA": "${{ inputs.akcja }}"}
+    run = str(step["run"])
+    assert 'top-zapytan) tryb="top" ;;' in run
+    assert 'reset-statystyk-zapytan) tryb="reset" ;;' in run
+    assert "printf '%s\\n' \"$tryb\"" in run  # stdin, nie argument ssh
+    assert 'case "$t" in top|reset) ;;' in run  # serwer też sprawdza tryb
+    assert '-v tryb="$t" -f -' in run
+    assert "CREATE ROLE goatcash_stats NOLOGIN;" in run
+    assert "GRANT pg_read_all_stats TO goatcash_stats;" in run
+    role_at = run.index("SET ROLE goatcash_stats;")
+    assert role_at < run.index("FROM pg_stat_statements s")
+    assert role_at < run.index("pg_stat_statements_reset()")
+    assert "LIMIT 20;" in run
+    assert "(select|insert|update|delete|with)" in run
+    assert "'''[^'']*''', '''?'''" in run  # literały w apostrofach zamaskowane
+    for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
+        assert forbidden not in run
 
 
 def _staging_admin_role_run() -> str:

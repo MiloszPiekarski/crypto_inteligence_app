@@ -187,3 +187,66 @@ def test_admin_only_with_strong_login_revoke_always(konta: Db) -> None:
         "zatwierdzone",
     ]
     assert len(audit(konta)) == before + 2
+
+
+# --- statystyki zapytań (akcje `top-zapytan` i `reset-statystyk-zapytan`, E15, 25.12.2026) ---
+
+
+def stats_sql() -> str:
+    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    steps = wf["jobs"]["staging-admin"]["steps"]
+    run = next(
+        str(s["run"]) for s in steps if s.get("name") == "statystyki zapytań (pg_stat_statements)"
+    )
+    found = re.search(r"cat <<'SQL'\n(.*?)\nSQL\n", run, re.S)
+    assert found, "brak skryptu SQL w kroku statystyk"
+    return found.group(1) + "\n"
+
+
+def stats(db: Db, tryb: str) -> str:
+    """Jak polecenie zdalne workflow: psql -X -q -v tryb -f - (superużytkownik, jak postgres)."""
+    args = ["-X", "-q", "-v", f"tryb={tryb}", "-f", "-"]
+    if db.container:
+        cmd = ["docker", "exec", "-i", db.container, "psql", "-U", "test", "-d", "test"]
+    else:
+        psql = shutil.which("psql")
+        assert psql, "bez Dockera test wymaga psql w PATH"
+        cmd = [psql, "-d", db.url]
+    out = subprocess.run(  # noqa: S603 (stała lista argumentów, bez powłoki)
+        [*cmd, *args], input=stats_sql(), capture_output=True, text=True, check=True
+    )
+    return out.stdout
+
+
+def test_query_stats_top_and_reset_with_least_privilege(db: Db) -> None:
+    """Obraz bazy staging ładuje pg_stat_statements; odczyt pokazuje okno i tylko DML bez
+    literałów; reset czyści statystyki; rola `goatcash_stats` bez logowania i bez zapisu."""
+    assert "pg_stat_statements" in str(db.sql("SHOW shared_preload_libraries")[0][0])
+    reset = stats(db, "reset")
+    assert re.search(r"reset 20\d\d-\d\d-\d\dT", reset), reset
+    # zapytanie z literałem (adres) i polecenie z hasłem: nie mogą trafić do wyniku
+    db.sql("SELECT count(*) FROM pg_class WHERE relname = 'tajny@example.test'")
+    db.sql("CREATE ROLE stats_probe_role LOGIN PASSWORD 'sekret-testowy-123'")
+    db.sql("DROP ROLE stats_probe_role")
+    top = stats(db, "top")
+    assert re.search(r"od resetu 20\d\d-\d\d-\d\dT", top), top
+    assert "pg_class" in top  # zapytanie widać (znormalizowane)
+    assert "tajny@example.test" not in top
+    assert "sekret-testowy-123" not in top
+    assert "CREATE ROLE stats_probe_role" not in top  # polecenia nie-DML pominięte
+    # idempotentnie i z najmniejszymi uprawnieniami
+    assert re.search(r"reset 20", stats(db, "reset"))
+    ((login, superuser, createrole),) = db.sql(
+        "SELECT rolcanlogin, rolsuper, rolcreaterole FROM pg_roles WHERE rolname = 'goatcash_stats'"
+    )
+    assert (login, superuser, createrole) == (False, False, False)
+    ((members,),) = db.sql(
+        "SELECT array_agg(b.rolname ORDER BY b.rolname) FROM pg_auth_members m "
+        "JOIN pg_roles b ON b.oid = m.roleid JOIN pg_roles u ON u.oid = m.member "
+        "WHERE u.rolname = 'goatcash_stats'"
+    )
+    assert members == ["pg_read_all_stats"]
+    ((can_write,),) = db.sql(
+        "SELECT has_table_privilege('goatcash_stats', 'profiles', 'INSERT,UPDATE,DELETE,SELECT')"
+    )
+    assert can_write is False
