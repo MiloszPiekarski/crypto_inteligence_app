@@ -1586,5 +1586,6 @@ rozmowa dopisuje na końcu pliku).
   staging poza oknem (25.12.2026, ok. 2 × 7 s). Lokalny skan zawsze z nadpisaniem hosta,
   mapowaniem domen na 127.0.0.1 (`--add-host`) i sprawdzeniem w raporcie, że jedyna witryna jest
   lokalna; przed pierwszym uruchomieniem narzędzia sieciowego sprawdzamy, dokąd naprawdę pójdzie.
+  Te trzy blokady są w kodzie: `scripts/zap_lokalnie.py` (test `scripts/tests/test_zap_lokalnie.py`).
 - **Test odporności buduje klienta tą samą fabryką co produkcja (rozmowa 09, #461):** test
   z własnym klientem bazy zgłosił fałszywą awarię, której produkcja nie miała.
