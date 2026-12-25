@@ -1525,3 +1525,11 @@ rozmowa dopisuje na końcu pliku).
   przekroczył 120 s w #514, choć zmiana nie dotykała panelu. Pomiar przy procesorze
   przeglądarki wolniejszym 4 razy: czas rośnie równo, nic się nie zawiesza. Limit 240 s;
   po zmianie, która wydłuża bramkę o połowę, porównujemy czasy z limitami testów.
+- **Pętla kolejki scaleń w tle (rozmowa 06):** proces uruchomiony przez `nohup … &` ginie po
+  zakończeniu wywołania, a zadanie w tle po 2 h i przy restarcie kontenera; pętla musi umieć
+  wznowić pracę z etykietą `scalanie` już na PR (czas wzięcia etykiety podany z zewnątrz),
+  a każdy krok oczekiwania sprawdza też termin (np. zamrożenie scaleń albo pierwszeństwo innego
+  PR), bo inaczej trzyma kolejkę dłużej, niż wolno.
+- **Bramka po aktualizacji względem `main` może przekroczyć limit czasu bez błędu w kodzie**
+  (G12p2 na #463: wszystkie sprawdzenia PASS, anulowana po 30 min, gdy równolegle budowały się
+  obrazy). Jedno ponowienie nieudanych zadań, dowód „zielona na `main`” w opisie.
