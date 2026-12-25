@@ -572,11 +572,18 @@ def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
     assert "CREATE ROLE goatcash_stats NOLOGIN;" in run
     assert "GRANT pg_read_all_stats TO goatcash_stats;" in run
     role_at = run.index("SET ROLE goatcash_stats;")
-    assert role_at < run.index("FROM pg_stat_statements s")
-    assert role_at < run.index("pg_stat_statements_reset()")
+    assert role_at < run.index("FROM goatcash_stats.pg_stat_statements s")
+    assert role_at < run.index("goatcash_stats.pg_stat_statements_reset()")
+    assert "RESET ROLE" not in run  # po SET ROLE bez powrotu do superużytkownika (D5)
+    # rozszerzenie poza `public`, bez praw PUBLIC (recenzja K1), search_path bez public (D4)
+    assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA goatcash_stats;" in run
+    assert "REVOKE ALL ON SCHEMA goatcash_stats FROM PUBLIC;" in run
+    assert "SET search_path = pg_catalog;" in run
+    assert "| tr '`' \"'\" |" in run  # bez ``` w Summary (D6)
     assert "LIMIT 20;" in run
     assert "(select|insert|update|delete|with)" in run
-    assert "'''[^'']*''', '''?'''" in run  # literały w apostrofach zamaskowane
+    assert "'/\\*.*?\\*/|--[^\\n]*'" in run  # komentarze usunięte (D1)
+    assert r"[Ee]?''(?:[^''\\]|\\.|'''')*''', '''?'''" in run  # E'…' i '…' zamaskowane (D2)
     for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
         assert forbidden not in run
 

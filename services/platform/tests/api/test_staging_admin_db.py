@@ -219,23 +219,47 @@ def stats(db: Db, tryb: str) -> str:
 
 
 def test_query_stats_top_and_reset_with_least_privilege(db: Db) -> None:
-    """Obraz bazy staging ładuje pg_stat_statements; odczyt pokazuje okno i tylko DML bez
-    literałów; reset czyści statystyki; rola `goatcash_stats` bez logowania i bez zapisu."""
+    """Obraz bazy staging ładuje pg_stat_statements; rozszerzenie w schemacie `goatcash_stats`
+    bez praw PUBLIC (recenzja K1); odczyt pokazuje okno i tylko DML bez literałów i komentarzy;
+    reset czyści statystyki; rola `goatcash_stats` bez logowania, bez zapisu, nikomu nienadana."""
     assert "pg_stat_statements" in str(db.sql("SHOW shared_preload_libraries")[0][0])
+    db.sql("DROP ROLE IF EXISTS stats_probe")
+    db.sql("CREATE ROLE stats_probe NOLOGIN")  # jak konto procesu: tylko prawa PUBLIC
     reset = stats(db, "reset")
     assert re.search(r"reset 20\d\d-\d\d-\d\dT", reset), reset
-    # zapytanie z literałem (adres) i polecenie z hasłem: nie mogą trafić do wyniku
+    # zapytanie z literałem, komentarz z adresem i polecenie z hasłem: nie mogą trafić do wyniku
     db.sql("SELECT count(*) FROM pg_class WHERE relname = 'tajny@example.test'")
+    db.sql("SELECT 1 /* email: komentarz@example.test */ AS a")
     db.sql("CREATE ROLE stats_probe_role LOGIN PASSWORD 'sekret-testowy-123'")
     db.sql("DROP ROLE stats_probe_role")
     top = stats(db, "top")
     assert re.search(r"od resetu 20\d\d-\d\d-\d\dT", top), top
     assert "pg_class" in top  # zapytanie widać (znormalizowane)
-    assert "tajny@example.test" not in top
-    assert "sekret-testowy-123" not in top
+    for leak in ("tajny@example.test", "komentarz@example.test", "sekret-testowy-123"):
+        assert leak not in top
     assert "CREATE ROLE stats_probe_role" not in top  # polecenia nie-DML pominięte
-    # idempotentnie i z najmniejszymi uprawnieniami
+    # reset czyści: po nim zapytania z pg_class już nie ma
     assert re.search(r"reset 20", stats(db, "reset"))
+    assert "relname" not in stats(db, "top")
+    # rozszerzenie poza `public`, a jego obiekty niedostępne dla PUBLIC (konto procesu)
+    ((schema,),) = db.sql(
+        "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace "
+        "WHERE e.extname = 'pg_stat_statements'"
+    )
+    assert schema == "goatcash_stats"
+    leaks = db.sql(
+        "SELECT c.oid::regclass::text FROM pg_class c JOIN pg_depend d ON d.objid = c.oid "
+        "JOIN pg_extension e ON e.oid = d.refobjid WHERE e.extname = 'pg_stat_statements' "
+        "AND has_any_column_privilege('stats_probe', c.oid, 'SELECT') "
+        "UNION ALL SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_depend d "
+        "ON d.objid = p.oid JOIN pg_extension e ON e.oid = d.refobjid "
+        "WHERE e.extname = 'pg_stat_statements' "
+        "AND has_function_privilege('stats_probe', p.oid, 'EXECUTE')"
+    )
+    assert leaks == []
+    ((usage,),) = db.sql("SELECT has_schema_privilege('stats_probe', 'goatcash_stats', 'USAGE')")
+    assert usage is False
+    # najmniejsze uprawnienia i członkostwa w obie strony (recenzja D3)
     ((login, superuser, createrole),) = db.sql(
         "SELECT rolcanlogin, rolsuper, rolcreaterole FROM pg_roles WHERE rolname = 'goatcash_stats'"
     )
@@ -246,7 +270,15 @@ def test_query_stats_top_and_reset_with_least_privilege(db: Db) -> None:
         "WHERE u.rolname = 'goatcash_stats'"
     )
     assert members == ["pg_read_all_stats"]
+    db.sql("GRANT goatcash_stats TO stats_probe")  # przypadkowe nadanie kontu procesu
+    stats(db, "top")
+    ((granted,),) = db.sql(
+        "SELECT count(*) FROM pg_auth_members m JOIN pg_roles b ON b.oid = m.roleid "
+        "WHERE b.rolname = 'goatcash_stats'"
+    )
+    assert granted == 0  # akcja odbiera rolę statystyk każdemu
     ((can_write,),) = db.sql(
         "SELECT has_table_privilege('goatcash_stats', 'profiles', 'INSERT,UPDATE,DELETE,SELECT')"
     )
     assert can_write is False
+    db.sql("DROP ROLE stats_probe")
