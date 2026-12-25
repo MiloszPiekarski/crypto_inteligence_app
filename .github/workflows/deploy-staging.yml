@@ -121,6 +121,7 @@ jobs:
           # ADR-0014 BA-17: po testach dymnych, żeby kilka minut sprawdzania dziennika nie opóźniało
           # wykrycia awarii aplikacji. Ten job jest dowodem wdrożenia aplikacji (G3), więc mózg go
           # nie oblewa: ostrzeżenie i limit (najgorszy przypadek brain-up.sh to ok. 23 min).
+          # shellcheck disable=SC2016 # $tag celowo po stronie serwera
           if ! printf 'sha-%s\n' "$GITHUB_SHA" | timeout 1500 ssh goatcash-staging \
             'read -r tag && /srv/goatcash/compose/brain-up.sh "$tag"'; then
             echo "::warning title=Mózg AI nie działa::brain-up.sh zakończony błędem; aplikacja wdrożona (docs/runbooks/mozg-ai-staging.md)"
