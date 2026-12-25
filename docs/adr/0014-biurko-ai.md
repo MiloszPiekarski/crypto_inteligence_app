@@ -342,18 +342,23 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     - **wynik przed zmianą:** detektor **nie zaliczył** jednego z 12 warunków: odczyt był przez 69,0% godzin
       2020 r. i 68,2% godzin 2021 r. przy progu 70% (przebieg 51691972234,
       `docs/mozg-ai/regime-2026-12-24.md`);
-    - **powód:** OKX nie ma fundingu sprzed 31.08.2021, a bez fundingu wzrost celowo nie ma nazwy. W 2020 r.
-      nie mógł jej dostać ani razu. Na żywo funding jest zawsze, więc warunek mierzył brak historii,
-      a nie detektor. Powinienem był to zauważyć przed pomiarem;
-    - **zmiana:** rok liczy się od pierwszej godziny z fundingiem. Próg 70%, reguły detektora, jego wersja
-      i pozostałe 11 warunków zostają, także na latach 2020–2021 (w tym krach z marca 2020).
-      Późniejsza przerwa w fundingu nadal obniża wynik;
-    - **sprawdzenie powodu:** raport podaje, ile godzin nie ma nazwy tylko z braku fundingu
-      (`no_name_without_funding`). Jeśli bez nich 2020 albo 2021 r. nadal nie miałby 70%, to powód jest
-      inny, zmiana upada i detektor zostaje wyłączony;
-    - **uczciwie:** zmiana powstała po obejrzeniu wyniku, a lata 2022–2026 już znamy (81–88%). Nowe jest
-      tylko sprawdzenie powodu i cztery ostatnie miesiące 2021 r. Dlatego to ostatnia zmiana warunków
-      na tej historii. Decyzja asystenta, zgoda ogólna właściciela 16.12.2026;
+    - **prawdopodobny powód:** nasze archiwum fundingu OKX zaczyna się 31.08.2021, a bez stawki wzrost celowo
+      nie ma nazwy. W 2020 r. nie mógł jej dostać ani razu. Powinienem był to zauważyć przed pomiarem.
+      Drugi powód to doby po krachach, w których nazwy celowo nie ma; te godziny dalej liczą się jako brak;
+    - **zmiana:** mianownikiem zostają wszystkie godziny roku, a 2020 r. dalej musi mieć 70%. Godzina sprzed
+      września 2021 r. nie obciąża wyniku tylko wtedy, gdy do nazwy brakuje jej **wyłącznie** stawki. Kod
+      sprawdza to dla każdej godziny osobno, więc jeśli powód jest inny, warunek dalej nie przejdzie;
+    - **zaostrzenie:** od września 2021 r. 70% bez żadnych wyjątków, a funding musi zaczynać się w danych na czas.
+      Późniejsza przerwa w stawkach obniża wynik. Próg, reguły i wersja detektora oraz pozostałe
+      11 warunków bez zmian;
+    - **zapisane przed trzecim pomiarem:** pozostałe lata mają 81–88%. Jeśli 2020 albo 2021 r. dostanie po
+      zmianie 70–80%, przed włączeniem detektora trzeba osobno wyjaśnić resztę. W archiwum OKX są też dwie
+      przerwy po 31.08.2021 (według liczby stawek razem ok. 108 dni). Raport poda ich daty. Jeśli to przez
+      nie rok nie przejdzie, uzupełniamy dane, a warunku nie zmieniamy;
+    - **uczciwie:** zmiana powstała po obejrzeniu wyniku i nie jest nowym dowodem na niewidzianych danych.
+      To ostatnia zmiana warunków na tej historii. Pierwsza wersja poprawki usuwała 2020 r.
+      z warunku; odrzucił ją recenzent (`docs/recenzje/mozg-ai-ba2-warunek-roczny.md`). Decyzja
+      asystenta, zgoda ogólna właściciela 16.12.2026;
   - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 

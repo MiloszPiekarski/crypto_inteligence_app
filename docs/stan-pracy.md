@@ -40,7 +40,7 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
   Zostały: konto bazy i usługa na stagingu, trzeci pomiar detektora i pomiar obciążenia serwera.
   Drugi pomiar (25.12.2026, jawne reguły BA-19) spełnił 11 z 12 warunków podłączenia, których
-  pilnuje kod; brakuje odczytu w 2020 i 2021 r., bo OKX nie ma wtedy fundingu
+  pilnuje kod; brakuje odczytu w 2020 i 2021 r., najpewniej z braku fundingu
   (`docs/mozg-ai/regime-2026-12-24.md`). Mózg zostaje wyłączony do zaliczonego pomiaru.
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie

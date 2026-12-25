@@ -47,9 +47,11 @@ NEXT_HOURS = 24
 BTC = "BTC-USDT"
 # Warunki podłączenia (ADR-0014, BA-19), ustalone przed pomiarem.
 MIN_COVERAGE = 0.80  # bez doby po krachu, w której nazwy nie ma celowo
-# Odczyt w każdym roku, w którym jest co najmniej YEAR_HOURS godzin, odkąd istnieje funding. OKX nie
-# ma go sprzed 31.08.2021, a bez niego wzrost celowo nie ma nazwy (BA-19, wpis po drugim pomiarze).
+# Odczyt w każdym roku, w którym jest co najmniej YEAR_HOURS godzin. Zmienione PO drugim pomiarze
+# (BA-19): godzina sprzed FUNDING_FROM_MS bez nazwy tylko z braku stawki nie obciąża wyniku, bo
+# nasze archiwum OKX zaczyna się 31.08.2021. Data jest stała: późniejszy początek to błąd danych.
 MIN_YEAR = 0.70
+FUNDING_FROM_MS = int(datetime(2021, 9, 1, tzinfo=UTC).timestamp() * 1000)
 YEAR_HOURS = 90 * 24
 MIN_SURE = 0.50
 MAX_CHANGES = 2.0  # zmian nazwy na dobę
@@ -203,6 +205,8 @@ def measure(history: History, readings: Readings) -> dict[str, Any]:
             for name, rows in sorted(after.items())
         },
         "years": yearly(history, readings),
+        "funding_in_time": funding_in_time(history),
+        "funding_gaps": funding_gaps(history),
     }
 
 
@@ -214,14 +218,19 @@ def problems(report: dict[str, Any]) -> list[str]:
     hours = max(sum(crash.values()), 1)
     long = sum(crash.get(n, 0) for n in ("calm_up", "hot_up", "range"))
     nervous = {n: d["median_volatility"] for n, d in report["next_day"].items()}
-    years = [y for y in report["years"].values() if y["funding_hours"] >= YEAR_HOURS]
+    years: list[dict[str, float]] = list(report["years"].values())
+    whole = [y["read_or_no_funding"] for y in years if y["hours"] >= YEAR_HOURS]
+    later = [y["funding_coverage"] for y in years if y["funding_hours"] >= YEAR_HOURS]
     rules = {
         f"odczyt przez co najmniej {MIN_COVERAGE:.0%} godzin poza dobą po krachu": (
             report["coverage"] >= MIN_COVERAGE
         ),
-        f"odczyt przez co najmniej {MIN_YEAR:.0%} godzin każdego roku, odkąd jest funding": (
-            bool(years) and all(y["funding_coverage"] >= MIN_YEAR for y in years)
+        f"odczyt przez co najmniej {MIN_YEAR:.0%} godzin każdego roku (przed 09.2021 bez godzin, "
+        "którym brakuje tylko fundingu)": bool(whole) and min(whole) >= MIN_YEAR,
+        f"od 09.2021 odczyt przez co najmniej {MIN_YEAR:.0%} godzin każdego roku bez wyjątków": (
+            bool(later) and min(later) >= MIN_YEAR
         ),
+        "funding jest w danych od 09.2021": report["funding_in_time"],
         f"pewny przez co najmniej {MIN_SURE:.0%} odczytów": report["sure_share"] >= MIN_SURE,
         f"najwyżej {MAX_CHANGES:g} zmiany nazwy na dobę": report["changes_per_day"] <= MAX_CHANGES,
         "każda nazwa się zdarza": all(
@@ -240,12 +249,34 @@ def problems(report: dict[str, Any]) -> list[str]:
     return [text for text, ok in rules.items() if not ok]
 
 
-def yearly(history: History, readings: Readings) -> dict[str, dict[str, float]]:
-    """Udział nazw w każdym roku, a osobno odczyt, odkąd istnieje funding. Późniejsza przerwa
-    w fundingu nadal obniża wynik. `no_name_without_funding` = godziny bez nazwy tylko z braku
-    fundingu."""
+def funding_in_time(history: History) -> bool:
+    """Czy pierwszy funding jest w danych najpóźniej w dniu, od którego go wymagamy? Bez tego
+    zgubione stare pliki udawałyby historię bez fundingu."""
     known = np.flatnonzero(history.obs.mask & np.isfinite(history.obs.values[:, 2]))
-    since = int(known[0]) if known.size else len(history.obs.mask)
+    return bool(known.size) and history.start_ms + int(known[0]) * HOUR_MS <= FUNDING_FROM_MS
+
+
+def funding_gaps(history: History) -> list[list[str]]:
+    """Przerwy w fundingu od `FUNDING_FROM_MS` (pierwsza godzina bez stawki, pierwsza ze stawką)."""
+    first = max((FUNDING_FROM_MS - history.start_ms) // HOUR_MS, 0)
+    gone = ~np.isfinite(history.obs.values[first:, 2])
+    edges = np.flatnonzero(np.diff(np.concatenate(([False], gone, [False])).astype(int)))
+    dates = [
+        datetime.fromtimestamp(
+            history.start_ms / 1000 + (first + int(e)) * 3600, tz=UTC
+        ).isoformat()
+        for e in edges
+    ]
+    return [dates[i : i + 2] for i in range(0, len(dates), 2)]
+
+
+def yearly(history: History, readings: Readings) -> dict[str, dict[str, float]]:
+    """Udział nazw w każdym roku i z czego biorą się braki.
+
+    `read_or_no_funding`: godziny z nazwą i te sprzed `FUNDING_FROM_MS`, którym do nazwy brakuje
+    tylko stawki. `funding_*`: godziny od tej daty, bez żadnego usprawiedliwienia. `after_crash`:
+    godziny bez nazwy w dobie po krachu (celowo, ale liczą się jako brak)."""
+    since = (FUNDING_FROM_MS - history.start_ms) / HOUR_MS
     years: defaultdict[str, Counter[str]] = defaultdict(Counter)
     extra: defaultdict[str, Counter[str]] = defaultdict(Counter)
     for t, r in readings:
@@ -254,14 +285,18 @@ def yearly(history: History, readings: Readings) -> dict[str, dict[str, float]]:
         years[year]["brak" if r is None else r.name] += 1
         extra[year]["hours"] += t >= since
         extra[year]["named"] += t >= since and r is not None
+        extra[year]["crash"] += r is None and after_crash(history.until(t + 1))
         if r is None and not math.isfinite(history.obs.values[t, 2]):
-            extra[year]["without"] += _named_with_funding(history, t)
+            extra[year]["early" if t < since else "late"] += _named_with_funding(history, t)
     return {
         y: {
             "hours": c.total(),
             "funding_hours": extra[y]["hours"],
             "funding_coverage": extra[y]["named"] / max(extra[y]["hours"], 1),
-            "no_name_without_funding": extra[y]["without"] / c.total(),
+            "read_or_no_funding": (c.total() - c["brak"] + extra[y]["early"]) / c.total(),
+            "no_funding_before": extra[y]["early"] / c.total(),
+            "no_funding_later": extra[y]["late"] / c.total(),
+            "after_crash": extra[y]["crash"] / c.total(),
         }
         | {n: k / c.total() for n, k in sorted(c.items())}
         for y, c in sorted(years.items())
