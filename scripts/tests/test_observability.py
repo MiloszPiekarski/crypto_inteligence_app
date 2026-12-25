@@ -70,6 +70,13 @@ def test_brain_alert_watches_the_metric_the_brain_writes() -> None:
     assert match
     assert f"(time() - max({match.group(1)})) / 60" in rule
     assert 'no_data_state  = "Alerting"' in rule
+    # wstrzymana dokładnie tak długo, jak mózg czeka na zaliczony pomiar detektora
+    regime = (ROOT / "services/platform/src/goatcash/brain/_impl/regime.py").read_text("utf-8")
+    measured = re.search(r'^MEASURED = "(.*)"$', regime, re.M)
+    paused = re.search(r"^\s*is_paused\s*= (true|false)$", rule, re.M)
+    assert measured
+    assert paused
+    assert (paused.group(1) == "true") == (measured.group(1) == "")
     # próg dłuższy niż najdłuższe sprawdzanie dziennika przy wdrożeniu
     up = (staging / "brain-up.sh").read_text(encoding="utf-8")
     longest = max(int(s) for s in re.findall(r'^\s*out="\$\(brain \S+ (\d+) replay', up, re.M))
@@ -80,9 +87,19 @@ def test_brain_alert_watches_the_metric_the_brain_writes() -> None:
     command = services["brain"]["command"]
     folder = command[command.index("--metrics-dir") + 1]
     assert f"brainmetrics:{folder}" in services["brain"]["volumes"]
-    exporter = services["node-exporter"]
-    assert "brainmetrics:/textfile-brain:ro" in exporter["volumes"]
-    assert "--collector.textfile.directory=/textfile-brain" in exporter["command"]
+    exporter = services["brain-exporter"]
+    assert exporter["volumes"] == ["brainmetrics:/textfile:ro"]
+    assert "--collector.textfile.directory=/textfile" in exporter["command"]
+    # mózg pisze plik sam, więc nie może podać cudzej metryki, np. udanej kopii (recenzja BA6)
+    assert not any("brainmetrics" in v for v in services["node-exporter"]["volumes"])
+    collector = yaml.safe_load((staging / "otel/collector.yaml").read_text("utf-8"))
+    jobs = {
+        j["job_name"]: j for j in collector["receivers"]["prometheus"]["config"]["scrape_configs"]
+    }
+    assert jobs["brain"]["static_configs"] == [{"targets": ["brain-exporter:9100"]}]
+    (only,) = jobs["brain"]["metric_relabel_configs"]
+    assert (only["regex"], only["action"]) == (match.group(1), "keep")
+    assert not re.fullmatch(jobs["node"]["metric_relabel_configs"][0]["regex"], match.group(1))
     docker = (ROOT / "services/platform/Dockerfile").read_text(encoding="utf-8")
     assert re.search(rf"chown goatcash:goatcash .*{folder}\b", docker)
 

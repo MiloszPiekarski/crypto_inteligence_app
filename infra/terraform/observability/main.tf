@@ -264,8 +264,11 @@ resource "grafana_rule_group" "infra" {
   # Metryka z procesu mózgu (python -m goatcash.brain live --metrics-dir), odświeżana po każdym
   # zapisanym cyklu, czyli co minutę. Wdrożenie z pełnym sprawdzeniem dziennika trwa do 14 minut
   # (brain-up.sh), więc próg 20 minut nie alarmuje przy zwykłej aktualizacji.
+  # Wstrzymana, dopóki mózg czeka na zaliczony pomiar detektora: bez metryki alarmowałaby od razu.
+  # Zmiana na false razem z wpisem w MEASURED (pilnuje tego test_observability.py).
   rule {
     name           = "Mozg AI nie zapisuje decyzji > 20 min"
+    is_paused      = true
     condition      = "C"
     for            = "0s"
     no_data_state  = "Alerting"

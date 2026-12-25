@@ -914,7 +914,7 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     assert brain["cpus"] == 1.0
     assert "mem_limit" in brain
     assert "ports" not in brain
-    # jedyny zapis poza bazą: chwila ostatniego cyklu dla node-exportera
+    # jedyny zapis poza bazą: chwila ostatniego cyklu dla brain-exportera
     assert brain["volumes"] == ["brainmetrics:/data/metrics"]
     assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {"brain"}
     assert cast(int, brain["cpu_shares"]) < 1024  # aplikacja ma domyślne 1024
@@ -1588,7 +1588,7 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
         job["job_name"]: job
         for job in config["receivers"]["prometheus"]["config"]["scrape_configs"]
     }
-    assert set(jobs) == {"node", "postgres", "valkey"}
+    assert set(jobs) == {"node", "brain", "postgres", "valkey"}
     keep: dict[str, re.Pattern[str]] = {}
     for name, job in jobs.items():
         (rule,) = job["metric_relabel_configs"]
@@ -1608,11 +1608,14 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
     assert "goatcash_backup_last_success_timestamp_seconds" in used
     job_of = {"node": "node", "pg": "postgres", "redis": "valkey", "goatcash": "node"}
     for metric in sorted(used):
-        job = job_of[metric.split("_", 1)[0]]
+        job = "brain" if metric.startswith("goatcash_brain_") else job_of[metric.split("_", 1)[0]]
         assert keep[job].fullmatch(metric), f"{metric} odrzucana przez filtr jobu {job}"
     # filtr naprawdę zawęża: typowe metryki spoza pulpitów nie przechodzą
     for job, metric in (
         ("node", "node_scrape_collector_duration_seconds"),
+        # mózg sam pisze swój plik: nie może podać cudzej metryki ani swojej cudzym kanałem
+        ("brain", "goatcash_backup_last_success_timestamp_seconds"),
+        ("node", "goatcash_brain_last_cycle_timestamp_seconds"),
         ("postgres", "pg_settings_max_connections"),
         ("valkey", "redis_commands_duration_seconds_total"),
     ):

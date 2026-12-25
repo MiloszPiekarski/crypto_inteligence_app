@@ -41,3 +41,16 @@ powrót po przywróceniu wpisu.
 | N1  | WAŻNE  | Po zerwaniu ssh skrypt ginął przy pierwszym wypisaniu tekstu, więc „NIEZGODNY” nie zostawiał blokady | pliki stanu i zatrzymanie mózgu przed wypisywaniem; test z zamkniętym odbiorcą                                                           |
 | N2  | WAŻNE  | Instrukcja po odtworzeniu z kopii miała dwa ślepe zaułki, a mózg mógł pisać do cofniętego dziennika  | `deploy.sh` przy odtwarzaniu zatrzymuje mózg i stawia blokadę; pierwszy start też zostawia ślad w `.brain-sums`; oba runbooki poprawione |
 | N3  | DROBNE | Nieudane sprawdzenie przy tych samych regułach nie było widoczne                                     | ostrzeżenie w przebiegu wdrożenia                                                                                                        |
+
+## Runda 3 (25.12.2026: start dopiero po zaliczonym pomiarze, kod złożony na nowym `main`)
+
+Wniosek: blokada startu działa, pracujący mózg od niej nie staje, a wdrożenie aplikacji przez nią nie padnie.
+PR po poprawieniu uwag 1 i 2, bez kolejnej rundy. 11 mutacji, 10 wykrytych.
+
+| Nr  | Waga    | Ustalenie                                                                                         | Poprawka                                                                                                      |
+| --- | ------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1   | ŚREDNIA | Metrykę mózgu czytał wspólny eksporter: przejęty mózg mógł podać „kopia zrobiona” i uciszyć alarm | osobny `brain-exporter`; kolektor bierze z niego jedną nazwę, a ze wspólnego z `goatcash_` tylko kopie; testy |
+| 2   | ŚREDNIA | Dokumenty podawały agentów, ekran i „Zatrzymaj” jako gotowe                                       | opisy i recenzje BA6 i BA8 przeniesione do PR z ich kodem                                                     |
+| 3   | MAŁA    | Alarm o ciszy mózgu wyłby przez cały czas czekania na pomiar                                      | reguła wstrzymana, dopóki `MEASURED` jest puste; pilnuje tego test                                            |
+| 4   | MAŁA    | Ręczny start kontenera albo wpisany `.brain-tag` omija blokadę                                    | bez zmian: mózg odmawia wtedy każdej karty, powstaje tylko dziennik odmów                                     |
+| 5   | MAŁA    | Brak testu, że o detektor pytany jest nowy obraz; mylący komunikat                                | test i nowy komunikat                                                                                         |

@@ -122,6 +122,19 @@ def test_brain_waits_for_the_measured_detector(server: Server) -> None:
     assert server.did(" up ")
 
 
+def test_the_new_image_is_asked_about_the_detector(server: Server) -> None:
+    """Pierwszy start starego obrazu nie zapisał cyklu, a nowy obraz nie ma już pomiaru."""
+    server.says(OLD, "up", "", 1)
+    assert server.up(OLD).returncode == 1
+    server.says(NEW, "detector", "bez zaliczonego pomiaru rg-3-x\n", 5)
+    done = server.up()
+    assert done.returncode == 0
+    assert f"start obrazu {NEW} wstrzymany" in done.stdout
+    assert server.did("detector")[0].startswith(NEW)
+    assert not server.did(" up ")
+    assert server.state(".brain-tag") == OLD
+
+
 @pytest.mark.parametrize("code", [1, 2, 124, 125])
 def test_no_answer_about_the_detector_is_an_error(server: Server, code: int) -> None:
     server.says(NEW, "detector", "", code)

@@ -24,7 +24,16 @@ receivers:
             - targets: ["node-exporter:9100"]
           metric_relabel_configs:
             - source_labels: [__name__]
-              regex: "node_cpu_seconds_total|node_memory_(MemAvailable|MemTotal)_bytes|node_filesystem_(avail|size)_bytes|node_load(1|5|15)|node_network_(receive|transmit)_bytes_total|goatcash_.+"
+              regex: "node_cpu_seconds_total|node_memory_(MemAvailable|MemTotal)_bytes|node_filesystem_(avail|size)_bytes|node_load(1|5|15)|node_network_(receive|transmit)_bytes_total|goatcash_backup_.+"
+              action: keep
+        # Plik pisze sam mózg, więc bierzemy stąd dokładnie jedną nazwę (recenzja BA6, uwaga 1).
+        - job_name: brain
+          scrape_interval: 60s
+          static_configs:
+            - targets: ["brain-exporter:9100"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: "goatcash_brain_last_cycle_timestamp_seconds"
               action: keep
         - job_name: postgres
           scrape_interval: 60s

@@ -7,11 +7,12 @@ czasu przebieg pokazuje „Mózg AI czeka” i to nie jest błąd.
 Jego awaria nie cofa wdrożenia aplikacji: widać ją w ostrzeżeniu przebiegu i w `staging-logs`.
 
 **Alarm.** Mózg po każdym zapisanym cyklu podaje chwilę zapisu
-(`goatcash_brain_last_cycle_timestamp_seconds`), a Grafana ma regułę „Mozg AI nie zapisuje decyzji
-
-> 20 min”. Reguła działa dopiero po `terraform apply` w `infra/terraform/observability`, które
-> uruchamia właściciel. Najpierw mózg ma działać na serwerze, inaczej alarm włączy się od razu.
-> Celowe zatrzymanie też go włączy: wtedy regułę wycisza się w Grafanie na czas przerwy.
+(`goatcash_brain_last_cycle_timestamp_seconds`). Reguła Grafany „Mozg AI nie zapisuje decyzji” alarmuje
+po 20 minutach ciszy. Do pierwszego startu mózgu jest wstrzymana (`is_paused = true`
+w `infra/terraform/observability/main.tf`), bo bez metryki wyłaby od razu. Włącza ją zmiana na `false`
+w tym samym PR, który wpisuje zaliczony pomiar do `MEASURED`, a potem `terraform apply` właściciela, gdy
+mózg już pracuje. Celowe zatrzymanie mózgu też włącza alarm: wtedy regułę wycisza się w Grafanie na
+czas przerwy.
 
 Usługa `brain` co minutę pobiera ceny z OKX, podejmuje decyzje i zapisuje wpis w `brain_ledger`. Jest
 zdrowa, gdy ostatni wpis ma mniej niż 5 minut.

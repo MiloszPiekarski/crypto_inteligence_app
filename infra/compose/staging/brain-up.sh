@@ -67,7 +67,7 @@ if [ "$strict" = 1 ] || [ "$OLD" != "$TAG" ]; then
       case "$code" in
         0) ;;
         5)
-          echo "::notice title=Mózg AI czeka::detektor stanu rynku bez zaliczonego pomiaru, mózg nie rusza"
+          echo "::notice title=Mózg AI czeka::detektor stanu rynku bez zaliczonego pomiaru, start obrazu $TAG wstrzymany"
           exit 0
           ;;
         *)
