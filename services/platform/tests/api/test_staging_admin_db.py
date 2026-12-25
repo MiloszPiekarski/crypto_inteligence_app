@@ -29,6 +29,7 @@ import pytest
 import yaml
 from alembic import command
 from alembic.config import Config
+from psycopg import sql as sql_text
 from testcontainers.community.postgres import PostgresContainer
 
 pytestmark = pytest.mark.db
@@ -282,3 +283,25 @@ def test_query_stats_top_and_reset_with_least_privilege(db: Db) -> None:
     )
     assert can_write is False
     db.sql("DROP ROLE stats_probe")
+
+
+def test_query_stats_masking_on_unnormalized_text(db: Db) -> None:
+    """Wyrażenia maskujące z workflow na tekście nieznormalizowanym (wpis wyparty z
+    pg_stat_statements; recenzja D1, D2, N1): komentarze, '…' (także z \\ na końcu), E'…'
+    z ucieczkami, $$…$$ i $tag$…$tag$ nie zostawiają sekretów."""
+    sql = stats_sql()
+    start = sql.index("left(regexp_replace(")
+    expr = sql[start : sql.index(" AS zapytanie", start)].replace("s.query", "q")
+    samples = [
+        "SELECT 'C:\\' , 'sekret1' FROM t",
+        "SELECT E'a\\'b sekret2', 'it''s sekret3' FROM t",
+        "SELECT $$sekret4$$, $tag$sekret5$tag$ FROM t -- sekret6@example.test",
+        "SELECT 1 /* sekret7@example.test */ AS a",
+    ]
+    with psycopg.connect(db.url, autocommit=True) as conn:
+        conn.execute("SET search_path = pg_catalog")
+        for sample in samples:
+            query = sql_text.SQL(f"SELECT {expr} FROM (SELECT %s::text AS q) v")  # pyright: ignore[reportArgumentType]  # noqa: S608
+            row = conn.execute(query, (sample,)).fetchone()
+            assert row is not None
+            assert "sekret" not in str(row[0]), (sample, row[0])

@@ -43,3 +43,15 @@ Uruchomić akcję mogą tylko osoby z prawem zapisu i tylko z `main` (środowisk
 Skutek na stagingu: rola NOLOGIN `goatcash_stats`, schemat `goatcash_stats` i rozszerzenie
 `pg_stat_statements` w tym schemacie. Wszystko jest odwracalne:
 `DROP EXTENSION pg_stat_statements; DROP SCHEMA goatcash_stats; DROP ROLE goatcash_stats;`.
+
+## Druga runda (weryfikacja poprawek, ten sam recenzent)
+
+Recenzent sprawdził poprawki i uznał K1 za zamknięte; zmianę można scalić. Nowe ustalenia
+(wszystkie drobne) i ich rozstrzygnięcia:
+
+| Nr  | Waga   | Ustalenie                                                                                                                                                          | Rozstrzygnięcie                                                                                                                                                                                                                           |
+| --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | drobne | Wyrażenie `[Ee]?'…'` traktowało `\` jako znak ucieczki także w zwykłym literale. Przy tekście nieznormalizowanym `'C:\' , 'sekret'` przepuszczało kolejny literał. | ✅ Dwa przebiegi: najpierw `\m[Ee]'…'` z ucieczkami, potem `'(?:[^']\|'')*'`. Test DB `test_query_stats_masking_on_unnormalized_text` wykonuje wyrażenie z workflow na próbkach (`'C:\'`, `E'…\'…'`, `$$…$$`, `$tag$…$tag$`, komentarze). |
+| N2  | drobne | Wycinanie komentarzy i dollar-quote jest zachłanne: od pierwszego `/*` do ostatniego `*/`.                                                                         | Przyjęte: błąd w bezpieczną stronę, bo maskowane jest więcej. Odczytu top zapytań to nie psuje.                                                                                                                                           |
+| N3  | drobne | `REVOKE … FROM …` bez `GRANTED BY` nie usuwa nadań od innego nadającego, a krok nie sprawdzał wyniku.                                                              | ✅ `REVOKE %I FROM %I GRANTED BY %I CASCADE` (nadający z `pg_auth_members.grantor`), a po pętli `RAISE EXCEPTION`, gdy zostało jakiekolwiek członkostwo poza `pg_read_all_stats`.                                                         |
+| N4  | drobne | `ALTER EXTENSION … UPDATE` po zmianie obrazu może przywrócić prawa PUBLIC. Asercje ról zatrzymają wtedy wdrożenie, aż ktoś ponownie uruchomi akcję.                | Przyjęte jako uwaga operacyjna. Skutek jest bezpieczny: wdrożenie stoi, nic nie wycieka. Naprawa to ponowne uruchomienie `top-zapytan` albo `reset-statystyk-zapytan`, które odbiera prawa PUBLIC.                                        |

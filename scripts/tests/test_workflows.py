@@ -583,7 +583,10 @@ def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
     assert "LIMIT 20;" in run
     assert "(select|insert|update|delete|with)" in run
     assert "'/\\*.*?\\*/|--[^\\n]*'" in run  # komentarze usunięte (D1)
-    assert r"[Ee]?''(?:[^''\\]|\\.|'''')*''', '''?'''" in run  # E'…' i '…' zamaskowane (D2)
+    assert r"'\m[Ee]''(?:[^''\\]|\\.|'''')*''', '''?'''" in run  # E'…' osobno (N1)
+    assert r"'''(?:[^'']|'''')*''', '''?'''" in run  # '…' bez ucieczek (D2, N1)
+    assert "GRANTED BY %I CASCADE" in run  # nadania od każdego nadającego (N3)
+    assert "zostało członkostwo poza pg_read_all_stats" in run
     for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
         assert forbidden not in run
 

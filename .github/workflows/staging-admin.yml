@@ -223,12 +223,19 @@ jobs:
           -- pg_read_all_stats, a sama nie jest nadana nikomu (np. kontu procesu).
           GRANT pg_read_all_stats TO goatcash_stats;
           DO $$ DECLARE m record; BEGIN
-            FOR m IN SELECT b.rolname AS grupa, u.rolname AS czlonek FROM pg_auth_members a
-                     JOIN pg_roles b ON b.oid = a.roleid JOIN pg_roles u ON u.oid = a.member
+            FOR m IN SELECT b.rolname AS grupa, u.rolname AS czlonek, g.rolname AS nadajacy
+                     FROM pg_auth_members a JOIN pg_roles b ON b.oid = a.roleid
+                     JOIN pg_roles u ON u.oid = a.member JOIN pg_roles g ON g.oid = a.grantor
                      WHERE (u.rolname = 'goatcash_stats' AND b.rolname <> 'pg_read_all_stats')
                         OR b.rolname = 'goatcash_stats' LOOP
-              EXECUTE format('REVOKE %I FROM %I CASCADE', m.grupa, m.czlonek);
+              EXECUTE format('REVOKE %I FROM %I GRANTED BY %I CASCADE', m.grupa, m.czlonek, m.nadajacy);
             END LOOP;
+            IF EXISTS (SELECT FROM pg_auth_members a JOIN pg_roles b ON b.oid = a.roleid
+                       JOIN pg_roles u ON u.oid = a.member
+                       WHERE (u.rolname = 'goatcash_stats' AND b.rolname <> 'pg_read_all_stats')
+                          OR b.rolname = 'goatcash_stats') THEN
+              RAISE EXCEPTION 'goatcash_stats: zostało członkostwo poza pg_read_all_stats';
+            END IF;
           END $$;
           SET ROLE goatcash_stats;
           \if :reset
@@ -239,17 +246,19 @@ jobs:
           SELECT 'od resetu ' || to_char(stats_reset AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS okno
           FROM goatcash_stats.pg_stat_statements_info;
           -- Tekst do publicznego logu: bez komentarzy (D1), literały w apostrofach, E'…'
-          -- i $tag$…$tag$ zamaskowane (D2; tekst bywa nieznormalizowany, gdy wpis wyparto).
+          -- i $tag$…$tag$ zamaskowane (D2; tekst bywa nieznormalizowany, gdy wpis wyparto);
+          -- E'…' osobno od '…', bo w zwykłym literale \ nie jest ucieczką (N1).
           SELECT row_number() OVER (ORDER BY s.total_exec_time DESC) AS nr,
                  s.calls AS wywolania,
                  round(s.total_exec_time::numeric, 1) AS ms_lacznie,
                  round(s.mean_exec_time::numeric, 2) AS ms_srednio,
                  s.rows AS wiersze,
                  coalesce(r.rolname, '?') AS rola,
-                 left(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+                 left(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
                         s.query, '/\*.*?\*/|--[^\n]*', ' ', 'g'),
                         '\$([A-Za-z_]*)\$.*?\$\1\$', '$$?$$', 'g'),
-                        '[Ee]?''(?:[^''\\]|\\.|'''')*''', '''?''', 'g'),
+                        '\m[Ee]''(?:[^''\\]|\\.|'''')*''', '''?''', 'g'),
+                        '''(?:[^'']|'''')*''', '''?''', 'g'),
                         '\s+', ' ', 'g'), 400) AS zapytanie
           FROM goatcash_stats.pg_stat_statements s LEFT JOIN pg_roles r ON r.oid = s.userid
           WHERE s.query ~* '^\s*(select|insert|update|delete|with)\M'
