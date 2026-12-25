@@ -3,15 +3,17 @@
 redis-py 8 domyślnie ponawia wywołanie do 10 razy z odstępami, więc przy awarii Valkey jedno
 wywołanie trwało 4–10 s mimo `socket_timeout` 0,25–0,5 s, a `GET /v1/assets` 3,9–10,3 s.
 Bez prawdziwego Valkey: zamknięty port (odmowa połączenia) i serwer, który przyjmuje
-połączenie i nic nie odpowiada (wiszące połączenie). Każde wywołanie: jedna próba, czas
-najwyżej limit gniazda z zapasem.
+połączenie i nic nie odpowiada (wiszące połączenie). Każde wywołanie: dokładnie jedno
+nawiązanie połączenia (licznik `Connection._connect`; ponowienie redis-py łączy się od nowa)
+i błąd połączenia albo limitu czasu. Bez limitu czasu ściany: od #482 testy biegną równolegle
+(`-n auto`) i rywalizacja o CPU przesuwała czas (1,58 s przy limicie 1,5 s, CI #529,
+25.12.2026; uwaga rozmowy 01: sprawdzać zachowanie, nie zegar).
 """
 
 from __future__ import annotations
 
 import socket
 import threading
-import time
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -19,10 +21,9 @@ import pytest
 import redis
 from api_data import reader
 from fastapi.testclient import TestClient
+from redis.connection import Connection
 
 from goatcash.http_api.app import NO_RETRY, create_app, ratelimit_from_env, valkey_from_env
-
-LIMIT_S = 1.5  # najdłuższy limit gniazda to 0,5 s; z ponowieniami było 4–10 s
 
 
 def _closed_port() -> int:
@@ -61,11 +62,23 @@ def silent_server() -> Iterator[int]:
     srv.close()
 
 
-def _timed(call: Callable[[], Any]) -> float:
-    start = time.monotonic()
+@pytest.fixture
+def connects(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Licznik nawiązań połączenia przez redis-py (każde ponowienie to nowe `_connect`)."""
+    count = [0]
+    original: Callable[[Any], Any] = Connection._connect  # pyright: ignore[reportPrivateUsage]
+
+    def counted(self: Any) -> Any:
+        count[0] += 1
+        return original(self)
+
+    monkeypatch.setattr(Connection, "_connect", counted)
+    return count
+
+
+def _fails(call: Callable[[], Any]) -> None:
     with pytest.raises((redis.ConnectionError, redis.TimeoutError)):
         call()
-    return time.monotonic() - start
 
 
 Factory = Callable[[], Any]
@@ -76,21 +89,28 @@ CLIENTS: list[tuple[str, Factory]] = [
 
 
 @pytest.mark.parametrize(("name", "factory"), CLIENTS)
-def test_refused_connection_fails_fast(
-    name: str, factory: Factory, monkeypatch: pytest.MonkeyPatch
+def test_refused_connection_fails_after_one_attempt(
+    name: str, factory: Factory, connects: list[int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("GOATCASH_VALKEY_URL", f"redis://127.0.0.1:{_closed_port()}/0")
     client = factory()
-    assert _timed(lambda: client.get("klucz")) < LIMIT_S, name
+    _fails(lambda: client.get("klucz"))
+    assert connects[0] == 1, name  # z ponowieniami redis-py: do 11 prób
 
 
 @pytest.mark.parametrize(("name", "factory"), CLIENTS)
 def test_hanging_connection_fails_after_one_timeout(
-    name: str, factory: Factory, silent_server: int, monkeypatch: pytest.MonkeyPatch
+    name: str,
+    factory: Factory,
+    silent_server: int,
+    connects: list[int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("GOATCASH_VALKEY_URL", f"redis://127.0.0.1:{silent_server}/0")
     client = factory()
-    assert _timed(lambda: client.get("klucz")) < LIMIT_S, name
+    with pytest.raises(redis.TimeoutError):  # jeden limit gniazda, nie odmowa
+        client.get("klucz")
+    assert connects[0] == 1, name  # po limicie bez rozłączenia i ponownej próby
 
 
 def test_request_path_clients_have_no_retries(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -105,14 +125,12 @@ def test_request_path_clients_have_no_retries(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_assets_answer_fast_when_valkey_hangs(
-    silent_server: int, monkeypatch: pytest.MonkeyPatch
+    silent_server: int, connects: list[int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Fail-open cache: wiszący Valkey nie spowalnia odpowiedzi z bazy (dwa wywołania cache
-    na zapytanie: odczyt i zapis, każde najwyżej jeden limit 0,25 s)."""
+    """Fail-open cache: wiszący Valkey nie blokuje odpowiedzi z bazy (dwa wywołania cache na
+    zapytanie: odczyt i zapis, każde najwyżej jedno nawiązanie i jeden limit 0,25 s)."""
     monkeypatch.setenv("GOATCASH_VALKEY_URL", f"redis://127.0.0.1:{silent_server}/0")
     client = TestClient(create_app(reader()))
-    start = time.monotonic()
     r = client.get("/v1/assets")
-    elapsed = time.monotonic() - start
     assert r.status_code == 200
-    assert elapsed < 2.0
+    assert connects[0] <= 2  # z ponowieniami redis-py: do 11 nawiązań na wywołanie
