@@ -64,7 +64,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   potok w krachach, cele częściowe i przesuwany stop razem
   z etykietą w laboratorium.
 - **Wdrożenie mózgu:** `compose_staging_test.sh` przeszedł 25.12.2026 w całości na lokalnym Dockerze
-  (start, powrót, aktualizacja, odtworzenie z kopii). Serwer (arm64) i prawdziwa giełda: jeszcze nie.
+  (start, powrót, aktualizacja, odtworzenie z kopii), drugi raz z blokadą startu bez zaliczonego
+  pomiaru. Serwer (arm64) i prawdziwa giełda: jeszcze nie.
 - **BA5 (krytyk):** pierwszy przebieg na prawdziwej historii 25.12.2026: 12 prób, żadna zmiana reguły
   nie przeszła (`docs/mozg-ai/brain-critic-2026-12-25.md`). Powrót do średniej i ściśnięcie nie mają już
   prób na tej historii. Przed następnym przebiegiem zmierzyć pokrycie cech na prawdziwych danych.
