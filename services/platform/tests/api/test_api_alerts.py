@@ -41,6 +41,7 @@ from goatcash.alerts.api import (
     vapid_public_key,
 )
 from goatcash.http_api import alerts, auth
+from goatcash.http_api.alerts_schemas import BIGINT_MAX
 from goatcash.users.api import Identity
 
 KEYS = ad.Keys("k1")
@@ -772,8 +773,8 @@ def test_huge_ids_are_422_not_500(client: ad.Api) -> None:
 def test_id_bound_is_exact_as_float(client: ad.Api, big: int) -> None:
     """Granica identyfikatorów ma dokładną reprezentację w float (Schemathesis ST202 dla
     2**63 przy granicy 2**63 - 1): 2**53 - 1 przechodzi, każda większa liczba to 422."""
-    assert float(alerts.BIGINT_MAX) == alerts.BIGINT_MAX
-    ok = client.post("/v1/alerts/inbox/read", json={"ids": [alerts.BIGINT_MAX]}, headers=A)
+    assert float(BIGINT_MAX) == BIGINT_MAX
+    ok = client.post("/v1/alerts/inbox/read", json={"ids": [BIGINT_MAX]}, headers=A)
     assert ok.status_code == 200
     r = client.post("/v1/alerts/inbox/read", json={"ids": [big]}, headers=A)
     assert r.status_code == 422
