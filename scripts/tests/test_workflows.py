@@ -108,20 +108,32 @@ def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     assert wait_min + 10 <= timeout, (wait_min, timeout)
 
 
-def test_deploy_waits_out_g20a_window_before_restart() -> None:
-    """Tydzień pomiaru G20a (koordynacja.md, 22.12.2026): restart kontenerów poza minutami
-    :55–:09 do 24.12.2026 16:00 UTC; krok tuż przed wdrożeniem, bez wyciszania błędów."""
+def test_deploy_has_no_g20a_window_after_measurement_week() -> None:
+    """Tydzień pomiaru G20a skończył się 24.12.2026 16:00 UTC (dowód G20a, #516); krok okna
+    restartu :10–:54 był od tej chwili pusty i został usunięty (koordynacja.md, „CI
+    i wdrożenie”). Następne okna bez wdrożeń: zamrożenie scaleń i strażnik rozmowy 01."""
     steps = cast(
         list[dict[str, object]], job_by_name(load_wf("deploy-staging.yml"), "deploy")["steps"]
     )
     names = [str(s.get("name", "")) for s in steps]
-    i = next(i for i, n in enumerate(names) if n.startswith("okno tygodnia pomiaru G20a"))
-    assert names[i + 1] == "wdrożenie (migracje, test dymny, automatyczny rollback)"
-    run = str(steps[i]["run"])
-    assert "date -u -d '2026-12-24T16:00:00Z' +%s" in run
-    assert '[ "$m" -ge 10 ] && [ "$m" -lt 55 ]' in run
-    assert "continue-on-error" not in steps[i]
-    assert "||" not in run
+    assert not any("G20a" in n for n in names), names
+    assert "wdrożenie (migracje, test dymny, automatyczny rollback)" in names
+
+
+def test_gate_next_runs_only_on_ubuntu_on_main_push() -> None:
+    """Bramki w toku na `main` tylko na ubuntu (25.12.2026, koordynacja.md, „CI i wdrożenie”):
+    11 jobów `gate-next` na macOS zajmowało 5 runnerów konta przed wymaganą grupą „panel”
+    `gate-macos` i wdrożenie poddawało się po 120 min. Dowód bramki i tak bierze job ubuntu
+    (gate_pass, verify_ci); w PR z etykietą `macos` lista systemów zostaje z `zmiany`."""
+    job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["gate-next"]
+    matrix = cast(dict[str, object], cast(dict[str, object], job["strategy"])["matrix"])
+    os_expr = str(matrix["os"])
+    assert "github.event_name == 'push'" in os_expr, os_expr
+    assert """fromJSON('["ubuntu-latest"]')""" in os_expr, os_expr
+    assert "fromJSON(needs.zmiany.outputs.systemy)" in os_expr, os_expr
+    # Wymagane bramki na macOS (`gate-macos`) bez zmian: na `main` biegną zawsze.
+    macos = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["gate-macos"]
+    assert macos["if"] == "contains(needs.zmiany.outputs.systemy, 'macos-15')"
 
 
 def test_ci_signs_images_by_digest_on_main_only() -> None:
