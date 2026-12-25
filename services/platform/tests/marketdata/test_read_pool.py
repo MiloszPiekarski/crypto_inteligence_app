@@ -236,3 +236,38 @@ def test_pool_fits_api_role_connection_budget() -> None:
     assert readers >= 2  # sanity: wzorzec dalej pasuje do kodu
     others = readers - 1  # bez samego czytnika rynku
     assert POOL_SIZE + others + 2 <= API_ROLE_CONNECTION_LIMIT
+
+
+def test_slow_connect_is_bounded_by_call_limit_and_late_connection_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """libpq liczy `connect_timeout` per adres hosta (CI #529: 10 s przy `localhost`): całe
+    nawiązanie mieści się w `CALL_LIMIT_S`, a połączenie nawiązane po terminie jest zamykane."""
+    monkeypatch.setattr(read, "CALL_LIMIT_S", 0.4)
+    monkeypatch.setattr(read, "MIN_CONNECT_S", 0)
+    made = threading.Event()
+    late: list[FakeConn] = []
+
+    def slow(timeout_s: int) -> psycopg.Connection[Any]:
+        time.sleep(1.0)
+        conn = FakeConn(_ok)
+        late.append(conn)
+        made.set()
+        return cast(psycopg.Connection[Any], conn)
+
+    reader = PostgresReader(slow, "USDT")
+    start = time.monotonic()
+    with pytest.raises(psycopg.OperationalError, match="przekroczyło limit"):
+        _one(reader)
+    assert time.monotonic() - start < 0.8
+    assert made.wait(3)
+    time.sleep(0.05)
+    assert late[0].closed
+
+
+def test_connect_error_is_propagated() -> None:
+    def fail(timeout_s: int) -> psycopg.Connection[Any]:
+        raise psycopg.OperationalError("odmowa połączenia")
+
+    with pytest.raises(psycopg.OperationalError, match="odmowa"):
+        _one(PostgresReader(fail, "USDT"))

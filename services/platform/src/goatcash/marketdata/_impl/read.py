@@ -440,6 +440,42 @@ class PostgresReader:
                 return
         conn.close()
 
+    def _connect_within(self, call_end: float) -> psycopg.Connection[Any]:
+        """Nowe połączenie najpóźniej do `call_end` (limit #464 obejmuje też nawiązanie).
+
+        `connect_timeout` libpq liczy się osobno dla każdego adresu hosta (np. `localhost`:
+        IPv4 i IPv6), więc przy zamrożonym serwerze nawiązanie trwało jego wielokrotność
+        (CI #529: 10 s zamiast 5 s). Nawiązanie idzie w osobnym wątku, a wywołanie czeka
+        najwyżej do `call_end`; połączenie nawiązane po terminie wątek sam zamyka."""
+        left = call_end - time.monotonic()
+        result: list[psycopg.Connection[Any]] = []
+        error: list[BaseException] = []
+        mu = threading.Lock()
+        abandoned = False
+
+        def run() -> None:
+            try:
+                conn = self._connect(max(MIN_CONNECT_S, math.floor(left)))
+            except BaseException as exc:  # przekazany do wywołującego
+                error.append(exc)
+                return
+            with mu:
+                if not abandoned:
+                    result.append(conn)
+                    return
+            conn.close()
+
+        worker = threading.Thread(target=run, name="marketdata-connect", daemon=True)
+        worker.start()
+        worker.join(max(0.0, call_end - time.monotonic()))
+        with mu:
+            if result:
+                return result[0]
+            if not error:
+                abandoned = True
+                raise psycopg.OperationalError("nawiązanie połączenia z bazą przekroczyło limit")
+        raise error[0]
+
     def _rows(
         self, sql: LiteralString, params: dict[str, object], deadline: float | None = None
     ) -> list[tuple[Any, ...]]:
@@ -459,7 +495,7 @@ class PostgresReader:
                 left_s = math.floor(call_end - time.monotonic())
                 if left_s < MIN_CONNECT_S:
                     raise psycopg.OperationalError("za mało czasu na nowe połączenie z bazą")
-                conn = self._connect(left_s)
+                conn = self._connect_within(call_end)
             shorter = timeout_ms < STATEMENT_TIMEOUT_MS
             watchdog = SocketWatchdog(
                 conn,
