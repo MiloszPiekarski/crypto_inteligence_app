@@ -338,6 +338,22 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
     progi, a zmianę samych wzorów łapie test ze stałą serią cen (`test_golden_readings_need_a_new_version`);
   - zmiana progów po pomiarze wymaga nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
+  - **zmiana warunku rocznego po drugim pomiarze (25.12.2026):**
+    - **wynik przed zmianą:** detektor **nie zaliczył** jednego z 12 warunków: odczyt był przez 69,0% godzin
+      2020 r. i 68,2% godzin 2021 r. przy progu 70% (przebieg 51691972234,
+      `docs/mozg-ai/regime-2026-12-24.md`);
+    - **powód:** OKX nie ma fundingu sprzed 31.08.2021, a bez fundingu wzrost celowo nie ma nazwy. W 2020 r.
+      nie mógł jej dostać ani razu. Na żywo funding jest zawsze, więc warunek mierzył brak historii,
+      a nie detektor. Powinienem był to zauważyć przed pomiarem;
+    - **zmiana:** rok liczy się od pierwszej godziny z fundingiem. Próg 70%, reguły detektora, jego wersja
+      i pozostałe 11 warunków zostają, także na latach 2020–2021 (w tym krach z marca 2020).
+      Późniejsza przerwa w fundingu nadal obniża wynik;
+    - **sprawdzenie powodu:** raport podaje, ile godzin nie ma nazwy tylko z braku fundingu
+      (`no_name_without_funding`). Jeśli bez nich 2020 albo 2021 r. nadal nie miałby 70%, to powód jest
+      inny, zmiana upada i detektor zostaje wyłączony;
+    - **uczciwie:** zmiana powstała po obejrzeniu wyniku, a lata 2022–2026 już znamy (81–88%). Nowe jest
+      tylko sprawdzenie powodu i cztery ostatnie miesiące 2021 r. Dlatego to ostatnia zmiana warunków
+      na tej historii. Decyzja asystenta, zgoda ogólna właściciela 16.12.2026;
   - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 

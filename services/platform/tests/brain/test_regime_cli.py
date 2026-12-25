@@ -208,6 +208,31 @@ def test_the_day_after_a_crash_is_not_a_missing_reading() -> None:
     assert got["years"]["1970"]["brak"] == 29 / 120
 
 
+def test_year_is_judged_only_since_funding_exists() -> None:
+    """Rok liczy się od pierwszego fundingu; późniejsza przerwa w fundingu obniża wynik, a raport
+    mówi, ile godzin nie ma nazwy tylko z braku stawki."""
+    history = fake_history(100)
+    week = float(np.exp(-3.0) * 1.5 / 7**0.5)  # tydzień rośnie półtora raza mocniej niż zwykle
+    history.obs.values[:, 0] = week
+    history.obs.values[: 60 * 24, 2] = np.nan
+    history.obs.values[80 * 24 : 85 * 24, 2] = np.nan
+    readings = cli.read_all(history)
+    first = readings[0][0]
+    assert first == 21 * 24 - 1
+    year = cli.yearly(history, readings)["1970"]
+    assert year["hours"] == 100 * 24 - first
+    assert year["funding_hours"] == 40 * 24
+    assert year["funding_coverage"] == 35 / 40
+    assert year["no_name_without_funding"] == (60 * 24 - first + 5 * 24) / year["hours"]
+    assert year["brak"] == year["no_name_without_funding"]
+    # godzina bez nazwy z innego powodu nie idzie na konto fundingu
+    history.obs.values[30 * 24, 0] = PANIC_TREND
+    again = cli.yearly(history, cli.read_all(history))["1970"]
+    assert again["no_name_without_funding"] < year["no_name_without_funding"]
+    history.obs.values[:, 2] = np.nan
+    assert cli.yearly(history, readings)["1970"]["funding_hours"] == 0
+
+
 def test_btc_judges_the_names() -> None:
     n = 24 * 20
     btc = np.zeros(n)
@@ -260,7 +285,10 @@ GOOD: dict[str, Any] = {
     "names": {"calm_up": 0.05, "down": 0.05, "hot_up": 0.01, "panic": 0.09, "range": 0.8},
     "btc": BTC,
     "next_day": DAY_AFTER,
-    "years": {"2024": {"hours": 2160, "brak": 0.3}, "2025": {"hours": 2159, "brak": 0.9}},
+    "years": {
+        "2024": {"funding_hours": 2160, "funding_coverage": 0.7},
+        "2025": {"funding_hours": 2159, "funding_coverage": 0.1},
+    },
 }
 
 
@@ -268,7 +296,7 @@ GOOD: dict[str, Any] = {
     ("change", "text"),
     [
         ({"coverage": 0.799}, "80% godzin"),
-        ({"years": {"2024": {"hours": 2160, "brak": 0.301}}}, "każdego roku"),
+        ({"years": {"2024": {"funding_hours": 2160, "funding_coverage": 0.699}}}, "każdego roku"),
         ({"years": NONE}, "każdego roku"),
         ({"sure_share": 0.499}, "50% odczytów"),
         ({"changes_per_day": 2.01}, "2 zmiany nazwy"),
@@ -310,10 +338,11 @@ def test_command_writes_the_report(
     assert main(args) == 0
     assert ends == [FROZEN_FROM_MS]
     report = json.loads(out.read_text(encoding="utf-8"))
+    whole = {"range": 1.0, "funding_coverage": 1.0, "no_name_without_funding": 0.0}
     assert report["names"] == {"range": 1.0}
     assert report["years"] == {
-        "1970": {"hours": 8760 - 503, "range": 1.0},
-        "1971": {"hours": 840, "range": 1.0},
+        "1970": {**whole, "hours": 8760 - 503, "funding_hours": 8760 - 503},
+        "1971": {**whole, "hours": 840, "funding_hours": 840},
     }
     assert len(report["problems"]) == 7
     assert "żadna nazwa ponad 80% odczytów" in capsys.readouterr().out

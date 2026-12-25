@@ -47,7 +47,9 @@ NEXT_HOURS = 24
 BTC = "BTC-USDT"
 # Warunki podłączenia (ADR-0014, BA-19), ustalone przed pomiarem.
 MIN_COVERAGE = 0.80  # bez doby po krachu, w której nazwy nie ma celowo
-MIN_YEAR = 0.70  # odczyt w każdym roku, w którym jest co najmniej YEAR_HOURS godzin
+# Odczyt w każdym roku, w którym jest co najmniej YEAR_HOURS godzin, odkąd istnieje funding. OKX nie
+# ma go sprzed 31.08.2021, a bez niego wzrost celowo nie ma nazwy (BA-19, wpis po drugim pomiarze).
+MIN_YEAR = 0.70
 YEAR_HOURS = 90 * 24
 MIN_SURE = 0.50
 MAX_CHANGES = 2.0  # zmian nazwy na dobę
@@ -128,11 +130,22 @@ def read_all(history: History) -> Readings:
     enough = np.flatnonzero(np.cumsum(history.obs.mask) >= MIN_USUAL_HOURS)
     out: Readings = []
     for t in range(int(enough[0]) if enough.size else len(history.obs.mask), len(history.obs.mask)):
-        seen = history.until(t + 1)
-        first = max(0, t + 1 - WINDOW_HOURS)
-        window = Observations(seen.values[first:], seen.mask[first:], seen.end_ms)
-        out.append((t, current_regime(window)))
+        out.append((t, current_regime(_window(history, t))))
     return out
+
+
+def _window(history: History, t: int) -> Observations:
+    seen = history.until(t + 1)
+    first = max(0, t + 1 - WINDOW_HOURS)
+    return Observations(seen.values[first:], seen.mask[first:], seen.end_ms)
+
+
+def _named_with_funding(history: History, t: int) -> bool:
+    """Czy godzina miałaby nazwę, gdyby funding był znany (stawka zero)?"""
+    window = _window(history, t)
+    values = window.values.copy()
+    values[:, 2] = np.where(np.isfinite(values[:, 2]), values[:, 2], 0.0)
+    return current_regime(Observations(values, window.mask, window.end_ms)) is not None
 
 
 def _btc_move(history: History, t: int, hours: int) -> float:
@@ -201,13 +214,14 @@ def problems(report: dict[str, Any]) -> list[str]:
     hours = max(sum(crash.values()), 1)
     long = sum(crash.get(n, 0) for n in ("calm_up", "hot_up", "range"))
     nervous = {n: d["median_volatility"] for n, d in report["next_day"].items()}
-    years = [y for y in report["years"].values() if y["hours"] >= YEAR_HOURS]
+    years = [y for y in report["years"].values() if y["funding_hours"] >= YEAR_HOURS]
     rules = {
         f"odczyt przez co najmniej {MIN_COVERAGE:.0%} godzin poza dobą po krachu": (
             report["coverage"] >= MIN_COVERAGE
         ),
-        f"odczyt przez co najmniej {MIN_YEAR:.0%} godzin każdego roku": bool(years)
-        and all(1 - y.get("brak", 0.0) >= MIN_YEAR for y in years),
+        f"odczyt przez co najmniej {MIN_YEAR:.0%} godzin każdego roku, odkąd jest funding": (
+            bool(years) and all(y["funding_coverage"] >= MIN_YEAR for y in years)
+        ),
         f"pewny przez co najmniej {MIN_SURE:.0%} odczytów": report["sure_share"] >= MIN_SURE,
         f"najwyżej {MAX_CHANGES:g} zmiany nazwy na dobę": report["changes_per_day"] <= MAX_CHANGES,
         "każda nazwa się zdarza": all(
@@ -227,13 +241,29 @@ def problems(report: dict[str, Any]) -> list[str]:
 
 
 def yearly(history: History, readings: Readings) -> dict[str, dict[str, float]]:
-    """Udział nazw w każdym roku."""
+    """Udział nazw w każdym roku, a osobno odczyt, odkąd istnieje funding. Późniejsza przerwa
+    w fundingu nadal obniża wynik. `no_name_without_funding` = godziny bez nazwy tylko z braku
+    fundingu."""
+    known = np.flatnonzero(history.obs.mask & np.isfinite(history.obs.values[:, 2]))
+    since = int(known[0]) if known.size else len(history.obs.mask)
     years: defaultdict[str, Counter[str]] = defaultdict(Counter)
+    extra: defaultdict[str, Counter[str]] = defaultdict(Counter)
     for t, r in readings:
-        year = datetime.fromtimestamp((history.start_ms + t * HOUR_MS) / 1000, tz=UTC).year
-        years[str(year)]["brak" if r is None else r.name] += 1
+        moment = datetime.fromtimestamp((history.start_ms + t * HOUR_MS) / 1000, tz=UTC)
+        year = str(moment.year)
+        years[year]["brak" if r is None else r.name] += 1
+        extra[year]["hours"] += t >= since
+        extra[year]["named"] += t >= since and r is not None
+        if r is None and not math.isfinite(history.obs.values[t, 2]):
+            extra[year]["without"] += _named_with_funding(history, t)
     return {
-        y: {"hours": c.total()} | {n: k / c.total() for n, k in sorted(c.items())}
+        y: {
+            "hours": c.total(),
+            "funding_hours": extra[y]["hours"],
+            "funding_coverage": extra[y]["named"] / max(extra[y]["hours"], 1),
+            "no_name_without_funding": extra[y]["without"] / c.total(),
+        }
+        | {n: k / c.total() for n, k in sorted(c.items())}
         for y, c in sorted(years.items())
     }
 
