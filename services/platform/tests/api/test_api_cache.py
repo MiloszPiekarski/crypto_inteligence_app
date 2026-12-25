@@ -460,7 +460,15 @@ cached_schema = (
     .exclude(tag="account")
     .exclude(tag="admin")
     .exclude(tag="alerts")
-    .exclude(operation_id=["askMarket", "draftStrategy", "getOnchainToken"])
+    .exclude(
+        operation_id=[
+            "askMarket",
+            "draftStrategy",
+            "getOnchainToken",
+            "submitBacktestJob",
+            "getBacktestJob",
+        ]
+    )
 )
 
 

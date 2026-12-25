@@ -127,10 +127,13 @@ event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, b�
 agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie; od G7: OU, poziomy, punkty odniesienia, DQ) (G7p, G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py services/platform/tests/agents/test_agent_properties_e7.py
 
-.PHONY: agents-kalman-ou-test agents-performance-test
+.PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
 
 agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
+
+agents-derivatives-test: ## Agent Derivatives (funding, OI, przegrzanie) i raport ciągłości 14 dni (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_derivatives.py services/platform/tests/agents/test_agent_continuity.py
 
 agents-performance-test: ## Agenci: wszyscy dla 150 par (2 lata historii) ≤ 60 s od features.ready (G7)
 	GOATCASH_PERF_TEST=1 uv run pytest --no-cov -s services/platform/tests/agents/test_agent_performance.py

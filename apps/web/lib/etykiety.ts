@@ -54,6 +54,13 @@ export const AGENCI: Record<string, OpisAgenta> = {
     poLudzku:
       "Szuka cen, przy których rynek wcześniej zawracał, i sprawdza, jak reagował przy nich.",
   },
+  derivatives: {
+    etykieta: "Derywaty",
+    krotko: "funding, zmiana open interest i przegrzanie rynku",
+    odniesienie: false,
+    poLudzku:
+      "Sprawdza, ile płacą gracze z dźwignią i czy rynek nie jest przegrzany; ocenia, co działo się po podobnym fundingu.",
+  },
   baseline_50: {
     etykieta: "Punkt odniesienia: stałe 50%",
     krotko: "zawsze 50%",

@@ -259,3 +259,6 @@ M15–M24 (karta E20), w `testy.md` 3c i tutaj (punkty 6, 7, 9 i zasada pewnośc
   według zapisu `recorded_at` przez `gate_pass.py`) mają dowód. `E20b` i `E20c` wróciły do
   pełnych [G20a] i [G20b] w obu mapach; recenzja `docs/recenzje/G20a-zamkniecie-mapy.md`.
   `E21a` zostaje przy wpisie przejściowym z ADR-0014.
+- **24.12.2026, [ADR-0014](0014-biurko-ai.md), D3 (zgoda właściciela: „rob tak zeby porzadnie
+  bylo”):** zespół agentów i ekran biurka (`E21b`) powstają bez czekania na G21a (wpis przejściowy
+  [G19a]), na atrapie modelu językowego i bez kosztów. Zaliczenie G21b nadal po G21a.

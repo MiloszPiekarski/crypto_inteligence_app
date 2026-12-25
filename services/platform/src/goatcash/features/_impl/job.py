@@ -8,6 +8,10 @@
   przelicza też pozostałe pary z tym kwotowaniem (korelacja z BTC zależy od BTC).
 - `recompute`: pełne przeliczenie historii (zadanie wsadowe), bez zdarzeń: konsumenci
   reagują na nowe dane, a historię czytają z bazy.
+- z `exo` (źródło danych spoza świec) zadanie liczy i zapisuje obok `fs-1p` także zbiór
+  `fs-1` (E5-1), na żywo, w tej samej transakcji i bez zdarzeń: `features.ready` v2 i agenci
+  zostają przy `fs-1p`, a `fs-1` czytają z bazy porównanie na żywo i z powtórki (E5-4)
+  i eksport. Pełna historia `fs-1` tylko wprost (`recompute` z `set_id`).
 
 Worker na staging uruchamiamy dopiero w E7 (decyzja właściciela 27.11.2026, karta E5).
 """
@@ -27,6 +31,7 @@ from goatcash.features._impl.definitions import (
     feature_set_definition,
     feature_set_version,
 )
+from goatcash.features._impl.exogenous import FS1_NAME, ExoSource, fs1_definition, fs1_version
 from goatcash.features._impl.service import BTC, features_at, recompute_history
 from goatcash.features._impl.store import LONG_SCHEMA, FeatureStore
 from goatcash.features._impl.types import HOUR_MS, FeatureVector, Pair
@@ -69,7 +74,7 @@ def vector_frame(fv: FeatureVector) -> pl.DataFrame:
                 fv.values[n],
                 fv.statuses[n],
             )
-            for n in FEATURE_NAMES
+            for n in fv.values
         ],
         schema=LONG_SCHEMA,
         orient="row",
@@ -109,7 +114,8 @@ def features_ready(
 
 
 class FeatureJob:
-    """Liczenie i zapis cech `fs-1p` (na żywo po `candle.closed` i wsadowo)."""
+    """Liczenie i zapis cech `fs-1p` (na żywo po `candle.closed` i wsadowo); z `exo` także
+    `fs-1` (bez zdarzeń)."""
 
     def __init__(
         self,
@@ -118,13 +124,17 @@ class FeatureJob:
         *,
         code_version: str,
         now_ms: Callable[[], int] | None = None,
+        exo: ExoSource | None = None,
     ) -> None:
         self.store = store
         self.source = source
         self.code_version = code_version
         self.version = feature_set_version()
+        self.exo = exo
+        self.fs1_version = fs1_version() if exo is not None else None
         self._now_ms = now_ms or (lambda: round(datetime.now(tz=UTC).timestamp() * 1000))
         self._set_id: int | None = None
+        self._fs1_id: int | None = None
 
     @property
     def feature_set_id(self) -> int:
@@ -133,6 +143,23 @@ class FeatureJob:
                 FEATURE_SET_NAME, self.version, feature_set_definition(), self.code_version
             )
         return self._set_id
+
+    @property
+    def fs1_set_id(self) -> int | None:
+        """Identyfikator zbioru `fs-1` (`None` bez `exo`)."""
+        if self.exo is None or self.fs1_version is None:
+            return None
+        if self._fs1_id is None:
+            self._fs1_id = self.store.ensure_feature_set(
+                FS1_NAME, self.fs1_version, fs1_definition(), self.code_version
+            )
+        return self._fs1_id
+
+    @property
+    def set_ids(self) -> list[int]:
+        """Zbiory liczone przez zadanie: `fs-1p`, a z `exo` także `fs-1`."""
+        fs1 = self.fs1_set_id
+        return [self.feature_set_id] if fs1 is None else [self.feature_set_id, fs1]
 
     def _pairs_for(self, pair: Pair) -> list[Pair]:
         if pair.base != BTC:
@@ -144,6 +171,7 @@ class FeatureJob:
     ) -> list[OutboxEvent]:
         """Cechy par w chwili `as_of`: zapis i zdarzenia dla zmienionych (jedna transakcja)."""
         set_id = self.feature_set_id
+        fs1_id = self.fs1_set_id
         view = MarketView(self.source, as_of_ms)
         events: list[OutboxEvent] = []
         with self.store.transaction():
@@ -152,6 +180,10 @@ class FeatureJob:
                 ids = self.store.asset_ids(pair)
                 if fv.data_cutoff_ms is None or ids is None:
                     continue  # brak jakichkolwiek danych pary: nie ma czego zapisać
+                if fs1_id is not None:
+                    self.store.upsert_values(
+                        fs1_id, vector_frame(features_at(view, pair, self.exo))
+                    )
                 if self.store.upsert_values(set_id, vector_frame(fv)):
                     events.append(
                         features_ready(
@@ -180,13 +212,23 @@ class FeatureJob:
             self._pairs_for(Pair(base, quote)), as_of, UUID(str(event["event_id"]))
         )
 
-    def recompute(self, until_ms: int, pairs: Sequence[Pair] | None = None) -> int:
-        """Pełne przeliczenie historii do `until_ms` i zapis (bez zdarzeń); liczba zmian."""
-        set_id = self.feature_set_id
+    def recompute(
+        self, until_ms: int, pairs: Sequence[Pair] | None = None, set_id: int | None = None
+    ) -> int:
+        """Pełne przeliczenie historii do `until_ms` i zapis (bez zdarzeń); liczba zmian.
+
+        `set_id`: zbiór z `set_ids`, domyślnie `fs-1p`. Pełna historia `fs-1` tylko wprost
+        (`set_id=fs1_set_id`): przy historii od 2019 r. to ok. 1,9 mln wierszy na parę, więc
+        worker nie liczy jej przy starcie, tylko `fs-1` na żywo.
+        """
+        sid = self.feature_set_id if set_id is None else set_id
+        if sid not in self.set_ids:
+            raise ValueError(f"zbiór {set_id} spoza zadania (zbiory: {self.set_ids})")
+        exo = self.exo if sid == self.fs1_set_id else None
         chosen = list(pairs) if pairs is not None else list(self.source.pairs())
         changed = 0
         for pair in chosen:
-            frame = recompute_history(self.source, until_ms=until_ms, pairs=[pair])
+            frame = recompute_history(self.source, until_ms=until_ms, pairs=[pair], exo=exo)
             with self.store.transaction():
-                changed += len(self.store.upsert_values(set_id, frame))
+                changed += len(self.store.upsert_values(sid, frame))
         return changed
