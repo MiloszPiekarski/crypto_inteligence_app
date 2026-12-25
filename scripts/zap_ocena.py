@@ -5,8 +5,8 @@ E15-pr3, R5) i nie ma alertu wysokiego poza listą fałszywych alarmów
 `tests/zap/falszywe-alarmy.json`.
 
 Alert wysoki pomijamy tylko wtedy, gdy KAŻDE jego wystąpienie pasuje do wpisu z listy:
-ta sama reguła (`pluginid`), metoda i dokładny adres (`uri`); `param` we wpisie (jeśli
-podany) musi się zgadzać dokładnie. Wpis musi mieć uzasadnienie, odwołanie do dowodu
+ta sama reguła (`pluginid`), metoda, dokładny adres (`uri`) i parametr (`param`), a raport
+zawiera wszystkie wystąpienia alertu (`count`). Wpis musi mieć uzasadnienie, odwołanie do dowodu
 (plik w repo) i datę ważności nie dalszą niż `MAX_VALID_DAYS` od dziś; wpis przeterminowany
 albo niepełny to błąd całej oceny, nie ciche pominięcie. Wystąpienia alertów wysokich
 i średnich wypisujemy (reguła, metoda, adres, parametr, atak, dowód), żeby ocenić je
@@ -28,7 +28,9 @@ from pathlib import Path
 from typing import Any, cast
 
 MAX_VALID_DAYS = 120
-_FIELDS = ("pluginid", "method", "uri", "uzasadnienie", "dowod", "wazny_do")
+_FIELDS = ("pluginid", "method", "uri", "param", "uzasadnienie", "dowod", "wazny_do")
+_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _SHOWN = 300  # znaków ataku i dowodu w wydruku
 
 
@@ -41,7 +43,7 @@ class FalsePositive:
     pluginid: str
     method: str
     uri: str
-    param: str | None
+    param: str
     reason: str
     proof: str
     valid_to: date
@@ -51,8 +53,22 @@ class FalsePositive:
             pluginid == self.pluginid
             and str(inst.get("method", "")).upper() == self.method
             and inst.get("uri") == self.uri
-            and (self.param is None or inst.get("param") == self.param)
+            and inst.get("param") == self.param
         )
+
+
+def _check_proof(where: str, value: str, root: Path) -> None:
+    """Dowód to test w repo (recenzja R4): bez ścieżek absolutnych, `..` i plików spoza repo."""
+    proof = value.split("#", 1)[0]
+    target = (root / proof).resolve()
+    if (
+        Path(proof).is_absolute()
+        or ".." in Path(proof).parts
+        or not target.is_relative_to(root.resolve())
+        or target.suffix != ".py"
+        or not target.is_file()
+    ):
+        raise InvalidError(f"{where}: dowód {proof} nie jest plikiem testu .py w repo")
 
 
 def load_fps(path: Path, root: Path, today: date) -> list[FalsePositive]:
@@ -67,10 +83,18 @@ def load_fps(path: Path, root: Path, today: date) -> list[FalsePositive]:
         if not isinstance(item, dict):
             raise InvalidError(f"{path}[{i}]: wpis nie jest obiektem")
         entry = cast(dict[str, object], item)
-        missing = [f for f in _FIELDS if not str(entry.get(f, "")).strip()]
+        # każde pole to niepusty tekst; `param` obowiązkowy (recenzja E15-pr4, R2 i R5):
+        # wpis bez parametru obejmowałby każde wystąpienie reguły na tym adresie
+        missing = [
+            f for f in _FIELDS if not isinstance(entry.get(f), str) or not str(entry[f]).strip()
+        ]
         if missing:
-            raise InvalidError(f"{path}[{i}]: brak pól {missing}")
-        extra = set(entry) - {*_FIELDS, "param"}
+            raise InvalidError(f"{path}[{i}]: brak pól albo nie tekst {missing}")
+        if not str(entry["pluginid"]).isdigit():
+            raise InvalidError(f"{path}[{i}]: pluginid {entry['pluginid']!r} to nie liczba")
+        if str(entry["method"]).upper() not in _METHODS:
+            raise InvalidError(f"{path}[{i}]: metoda {entry['method']!r} spoza {sorted(_METHODS)}")
+        extra = set(entry) - set(_FIELDS)
         if extra:
             raise InvalidError(f"{path}[{i}]: nieznane pola {sorted(extra)}")
         try:
@@ -81,19 +105,16 @@ def load_fps(path: Path, root: Path, today: date) -> list[FalsePositive]:
             raise InvalidError(f"{path}[{i}]: wpis wygasł {valid_to} (sprawdź ponownie albo usuń)")
         if valid_to > today + timedelta(days=MAX_VALID_DAYS):
             raise InvalidError(f"{path}[{i}]: wazny_do {valid_to} dalej niż {MAX_VALID_DAYS} dni")
-        proof = str(entry["dowod"]).split("#", 1)[0]
-        if not (root / proof).is_file():
-            raise InvalidError(f"{path}[{i}]: dowód {proof} nie istnieje w repo")
+        _check_proof(f"{path}[{i}]", str(entry["dowod"]), root)
         uri = str(entry["uri"])
         if not re.fullmatch(r"https://[a-z0-9.-]+(/[^\s?#*]*)?(\?[^\s#*]*)?", uri):
             raise InvalidError(f"{path}[{i}]: uri {uri!r} musi być dokładnym adresem https bez *")
-        param = entry.get("param")
         out.append(
             FalsePositive(
                 pluginid=str(entry["pluginid"]),
                 method=str(entry["method"]).upper(),
                 uri=uri,
-                param=None if param is None else str(param),
+                param=str(entry["param"]),
                 reason=str(entry["uzasadnienie"]),
                 proof=str(entry["dowod"]),
                 valid_to=valid_to,
@@ -112,7 +133,7 @@ def visited(log: Path) -> int:
 
 
 def _short(value: object) -> str:
-    text = str(value or "").replace("\n", " ")
+    text = _CONTROL.sub(" ", str(value or ""))  # bez poleceń przebiegu w logu (recenzja R6)
     return text if len(text) <= _SHOWN else text[:_SHOWN] + "…"
 
 
@@ -128,30 +149,38 @@ def evaluate(report_path: Path, fps: list[FalsePositive]) -> tuple[int, list[str
     alerts: list[dict[str, Any]] = [
         a for s in cast(list[dict[str, Any]], sites) for a in s.get("alerts", [])
     ]
-    counts = {r: sum(1 for a in alerts if a.get("riskcode") == r) for r in "3210"}
+    for a in alerts:  # nieznana ważność to błąd, nie ciche pominięcie (recenzja R7)
+        if str(a.get("riskcode")) not in ("0", "1", "2", "3"):
+            raise InvalidError(f"{report_path}: nieznany riskcode {a.get('riskcode')!r}")
+    counts = {r: sum(1 for a in alerts if str(a.get("riskcode")) == r) for r in "3210"}
     lines = [
         f"{report_path}: wysokie {counts['3']}, średnie {counts['2']}, "
         f"niskie {counts['1']}, informacyjne {counts['0']}"
     ]
     high = 0
     for a in alerts:
-        risk = a.get("riskcode")
+        risk = str(a.get("riskcode"))
         if risk not in ("3", "2"):
             continue
         pid = str(a.get("pluginid", ""))
         instances: list[dict[str, Any]] = a.get("instances") or []
         lines.append(
-            f"  [{a.get('riskdesc')}] {a.get('name')} [{pid}] ({len(instances)} wystąpień)"
+            f"  [{_short(a.get('riskdesc'))}] {_short(a.get('name'))} [{_short(pid)}] "
+            f"({len(instances)} z {_short(a.get('count'))} wystąpień)"
         )
         for inst in instances:
             lines.append(
-                f"    {inst.get('method')} {inst.get('uri')} param={_short(inst.get('param'))!r} "
+                f"    {_short(inst.get('method'))} {_short(inst.get('uri'))} "
+                f"param={_short(inst.get('param'))!r} "
                 f"atak={_short(inst.get('attack'))!r} dowód={_short(inst.get('evidence'))!r}"
             )
         if risk != "3":
             continue
         covered = [next((f for f in fps if f.matches(pid, i)), None) for i in instances]
-        if instances and all(covered):
+        # pomijamy tylko, gdy raport zawiera wszystkie wystąpienia (recenzja R1: ZAP może
+        # obciąć listę wystąpień, a niewypisane mogłyby być prawdziwym alertem)
+        complete = str(a.get("count")) == str(len(instances))
+        if instances and complete and all(covered):
             refs = sorted({f"{f.proof} (do {f.valid_to})" for f in covered if f})
             lines.append(f"    POMINIĘTY jako fałszywy alarm: {', '.join(refs)}")
         else:

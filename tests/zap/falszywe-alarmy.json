@@ -1,10 +1,1 @@
-[
-  {
-    "pluginid": "40018",
-    "method": "POST",
-    "uri": "https://api.goatcash.app/v1/backtests",
-    "uzasadnienie": "SQL Injection przy odpowiedzi 429 (limit backtestów na godzinę): ZAP porównał 200 z 429, a nie skutek wstrzyknięcia; ciało ściśle typowane (extra=forbid, UUID, znaczniki czasu, strict liczby), każde pole z ładunkiem SQL daje 422, zapytania parametryzowane",
-    "dowod": "services/platform/tests/api/test_zap_falszywe.py",
-    "wazny_do": "2027-03-31"
-  }
-]
+[]

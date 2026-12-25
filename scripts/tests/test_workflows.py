@@ -1977,6 +1977,10 @@ def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
     ) in scan["run"]
     assert scan["run"].rstrip().endswith("zap/zap-app.log:5:zap/zap-app.json")
     assert "|| true" not in scan["run"].split("zap_ocena.py")[1]
+    # porażka oceny kończy job porażką (recenzja E15-pr4, R8)
+    assert scan["run"].startswith("set -euo pipefail\n")
+    assert all("continue-on-error" not in s for s in zap["steps"])
+    assert "continue-on-error" not in zap
 
 
 def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
