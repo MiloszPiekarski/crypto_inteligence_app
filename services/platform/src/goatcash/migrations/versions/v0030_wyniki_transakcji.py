@@ -79,8 +79,8 @@ GRANT SELECT ON trade_outcomes TO goatcash_readonly;
 """
 
 # Rola usuwana w dół także wtedy, gdy istniała przed migracją (rola tej migracji, od decyzji 22
-# stanu 06 także konto logowania procesu uczenia z hasłem ze skryptu wdrożenia). DROP OWNED zdejmuje uprawnienia
-# nadane roli w tej bazie także poza tą migracją.
+# stanu 06 także konto logowania procesu uczenia z hasłem ze skryptu wdrożenia). DROP OWNED
+# zdejmuje uprawnienia nadane roli w tej bazie także poza tą migracją.
 _DOWN = """
 DROP TABLE trade_outcomes;
 DROP FUNCTION trade_outcomes_append_only();
