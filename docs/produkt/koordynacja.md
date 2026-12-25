@@ -97,8 +97,8 @@ G19a ──► M1 (G20a) ──► 03/E4 (G4) ──► 03/E5 (G5) ──► 04 
   ADR-0013). PR rozmowy produktu ma etykietę swojego etapu (`E4`, `E6`…). Do 20.12.2026 etap startował
   dopiero, gdy wymagane pełne bramki miały dowód; od reguły przyspieszenia (ADR-0013 „Zmiany”)
   etapy E5–E13 i E15–E18 przechodzą `gate-guard` z wpisem przejściowym (G19a; G6 i G19b),
-  a zaliczenie etapu nadal wymaga jego pełnej bramki. E14a–c (bot), E21b i E21c zostają pełne
-  (E21a od 23.12.2026 przejściowo G19a, ADR-0014 D1).
+  a zaliczenie etapu nadal wymaga jego pełnej bramki. E14a–c (bot) i E21c zostają pełne
+  (E21a od 23.12.2026 i E21b od 24.12.2026 przejściowo G19a, ADR-0014 D1 i D3).
 - **Reguła przejściowa** (ADR-0013 pkt 4; komentarz w `requirements.yaml`): `E11` → G19a,
   `E19a` → G19a, `E19b` → G19a i G19b, `E12d` → G19b. Etykiety `E11` używają tylko otwarte już
   PR-y E19 i Mózgu AI oraz dwa PR-y rozmowy 01 (dokumentacja i przełącznik, przed
@@ -206,7 +206,9 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   (`pytest -n auto`, tylko w `make test` i w kroku „pytest + pokrycie” `ci.yml`): na `main`
   job „3 testy” ok. 18 min (było ok. 46), G1 ok. 29 min (było ok. 49), pokrycie bez zmian.
   Najdłuższy jest job macOS „panel” (G6, G6p2, G12p, G12p2, G12p3): 56–73 min, limit 85 min od
-  #513 (wdrożenie czeka na CI 120 min, a panel startuje ok. 25 min po scaleniu). Od #520
+  #513. Wdrożenie czeka na `ci-ok` swojego commitu do 210 min (od 25.12.2026; było 120): przebiegi
+  na `main` idą jeden po drugim, więc przebieg commitu potrafi ruszyć dopiero po skończeniu
+  poprzedniego (7d103b1: scalenie 14:51, start 15:50). Od #520
   bramki w toku (`gate-next`) biegną na `main` tylko na ubuntu, żeby nie zajmowały 5 runnerów
   macOS przed wymaganymi grupami (`testy.md`, sekcja 4). `ci.yml` anuluje zastąpione przebiegi w PR
   (`cancel-in-progress` dla `pull_request`), na `main` każdy commit ma pełny przebieg.
@@ -271,7 +273,7 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   włączenie kolejki zatrzymałoby wszystkie scalenia (recenzja przyspieszenia, runda 2, N2).
 - Kolejka macOS: konto ma 5 równoległych runnerów macOS, a `main` puszcza 4 joby macOS na
   przebieg (`gate-macos`), przebiegi na `main` idą jeden po drugim. Wdrożenie staging czeka
-  na `ci-ok` swojego commitu najwyżej 120 min (`scripts/ci/wait-for-ci.sh`); gdy kilka
+  na `ci-ok` swojego commitu najwyżej 210 min (`scripts/ci/wait-for-ci.sh`; do 25.12.2026 120 min); gdy kilka
   scaleń przyjdzie naraz, wdrożenie starszego commitu może się poddać, a następne wdroży
   już nowszy stan (tak było 16.12.2026 po #345). Sprawdź, czy staging ma commit, którego
   oczekujesz, zanim uznasz wdrożenie za zrobione.
