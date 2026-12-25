@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 from fs_helpers import BTC, ETH, T0, H, gbm_bars
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from goatcash.features._impl import exogenous
@@ -341,3 +341,70 @@ def test_live_reads_only_the_anchored_window() -> None:
     want = last - last % exogenous.FS1_BLOCK_MS - exogenous.FS1_WARMUP_MS
     assert seen == [want, want]  # para i BTC, oba od początku okna
     assert last - want <= exogenous.FS1_BLOCK_MS + exogenous.FS1_WARMUP_MS
+
+
+class _Unbounded(InMemoryExoSource):
+    """Źródło, które ignoruje dolną granicę (cała historia, jak przed E5-4)."""
+
+    def funding(self, pair, since_ms=None):  # type: ignore[override]
+        return super().funding(pair)
+
+    def open_interest(self, pair, since_ms=None):  # type: ignore[override]
+        return super().open_interest(pair)
+
+
+def _gappy() -> InMemoryExoSource:
+    """Funding z mieszanymi interwałami (8 h i 1 h) i 3-dniową przerwą, OI z lukami."""
+    times = [T0 + k * 8 * H for k in range(15)]
+    times += [times[-1] + 72 * H + k * H for k in range(1, 200)]  # przerwa, potem co 1 h
+    times += [times[-1] + k * 8 * H for k in range(1, 150)]
+    funding = [ExoPoint(t, 0.0001 * math.cos(i / 7), t + (i % 3) * H) for i, t in enumerate(times)]
+    oi = [
+        ExoPoint(T0 + k * H + H, 1e6 * (1 + 0.002 * math.sin(k / 9)), T0 + k * H + H)
+        for k in range(DAYS * 24)
+        if k % 17 not in (3, 4, 5, 6)
+    ]
+    return InMemoryExoSource(
+        funding={ETH: {"okx": funding, "bybit": funding[::2]}}, open_interest={ETH: {"okx": oi}}
+    )
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    start=st.integers(min_value=0, max_value=DAYS * 24),
+    n=st.integers(min_value=1, max_value=48),
+    known=st.one_of(st.none(), st.integers(min_value=0, max_value=DAYS * 24)),
+)
+@example(start=37 * 24 + 5, n=24, known=None)  # granica w przerwie funding: liczy się poprzednie
+def test_bounded_sources_give_the_same_values(start: int, n: int, known: int | None) -> None:
+    """E5-4: dolna granica funding i OI (na żywo czytamy tylko potrzebny zakres) nie zmienia
+    żadnej wartości ani statusu względem całej historii."""
+    src = _gappy()
+    full = _Unbounded(funding={ETH: src.funding(ETH)}, open_interest={ETH: src.open_interest(ETH)})
+    as_of = [T0 + (start + i) * H for i in range(n)]
+    known_at = None if known is None else T0 + known * H
+    a = exo_values(src, ETH, as_of, known_at)
+    b = exo_values(full, ETH, as_of, known_at)
+    for name in EXO_NAMES:
+        assert all(same(x, y) for x, y in zip(a[name], b[name], strict=True)), name
+
+
+def test_bounds_read_only_the_needed_range() -> None:
+    asked: dict[str, int | None] = {}
+
+    class Spy(InMemoryExoSource):
+        def funding(self, pair, since_ms=None):  # type: ignore[override]
+            asked["funding"] = since_ms
+            return super().funding(pair, since_ms)
+
+        def open_interest(self, pair, since_ms=None):  # type: ignore[override]
+            asked["oi"] = since_ms
+            return super().open_interest(pair, since_ms)
+
+    first = T0 + 40 * DAY_MS
+    exo_values(Spy(), ETH, [first, first + H])
+    assert asked == {"funding": first - 31 * DAY_MS, "oi": first - 24 * H - 3 * H}
+    src = _gappy()
+    bounded = src.funding(ETH, T0 + 5 * DAY_MS)["okx"]
+    # ostatnie rozliczenie przed granicą zostaje (normalizuje pierwsze w zakresie)
+    assert bounded[0].available_ms < T0 + 5 * DAY_MS <= bounded[1].available_ms
