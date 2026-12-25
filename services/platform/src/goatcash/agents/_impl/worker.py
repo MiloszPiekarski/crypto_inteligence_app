@@ -17,6 +17,9 @@
 - **Narracja (rozszerzenie 07.12.2026, ADR-0009 pkt 6):** po zapisanej ocenie worker zleca
   narrację aktywa (`narrations`, w workerze `goatcash.llm.api.BackgroundNarrations`: osobny
   wątek, pętla workera nie czeka na model). Zlecenie nigdy nie przerywa obsługi zdarzenia.
+- **Data Quality (E7 pełne):** przed agentami kontrola jakości danych pary
+  (`quality.DataQualityAgent`): luki w ostatnich 24 h albo martwy rynek = brak dowodów pary
+  z powodem w logu (licznik `dq_blocked`), skok ceny tylko jako ostrzeżenie w logu.
 - Panel wszystkich par dla chwili `as_of` jest liczony raz (agent Historyczny potrzebuje
   wszystkich par), a para ze zdarzenia jest czytana ponownie (jej świeca mogła dojść później).
 """
@@ -31,6 +34,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from goatcash.agents._impl.contract import validate_evidence
+from goatcash.agents._impl.derivatives import DerivativesCache, attach_pair
 from goatcash.agents._impl.evidence import ms_to_dt
 from goatcash.agents._impl.panel import (
     HORIZON_MS,
@@ -40,6 +44,7 @@ from goatcash.agents._impl.panel import (
     require_unique_bases,
 )
 from goatcash.agents._impl.pgstore import PostgresEvidenceStore, StoredEvidence
+from goatcash.agents._impl.quality import DataQualityAgent
 from goatcash.agents._impl.registry import AgentSet
 from goatcash.features.api import MarketView, Pair, RefCandleSource
 from goatcash.fusion.api import AssessmentJob, EvidenceIn
@@ -68,6 +73,7 @@ class WorkerStats:
     assessments: int = 0
     assessment_errors: int = 0
     narrations: int = 0
+    dq_blocked: int = 0
 
 
 class AgentWorker:
@@ -82,6 +88,8 @@ class AgentWorker:
         now_ms: Callable[[], int],
         assessments: AssessmentJob | None = None,
         narrations: Callable[[str], object] | None = None,
+        quality: DataQualityAgent | None = None,
+        derivatives: DerivativesCache | None = None,
     ) -> None:
         require_unique_bases(universe)
         self.source = source
@@ -92,6 +100,8 @@ class AgentWorker:
         self.now_ms = now_ms
         self.assessments = assessments
         self.narrations = narrations
+        self.quality = quality if quality is not None else DataQualityAgent()
+        self.derivatives = derivatives
         self.stats = WorkerStats()
         self._panels: dict[int, Panel] = {}
 
@@ -101,9 +111,23 @@ class AgentWorker:
         if cached is None:
             cached = Panel.from_view(view, self.universe)
             self._panels = {as_of_ms: cached}  # tylko bieżąca chwila
+            self._refresh_derivatives()
         histories = dict(cached.histories)
         histories[pair] = pair_history(view, pair)
-        return Panel(as_of_ms, histories)
+        panel = Panel(as_of_ms, histories)
+        if self.derivatives is None:
+            return panel
+        return attach_pair(panel, pair, self.derivatives)
+
+    def _refresh_derivatives(self) -> None:
+        """Doczytanie fundingu i OI raz na chwilę as_of; błąd bazy nie zatrzymuje innych
+        agentów (agent Derivatives bez świeżych danych sam zgłosi brak dowodu)."""
+        if self.derivatives is None:
+            return
+        try:
+            self.derivatives.refresh(self.now_ms())
+        except Exception:
+            log.exception("derywaty: odczyt fundingu i OI nieudany")
 
     def on_features_ready(self, event: dict[str, Any]) -> int:
         payload = event["payload"]
@@ -128,6 +152,9 @@ class AgentWorker:
         saved = 0
         produced: list[EvidenceIn] = []
         rows: dict[str, int] = {}
+        if not self._quality_ok(panel, pair, as_of):
+            self._assess(pair, as_of_ms, produced, rows, event, now)
+            return 0
         for agent in self.agents.agents:
             try:
                 ev = agent.evaluate(panel, pair)
@@ -159,6 +186,21 @@ class AgentWorker:
         self.stats.saved += saved
         self._assess(pair, as_of_ms, produced, rows, event, now)
         return saved
+
+    def _quality_ok(self, panel: Panel, pair: Pair, as_of: datetime) -> bool:
+        """Agent Data Quality przed pozostałymi (karta E7: DQ → Regime → pozostali)."""
+        try:
+            hist, i = panel.current(pair)
+        except InsufficientDataError:
+            return True  # brak świecy w as_of: każdy agent sam zgłosi brak dowodu
+        verdict = self.quality.check(hist, i)
+        for flag in verdict.flags:
+            log.warning("DQ %s %s: %s (dowody wydane)", pair, as_of, flag)
+        if verdict.ok:
+            return True
+        self.stats.dq_blocked += 1
+        log.warning("DQ %s %s: brak dowodów (%s)", pair, as_of, "; ".join(verdict.reasons))
+        return False
 
     def _assess(  # noqa: PLR0913, PLR0917 (stan zdarzenia jawnie)
         self,

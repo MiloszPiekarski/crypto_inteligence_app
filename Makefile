@@ -124,8 +124,19 @@ api-migration-test: ## Migracja 0005 w górę i w dół z danymi, bez utraty dan
 event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_event_schemas.py
 
-agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie) (G7p)
-	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py
+agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie; od G7: OU, poziomy, punkty odniesienia, DQ) (G7p, G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py services/platform/tests/agents/test_agent_properties_e7.py
+
+.PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
+
+agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
+
+agents-derivatives-test: ## Agent Derivatives (funding, OI, przegrzanie) i raport ciągłości 14 dni (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_derivatives.py services/platform/tests/agents/test_agent_continuity.py
+
+agents-performance-test: ## Agenci: wszyscy dla 150 par (2 lata historii) ≤ 60 s od features.ready (G7)
+	GOATCASH_PERF_TEST=1 uv run pytest --no-cov -s services/platform/tests/agents/test_agent_performance.py
 
 agents-contract-test: ## Dowody agentów zgodne z Evidence v1, evidence.published v2, rejestr YAML, tylko MarketView (G7p, F-12)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_contract.py packages/contracts/tests/test_event_schemas.py
@@ -274,7 +285,7 @@ brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum,
 	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
 
 brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
-	uv run pytest --no-cov services/platform/tests/brain/test_idea.py
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
 
 brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py

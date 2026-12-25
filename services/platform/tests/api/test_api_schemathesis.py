@@ -96,6 +96,8 @@ E6_ACCOUNT = {
     "putWatchlist",
     "listStrategies",
     "createStrategy",
+    "createPaperAccount",
+    "getPaperAccount",
     "getStrategy",
     "putStrategy",
     "deleteStrategy",

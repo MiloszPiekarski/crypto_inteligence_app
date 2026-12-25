@@ -52,7 +52,11 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   const gran = page.getByTestId("gran-zmian");
   await expect(gran.locator("a.kgran__para")).toHaveCount(20);
   await expect(page.getByTestId("gran-szczegoly")).toContainText("XLM");
-  await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).hover();
+  const btc = gran.getByRole("link", { name: /^BTC, Bitcoin/ });
+  // na telefonie nie ma najechania, a dolny pasek zakładek zasłania słupki (hover czekał do
+  // limitu czasu albo trafiał w inny słupek): szczegóły pokazuje też fokus, jak z klawiatury
+  if (await page.evaluate(() => matchMedia("(hover: none)").matches)) await btc.focus();
+  else await btc.hover();
   await expect(page.getByTestId("gran-szczegoly")).toContainText("44 119,60 USDT");
   // sortowanie i filtr
   const cena = page.getByRole("columnheader", { name: /Cena/ });

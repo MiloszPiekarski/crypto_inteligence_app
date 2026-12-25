@@ -48,13 +48,20 @@ REGISTRY_FILE = AGENTS_SRC / "config" / "agents.yaml"
 # rodzaju bez nowej wersji agenta zmienia skrót i ten test pada: dowody tej samej wersji
 # muszą pochodzić z tej samej metody (Ledger rozlicza je razem).
 FROZEN_HASHES = {
-    ("trend", "1.0.0"): "eee601b857f578b0",
+    # trend 1.0.0 (eee601b857f578b0) zastąpiony przez 1.1.0 (E7 pełne: Kalman, Donchian,
+    # momentum); dowody 1.0.0 zostają w Ledgerze pod swoją wersją.
+    ("trend", "1.1.0"): "85271971d2d41492",
     ("risk", "1.0.0"): "8dbba51dd58b4570",
     ("regime", "1.0.0"): "f30d2144cf4cdc79",
     ("historical", "1.0.0"): "c23f6095684bfb6a",
     ("baseline_50", "1.0.0"): "77d50c9b4b932f2b",
     ("baseline_freq", "1.0.0"): "22b9624e0cabbf64",
     ("ml_forecaster", "0.1.0"): "82b8d5abc5da8c47",
+    ("baseline_persistence", "1.0.0"): "f083849d470b4ebe",
+    ("baseline_vol", "1.0.0"): "81f74e9b7fe29e63",
+    ("mean_reversion", "1.0.0"): "21b48527c4966ae2",
+    ("levels", "1.0.0"): "a134a5275e6ce37a",
+    ("derivatives", "1.0.0"): "cc63ed4cecca3987",
 }
 
 

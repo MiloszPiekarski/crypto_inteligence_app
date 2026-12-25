@@ -12,7 +12,7 @@ import json
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
-from typing import Any, LiteralString, cast
+from typing import Any, LiteralString, NamedTuple, cast
 
 import polars as pl
 import psycopg
@@ -274,13 +274,35 @@ ORDER BY v.day, v.seen_at
 
 _PERP = """
 SELECT i.exchange, x.ts, x.{column}, x.ingested_at
-FROM {table} x
-JOIN instruments i ON i.instrument_id = x.instrument_id
+FROM instruments i
 JOIN assets b ON b.asset_id = i.base_asset_id
 JOIN assets q ON q.asset_id = i.quote_asset_id
+CROSS JOIN LATERAL (SELECT {lower} AS lo) l
+JOIN {table} x ON x.instrument_id = i.instrument_id AND x.ts >= l.lo
 WHERE i.kind = 'perp' AND b.symbol = %(base)s AND q.symbol = %(quote)s
 ORDER BY i.exchange, x.ts
 """
+
+# dolna granica (raz na instrument): funding od ostatniego rozliczenia przed `since` (jego
+# odstęp normalizuje pierwsze rozliczenie w zakresie); NULL `since` = cała historia
+_FUNDING_LOWER = """COALESCE(
+    (SELECT max(y.ts) FROM funding_rates y
+     WHERE y.instrument_id = i.instrument_id AND y.ts < %(since)s),
+    %(since)s, '-infinity'::timestamptz)"""
+_OI_LOWER = "COALESCE(%(since)s, '-infinity'::timestamptz)"
+
+
+class _PerpSpec(NamedTuple):
+    """Tabela kontraktów wieczystych: kolumna, dolna granica SQL, opóźnienie dostępności."""
+
+    table: LiteralString
+    column: LiteralString
+    lower: LiteralString
+    delay_ms: int
+
+
+_FUNDING = _PerpSpec("funding_rates", "rate", _FUNDING_LOWER, 0)
+_OI = _PerpSpec("open_interest", "open_interest", _OI_LOWER, OI_DELAY_MS)
 
 
 class PostgresExoSource:
@@ -310,10 +332,13 @@ class PostgresExoSource:
         ]
 
     def _perp(
-        self, pair: Pair, table: LiteralString, column: LiteralString, delay_ms: int
+        self, pair: Pair, spec: _PerpSpec, since_ms: int | None
     ) -> Mapping[str, Sequence[ExoPoint]]:
-        sql = _PERP.format(table=table, column=column)
-        rows = self._conn.execute(sql, {"base": pair.base, "quote": pair.quote}).fetchall()
+        sql = _PERP.format(table=spec.table, column=spec.column, lower=spec.lower)
+        delay_ms = spec.delay_ms
+        since = None if since_ms is None else datetime.fromtimestamp(since_ms / 1000, tz=UTC)
+        params = {"base": pair.base, "quote": pair.quote, "since": since}
+        rows = self._conn.execute(sql, params).fetchall()
         out: dict[str, list[ExoPoint]] = {}
         for exchange, ts, value, ingested in rows:
             out.setdefault(str(exchange), []).append(
@@ -323,8 +348,12 @@ class PostgresExoSource:
             )
         return out
 
-    def funding(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
-        return self._perp(pair, "funding_rates", "rate", 0)
+    def funding(self, pair: Pair, since_ms: int | None = None) -> Mapping[str, Sequence[ExoPoint]]:
+        return self._perp(pair, _FUNDING, since_ms)
 
-    def open_interest(self, pair: Pair) -> Mapping[str, Sequence[ExoPoint]]:
-        return self._perp(pair, "open_interest", "open_interest", OI_DELAY_MS)
+    def open_interest(
+        self, pair: Pair, since_ms: int | None = None
+    ) -> Mapping[str, Sequence[ExoPoint]]:
+        # pomiar dostępny godzinę później: available_ms ≥ since ⇔ ts ≥ since − OI_DELAY_MS
+        since = None if since_ms is None else since_ms - OI_DELAY_MS
+        return self._perp(pair, _OI, since)

@@ -64,7 +64,7 @@ Bramka to zestaw automatycznych sprawdzeń zapisany w pliku `gates/G<nr>.yaml` (
 | G4     | E4   | Kompletność ≥ 99,9%, DQ wykrywa ≥ 95% błędów, 72 h bez interwencji                                                                    | E5                                                   | Nie rozpoczęto                                                   |
 | G5     | E5   | Test point-in-time 100%, live = replay, wskaźniki zgodne z referencją                                                                 | E7, E8                                               | Nie rozpoczęto                                                   |
 | G6     | E6   | Schemathesis i testy autoryzacji zielone, 0 IDOR, ZAP bez alertów wysokich                                                            | E12b, E13                                            | ✅ zaliczona 18.12.2026 (`G6.passed.json`, przebieg 50202214578) |
-| G7     | E7   | Testy właściwości agentów, 14 dni dowodów bez luk, Ledger = ręczne przeliczenie                                                       | E8, E9                                               | Nie rozpoczęto                                                   |
+| G7     | E7   | Testy właściwości agentów, 14 dni dowodów bez luk, Ledger = ręczne przeliczenie                                                       | E8, E9                                               | W toku (rozmowa 04, `gates/G7.yaml`)                             |
 | G8     | E8   | Odtwarzalność, brak wycieku, raport walk-forward, tryb cienia                                                                         | E9                                                   | Nie rozpoczęto                                                   |
 | G9     | E9   | Fuzja ≤ najlepszy agent (Brier), reguły weta 100% pokryte, ablacje                                                                    | E10, E11, E13                                        | Nie rozpoczęto                                                   |
 | G10    | E10  | 0 niezgodnych liczb na 500 narracjach, klasyfikator ≥ FinBERT + 5 pp., test awarii dostawców                                          | E12b                                                 | Nie rozpoczęto                                                   |
@@ -424,5 +424,11 @@ czekanie od nowa przy każdym scaleniu innej rozmowy, a wdrożenie staging (czek
 przebiegi na `main` (wdrożenie staging) i w PR-ach z tą etykietą. Zakres sprawdzeń na macOS się nie zmienia; pilnują tego
 testy w `scripts/tests/test_workflows.py` (każda bramka joba `gate` dokładnie raz na macOS,
 Chromium dla grup z Playwright, pełna lista niezaliczonych) i `test_ci_zmiany.py` (`ci-ok`).
+Bramki w toku (job `gate-next`, poza `ci-ok`) biegną na `main` tylko na Linuksie (25.12.2026,
+decyzja asystenta, zgoda ogólna właściciela 16.12.2026): 11 takich jobów na macOS zajmowało
+5 runnerów konta przed wymaganą grupą „panel”, CI na `main` przekraczało 120 min i wdrożenie
+staging się poddawało (15839dc). Dowód bramki bierze i tak job ubuntu; na macOS bramka w toku
+biegnie w PR z etykietą `macos`, a po zaliczeniu w swojej grupie `gate-macos` (pilnuje
+`test_gate_next_runs_only_on_ubuntu_on_main_push`).
 
 **Zasada niezmiennych artefaktów:** na produkcję trafia dokładnie ten obraz (ten sam skrót SHA), który przeszedł testy na staging. Konfiguracja różni się tylko zaszyfrowanymi sekretami i zmiennymi środowiska.

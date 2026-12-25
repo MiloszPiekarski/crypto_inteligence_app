@@ -372,7 +372,9 @@ class LiveFeed:
         self, symbol: str, bar: Bar, frame: pl.DataFrame, *, full: bool
     ) -> pl.DataFrame:
         """Skaner liczy okna po wierszach, więc świece muszą iść po kolei. Dziura: całe okno od
-        nowa, a gdy giełda sama jej nie zna, zostają świece po dziurze i próba co godzinę."""
+        nowa, a gdy giełda sama jej nie zna, zostają świece po dziurze i próba co godzinę.
+        Godziny zostają wszystkie, bo reżim i beta patrzą na czas; skaner sam ucina je przy
+        dziurze (`live.after_hole`)."""
         breaks = frame.with_row_index().filter(pl.col("ts_ms").diff() != WIDTH[bar])
         if full:
             self._done.holes.pop((symbol, bar), None)
@@ -380,8 +382,10 @@ class LiveFeed:
             return frame
         LOG.warning("mózg: dziura w świecach %s %s", symbol, bar)
         if not full:
-            return frame.clear()
+            return frame if bar == "1H" and (symbol, bar) in self._done.holes else frame.clear()
         self._done.holes[symbol, bar] = self._clock() + HOLE_RETRY_MS
+        if bar == "1H":
+            return frame
         return frame[int(breaks["index"][-1]) :]
 
     async def _load_instruments(self) -> None:

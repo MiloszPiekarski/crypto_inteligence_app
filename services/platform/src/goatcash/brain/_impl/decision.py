@@ -99,9 +99,9 @@ _RANK = {"A": 0, "B": 1, "Obserwacja": 2}
 @dataclass(frozen=True, slots=True)
 class Regime:
     name: RegimeName
-    match: Decimal  # dopasowanie do stanu w modelu, 0–1; to nie jest prawdopodobieństwo trafienia
+    match: Decimal  # jak długo nazwa się utrzymuje, 0–1; to nie jest prawdopodobieństwo trafienia
     known_ms: int  # koniec ostatniej godziny, z której policzono reżim
-    model: str  # wersja i skrót modelu, który go policzył
+    model: str  # wersja i skrót reguł, które go policzyły
 
     def __post_init__(self) -> None:
         if self.name not in REGIME_NAMES:
