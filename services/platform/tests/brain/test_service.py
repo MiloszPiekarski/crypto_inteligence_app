@@ -35,7 +35,6 @@ from goatcash.brain._impl.ledger import (
     verify,
 )
 from goatcash.brain._impl.live import DAY_MS, HOUR_MS, MINUTE_MS
-from goatcash.brain._impl.regime import RegimeError
 from goatcash.brain._impl.results import closed_trades
 from goatcash.brain._impl.service import LiveBrain, next_run, run_loop, summary
 from goatcash.brain._impl.store import Brain, BrainLedger, ClockError, StaleStateError
@@ -79,7 +78,7 @@ class World:
     def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         self.ex = Exchange()
         self.memory = Memory(self.ex.clock)
-        self.live = LiveBrain(LiveFeed(self.ex.fetch, SYMBOLS, self.ex.clock), None)
+        self.live = LiveBrain(LiveFeed(self.ex.fetch, SYMBOLS, self.ex.clock))
         self.stop = asyncio.Event()
         self.heartbeat = tmp_path / "heartbeat"
         self.connections = self.closed = 0
@@ -229,16 +228,12 @@ def test_broken_ledger_stops_the_process(world: World) -> None:
     assert world.closed == 2
 
 
-def test_regime_error_means_unknown_regime(
-    world: World, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_regime_from_prices_goes_to_the_ledger(
+    world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken(*_args: object) -> None:
-        raise RegimeError("model z przyszłości")
-
-    monkeypatch.setattr(service, "regime_now", broken)
+    monkeypatch.setattr(service, "regime_now", lambda snap: Regime("down", D(1), snap.now_ms, "rg"))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType, reportUnknownMemberType]
     assert world.run(NOW + MINUTE_MS) == 1
-    assert cycles(world)[0]["regime"] is None
-    assert "model z przyszłości" in caplog.text
+    assert cycles(world)[0]["regime"]["name"] == "down"
 
 
 def test_log_line_says_what_happened(world: World, caplog: pytest.LogCaptureFixture) -> None:
@@ -249,18 +244,12 @@ def test_log_line_says_what_happened(world: World, caplog: pytest.LogCaptureFixt
     assert "no_opportunity" in summary(result)
 
 
-def test_start_needs_a_database_and_a_good_model(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_start_needs_a_database(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(service.URL_VAR, raising=False)
     assert main(["live"]) == 2
     monkeypatch.setenv(service.URL_VAR, "postgresql://nikt@127.0.0.1:1/nic")
     monkeypatch.setattr(asyncio, "run", lambda job: job.close())  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType, reportUnknownMemberType]
-    assert main(["live"]) == 0  # bez modelu działa, ale strażnik odmawia
-    bad = tmp_path / "model.json"
-    assert main(["live", "--regime", str(bad)]) == 2
-    bad.write_text("{}", encoding="utf-8")
-    assert main(["live", "--regime", str(bad)]) == 2
+    assert main(["live"]) == 0
 
 
 def test_pause_ends_early_on_stop() -> None:
@@ -298,7 +287,7 @@ def _prices(world: World, by_minute: list[float]) -> None:
         world.ex.price = by_minute[min(i, len(by_minute) - 1)]
         return await fetch(url, params)
 
-    world.live = LiveBrain(LiveFeed(moving, SYMBOLS, world.ex.clock), None)
+    world.live = LiveBrain(LiveFeed(moving, SYMBOLS, world.ex.clock))
 
 
 def test_order_is_filled_and_closed_by_live_prices(world: World) -> None:
@@ -420,7 +409,7 @@ def test_position_of_a_pair_off_the_list_still_closes(world: World) -> None:
     """Recenzja U4: po restarcie z listą bez ETH pozycja wisiała bez końca."""
     _with_an_order(world)
     _prices(world, [99, 99, 99, 111])
-    world.live = LiveBrain(LiveFeed(world.live._feed._fetch, ("BTC-USDT",), world.ex.clock), None)  # pyright: ignore[reportPrivateUsage]
+    world.live = LiveBrain(LiveFeed(world.live._feed._fetch, ("BTC-USDT",), world.ex.clock))  # pyright: ignore[reportPrivateUsage]
     world.run(NOW + 6 * MINUTE_MS)
     state = verify(world.memory.saved).state
     assert state is not None
@@ -461,7 +450,7 @@ def test_funding_known_after_the_exit_reaches_the_capital(world: World) -> None:
         rows = [{"fundingTime": str(t), "fundingRate": "0.01"} for t in times]
         return {"code": "0", "data": rows}
 
-    world.live = LiveBrain(LiveFeed(slow_funding, SYMBOLS, world.ex.clock), None)
+    world.live = LiveBrain(LiveFeed(slow_funding, SYMBOLS, world.ex.clock))
     world.run(hour + 6 * MINUTE_MS)
     state = verify(world.memory.saved).state
     assert state is not None
@@ -487,7 +476,7 @@ def test_order_filled_during_a_break_still_pays_funding(world: World) -> None:
             return await moving(url, params)
         return {"code": "0", "data": [{"fundingTime": str(hour), "fundingRate": "0.01"}]}
 
-    world.live = LiveBrain(LiveFeed(funding, SYMBOLS, world.ex.clock), None)
+    world.live = LiveBrain(LiveFeed(funding, SYMBOLS, world.ex.clock))
     world.ex.now = hour + 2 * MINUTE_MS
     world.run(hour + 3 * MINUTE_MS + 30_000)
     assert world.memory.kinds().count("prices") == 1
@@ -523,7 +512,7 @@ def test_long_break_is_replayed_also_for_a_pair_off_the_list(
     """Recenzja W4: po 25 h przerwy para spoza listy traciła pozycję, choć giełda ma świece."""
     _with_an_order(world)
     _prices(world, [99])
-    world.live = LiveBrain(LiveFeed(world.live._feed._fetch, symbols, world.ex.clock), None)  # pyright: ignore[reportPrivateUsage]
+    world.live = LiveBrain(LiveFeed(world.live._feed._fetch, symbols, world.ex.clock))  # pyright: ignore[reportPrivateUsage]
     world.ex.now += 25 * HOUR_MS
     world.run(world.ex.now + 3 * MINUTE_MS)
     (done,) = closed_trades(world.memory.saved)
@@ -543,7 +532,7 @@ def test_hanging_funding_does_not_delay_the_candles(
             await asyncio.sleep(3600)
         return await world.ex.fetch(url, params)
 
-    world.live = LiveBrain(LiveFeed(fetch, SYMBOLS, world.ex.clock), None)
+    world.live = LiveBrain(LiveFeed(fetch, SYMBOLS, world.ex.clock))
     asyncio.run(world.live.refresh(world.ex.clock, world.stop, service.stopped))
     first = order.index(OKX_FUNDING)
     assert not {OKX_CANDLES, OKX_HISTORY} & set(order[first:])

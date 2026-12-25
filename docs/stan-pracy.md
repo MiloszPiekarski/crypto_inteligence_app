@@ -3,7 +3,24 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-23
+**Ostatnia aktualizacja:** 2026-12-24
+
+## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
+
+Prowadzi rozmowa z gałęzią `claude/tender-ptolemy-9g3dfb`.
+
+- **G20a ✅** (`docs/gates/G20a.passed.json`): CI na `main` 51625586564 (`a5110c1d`, #508, zielony
+  job G20a) i `stream-report` 51636111806 z tygodnia do 24.12 17:38 UTC. Wszystkie 12 kryteriów
+  spełnione. Najmniejszy zapas ma CPU serwera p95: 66,2% przy progu 70%. Raport:
+  `docs/gates/G20a.md`.
+- **G20b ✅** (`docs/gates/G20b.passed.json`): dowód zebrany 22.12 (CI 51133479919, `lab-report`
+  51150403105), zapisany po G20a, bo test pilnuje kolejności `recorded_at`.
+- **Koniec wyjątku M51:** `E20b` i `E20c` wróciły w obu mapach `gates/requirements.yaml` do pełnych
+  [G20a] i [G20b]. `G20a` i `G20b` przeszły w `ci.yml` z `gate-next` do macierzy `gate`. Zmianę
+  sprawdził niezależny recenzent: `docs/recenzje/G20a-zamkniecie-mapy.md`. `E21a` zostaje
+  przy [G19a] (ADR-0014).
+- **Dalej:** `brain-study` po wdrożeniu #508, czyli pierwszy pomiar cech kontekstu reżimu fc-1
+  (M64) z estymatorem odpornym M63. Potem M3 (G20c): zamrożony okres, jedna próba na rodzinę.
 
 ## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
 
@@ -21,9 +38,10 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
-  Zostały: konto bazy i usługa na stagingu, pomiar detektora na prawdziwej historii (bez niego
-  detektora nie podłączamy) i pomiar obciążenia serwera.
-- BA1 na `main` (PR #505).
+  Zostały: konto bazy i usługa na stagingu, drugi pomiar detektora (pierwszy, z modelem HMM, wypadł źle:
+  `docs/mozg-ai/regime-2026-12-24.md`; teraz jawne reguły, BA-19, z warunkami
+  podłączenia, których pilnuje kod) i pomiar obciążenia serwera.
+- Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
 - **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
   przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
   potok w krachach, koszty ×2 w `brain-study`, cele częściowe i przesuwany stop razem
@@ -31,8 +49,9 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
 - **BA5 (krytyk) gotowy w kodzie, sprawdzony na symulacji:** `brain/_impl/critic.py`, ADR-0014 BA-15,
   `make brain-critic-test`. Po wdrożeniu: workflow `brain-critic` na prawdziwej historii (zużywa
   próby, 5 na strategię).
-- **BA7 w toku:** rdzeń konta papierowego dla strategii z generatora (`brain/_impl/idea.py`, ADR-0014
-  BA-16, `make brain-idea-test`). Zostały: zapis w bazie, API i przycisk w panelu.
+- **BA7 gotowy w kodzie, po recenzji, w PR:** strategia z Laboratorium albo generatora trafia
+  jednym przyciskiem na konto papierowe (`backtest/_impl/paper.py`, `http_api/paper.py`, ADR-0014
+  BA-16, `make brain-idea-test`). Zostały: scalenie i staging.
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 

@@ -42,7 +42,6 @@ from goatcash.brain._impl.live import (
     opportunities,
     regime_now,
 )
-from goatcash.brain._impl.regime import RegimeError, RegimeModel
 from goatcash.brain._impl.store import Brain, BrainLedger, StaleStateError
 
 LOG = logging.getLogger("goatcash.brain")
@@ -79,11 +78,8 @@ class Result:
 class LiveBrain:
     """Jeden cykl: dane rynku i stan portfela z bazy → wpis w dzienniku."""
 
-    def __init__(
-        self, feed: LiveFeed, model: RegimeModel | None, capital: Decimal = SHADOW_CAPITAL
-    ) -> None:
+    def __init__(self, feed: LiveFeed, capital: Decimal = SHADOW_CAPITAL) -> None:
         self._feed = feed
-        self._model = model
         self._capital = capital
 
     async def refresh(self, clock: Callable[[], int], stop: asyncio.Event, pause: Pause) -> None:
@@ -107,11 +103,7 @@ class LiveBrain:
     def _decide_once(self, brain: Brain) -> Result:
         snap = self._feed.snapshot()
         found, skipped = opportunities(snap)
-        try:
-            regime = regime_now(snap, self._model)
-        except RegimeError as exc:  # np. zegar cofnięty przed koniec uczenia
-            LOG.error("mózg: brak odczytu reżimu: %s", exc)
-            regime = None
+        regime = regime_now(snap)
         self._run_desk(brain, snap)
         state, output = brain.cycle(
             lambda state: CycleInput(
@@ -243,7 +235,6 @@ def live_from_args(argv: Sequence[str]) -> int:
     from goatcash.stream.api import Feed, HistoryStats, Pacer, http_fetch  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="python -m goatcash.brain live")
-    parser.add_argument("--regime", type=Path, help="plik modelu z `regime --live`")
     parser.add_argument("--heartbeat", type=Path, default=HEARTBEAT)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -251,15 +242,6 @@ def live_from_args(argv: Sequence[str]) -> int:
     if not url:
         LOG.error("mózg: brak zmiennej %s", URL_VAR)
         return 2
-    model = None
-    if args.regime is None:
-        LOG.warning("mózg: bez modelu reżimu strażnik odmówi każdej okazji")
-    else:
-        try:
-            model = RegimeModel.from_json(args.regime.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, RegimeError) as exc:
-            LOG.error("mózg: zły plik modelu reżimu: %s", exc)
-            return 2
 
     async def main() -> None:
         import aiohttp  # noqa: PLC0415
@@ -274,7 +256,7 @@ def live_from_args(argv: Sequence[str]) -> int:
             fetch = http_fetch(session, Pacer(REQUESTS_PER_S), HistoryStats(), attempts=1)
             feed = LiveFeed(fetch, Feed.from_universe().symbols, wall_clock_ms)
             await run_loop(
-                LiveBrain(feed, model),
+                LiveBrain(feed),
                 lambda: psycopg.connect(
                     url, autocommit=True, connect_timeout=5, options=DB_OPTIONS
                 ),

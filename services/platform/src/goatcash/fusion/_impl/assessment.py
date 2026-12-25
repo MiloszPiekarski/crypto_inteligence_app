@@ -35,7 +35,15 @@ from goatcash.fusion._impl.messages import Message, Templates, number, percent
 from goatcash.fusion._impl.risk import RiskAssessment, RiskInputs, RiskRules, assess_risk
 
 HORIZON = "1d"
-BASELINES: tuple[str, ...] = ("baseline_50", "baseline_freq")
+# Punkty odniesienia: nie wchodzą do fuzji (kandydaci P1), do niezgody agentów ani do werdyktu
+# kierunku; od E7 pełnego także `baseline_persistence` (kierunek jak ostatnio) i `baseline_vol`
+# (same kwantyle).
+BASELINES: tuple[str, ...] = (
+    "baseline_50",
+    "baseline_freq",
+    "baseline_persistence",
+    "baseline_vol",
+)
 REFERENCE = "baseline_freq"
 RISK_AGENT = "risk"
 REGIME_AGENT = "regime"

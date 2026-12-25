@@ -1,6 +1,6 @@
 # Mózg AI, krok BA2: pomiar detektora stanu rynku na historii sprzed zamrożonego okresu
-# (python -m goatcash.brain regime: uczenie co 45 dni, odczyt następnych 45 dni). Bez tego pomiaru
-# detektora nie wolno podłączyć (ADR-0014, BA-10). Ten sam kontener co brain-study, ale bez
+# (python -m goatcash.brain regime: odczyt każdej godziny, jak na żywo). Bez spełnionych warunków
+# z ADR-0014 (BA-19) detektora nie wolno podłączyć; raport kończy się listą niespełnionych. Ten sam kontener co brain-study, ale bez
 # rejestru prób: polecenie nie bada żadnej rodziny. Raport w logu i jako artefakt.
 name: brain-regime
 

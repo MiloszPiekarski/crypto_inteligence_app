@@ -7,6 +7,7 @@ import {
   uruchomSzkic,
 } from "@/app/laboratorium/actions";
 import { opisLimitu } from "@/components/Czat";
+import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
 import { StanLadowania } from "@/components/Stany";
 import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
@@ -121,7 +122,12 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
         </p>
       ) : null}
       {trwa ? <StanLadowania /> : null}
-      {stan.rodzaj === "wynik" ? <WynikiTestu wynik={stan.wynik} strefa={strefa} /> : null}
+      {stan.rodzaj === "wynik" ? (
+        <>
+          <WynikiTestu wynik={stan.wynik} strefa={strefa} />
+          <NaKontoPapierowe wynik={stan.wynik} miejsce="generator" />
+        </>
+      ) : null}
     </div>
   );
 }
