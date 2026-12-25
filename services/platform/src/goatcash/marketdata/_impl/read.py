@@ -353,31 +353,51 @@ def _overview_timeout() -> psycopg.errors.QueryCanceled:
     return psycopg.errors.QueryCanceled("przegląd rynku przekroczył limit czasu całego wywołania")
 
 
+# Pula połączeń czytnika (E15, beta10 rozmowy 09, 25.12.2026: przy jednym połączeniu z blokadą
+# wszystkie odczyty rynku szły po kolei i p95 rosło do sekund przy ok. 100 żądaniach/s). Budżet
+# konta `goatcash_api` to CONNECTION LIMIT 20 (`ensure-api-role.sh`); poza tą pulą proces api
+# trzyma po jednym połączeniu w ok. 10 innych czytnikach, więc 6 zostawia zapas na odtworzenie
+# połączeń i ręczną diagnostykę (test budżetu: `tests/marketdata/test_read_pool.py`).
+POOL_SIZE = 6
+API_ROLE_CONNECTION_LIMIT = 20
+
+
 class PostgresReader:
-    """`MarketReader` w Postgresie: jedno połączenie (autocommit, tylko do odczytu).
+    """`MarketReader` w Postgresie: pula do `POOL_SIZE` połączeń (autocommit, tylko do odczytu).
 
     Konto procesu api (`goatcash_api`) ma tylko SELECT na tabelach rynkowych (konto
     `infra/compose/staging/ensure-api-role.sh`); sesja dodatkowo działa z
-    `default_transaction_read_only`. Połączenie jest współdzielone przez wątki (psycopg
-    szereguje zapytania) i odtwarzane po zerwaniu.
+    `default_transaction_read_only`. Każde wywołanie bierze jedno miejsce w puli (semafor)
+    i jedno połączenie na wyłączność; połączenia powstają leniwie, wracają do puli po udanym
+    wywołaniu, a po błędzie połączenia są zamykane i odtwarzane przy następnym wywołaniu.
 
     Przegląd rynku (`overview`) ma wspólny termin `OVERVIEW_BUDGET_S` (10 s) na wszystkie swoje
     zapytania: każde kolejne dostaje `statement_timeout` = pozostały czas (najwyżej 5 s),
     a po terminie przegląd kończy się `QueryCanceled` (503 w API, jak przy limicie zapytania).
-    Zmiana limitu, zapytanie i powrót do 5 s idą pod blokadą czytnika, więc inne wywołania na
-    tym samym połączeniu nie dostają skróconego limitu.
+    Zmiana limitu, zapytanie i powrót do 5 s idą na połączeniu wziętym na wyłączność, więc inne
+    wywołania nie dostają skróconego limitu.
 
     Limit po stronie klienta (#464): strażnik zamyka gniazdo, gdy serwer nie odpowiada dłużej
-    niż limit zapytania plus `CLIENT_MARGIN_S`; całe wywołanie (blokada, nowe połączenie,
-    zapytanie) mieści się w `CALL_LIMIT_S`. Przekroczenie kończy się `OperationalError` (503).
+    niż limit zapytania plus `CLIENT_MARGIN_S`; całe wywołanie (czekanie na miejsce w puli, nowe
+    połączenie, zapytanie) mieści się w `CALL_LIMIT_S`. Przekroczenie kończy się
+    `OperationalError` (503).
     """
 
-    def __init__(self, connect: Callable[[int], psycopg.Connection[Any]], quote: str) -> None:
+    def __init__(
+        self,
+        connect: Callable[[int], psycopg.Connection[Any]],
+        quote: str,
+        pool_size: int = POOL_SIZE,
+    ) -> None:
         """`connect(timeout_s)`: nowe połączenie z `connect_timeout` = `timeout_s` sekund."""
+        if pool_size < 1:
+            raise ValueError("pool_size musi być ≥ 1")
         self._connect = connect
         self._quote = quote
-        self._conn: psycopg.Connection[Any] | None = None
-        self._lock = threading.Lock()
+        self._slots = threading.BoundedSemaphore(pool_size)
+        self._idle: list[psycopg.Connection[Any]] = []
+        self._mu = threading.Lock()  # chroni `_idle` i `_closed` (krótko, bez zapytań)
+        self._closed = False
 
     @classmethod
     def from_url(cls, url: str, quote: str) -> PostgresReader:
@@ -395,17 +415,71 @@ class PostgresReader:
         return cls(connect, quote)
 
     def _acquire(self, deadline: float | None, call_end: float) -> None:
-        """Blokada czytnika do końca limitu wywołania (z `deadline` przeglądu krócej)."""
+        """Miejsce w puli do końca limitu wywołania (z `deadline` przeglądu krócej)."""
         if deadline is None:
-            if not self._lock.acquire(timeout=max(0.0, call_end - time.monotonic())):
+            if not self._slots.acquire(timeout=max(0.0, call_end - time.monotonic())):
                 raise psycopg.OperationalError("czytnik danych rynkowych zajęty (limit czasu)")
-        elif not self._lock.acquire(timeout=max(0.0, min(deadline, call_end) - time.monotonic())):
+        elif not self._slots.acquire(timeout=max(0.0, min(deadline, call_end) - time.monotonic())):
             raise _overview_timeout()
+
+    def _take_idle(self) -> psycopg.Connection[Any] | None:
+        """Wolne, sprawne połączenie z puli (zerwane zamyka i pomija) albo None."""
+        while True:
+            with self._mu:
+                if not self._idle:
+                    return None
+                conn = self._idle.pop()
+            if not (conn.closed or conn.broken):
+                return conn
+            conn.close()
+
+    def _give_back(self, conn: psycopg.Connection[Any]) -> None:
+        with self._mu:
+            if not self._closed and not (conn.closed or conn.broken):
+                self._idle.append(conn)
+                return
+        conn.close()
+
+    def _connect_within(self, call_end: float) -> psycopg.Connection[Any]:
+        """Nowe połączenie najpóźniej do `call_end` (limit #464 obejmuje też nawiązanie).
+
+        `connect_timeout` libpq liczy się osobno dla każdego adresu hosta (np. `localhost`:
+        IPv4 i IPv6), więc przy zamrożonym serwerze nawiązanie trwało jego wielokrotność
+        (CI #529: 10 s zamiast 5 s). Nawiązanie idzie w osobnym wątku, a wywołanie czeka
+        najwyżej do `call_end`; połączenie nawiązane po terminie wątek sam zamyka."""
+        left = call_end - time.monotonic()
+        result: list[psycopg.Connection[Any]] = []
+        error: list[BaseException] = []
+        mu = threading.Lock()
+        abandoned = False
+
+        def run() -> None:
+            try:
+                conn = self._connect(max(MIN_CONNECT_S, math.floor(left)))
+            except BaseException as exc:  # przekazany do wywołującego
+                error.append(exc)
+                return
+            with mu:
+                if not abandoned:
+                    result.append(conn)
+                    return
+            conn.close()
+
+        worker = threading.Thread(target=run, name="marketdata-connect", daemon=True)
+        worker.start()
+        worker.join(max(0.0, call_end - time.monotonic()))
+        with mu:
+            if result:
+                return result[0]
+            if not error:
+                abandoned = True
+                raise psycopg.OperationalError("nawiązanie połączenia z bazą przekroczyło limit")
+        raise error[0]
 
     def _rows(
         self, sql: LiteralString, params: dict[str, object], deadline: float | None = None
     ) -> list[tuple[Any, ...]]:
-        """Zapytanie na wspólnym połączeniu; z `deadline` (`time.monotonic()`) limit zapytania
+        """Zapytanie na połączeniu z puli; z `deadline` (`time.monotonic()`) limit zapytania
         = pozostały czas (najwyżej 5 s), a po terminie `QueryCanceled` bez zapytania."""
         call_end = time.monotonic() + CALL_LIMIT_S
         self._acquire(deadline, call_end)
@@ -416,12 +490,12 @@ class PostgresReader:
                 if left_ms <= 0:
                     raise _overview_timeout()
                 timeout_ms = min(left_ms, STATEMENT_TIMEOUT_MS)
-            if self._conn is None or self._conn.closed or self._conn.broken:
+            conn = self._take_idle()
+            if conn is None:
                 left_s = math.floor(call_end - time.monotonic())
                 if left_s < MIN_CONNECT_S:
                     raise psycopg.OperationalError("za mało czasu na nowe połączenie z bazą")
-                self._conn = self._connect(left_s)
-            conn = self._conn
+                conn = self._connect_within(call_end)
             shorter = timeout_ms < STATEMENT_TIMEOUT_MS
             watchdog = SocketWatchdog(
                 conn,
@@ -432,27 +506,32 @@ class PostgresReader:
                     if shorter:
                         conn.execute(SET_TIMEOUT_SQL, (str(timeout_ms),))
                     try:
-                        return conn.execute(sql, params).fetchall()
+                        rows = conn.execute(sql, params).fetchall()
                     finally:
                         if shorter and not conn.broken:
                             conn.execute(SET_TIMEOUT_SQL, (str(STATEMENT_TIMEOUT_MS),))
             except psycopg.OperationalError as err:
-                if self._conn is conn:
-                    self._conn = None
-                    conn.close()
+                conn.close()
                 if watchdog.fired:
                     raise psycopg.OperationalError(
                         "baza nie odpowiedziała w limicie czasu klienta"
                     ) from err
                 raise
+            except BaseException:
+                self._give_back(conn)  # np. błąd SQL: połączenie sprawne (autocommit)
+                raise
+            self._give_back(conn)
+            return rows
         finally:
-            self._lock.release()
+            self._slots.release()
 
     def close(self) -> None:
-        with self._lock:
-            if self._conn is not None:
-                self._conn.close()
-                self._conn = None
+        """Zamyka wolne połączenia; zajęte zamkną się przy oddaniu do puli."""
+        with self._mu:
+            self._closed = True
+            idle, self._idle = self._idle, []
+        for conn in idle:
+            conn.close()
 
     def list_assets(
         self, after: str | None, limit: int, deadline: float | None = None
