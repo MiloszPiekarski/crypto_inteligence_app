@@ -3,10 +3,10 @@
 # sekcja 3 (wiersz G7), tabela „Testy” karty E7 w roadmapie; wymagania F-12 i F-13
 # (docs/wymagania.yaml). Uruchomienie: make gate G=7.
 #
-# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). Dowód będzie typu mixed:
-# `checks` w CI na main i raport ciągłości 14 dni dowodów na stagingu (workflow z blokiem
-# `evidence`, drugi PR etapu, po tygodniu pomiaru G20a). Do tego czasu bramka jest czerwona
-# (brak raportu docs/gates/G7.md), więc dowodu nie da się utworzyć przedwcześnie.
+# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). Dowód typu mixed:
+# `checks` w CI na main i raport ciągłości 14 dni dowodów na stagingu (`agents-continuity.yml`,
+# blok `evidence`; uruchamiany po 14 dniach pracy wszystkich agentów, po tygodniu pomiaru
+# G20a). Do tego czasu bramka jest czerwona (brak raportu docs/gates/G7.md).
 gate: G7
 stage: E7
 criteria: >-
@@ -20,6 +20,9 @@ checks:
   - id: properties
     name: "właściwości na danych syntetycznych: Trend, Ryzyko, Reżim, Historyczny (G7p) oraz Mean Reversion (OU: kierunek powrotu, błądzenie losowe bez sygnału), Levels (wsparcie i opór, punkty tylko potwierdzone), baseline_persistence i baseline_vol (przeliczenie ręczne), Data Quality (luki, martwy rynek, skok jako flaga)"
     run: make -s agents-properties-test
+  - id: derivatives
+    name: "agent Derivatives: wyrównanie fundingu i OI bez zaglądania w przyszłość, odczyt przyrostowy, z-score = przeliczenie ręczne, wysoki funding → p_up < 0,5 i przegrzanie, replay = pełne dane; raport ciągłości 14 dni (luki liczone wprost)"
+    run: make -s agents-derivatives-test
   - id: kalman-ou
     name: "Kalman i Ornstein-Uhlenbeck na szeregach syntetycznych: κ ±10% (Hypothesis), test DF na błądzeniu losowym, filtr zbiega do uczciwej wartości, błąd = teoria, filtr = statsmodels do 1e-12"
     run: make -s agents-kalman-ou-test
@@ -48,3 +51,13 @@ checks:
     reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
 reports:
   - docs/gates/G7.md
+evidence:
+  # Przebieg workflow na main (ten plik, jedno z tych zdarzeń, sukces przebiegu i joba `job`,
+  # commit nie starszy niż commit części `ci` dowodu; pull_request niedozwolony). Job pada
+  # przy choć jednej luce albo wyłączonym agencie, więc zielony przebieg = 14 dni bez luk.
+  workflows:
+    agents-continuity:
+      workflow: .github/workflows/agents-continuity.yml
+      job: agents-continuity
+      events: [workflow_dispatch]
+      what: "staging, 14 pełnych dni UTC: dowód każdego aktywnego agenta dla każdej pary uniwersum w każdej godzinie (derivatives tylko dla par z kontraktem wieczystym), 0 luk"

@@ -88,7 +88,9 @@ def _agents() -> tuple[Agent, ...]:
     built = build_agents(load_registry(), _params(), PAIRS)
     # E8: model ML bez artefaktu jest wyłączony z powodem (testy agenta ML: tests/ml).
     assert set(built.disabled) == {"ml_forecaster"}
-    assert len(built.agents) == 10  # E7 pełne: + mean_reversion, levels, 2 punkty odniesienia
+    # E7 pełne: + mean_reversion, levels, 2 punkty odniesienia, derivatives (bez danych
+    # derywatów w kasetach: brak dowodu w obu drogach)
+    assert len(built.agents) == 11
     return built.agents
 
 
@@ -159,6 +161,10 @@ def test_run_from_marketview_equals_evaluate() -> None:
         t = first + h * H
         view = MarketView(_truncated(t), t)
         for agent in _agents():
+            if agent.name == "derivatives":  # bez danych derywatów w kasetach: brak dowodu
+                with pytest.raises(InsufficientDataError):
+                    agent.run(view, ETH)
+                continue
             ran = check_evidence(agent.run(view, ETH))
             assert _text(ran) == _text(agent.evaluate(Panel.from_view(view, PAIRS), ETH))
 

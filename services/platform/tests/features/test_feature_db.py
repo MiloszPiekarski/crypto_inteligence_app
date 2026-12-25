@@ -17,7 +17,7 @@ import json
 import math
 import os
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -347,6 +347,51 @@ def test_exo_source_in_database_matches_memory(loaded: str) -> None:
     ts = int(datetime(2024, 3, 1, 8, tzinfo=UTC).timestamp() * 1000)
     assert [(p.available_ms, p.value) for p in src.funding(eth)["okx"]] == [(ts, 0.0001)]
     assert [(p.available_ms, p.value) for p in src.open_interest(eth)["okx"]] == [(ts + H, 5e6)]
+
+
+def test_exo_source_lower_bound_matches_memory(loaded: str) -> None:
+    """E5-4: dolna granica w zapytaniu funding i OI (na żywo tylko potrzebny zakres) daje te
+    same punkty co ta sama granica w pamięci: funding od ostatniego rozliczenia przed granicą,
+    OI od pomiaru dostępnego w chwili granicy (pomiar + 1 h)."""
+    from goatcash.features._impl.exogenous import InMemoryExoSource  # noqa: PLC0415
+    from goatcash.features.api import Pair, PostgresExoSource  # noqa: PLC0415
+
+    base = datetime(2024, 4, 1, tzinfo=UTC)
+    funding_h = [0, 8, 16, 88, 89, 90, 98]  # przerwa 72 h, potem 1 h i 8 h
+    oi_h = [0, 1, 2, 5, 6, 30]
+    with psycopg.connect(loaded, autocommit=True) as admin, admin.transaction():
+        admin.execute(
+            "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id, "
+            "active) SELECT 'bybit', 'ETHUSDT', 'perp', b.asset_id, q.asset_id, true "
+            "FROM assets b, assets q WHERE b.symbol = 'ETH' AND q.symbol = 'USDT' "
+            "ON CONFLICT DO NOTHING"
+        )
+        for table, column, hours in (
+            ("funding_rates", "rate", funding_h),
+            ("open_interest", "open_interest", oi_h),
+        ):
+            for k, h in enumerate(hours):
+                admin.execute(
+                    sql.SQL(
+                        "INSERT INTO {} (instrument_id, ts, {}, source) "
+                        "SELECT i.instrument_id, %s, %s, 'bybit' "
+                        "FROM instruments i WHERE i.symbol = 'ETHUSDT'"
+                    ).format(sql.Identifier(table), sql.Identifier(column)),
+                    (base + timedelta(hours=h), 0.0001 * (k + 1)),
+                )
+    src = PostgresExoSource(_app(loaded))
+    sol = Pair("ETH", "USDT")
+    mem = InMemoryExoSource(
+        funding={sol: src.funding(sol)}, open_interest={sol: src.open_interest(sol)}
+    )
+    b0 = round(base.timestamp() * 1000)
+    assert [p.available_ms for p in src.funding(sol)["bybit"]] == [b0 + h * H for h in funding_h]
+    for h in (-5, 0, 3, 8, 50, 89, 95, 200):
+        since = b0 + h * H
+        assert src.funding(sol, since) == mem.funding(sol, since), h
+        assert src.open_interest(sol, since) == mem.open_interest(sol, since), h
+    got = src.funding(sol, b0 + 50 * H)["bybit"]
+    assert [p.available_ms for p in got][:2] == [b0 + 16 * H, b0 + 88 * H]
 
 
 def test_monthly_export_matches_database(
