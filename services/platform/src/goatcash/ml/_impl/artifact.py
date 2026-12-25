@@ -26,6 +26,7 @@ from typing import Any, cast
 import lightgbm as lgb
 import numpy as np
 
+from goatcash.ml._impl.labels import horizon_name
 from goatcash.ml._impl.models import (
     BASE_PARAMS,
     P_MAX,
@@ -79,6 +80,11 @@ class Artifact:
         return self.manifest_sha256[:16]
 
     @property
+    def horizon(self) -> str:
+        """Horyzont modelu z manifestu ("4h", "1d" albo "7d")."""
+        return str(self.manifest.get("horizon", "1d"))
+
+    @property
     def feature_names(self) -> tuple[str, ...]:
         return tuple(cast(list[str], self.manifest["feature_names"]))
 
@@ -91,7 +97,7 @@ def build_manifest(result: TrainResult, *, commit: str) -> dict[str, Any]:
         "format": FORMAT,
         "agent": AGENT_NAME,
         "agent_version": AGENT_VERSION,
-        "horizon": "1d",
+        "horizon": horizon_name(result.data.horizon_hours),
         "feature_set": "fs-1p",
         "fs_version": result.data.fs_version,
         "feature_names": list(result.data.feature_names),
