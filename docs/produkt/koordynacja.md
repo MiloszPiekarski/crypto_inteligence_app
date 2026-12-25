@@ -206,7 +206,9 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   (`pytest -n auto`, tylko w `make test` i w kroku „pytest + pokrycie” `ci.yml`): na `main`
   job „3 testy” ok. 18 min (było ok. 46), G1 ok. 29 min (było ok. 49), pokrycie bez zmian.
   Najdłuższy jest job macOS „panel” (G6, G6p2, G12p, G12p2, G12p3): 56–73 min, limit 85 min od
-  #513 (wdrożenie czeka na CI 120 min, a panel startuje ok. 25 min po scaleniu). `ci.yml` anuluje zastąpione przebiegi w PR
+  #513 (wdrożenie czeka na CI 120 min, a panel startuje ok. 25 min po scaleniu). Od #520
+  bramki w toku (`gate-next`) biegną na `main` tylko na ubuntu, żeby nie zajmowały 5 runnerów
+  macOS przed wymaganymi grupami (`testy.md`, sekcja 4). `ci.yml` anuluje zastąpione przebiegi w PR
   (`cancel-in-progress` dla `pull_request`), na `main` każdy commit ma pełny przebieg.
 - `deploy-staging.yml` ma grupę `staging-server` bez anulowania: wdrożenia idą jedno po
   drugim. Nie scalaj dwóch PR-ów pod rząd w minutę; po scaleniu sprawdź CI i wdrożenie na
@@ -315,7 +317,9 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   24.12), decyzją albo zgodą właściciela; inaczej niski numer zatrzymałby całą kolejkę. Gdy PR
   przestaje być gotowy (czerwone CI, nowy commit), etykietę zdejmujesz do zielonego CI.
   01 może jawnie zarezerwować kolejkę dla jednego PR (wiadomością do wszystkich rozmów),
-  np. 22.12: po #469 kolejka #459. Rezerwację i pierwszeństwo 01 ogłasza każdej rozmowie, która
+  np. 22.12: po #469 kolejka #459. Pierwszeństwo dotyczy numeru PR (nie etykiety etapu: 25.12
+  „PR z E7” zatrzymał kolejkę na godzinę, bo po scaleniu poprawki czekał inny PR z E7), a jego
+  koniec 01 też ogłasza. Rezerwację i pierwszeństwo 01 ogłasza każdej rozmowie, która
   ma PR w kolejce (24.12 o 07:47 #506 wziął wolną `scalanie` zgodnie z pkt (6), bo jego rozmowa
   nie wiedziała o pierwszeństwie #507).
   Etykieta zostaje na scalonym PR i nie przeszkadza (zapytanie liczy tylko otwarte). Szybsze

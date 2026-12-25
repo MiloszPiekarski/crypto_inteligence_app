@@ -120,6 +120,22 @@ def test_deploy_has_no_g20a_window_after_measurement_week() -> None:
     assert "wdrożenie (migracje, test dymny, automatyczny rollback)" in names
 
 
+def test_gate_next_runs_only_on_ubuntu_on_main_push() -> None:
+    """Bramki w toku na `main` tylko na ubuntu (25.12.2026, koordynacja.md, „CI i wdrożenie”):
+    11 jobów `gate-next` na macOS zajmowało 5 runnerów konta przed wymaganą grupą „panel”
+    `gate-macos` i wdrożenie poddawało się po 120 min. Dowód bramki i tak bierze job ubuntu
+    (gate_pass, verify_ci); w PR z etykietą `macos` lista systemów zostaje z `zmiany`."""
+    job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["gate-next"]
+    matrix = cast(dict[str, object], cast(dict[str, object], job["strategy"])["matrix"])
+    os_expr = str(matrix["os"])
+    assert "github.event_name == 'push'" in os_expr, os_expr
+    assert """fromJSON('["ubuntu-latest"]')""" in os_expr, os_expr
+    assert "fromJSON(needs.zmiany.outputs.systemy)" in os_expr, os_expr
+    # Wymagane bramki na macOS (`gate-macos`) bez zmian: na `main` biegną zawsze.
+    macos = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["gate-macos"]
+    assert macos["if"] == "contains(needs.zmiany.outputs.systemy, 'macos-15')"
+
+
 def test_ci_signs_images_by_digest_on_main_only() -> None:
     job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["images"]
     assert cast(dict[str, str], job["permissions"])["id-token"] == "write"

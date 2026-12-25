@@ -476,7 +476,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
+        # Na `main` (push) tylko ubuntu: dowód bramki bierze job „8 bramka G<nr> (ubuntu-latest)”
+        # (gate_pass, verify_ci), a 11 jobów bramek w toku na macOS zajmowało 5 runnerów konta
+        # przed wymaganą grupą „panel” `gate-macos`; CI na `main` trwało ponad 120 min
+        # i wdrożenie 15839dc (25.12.2026) poddało się w `wait-for-ci.sh`. Na macOS bramka
+        # w toku biegnie w PR z etykietą `macos`, a po zaliczeniu w swojej grupie `gate-macos`.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON(needs.zmiany.outputs.systemy) }}
         # 20c: Mózg AI krok M3 (E20c, ADR-0012), raport zamrożonego okresu (gates/G20c.yaml,
         # blok evidence); 20a i 20b przeniesione do `gate` po zapisie dowodów (24.12.2026)
         # Lista wielowierszowa (rozmowa 09, 21.12.2026): każda rozmowa dopisuje i usuwa własny
