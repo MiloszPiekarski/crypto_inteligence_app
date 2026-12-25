@@ -215,3 +215,21 @@ agents:
       profile_hours: 168
       profile_bins: 48
     hyperparameters_hash: a134a5275e6ce37a
+  - name: derivatives
+    version: 1.0.0
+    kind: derivatives
+    calibrated: false
+    description: >-
+      Derywaty: funding kontraktów wieczystych (OKX, Bybit) względem 30 dni historii pary
+      (z-score), zmiana open interest w 24 h i przegrzanie rynku (skrajny funding, rosnące OI
+      i cena w stronę fundingu); szansa wzrostu z częstości wzrostów w tym samym koszyku
+      fundingu w ostatnim roku.
+    horizons: ["1d"]
+    required_features: []
+    hyperparameters:
+      zscore_days: 30
+      bucket_z: 1.0
+      overheat_z: 2.0
+      lookback_days: 365
+      min_bucket: 30
+    hyperparameters_hash: cc63ed4cecca3987

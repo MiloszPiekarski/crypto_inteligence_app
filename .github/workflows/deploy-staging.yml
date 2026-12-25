@@ -29,7 +29,7 @@ jobs:
   deploy:
     name: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 165 # CI do 120 min + blokada kopii do 15 min + okno G20a do 15 min + wdrożenie z rollbackiem
+    timeout-minutes: 150 # CI do 120 min + blokada kopii do 15 min + wdrożenie z rollbackiem
     environment: staging
     permissions:
       contents: read
@@ -81,19 +81,6 @@ jobs:
             --exclude staging.enc.yaml infra/compose/staging/ goatcash-staging:/srv/goatcash/compose/
           rsync -t infra/secrets/staging.enc.yaml goatcash-staging:/srv/goatcash/compose/staging.enc.yaml
           rsync -t infra/tls/origin.pem goatcash-staging:/srv/goatcash/tls/origin.pem
-      - name: okno tygodnia pomiaru G20a (restart w minutach :10–:54 do 24.12.2026 16:00 UTC)
-        run: |
-          # koordynacja.md, „Tydzień pomiaru G20a”: restart kontenerów nie może trafić w pierwsze
-          # 10 min godziny (cogodzinny przebieg workera). Czas scalenia nie wyznacza czasu
-          # wdrożenia (CI i obrazy ok. 50–70 min), więc pilnuje tego wdrożenie (22.12.2026:
-          # #459 scalony o 03:19, restart o 04:08). Po 24.12.2026 16:00 UTC krok nic nie robi.
-          koniec=$(date -u -d '2026-12-24T16:00:00Z' +%s)
-          while [ "$(date -u +%s)" -lt "$koniec" ]; do
-            m=$((10#$(date -u +%M)))
-            if [ "$m" -ge 10 ] && [ "$m" -lt 55 ]; then break; fi
-            echo "minuta :$m, czekam do :10 (tydzień pomiaru G20a)"
-            sleep 30
-          done
       - name: wdrożenie (migracje, test dymny, automatyczny rollback)
         run: |
           # Tag przez stdin: polecenie zdalne jest stałe (bez rozwijania zmiennych runnera).

@@ -274,6 +274,20 @@ wait_primary() {
 }
 
 echo "== wdrożenie $TAG (poprzedni: ${PREV:-brak})"
+# Test wytrzymałości (soak 24 h, `load-test-staging.yml`, rozmowa 09): restart api psuje
+# pomiar, a test dymny niżej biegłby pod obciążeniem (recenzja #517, R4). Główna ochrona to
+# okno bez wdrożeń ogłoszone przez rozmowę 01 (zamrożenie scaleń i strażnik anulujący
+# deploy-staging; koordynacja.md, „Okna bez wdrożeń”). To druga warstwa: gdy kontener testu
+# działa, wdrożenie kończy się wyraźnym błędem, zanim cokolwiek zmieni (bez pobierania obrazów,
+# bez restartu); po teście wdraża następne scalenie albo ponowione wdrożenie.
+soak_guard() {
+  if [ -n "$(docker ps -q --filter 'name=^goatcash-k6-soak$')" ]; then
+    echo "trwa test wytrzymałości (kontener goatcash-k6-soak): wdrożenie przerwane, nic nie zmieniono"
+    echo "okno bez wdrożeń: koordynacja.md, sekcja Okna bez wdrożeń; po teście ponów wdrożenie"
+    return 1
+  fi
+}
+soak_guard
 # GOATCASH_SKIP_PULL=1 tylko w teście (obraz zbudowany lokalnie, nie w GHCR).
 if [ "${GOATCASH_SKIP_PULL:-0}" != 1 ]; then
   # Przed pobraniem: usunięcie obrazów, których nie używa żaden kontener (stare tagi
