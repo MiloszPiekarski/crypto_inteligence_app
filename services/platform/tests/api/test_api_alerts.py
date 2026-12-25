@@ -768,6 +768,18 @@ def test_huge_ids_are_422_not_500(client: ad.Api) -> None:
     assert r.status_code == 422
 
 
+@pytest.mark.parametrize("big", [2**53, 2**63 - 1, 2**63])
+def test_id_bound_is_exact_as_float(client: ad.Api, big: int) -> None:
+    """Granica identyfikatorów ma dokładną reprezentację w float (Schemathesis ST202 dla
+    2**63 przy granicy 2**63 - 1): 2**53 - 1 przechodzi, każda większa liczba to 422."""
+    assert float(alerts.BIGINT_MAX) == alerts.BIGINT_MAX
+    ok = client.post("/v1/alerts/inbox/read", json={"ids": [alerts.BIGINT_MAX]}, headers=A)
+    assert ok.status_code == 200
+    r = client.post("/v1/alerts/inbox/read", json={"ids": [big]}, headers=A)
+    assert r.status_code == 422
+    assert client.get(f"/v1/alerts/inbox?before={big}", headers=A).status_code == 422
+
+
 def test_email_channel_follows_account_address(client: ad.Api) -> None:
     """Recenzja PR 2, U6: po zmianie e-maila konta „Odśwież adres” zastępuje stary kanał."""
     store = bot_of(client)
