@@ -19,6 +19,21 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 test.afterAll(async () => scenariusz("dane"));
 
 async function bezPrzewijaniaWPoziomie(page: Page, nazwa: string): Promise<void> {
+  // stan ustalony: po wyniku testu wykresy i kafle jeszcze się dorysowują (wykres startuje przy
+  // zbliżeniu do widoku, components/useBlisko.ts), a pojedynczy pomiar w trakcie dawał 391 px
+  // bez winnego elementu; strona szersza od ekranu na stałe nadal nie przejdzie
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      {
+        timeout: 3000,
+      },
+    )
+    .toBe(true)
+    .catch(() => undefined);
   const { szer, okno, winni } = await page.evaluate(() => {
     // szerokość ekranu, nie `innerWidth`: przy `isMobile` Chromium poszerza okno układu do
     // szerokości treści (strona 685 px dawała `innerWidth` 685), więc porównanie z nim
@@ -120,207 +135,73 @@ test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page })
   expect(ramka && ramka.x >= 0 && ramka.x + ramka.width <= 390).toBe(true);
 });
 
-// poprawki interfejsu 11.12.2026: na zrzucie 390 px ze stagingu tytuł strony głównej
-// i Przeglądu rynku stał ok. 150 px pod granią (pusty pas tła); teraz zaczyna się tuż pod
-// etykietami OKX i Bybit (Scena.tsx, odstepPodGrania), a nigdy nad nimi
-test("telefon 390 px: tytuł /rynek tuż pod granią, bez pustego pasa", async ({ page }) => {
-  await scenariusz("dane");
-  await page.goto("/rynek");
-  await gotowyWidok(page);
-  const tytul = page.locator(".kino-tytul--scena");
-  await expect(tytul).toHaveCSS("padding-top", /px$/);
-  // Scena przelicza `--tytul-odstep` asynchronicznie (ResizeObserver, `document.fonts.ready`),
-  // gdy układ nad tytułem zmieni się po hydratacji; jeden pomiar zaraz po `gotowyWidok` mógł
-  // złapać stan sprzed przeliczenia (czerwone G12p3 na macOS, main fba060b, 18.12.2026).
-  // Doświadczenie: blok 120 px wstawiony nad tytułem po `gotowyWidok` daje od razu pas 161 px,
-  // a po przeliczeniu sceny 33 px. Czekamy na ustalony układ (to widzi użytkownik); próg 60 px
-  // bez zmian, a gdy pas się nie domknie, test pada z liczbami w komunikacie.
-  const pomiar = () =>
-    page.evaluate(() => {
-      window.scrollTo(0, 0);
-      const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
-      const etykiety = [
-        ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
-      ];
-      const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
-      const r = t?.getBoundingClientRect();
-      return {
-        // górna krawędź tekstu tytułu (pod odstępem)
-        gora: r ? r.top + pt : Number.NaN,
-        dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
-        odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
-      };
-    });
-  let ostatni = await pomiar();
+// Mierzymy widoczne wnętrze i treść, łącznie z załadowaniem obrazu.
+// Historyczne etykiety OKX i Bybit nie wyznaczają już wysokości sceny.
+async function sprawdzKadr(page: Page, plik: string) {
   await expect
-    .poll(
-      async () => {
-        ostatni = await pomiar();
-        const pas = ostatni.gora - ostatni.dolGrani;
-        return /^\d+px$/.test(ostatni.odstep) && pas >= 0 && pas <= 60;
-      },
-      { timeout: 10_000 },
+    .poll(async () =>
+      page.evaluate(async (nazwa) => {
+        const start = nazwa === "orbita";
+        const zdjecie = document.querySelector(start ? ".gwiazdy .dysk" : "[data-sala]");
+        const tytul = document.querySelector(".kino-tytul h1");
+        const naglowek = document.querySelector(".kino-naglowek");
+        const sala = document.querySelector(start ? ".kino-start__hero" : ".kino-tytul .sala");
+        if (!zdjecie || !tytul || !naglowek || !sala) return "Brak elementu";
+        const url = getComputedStyle(zdjecie).backgroundImage;
+        if (!url.includes("/kino/" + nazwa + ".webp")) return url;
+        const obraz = new Image();
+        obraz.src = "/kino/" + nazwa + ".webp";
+        await obraz.decode();
+        if (obraz.naturalWidth < 800) return "Za mały obraz";
+        const r = sala.getBoundingClientRect();
+        const h = tytul.getBoundingClientRect();
+        const nad = r.top - naglowek.getBoundingClientRect().bottom;
+        const pod = start ? h.top - r.top : h.top - r.bottom;
+        if (nad < -2 || nad > 40 || pod < 0 || pod > (start ? 150 : 96)) return { nad, pod };
+        if (
+          !start &&
+          (Math.abs(r.left) > 1 ||
+            Math.abs(r.right - document.documentElement.clientWidth) > 1 ||
+            r.height < 270)
+        )
+          return r.toJSON();
+        return "ok";
+      }, plik),
     )
-    .toBe(true)
-    .catch(() => undefined);
-  const { gora, dolGrani, odstep } = ostatni;
-  expect(odstep, "scena ustawia odstęp tytułu na telefonie").toMatch(/^\d+px$/);
-  expect(gora, `tytuł ${gora} nad dołem grani ${dolGrani}`).toBeGreaterThanOrEqual(dolGrani);
-  expect(
-    gora - dolGrani,
-    `pusty pas między granią a tytułem (${gora} − ${dolGrani})`,
-  ).toBeLessThanOrEqual(60);
-});
-
-// fala 4 (12.12.2026, prośba właściciela: tła nie „ucięte górą”, „odpowiednie odstępy od góry
-// do miejsca, w którym zaczynamy przedstawiać treść”): pas tła każdej zakładki leży pod
-// nagłówkiem, a tytuł pod jaśniejszą częścią pasa. Liczone niezależnie od sceny, z samego obrazu
-// tła: górny wiersz motywu (ponad 2% pikseli o jasności > 40/255) i koniec jasnego pasma (ostatni
-// wiersz o średniej jasności ≥ połowy najjaśniejszego), przeniesione na ekran z obliczonego stylu
-// warstwy (background-size w px, background-position-y, skala warstwy).
-const PASY_TLA = [
-  ["start", "/?intro=0"],
-  ["laboratorium", "/laboratorium"],
-  ["stacja", "/metody"],
-  ["rozmowa", "/zapytaj"],
-  ["konto", "/konto"],
-] as const;
+    .toBe("ok");
+}
 for (const [kadr, okno] of [
   ["telefon 390 px", { width: 390, height: 844 }],
   ["komputer 1440 px", { width: 1440, height: 900 }],
 ] as const) {
-  for (const [miejsce, adres] of PASY_TLA) {
-    test(`${kadr}: pas tła „${miejsce}” pod nagłówkiem, tytuł tuż pod nim`, async ({ page }) => {
+  for (const [miejsce, adres] of [
+    ["orbita", "/?intro=0"],
+    ["rynek", "/rynek"],
+    ["laboratorium", "/laboratorium"],
+    ["stacja", "/metody"],
+    ["rozmowa", "/zapytaj"],
+    ["konto", "/konto"],
+  ] as const) {
+    test(`${kadr}: kadr pod nagłówkiem i odstępy tytułu – ${miejsce}`, async ({ page }) => {
       await page.setViewportSize(okno);
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await scenariusz("dane");
       await page.goto(adres);
       await gotowyWidok(page);
-      const tytul = page.locator(".kino-tresc .kino-tytul").first();
-      await expect(tytul).toBeVisible();
-      await expect.poll(() => tytul.evaluate((t) => getComputedStyle(t).paddingTop)).toMatch(/px$/);
-      const m = await page.evaluate(async (nazwa) => {
-        window.scrollTo(0, 0);
-        const warstwa = document.querySelector<HTMLElement>(`.kino-tlo--${nazwa}`);
-        if (!warstwa) throw new Error(`brak warstwy ${nazwa}`);
-        const st = getComputedStyle(warstwa);
-        const adresObrazu = /url\(["']?([^"')]+)["']?\)/.exec(st.backgroundImage)?.[1];
-        if (!adresObrazu) throw new Error("brak obrazu tła");
-        const img = new Image();
-        img.src = adresObrazu;
-        await img.decode();
-        const c = document.createElement("canvas");
-        c.width = img.naturalWidth;
-        c.height = img.naturalHeight;
-        const ctx = c.getContext("2d");
-        if (!ctx) throw new Error("brak płótna 2D");
-        ctx.drawImage(img, 0, 0);
-        const d = ctx.getImageData(0, 0, c.width, c.height).data;
-        const srednia: number[] = [];
-        let gornyWiersz = -1;
-        for (let y = 0; y < c.height; y++) {
-          let suma = 0;
-          let jasne = 0;
-          for (let x = 0; x < c.width; x++) {
-            const o = (y * c.width + x) * 4;
-            const l = 0.299 * (d[o] ?? 0) + 0.587 * (d[o + 1] ?? 0) + 0.114 * (d[o + 2] ?? 0);
-            suma += l;
-            if (l > 40) jasne++;
-          }
-          srednia.push(suma / c.width);
-          if (gornyWiersz < 0 && jasne > c.width * 0.02) gornyWiersz = y;
-        }
-        const szczyt = Math.max(...srednia);
-        let koniecPasma = 0;
-        srednia.forEach((v, y) => {
-          if (v >= szczyt / 2) koniecPasma = y + 1;
-        });
-        // obraz w warstwie: szerokość z background-size (px), wiersz 0 na background-position-y;
-        // warstwa przeskalowana wokół środka ekranu (getBoundingClientRect uwzględnia skalę)
-        const szer = Number.parseFloat(st.backgroundSize);
-        const s = szer / c.width;
-        const pozY = Number.parseFloat(st.backgroundPositionY);
-        const r = warstwa.getBoundingClientRect();
-        const k = r.height / warstwa.offsetHeight;
-        const naEkran = (wiersz: number) => r.top + (pozY + wiersz * s) * k;
-        const naglowek = document.querySelector<HTMLElement>(".kino-naglowek");
-        const t = document.querySelector<HTMLElement>(".kino-tresc .kino-tytul");
-        const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
-        return {
-          rozmiar: st.backgroundSize,
-          naglowekDol: naglowek?.getBoundingClientRect().bottom ?? Number.NaN,
-          gornyMotyw: naEkran(gornyWiersz),
-          koniecPasma: naEkran(koniecPasma),
-          tytul: t ? t.getBoundingClientRect().top + pt : Number.NaN,
-        };
-      }, miejsce);
-      expect(m.rozmiar, "scena ustawia szerokość pasa w px").toMatch(/^\d+(\.\d+)?px/);
-      // motyw nie chowa się pod nagłówkiem („ucięte górą”) i nie odjeżdża daleko w dół
-      expect(
-        m.gornyMotyw,
-        `motyw ${m.gornyMotyw} pod nagłówkiem ${m.naglowekDol}`,
-      ).toBeGreaterThanOrEqual(m.naglowekDol - 2);
-      expect(m.gornyMotyw - m.naglowekDol, "pusty pas nad motywem").toBeLessThanOrEqual(200);
-      // tytuł pod jasnym pasmem (tolerancja 4 px), bez pustego pasa między nimi
-      expect(m.tytul, `tytuł ${m.tytul} na jasnym paśmie ${m.koniecPasma}`).toBeGreaterThanOrEqual(
-        m.koniecPasma - 4,
-      );
-      expect(m.tytul - m.koniecPasma, "pusty pas między pasmem a tytułem").toBeLessThanOrEqual(80);
+      await sprawdzKadr(page, miejsce);
     });
   }
 }
-
-// układ nad tytułem zmienia się po wyliczeniu odstępu, bez zmiany okna (nagłówek po
-// hydratacji, zegar z datą łamiący się w dwie linie): scena przelicza odstęp sama; bez tego
-// G12p3 na macOS dało pusty pas na main 33cfe47 (audyt końcowy 12.12.2026)
-test("telefon 390 px: po zmianie układu nad tytułem odstęp pod granią przeliczony", async ({
-  page,
-}) => {
+test("po zmianie rozmiaru nagłówka pokój i tytuł przylegają do siebie", async ({ page }) => {
   await scenariusz("dane");
   await page.goto("/rynek");
   await gotowyWidok(page);
-  // wstawka nad tytułem, odstęp liczony z nią (zdarzenie `resize`, odstęp maleje o wysokość
-  // wstawki), potem wstawka znika bez zmiany okna: tytuł podjeżdża pod grań, a odstęp musi
-  // urosnąć z powrotem (bez przeliczenia tytuł stałby 50 px nad dołem grani)
-  const przed = Number.parseFloat((await polozenieTytulu(page)).odstep);
-  await page.evaluate(() => {
-    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
-    const d = document.createElement("div");
-    d.id = "wstawka-nad-tytulem";
-    d.style.height = "50px";
-    t?.before(d);
-    window.dispatchEvent(new Event("resize"));
-  });
-  await expect
-    .poll(async () => Number.parseFloat((await polozenieTytulu(page)).odstep), "odstęp z wstawką")
-    .toBeLessThanOrEqual(przed - 49);
-  await page.evaluate(() => document.getElementById("wstawka-nad-tytulem")?.remove());
-  await expect
-    .poll(async () => {
-      const { gora, dolGrani } = await polozenieTytulu(page);
-      return gora >= dolGrani && gora - dolGrani <= 60;
-    }, "po zniknięciu wstawki tytuł nadal tuż pod granią")
-    .toBe(true);
+  const belka = page.locator(".kino-naglowek");
+  await belka.evaluate((el) => (el.style.paddingBottom = "50px"));
+  await sprawdzKadr(page, "rynek");
+  await belka.evaluate((el) => el.style.removeProperty("padding-bottom"));
+  await sprawdzKadr(page, "rynek");
 });
-
-async function polozenieTytulu(
-  page: Page,
-): Promise<{ gora: number; dolGrani: number; odstep: string }> {
-  return page.evaluate(() => {
-    window.scrollTo(0, 0);
-    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
-    const etykiety = [
-      ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
-    ];
-    const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
-    const r = t?.getBoundingClientRect();
-    return {
-      // górna krawędź tekstu tytułu (pod odstępem)
-      gora: r ? r.top + pt : Number.NaN,
-      dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
-      odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
-    };
-  });
-}
 
 // Fala 4 (uwaga właściciela 12.12.2026, zrzut z telefonu: wykres „Możliwe ceny za 24 h”
 // „chujowo się rozkłada”, podpisy po prawej ściskały wykres, a „teraz” wchodziło na linię):
@@ -360,4 +241,149 @@ test("telefon 390 px: wykres „Możliwe ceny za 24 h” bez ściśniętych i na
   expect((m.horyzont - m.l) / m.szer, "horyzont 24 h dalej w prawo niż dawne 0,6").toBeGreaterThan(
     0.66,
   );
+});
+
+test("menu telefonu, klawiatura i podpisy komórek po filtrowaniu", async ({ page }) => {
+  await scenariusz("dane");
+  await page.goto("/?intro=0");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.tap();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await menu.tap();
+  await page.locator(".kino-nawigacja").getByRole("link", { name: "Przegląd rynku" }).tap();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  const tabela = page.getByTestId("tabela-przegladu");
+  await page.getByLabel("Filtr tabeli").fill("btc");
+  const wiersz = tabela.locator("tbody tr").first();
+  await expect(wiersz).toContainText("BTC");
+  await expect(wiersz.locator("th")).toHaveAttribute("data-kolumna", "Aktywo");
+  await expect(wiersz.locator("td").first()).toHaveAttribute("data-kolumna", "Sygnał");
+  await bezPrzewijaniaWPoziomie(page, "filtr BTC");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(tabela).not.toHaveAttribute("data-pion", "");
+  await expect(wiersz).toContainText("BTC");
+});
+
+for (const width of [390, 1440]) {
+  test(`Skróty do sekcji i stanowiska agentów przy ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await scenariusz("dane");
+    for (const adres of ["/metody", "/sygnaly", "/mozg", "/prywatnosc", `/aktywa/${BTC}`]) {
+      await page.goto(adres);
+      const links = page.locator(".spis a, .pracownia a");
+      await expect(links.first()).toBeVisible();
+      const bledne = await links.evaluateAll((list) =>
+        list
+          .map((a) => a.getAttribute("href"))
+          .filter((href) => !href || document.querySelectorAll(href).length !== 1),
+      );
+      expect(bledne, adres).toEqual([]);
+    }
+    const stanowiska = page.locator(".pracownia a");
+    await expect(stanowiska).toHaveCount(5);
+    await stanowiska.first().click();
+    await expect(page.locator(".karta-agenta:target")).toBeInViewport();
+  });
+}
+
+test("podglądy na stronie startowej działają dotykiem również przy ograniczeniu ruchu", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  for (const typ of ["laboratorium", "stacja", "rozmowa"]) {
+    const pokaz = page.locator(`.pokaz--${typ}`);
+    const opis = pokaz.locator("p");
+    const poczatek = await opis.innerText();
+    const wybor = pokaz.getByRole("button").last();
+    await wybor.tap();
+    await expect(wybor).toHaveAttribute("aria-pressed", "true");
+    await expect(opis).not.toHaveText(poczatek);
+    await expect(pokaz).toHaveCSS("animation-name", "none");
+  }
+  await bezPrzewijaniaWPoziomie(page, "pokazy");
+});
+
+test("dolny pasek i mapa zmian prowadzą do aktywa bez otwarcia Menu", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  const pasek = page.locator(".kino-nawigacja");
+  await expect(pasek.getByRole("link")).toHaveCount(4);
+  await pasek.getByRole("link", { name: "Przegląd rynku" }).tap();
+  const btc = page.locator(".mapa-zmian").getByRole("link", { name: /^Zmiana BTC / });
+  await expect(btc).toHaveAttribute("href", `/aktywa/${BTC}`);
+  await btc.tap();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC");
+  await bezPrzewijaniaWPoziomie(page, "aktywo z mapy");
+});
+
+test("orbita reaguje na dotyk i zatrzymuje się po zmianie preferencji", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?intro=0");
+  const pole = page.locator(".gwiazdy");
+  const polozenie = () => pole.evaluate((el) => el.style.getPropertyValue("--ox"));
+  await expect(page.locator(".kino-plotno")).toBeHidden();
+  await expect.poll(polozenie).toBe("0px");
+  const hero = page.locator(".kino-start__hero");
+  await hero.tap({ position: { x: 48, y: 80 } });
+  await expect.poll(polozenie).not.toBe("0px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(polozenie).toBe("0px");
+  await hero.tap({ position: { x: 290, y: 80 } });
+  await expect(pole).toHaveCSS("animation-name", "none");
+  expect(await polozenie()).toBe("0px");
+  await expect(page.locator(".notowania a").first()).toBeVisible();
+});
+
+test("biuro modeli: wybór i odnośniki na telefonie z ograniczeniem ruchu", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  const menu = page.locator(".biuro-wybor");
+  await expect(page.locator(".ponow-lot")).toBeHidden();
+  const przyciski = menu.getByRole("button");
+  await expect(przyciski).toHaveCount(6);
+  for (const [i, nazwa] of ["trend", "risk", "regime", "historical", "ml_forecaster"].entries()) {
+    const przycisk = przyciski.nth(i + 1);
+    await przycisk.tap();
+    await expect(przycisk).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".biuro-opis a")).toHaveAttribute(
+      "href",
+      `/aktywa/${BTC}#agent-${nazwa}`,
+    );
+    const ramka = await przycisk.boundingBox();
+    expect((ramka?.x ?? 0) + (ramka?.width ?? 0)).toBeLessThanOrEqual(390);
+    expect(ramka?.height).toBeGreaterThanOrEqual(44);
+  }
+  await przyciski.first().tap();
+  await expect(page.locator(".biuro-opis a")).toHaveAttribute(
+    "href",
+    `/aktywa/${BTC}#agenci-tytul`,
+  );
+  await przyciski.nth(2).tap();
+  await page.locator(".biuro-opis a").tap();
+  const karta = page.locator("#agent-risk");
+  await expect(karta).toBeInViewport({ timeout: 10000 });
+  await expect(karta).toBeFocused();
+});
+
+test("ponowne wejście uruchamia trzy kolejne akcenty", async ({ page }) => {
+  await scenariusz("dane");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?intro=0");
+  await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek");
+  const akcenty = await page.locator(".ponow-lot").evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    return Array.from(
+      document.querySelectorAll(".kino-start__hero > :is(h1,.kino-lead,.kino-start__przyciski)"),
+    ).map((e) => getComputedStyle(e).animationDelay);
+  });
+  expect(akcenty).toEqual(["0s", "0.255s", "0.51s"]);
 });

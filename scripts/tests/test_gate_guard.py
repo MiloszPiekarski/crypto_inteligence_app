@@ -196,7 +196,8 @@ def test_requirements_cover_every_stage_label() -> None:
 # Mózg AI (ADR-0012, decyzja M11; tabela „Ścieżka Mózgu AI”): pełne bramki w obu mapach.
 MOZG_AI = {
     "E20a": ["G19a"],
-    "E21a": ["G20c"],
+    "E20b": ["G20a"],  # pełne od dowodu G20a (24.12.2026; wcześniej przejściowo [G19a], M51)
+    "E20c": ["G20b"],  # pełne od dowodu G20b (24.12.2026; wcześniej przejściowo [G19a], M51)
     "E21b": ["G21a"],
     "E21c": ["G21b"],
 }
@@ -207,7 +208,8 @@ WORK_STAGES = {
     *("E19a", "E19b", "E19c"),
     # Mózg AI (ADR-0012, decyzja M11): w obu mapach, bo aktywna jest `produkt`.
     *MOZG_AI,
-    *("E20b", "E20c"),  # wpisy przejściowe decyzji M51, też w obu mapach
+    # wpis przejściowy ADR-0014 (D1), też w obu mapach
+    "E21a",
 }
 
 
@@ -221,9 +223,8 @@ TRANSITIONAL = {
     "E12d": ["G19b"],  # pełne: G6, G9, G10, G11 (G19b wymagała G12p3; G12p3: G6p2, G12p, G12p2)
     "E19a": ["G19a"],  # pełne: G9, G11
     "E19b": ["G19a", "G19b"],  # pełne: G12, G19a
-    # Mózg AI, decyzja M51 (polecenie właściciela 20.12.2026: M2 i M3 bez czekania na bramki)
-    "E20b": ["G19a"],  # pełne: G20a
-    "E20c": ["G19a"],  # pełne: G20b
+    # Mózg AI, ADR-0014 D1 (zgoda właściciela 23.12.2026: M4 bez czekania na G20c)
+    "E21a": ["G19a"],  # pełne: G20c
     # Reguła przyspieszenia (ADR-0013 „Zmiany” 20.12.2026, decyzja właściciela „nie czekamy az
     # jakies bramki sie zrobia”): start rozmów 03–11 bez czekania na pełne bramki poprzednich
     # etapów; kryteria pełnych bramek bez zmian, E14a–E14c (bot) pełne.
@@ -248,8 +249,7 @@ TARGET = {
     "E12d": ["G6", "G9", "G10", "G11"],
     "E19a": ["G9", "G11"],
     "E19b": ["G12", "G19a"],
-    "E20b": ["G20a"],
-    "E20c": ["G20b"],
+    "E21a": ["G20c"],
     "E5": ["G4"],
     "E7": ["G5"],
     "E8": ["G5", "G7"],
@@ -287,7 +287,7 @@ def test_mozg_ai_entries_are_identical_in_both_maps() -> None:
     for stage, gates in MOZG_AI.items():
         assert reqs.maps["praca"][stage] == gates, stage
         assert reqs.maps["produkt"][stage] == gates, stage
-    for stage in ("E20b", "E20c"):  # przejściowe M51: ten sam wpis w obu mapach
+    for stage in ("E21a",):  # przejściowy (ADR-0014, D1): ten sam wpis w obu mapach
         assert reqs.maps["praca"][stage] == reqs.maps["produkt"][stage] == ["G19a"], stage
 
 
@@ -306,6 +306,23 @@ def test_repo_requirements_follow_adr_0013() -> None:
         assert produkt[stage] == gates, stage
     assert set(produkt) == {*TRANSITIONAL, *FULL_PRODUCT}
     assert set(TARGET) == set(TRANSITIONAL)
+
+
+def test_mozg_ai_full_labels_need_their_step_gates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """E20b wymaga dokładnie G20a, a E20c dokładnie G20b (pełne wpisy od 24.12.2026, koniec
+    wyjątku M51; recenzja G20a, uwaga 6): z dowodem przechodzą, bez niego są czerwone."""
+    passed: set[str] = set()
+
+    def only_passed(gate: str, *_args: str) -> list[str]:
+        return [] if gate in passed else ["brak dowodu"]
+
+    monkeypatch.setattr(gate_guard, "check_gate", only_passed)
+    for label, gate in (("E20b", "G20a"), ("E20c", "G20b")):
+        passed.clear()
+        passed.update({"G19a", "G19b", "G20a", "G20b"} - {gate})
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+        passed.add(gate)
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
 
 
 def test_transitional_entries_end_when_targets_pass() -> None:
@@ -354,7 +371,7 @@ MOZG_AI_ORDER = ("G19a", "G20a", "G20b", "G20c", "G21a", "G21b", "G21c")
 
 
 def test_mozg_ai_gate_proofs_follow_step_order() -> None:
-    """M51 pozwala pisać kod M2 i M3 przed G20a, ale nie zaliczać bramek poza kolejnością:
+    """M51 i ADR-0014 pozwalają pisać kod M2–M4 przed bramką, ale nie zaliczać poza kolejnością:
     dowód bramki kroku wymaga dowodu bramki poprzedniego, zapisanego nie później
     (recenzja M51, uwaga 2)."""
 
@@ -411,9 +428,10 @@ def test_stage_gate_not_before_its_targets() -> None:
 
 def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
     """Bramka przejściowa poświadcza bramki pracy etapu: każda bramka pracy z mapy `praca`
-    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej. Dla E20b i E20c
-    (M51) test jest trywialny (w `praca` też [G19a]): ich wpis uzasadnia polecenie
-    właściciela, nie poświadczenie bramek pracy."""
+    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej. Dla E21a (ADR-0014)
+    test jest trywialny (w `praca` też [G19a]): jego wpis uzasadnia polecenie właściciela, nie
+    poświadczenie bramek pracy (tak samo było z E20b i E20c, decyzja M51, do dowodów G20a
+    i G20b)."""
     reqs = gate_guard.requirements()
 
     def recorded(gate: str) -> str:
@@ -741,9 +759,25 @@ def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.Monk
     monkeypatch.setattr(gate_guard, "check_gate", only_passed)
     for label in ("E11", "E19a", "E19b", "E19c", "E12d", "E4", "E6"):
         assert gate_guard.main(["g", "--labels", label]) == 0, label
-    for label in ("E5", "E7", "E8", "E9", "E10", "E10a", "E11a", "E12b", "E13", "E15", "E18"):
+    for label in (
+        "E5",
+        "E7",
+        "E8",
+        "E9",
+        "E10",
+        "E10a",
+        "E11a",
+        "E12b",
+        "E13",
+        "E15",
+        "E18",
+        "E21a",
+    ):
         assert gate_guard.main(["g", "--labels", label]) == 0, label
-    for label in ("E14a", "E14b", "E14c", "E21a"):  # bot i M4+ zostają przy pełnych bramkach
+    for label in ("E14a", "E14b", "E14c", "E21b", "E21c"):  # bot i M5+: pełne bramki
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
+    # E20b i E20c od 24.12.2026 pełne: sam dowód G19a już nie wystarcza (koniec wyjątku M51).
+    for label in ("E20b", "E20c"):
         assert gate_guard.main(["g", "--labels", label]) == 1, label
     passed.discard("G6")
     for label in ("E12b", "E13", "E16"):

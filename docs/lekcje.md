@@ -1455,6 +1455,36 @@ rozmowa dopisuje na końcu pliku).
 - **Pętla scalania liczy tylko wymagane checki** (`ci-ok`, `gate-guard`, CodeQL); czerwony
   job `gate-next` (G12, G20a) zatrzymał pętlę 01 bez powodu.
 
+## Dzień dowodu G20a (24.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- **Zamrożenie scaleń nie wystarcza bez strażnika wdrożeń.** O 11:18 rozmowa, do której 01 nie
+  ma dostępu (send_message: „not found”), scaliła #509 mimo zamrożenia. Strażnik (pętla co 90 s,
+  `POST …/actions/runs/<id>/cancel` dla `deploy-staging` z okna) anulował wdrożenie, póki
+  czekało na CI, więc staging nie zmienił się w czasie pomiaru. Anulowanie na etapie czekania
+  na CI nic nie psuje: kod wchodzi z następnym wdrożeniem. Wzór w `koordynacja.md`, „Okna bez
+  wdrożeń”.
+- **Zadanie w tle sesji trwa najwyżej 2 h.** Strażnik uruchomiony do 16:30 o 12:01 został
+  zatrzymany o 14:01; ponowne uruchomienie było przypomnieniem (`send_later`) na koniec limitu.
+  Okno dłuższe niż 2 h = kilka przebiegów strażnika i przypomnienie przed końcem każdego.
+- **Pierwszeństwo ogłaszamy wszystkim rozmowom z PR w kolejce.** O 07:47 #506 i #507 miały
+  `scalanie` naraz: 01 dało pierwszeństwo #507, ale rozmowa #506 o nim nie wiedziała i wzięła
+  wolną etykietę zgodnie z pkt (6). Rezerwację wysyłamy każdej rozmowie z `czeka-scalanie`.
+  Listę adresatów bierzemy z API (`issues?labels=czeka-scalanie&state=open` → gałąź i etykieta
+  etapu → rozmowa), nie z pamięci: tego samego wieczoru o 23:32 ogłoszenie pierwszeństwa #522
+  pominęło rozmowę 06 i jej #510 wziął wolną `scalanie` przed poprawką.
+- **Czerwony `ci-ok` na `main` zatrzymuje wdrożenie, a ponowienie joba już nie wdraża.** Na
+  ded9dc5 i c9cdcaa job macOS „panel” padł (testy kont > 60 s na wolnym runnerze, potem limit
+  75 min); `deploy-staging` odmówił wdrożenia. Czas grupy rósł przez tydzień (40 → 73 min) bez
+  reakcji. Poprawka #513 (`test.slow()`, limit 85 min). Wniosek: trend czasu najdłuższego joba
+  sprawdzamy przy każdej kontroli `main`, nie dopiero po przekroczeniu limitu.
+- **Zanim wstrzymasz kolejkę dla przebiegu na stagingu, zapytaj jego właściciela.** 01 wstrzymało
+  scalenia na czas brain-study, a ten jest osobnym `docker run --rm` poza compose
+  (`--cpus 1`, niski priorytet) i przeżywa restart wdrożenia; wstrzymanie trwało kilka minut.
+- **Polskie cudzysłowy „…” w skryptach powłoki zatrzymują `make audit`** (shellcheck SC1111,
+  #520). W sesji bez narzędzi z `make tools` shellcheck działa przez
+  `uvx --from shellcheck-py shellcheck <plik>`; uruchamiamy go przed wypchnięciem każdej
+  zmiany `*.sh`.
+
 ## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
 
 - **Darmowy dostęp do danych też ma limit, i to na transfer, nie na liczbę zapytań.** Tardis.dev bez klucza wpuścił 3 pliki `options_chain` (setki MB każdy), potem zwrócił HTTP 429 z kodem 277 „data transfer limit” i `retryAfterSeconds` ≈ 30 dni. Nagłówki `x-ratelimit-*` pokazywały wolne zapytania, więc nie ostrzegły. Skrypt, który honorował `Retry-After`, zasnął na 30 dni bez śladu w logu.
@@ -1500,3 +1530,36 @@ rozmowa dopisuje na końcu pliku).
 - **Przed wypchnięciem pełny `uv run pre-commit run --all-files`:** Biome formatuje też tabele
   Markdown, a CI odrzuca plik zmieniony przez hook (PR #403, jedno zbędne koło CI). Lokalnie
   brak `gitleaks` daje „Failed” bez znaczenia; ten krok sprawdza CI.
+
+## E12: frontend pełny (20–24.12.2026, ścieżka produktu, rozmowa 07)
+
+- **Wzorce regresji wizualnej tylko z CI.** Zrzuty z lokalnego Chromium sesji różniły się od
+  runnera o 2–4% pikseli (renderowanie czcionek), więc #479 wprowadził na `main` 12 złych
+  wzorców. Raport bramki wypisuje przy rozbieżności `✘ wzorzec <plik> <base64>`; wzorce
+  odtwarzamy z tych wierszy (artefakty CI są w sesji niedostępne), nie z lokalnego przebiegu.
+- **Usunięty widok to też dane do kontroli.** Po usunięciu `loading.tsx` kontrola języka G12p
+  (bramka wymagana) nie znalazła tekstów `stan-ladowanie-*`. Przy usuwaniu stanu widoku
+  szukamy jego nazwy w `scripts/` (listy wymaganych tekstów, `WIDOKI`) i przenosimy zapis do
+  testu nowego stanu, zamiast zmieniać listę kontroli.
+- **Pre-commit po scaleniu `main` do gałęzi, przed wypchnięciem.** Scalenie przyniosło tabelę,
+  którą Biome przeformatował; lint na #479 padł i trzeba było zdjąć `scalanie`.
+- **Zmiana etykiety odpala nowy `gate-guard`.** Scalenie przez API zaraz po dodaniu
+  `czeka-scalanie` i `scalanie` dostało 405 („gate-guard is in progress”). Przed scaleniem
+  czekamy na najnowszy przebieg każdej wymaganej nazwy, a etykiety zdejmujemy tylko po
+  udanym scaleniu (skrypt #497 zdjął je mimo błędu).
+- **`reuseExistingServer` w Playwright trzyma starą atrapę.** Proces `node e2e/atrapa.mjs`
+  z poprzedniego przebiegu obsługiwał nowy test bez nowego scenariusza; przed testem zmian
+  w atrapie zatrzymujemy własny proces atrapy.
+- **Cięższy panel zjadł zapas czasu testu klawiatury.** Po #501 „axe” w G12p na `main` trwa
+  220–358 s zamiast 142–228 s, a test Z1–Z4 bez myszy (ok. 200 naciśnięć Tab) dwa razy
+  przekroczył 120 s w #514, choć zmiana nie dotykała panelu. Pomiar przy procesorze
+  przeglądarki wolniejszym 4 razy: czas rośnie równo, nic się nie zawiesza. Limit 240 s;
+  po zmianie, która wydłuża bramkę o połowę, porównujemy czasy z limitami testów.
+- **Pętla kolejki scaleń w tle (rozmowa 06):** proces uruchomiony przez `nohup … &` ginie po
+  zakończeniu wywołania, a zadanie w tle po 2 h i przy restarcie kontenera; pętla musi umieć
+  wznowić pracę z etykietą `scalanie` już na PR (czas wzięcia etykiety podany z zewnątrz),
+  a każdy krok oczekiwania sprawdza też termin (np. zamrożenie scaleń albo pierwszeństwo innego
+  PR), bo inaczej trzyma kolejkę dłużej, niż wolno.
+- **Bramka po aktualizacji względem `main` może przekroczyć limit czasu bez błędu w kodzie**
+  (G12p2 na #463: wszystkie sprawdzenia PASS, anulowana po 30 min, gdy równolegle budowały się
+  obrazy). Jedno ponowienie nieudanych zadań, dowód „zielona na `main`” w opisie.

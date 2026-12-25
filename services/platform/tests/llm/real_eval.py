@@ -519,6 +519,12 @@ def grade_generator(gateway: Gateway, cases: Sequence[GenCase], label: str) -> R
                 f"{excerpt('; '.join(result.retried))}), wynik {result.status}, "
                 f"oczekiwany {case.status}: {excerpt(case.sentence)}"
             )
+        if result.kept_after:  # druga próba bez wyniku, został szkic z wątpliwością (N12)
+            s.reasons[f"druga próba nieudana ({result.kept_after}), szkic z wątpliwością"] += 1
+            s.details.append(
+                f"{label} {i} generator: druga próba nieudana ({result.kept_after}), "
+                f"wynik {result.status} ze szkicu z wątpliwością: {excerpt(case.sentence)}"
+            )
         if result.status == "unavailable":
             s.sources["template"] += 1
             s.reasons[f"komunikat zamiast wyniku: {result.reason or 'invalid'}"] += 1

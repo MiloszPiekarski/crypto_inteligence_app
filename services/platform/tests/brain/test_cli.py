@@ -220,6 +220,7 @@ def test_global_holm_covers_all_subsets() -> None:
                                     "sd": 0.05,
                                     "skew": 0.0,
                                     "enough": True,
+                                    "df": 0,
                                 }
                             },
                             {
@@ -230,6 +231,7 @@ def test_global_holm_covers_all_subsets() -> None:
                                     "sd": 0.05,
                                     "skew": 0.0,
                                     "enough": True,
+                                    "df": 0,
                                 }
                             },
                         ]
@@ -282,3 +284,28 @@ def test_limit_entry_is_a_separate_trial_family_with_maker_cost_floor(tmp_path: 
     run(tmp_path, "--families", "breakout", "--pooled", "--entry", "limit", "--bar-minutes", "60")
     entries = TrialRegistry(tmp_path / "r.jsonl").entries()
     assert [e["family"] for e in entries] == ["m3-breakout-limit", "m3-breakout-1h-limit"]
+
+
+def test_dependence_lines_render_pooled_families() -> None:
+    report = {
+        "pooled": {
+            "families": {
+                "breakout": {"dependence": {"vr_21": 1.234, "vr_63": None}},
+                "squeeze": {
+                    "dependence": {
+                        "vr_21": 4.0,
+                        "vr_63": 6.0,
+                        "vr_126": 3.5,
+                        "df": 10,
+                        "deff": 4.0,
+                    }
+                },
+                "carry": {"status": "za mało epizodów w oknach"},
+            }
+        }
+    }
+    text = "\n".join(cli.dependence_lines(report))
+    assert "| breakout | 1.23 | — | — | — | — |" in text
+    assert "| squeeze | 4.00 | 6.00 | 3.50 | 10 | 2.00 |" in text
+    assert "carry" not in text
+    assert cli.dependence_lines({"pairs": {}}) == []

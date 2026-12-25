@@ -1,50 +1,15 @@
 "use client";
 /**
- * Scena kinowego frontendu (wizja „Grań”, docs/frontend-kinowy/wizja.md): wspólna dla
- * wszystkich zakładek (główny układ `app/layout.tsx`), więc płótno cząstek, tła
- * i nawigacja trwają przy przejściu między stronami. Baner porady jest jeden, z głównego
- * układu (nad `<main>`); scena prowadzi jego odnośnik do swojej zakładki Metod.
- *
- * Przejście między zakładkami: kliknięcie linku → widok rozpada się w chmurę („odlot”),
- * w tym czasie router pobiera nową stronę (dane z API), chmura dryfuje, dopóki strona nie
- * przyjdzie („czekanie”), potem cząstki składają się w nowy widok („przylot”). Do pominięcia
- * kliknięciem albo klawiszem Escape. Wewnątrz zakładki spokój: zmiana interwału wykresu
- * czy wyszukiwanie przebudowuje scenę po cichu, bez lotu.
- *
- * Wszystko, co się rusza, jest funkcją czasu `t`: pętla `requestAnimationFrame` podaje czas
- * zegara, a w trybie nagrania (`?nagranie=1`) skrypt nagrania przez `window.__kino`.
- * Bez WebGL2: bez cząstek, przejścia samym przenikaniem. Przy ograniczonym ruchu (ustawienie
- * systemu albo przełącznik „Animacje”): bez lotu cząstek, krótkie przenikanie.
- *
- * Poprawki interfejsu 10.12.2026 (pkt 2): na szczycie grani złota koza z logo (cząstki
- * z `logo.png` i ostry obraz nad nimi, z przesuwającym się połyskiem), grzbiet faluje o kilka
- * px (`lib/kino/fala.ts`), tło przesuwa się przy przewijaniu wolniej niż treść (paralaksa),
- * a przejście między zakładkami to przelot nad mapą: kadr odchyla się do widoku z góry
- * i oddala, chmura cząstek kręci się w wir, nowy kadr przybliża się i prostuje (ok. 1,5 s).
- *
- * Fala 2 (prośba właściciela 11.12.2026: „przy zmianie zakładek ma się robić wir z tych gór,
- * potem oddalamy się i przesuwamy jakby po mapie na inne miejsce, i te góry mają być już
- * inne”): odlot wkręca stare góry w wir razem z chmurą cząstek i odsłania mapę poziomicową
- * świata (`lib/kino/mapa.ts`) widzianą z wysoka; przylot to przelot kamery po mapie nad
- * miejsce nowej zakładki i zejście w dół, aż mapa ustąpi nowym górom, które rozkręcają się
- * z wiru (ok. 2,25 s). Tylko z WebGL i bez ograniczenia ruchu; inaczej jak wyżej.
- *
- * Fala 3 (prośba właściciela 11.12.2026: „to przejście, że to się tak obraca … niech to się
- * rozpada w cząstki, ale nie mają tworzyć żadnych okręgów, mają się rozwiać po ekranie
- * i polecieć ładnie, jakby wiatr wiał na wszystkie strony, i potem utworzyć jakiś
- * przedmiot”): wir i mapa z fali 2 usunięte. Odlot: treść i tło rozsypują się w cząstki
- * (tło z jasnych pikseli obrazu, `lib/kino/tlo.ts`), wiatr rozwiewa je po całym ekranie
- * (`uWiatr` w silniku) i składa w znak zakładki docelowej (`lib/kino/przedmioty.ts`: świece,
- * kolba, waga, dymek, kłódka, kryształ, wachlarz prognozy); znak trwa, aż strona przyjdzie
- * (najmniej 0,35 s), potem wiatr rozwiewa go w nowy widok, a nowe tło składa się z pyłu
- * (ok. 2,5 s). Tylko z WebGL i bez ograniczenia ruchu; inaczej jak wyżej.
- * Znak kozy nad szczytem grani (fala 4, 12.12.2026) usunięty 17.12.2026 na prośbę
- * właściciela („na górze tej jakby góry jest koza - usuń ją”); koza zostaje tylko w intro
- * (z logo) i w nagłówku.
+ * Wspólny układ utrzymuje nawigację, cząstki i kamerę między zmianami adresu.
+ * Pokój jest częścią nagłówka. Plan otwiera się wyłącznie na żądanie.
+ * Jeden zegar steruje całą sceną, także w trybie nagrania (?nagranie=1).
+ * Bez WebGL2 zostają nieruchome wnętrza i nawigacja HTML. Systemowe ograniczenie
+ * ruchu i przełącznik „Animacje” zatrzymują agentów i zatrzymują scenę.
+ * Szczegóły w docs/produkt/stan/codex-orbita.md.
  */
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   type ReactNode,
   useCallback,
@@ -59,7 +24,7 @@ import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { PrzelacznikJezyka } from "@/components/PrzelacznikJezyka";
 import type { Jezyk } from "@/lib/jezyk";
-import { type Fala, utworzFale } from "@/lib/kino/fala";
+import type { kamera } from "@/lib/kino/kamera";
 import { probkujLogo } from "@/lib/kino/logo";
 import { przedmiot } from "@/lib/kino/przedmioty";
 import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
@@ -99,12 +64,14 @@ import {
   wiatr,
 } from "@/lib/kino/uklad";
 import { type Napisy, wstaw } from "@/lib/napisy";
+import { Ikona } from "./Ikona";
+import { Plan } from "./Plan";
+import { Swiatlo } from "./Swiatlo";
 
 /**
  * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
  * złoty szczyt i grzbiet grani przy lewej i prawej krawędzi. `przesuniecie` zsuwa kadr w dół
- * pod nagłówek, tak samo jak `background-position` w kino.css (21,6vh = 0,2 · 108vh, w obu
- * kadrach).
+ * pod nagłówek, tak samo jak `background-position` w kino.css (21,6vh w poziomie, 0 w pionie).
  */
 const PLYTY_PANORAMY = {
   poziom: {
@@ -119,13 +86,10 @@ const PLYTY_PANORAMY = {
     szczyt: [0.499, 0.333],
     okx: [0, 0.385],
     bybit: [1, 0.375],
-    // telefon: nagłówek ma ok. 350 px, więc szczyt z kozą zsunięty pod niego jak w poziomie
-    // (poprawki interfejsu 10.12.2026; wcześniej 0,08 i szczyt chował się pod nagłówkiem)
-    przesuniecie: 0.2,
+    // Po przeniesieniu nawigacji na dół szczyt mieści się pod nagłówkiem.
+    przesuniecie: 0,
   },
 } as const;
-/** Kadr tła Przeglądu rynku (grań). */
-const plytaMiejsca = (_m: Miejsce, kadr: "poziom" | "pion") => PLYTY_PANORAMY[kadr];
 /**
  * Pasy tła zakładek z `scripts/tla.mjs` (fala 4, prośby właściciela 12.12.2026: tła ostre jak
  * grań Przeglądu rynku i „odpowiednie odstępy od góry … tak aby ta grafika w tle ładnie się
@@ -141,46 +105,33 @@ const PASY: Partial<Record<Miejsce, { gora: number; dol: number }>> = {
   konto: { gora: 0.3, dol: 0.68 },
 };
 const PROPORCJA_PASA = 2200 / 825;
-const POWIEKSZENIE_PASA_PION = 2.3;
+const POWIEKSZENIE_PASA_PION = 0.9;
 /** Miejsca z górnym kadrem (paralaksa, przygaszanie przy zjeździe w dół strony). */
 const naKadrzeGrani = (m: Miejsce) => m === "panorama";
-/** Dół etykiet OKX i Bybit pod punktem grzbietu (kino.css: `top: … + 18px`, wysokość ok. 30 px). */
-const ETYKIETA_GRANI_DOL = 18 + 30;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
 const PION = "(max-aspect-ratio: 4/5)";
 /** Warstwy tła: każde miejsce ma własną (od drugiej fali także strona główna, `start`). */
 type Warstwa = Miejsce;
 const WARSTWY: readonly Warstwa[] = KOLEJNOSC_MIEJSC;
 const warstwa = (m: Miejsce): Warstwa => m;
-/** Kadr grani w warstwie tła (kino.css): plik i zsunięcie w dół jako ułamek wysokości ekranu. */
-const KADRY_FALI = {
-  poziom: { adres: "/kino/panorama.webp", przesuniecie: 0.216 },
-  pion: { adres: "/kino/panorama-pion.webp", przesuniecie: 0.216 },
-} as const;
 /** Paralaksa tła: ułamek przewinięcia i górna granica (ułamek wysokości ekranu; pod kadrem
  * jest tyle zapasu obrazu). */
 const PARALAKSA = 0.15;
 const PARALAKSA_MAKS = 0.18;
 // Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
-const INTRO_ZLOZ_OD = 0.3;
-const INTRO_ZLOZ_CZAS = 2.4;
-const INTRO_NAPIS_OD = 2.5;
-const INTRO_ROZWIEJ_OD = 3.8;
-const INTRO_ROZWIEJ_CZAS = 1.7;
-// Przejście między zakładkami (s): rozpad w chmurę, złożenie nowego widoku; przy
-// ograniczonym ruchu samo przenikanie. Cząstki paneli gasną po złożeniu widoku.
-const ODLOT_CZAS = 0.6;
-const PRZYLOT_CZAS = 0.95;
-/** Przejście z wiatrem (fala 3, 11.12.2026): rozwianie widoku w znak zakładki docelowej,
- * znak trwa co najmniej `PRZEDMIOT_TRZYMA`, potem rozwianie znaku w nowy widok (s). */
-const ODLOT_WIATR_CZAS = 1.0;
-const PRZEDMIOT_TRZYMA = 0.35;
-const PRZYLOT_WIATR_CZAS = 1.2;
+const INTRO_ZLOZ_OD = 0.04;
+const INTRO_ZLOZ_CZAS = 0.65;
+const INTRO_NAPIS_OD = 0.34;
+const INTRO_ROZWIEJ_OD = 1.15;
+const INTRO_ROZWIEJ_CZAS = 0.55;
+// Nawigacja bez lotu. Znak ładowania pokazujemy tylko przy wolnej odpowiedzi.
+const ODLOT_CZAS = 0.07;
+const PRZYLOT_CZAS = 0.16;
 /** Część cząstek, która składa się w znak zakładki (reszta to pył rozwiany po ekranie). */
 const UDZIAL_PRZEDMIOTU = 0.36;
 /** Najwięcej cząstek z obrazu tła w kształcie zakładki (ułamek wszystkich). */
 const UDZIAL_TLA = 0.3;
-const SPOKOJNE_CZAS = 0.2;
+const SPOKOJNE_CZAS = 0.05;
 const PANELE_GASNA = 0.45;
 /** Nowy wynik na tej samej zakładce (test na Stole reliefowym): stary relief przelewa się
  * w nowy, treść zostaje na miejscu. */
@@ -234,9 +185,15 @@ function liczbaCzastek(szer: number): number {
 }
 
 /** Ruch ograniczony: przełącznik „Animacje” ma pierwszeństwo przed ustawieniem systemu. */
+function odczytajAnimacje() {
+  try {
+    return window.localStorage.getItem(KLUCZ_ANIMACJI);
+  } catch {
+    return null;
+  }
+}
 function trybSpokojny(): boolean {
-  const wybor =
-    document.documentElement.dataset.animacje ?? window.localStorage.getItem(KLUCZ_ANIMACJI);
+  const wybor = document.documentElement.dataset.animacje ?? odczytajAnimacje();
   if (wybor === "wyl") return true;
   if (wybor === "wl") return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -258,6 +215,7 @@ export function Scena({
   aktywa?: readonly AktywoSzukane[];
 }) {
   const router = useRouter();
+  const sciezka = usePathname();
   const t = napisy.rama;
   const [obecna, setObecna] = useState<Rejestracja | null>(null);
   const [poIntro, setPoIntro] = useState(false);
@@ -295,11 +253,17 @@ export function Scena({
   const klikniety = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (laduje || !klikniety.current) return;
+    // Po skróceniu listy wyników stara pozycja przewijania może wypaść za końcem strony.
+    const id = klikniety.current.dataset.poczatekListy;
+    if (id) {
+      const tytul = document.getElementById(id);
+      tytul?.focus({ preventScroll: true });
+      tytul?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
     klikniety.current.removeAttribute("aria-busy");
     klikniety.current = null;
   }, [laduje]);
   const plotno = useRef<HTMLCanvasElement>(null);
-  const plotnoFali = useRef<HTMLCanvasElement>(null);
   const widok = useRef<HTMLDivElement>(null);
   const tla = useRef<Record<Warstwa, HTMLDivElement | null>>({
     intro: null,
@@ -328,6 +292,45 @@ export function Scena({
   const routerRef = useRef(router);
   routerRef.current = router;
 
+  // Wysokość przypiętego nagłówka dla `scroll-padding-top` (app/kino.css): przewijanie do
+  // fokusu z klawiatury i do kotwic kończy się pod nagłówkiem, a nie schowane pod nim
+  // (WCAG 2.4.11; nagłówek ma 1 albo 2 rzędy zakładek, zależnie od szerokości)
+  useEffect(() => {
+    const n = naglowek.current;
+    if (!n) return;
+    const html = document.documentElement;
+    // na telefonie nagłówek nie jest przypięty (app/atlas.css, ≤ 860 px): wtedy 0
+    const ustaw = () =>
+      html.style.setProperty(
+        "--wysokosc-naglowka",
+        `${getComputedStyle(n).position === "sticky" ? n.offsetHeight : 0}px`,
+      );
+    ustaw();
+    const obserwator = new ResizeObserver(ustaw);
+    obserwator.observe(n);
+    // Safari (WebKit) przy przewijaniu do fokusu pomija `scroll-padding-top`: pole z fokusem
+    // zostawało pod nagłówkiem (G12, WebKit). Po fokusie dosuwamy więc stronę o brakujący
+    // odstęp; w przeglądarkach, które odstęp uwzględniają, element jest już niżej i nic się
+    // nie dzieje. Tylko fokus z klawiatury (`:focus-visible`), żeby kliknięcie nie przewijało.
+    const dosun = (e: FocusEvent) => {
+      const el = e.target;
+      if (!(el instanceof HTMLElement) || n.contains(el) || !el.matches(":focus-visible")) return;
+      if (getComputedStyle(n).position !== "sticky") return;
+      // po przewinięciu przeglądarki do fokusu (bywa po zdarzeniu `focusin`)
+      requestAnimationFrame(() => {
+        const dol = n.getBoundingClientRect().bottom;
+        const gora = el.getBoundingClientRect().top;
+        if (gora < dol) window.scrollBy({ top: gora - dol - 12, behavior: "instant" });
+      });
+    };
+    document.addEventListener("focusin", dosun);
+    return () => {
+      obserwator.disconnect();
+      document.removeEventListener("focusin", dosun);
+      html.style.removeProperty("--wysokosc-naglowka");
+    };
+  }, []);
+
   const rejestruj = useCallback((r: Rejestracja) => {
     setObecna((p) =>
       p && p.klucz === r.klucz && p.podpis === r.podpis && p.dane === r.dane ? p : r,
@@ -355,14 +358,28 @@ export function Scena({
     setWebgl(silnik !== null);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     silnik?.rozmiar(szer, wys, dpr);
-    // fala grani tylko na większych ekranach (telefon: lżej, nieruchome tło CSS)
-    let fala: Fala | null = null;
-    const kadrFali = () => KADRY_FALI[window.matchMedia(PION).matches ? "pion" : "poziom"];
-    if (silnik && plotnoFali.current && szer >= 700) {
-      try {
-        fala = utworzFale(plotnoFali.current, kadrFali);
-      } catch {
-        fala = null;
+    let biuro: ReturnType<typeof kamera>;
+    // Bez akceleracji początkowo wystarczy statyczny kadr. Otwieranie
+    // drugiego kontekstu WebGL przy ładowaniu blokuje dane na wolnym CPU.
+    const sygnal = new AbortController();
+    const uruchomBiuro = (poInterakcji = false) => {
+      sygnal.abort();
+      void import("@/lib/kino/kamera")
+        .then(({ kamera }) => {
+          if (zyje && korzen.current) biuro = kamera(korzen.current, poInterakcji);
+        })
+        .catch(() => {
+          /* Zostaje kadr pokoju i natywny dialog. */
+        });
+    };
+    if (silnik || szer > 860 || spokojnie) uruchomBiuro();
+    else {
+      const obudz = (e: Event) => {
+        if (e.target instanceof Element && e.target.closest(".sala, #plan-biura"))
+          uruchomBiuro(true);
+      };
+      for (const typ of ["focusin", "pointermove", "pointerdown", "click"]) {
+        korzen.current?.addEventListener(typ, obudz, { signal: sygnal.signal });
       }
     }
 
@@ -643,9 +660,7 @@ export function Scena({
               : INTRO_ROZWIEJ_CZAS
             : spokojnie
               ? SPOKOJNE_CZAS
-              : zrodlo.startsWith("przedmiot:") && lotWiatru()
-                ? PRZYLOT_WIATR_CZAS
-                : PRZYLOT_CZAS,
+              : PRZYLOT_CZAS,
       };
     };
 
@@ -691,6 +706,7 @@ export function Scena({
       // nie tylko go zwalnia); czas sceny zamarza w chwili przełączenia
       if (!spokojnie) czasRuchu = t;
       const czasSceny = czasRuchu;
+      biuro?.klatka(t, spokojnie, mysz.gx);
       let postep = 1;
       let srodek: [number, number] = [szer * 0.5, wys * 0.46];
       let promien = Math.min(szer, wys) * 0.2;
@@ -755,10 +771,7 @@ export function Scena({
         wgraj(docelowy, docelowy);
         postep = 1;
         ustawTresc(0);
-        // znak trwa, aż przyjdzie nowa strona, i co najmniej chwilę, żeby było go widać
-        const trzyma = lotWiatru() ? PRZEDMIOT_TRZYMA : 0;
-        if (biezaca && biezaca.klucz !== e.zrodlo && t - e.od >= trzyma)
-          rozpocznijPrzylot(docelowy, e.miejsce, t);
+        if (biezaca && biezaca.klucz !== e.zrodlo) rozpocznijPrzylot(docelowy, e.miejsce, t);
         else krycieCzekania = gladko(CZEKANIE_NAPIS, CZEKANIE_NAPIS + 0.4, t - e.od);
       }
 
@@ -785,7 +798,7 @@ export function Scena({
           if (intro.current) intro.current.style.opacity = String(zrodloZnika);
           if (napis.current) napis.current.style.opacity = String(zrodloZnika);
         }
-        ustawTresc(gladko(zeZnaku && silnik ? 0.8 : 0.78, 1, p));
+        ustawTresc(zIntro ? gladko(0.78, 1, p) : spokojnie ? 1 : gladko(0, 0.85, p));
         if (zIntro) ustawTlo(cel, gladko(0.3, 0.75, p), 1.2 - 0.14 * p, 0);
         else if (zeZnaku) {
           // nowe tło składa się z pyłu: CSS pojawia się pod cząstkami tła, które potem gasną
@@ -800,7 +813,7 @@ export function Scena({
           ustawTlo(e.miejsceZ, 1 - gladko(0.05, 0.45, p), 1.06, 0);
           ustawTlo(cel, gladko(0.45, 0.95, p), 1.06, 0);
         }
-        if (p >= 0.5 && window.scrollY !== 0 && !window.location.hash)
+        if ((!zIntro || p >= 0.5) && window.scrollY !== 0 && !window.location.hash)
           window.scrollTo({ top: 0, behavior: "instant" });
         if (p >= 1) {
           etap = { rodzaj: "spoczynek", od: e.start + e.czas };
@@ -810,10 +823,16 @@ export function Scena({
           }
           if (fokusPoPrzylocie) {
             fokusPoPrzylocie = false;
-            const h1 = tresc()?.querySelector<HTMLElement>("h1");
-            if (h1) {
-              h1.tabIndex = -1;
-              h1.focus({ preventScroll: true });
+            // Przy zmianie trasy Next może szukać kotwicy, gdy w DOM jest
+            // jeszcze szkielet. Po przylocie karta modelu ma już własne miejsce.
+            const id = window.location.hash.slice(1);
+            const karta =
+              id.startsWith("agent-") || id === "agenci-tytul" ? document.getElementById(id) : null;
+            const celFokusu = karta ?? tresc()?.querySelector<HTMLElement>("h1");
+            if (celFokusu) {
+              celFokusu.tabIndex = -1;
+              celFokusu.focus({ preventScroll: true });
+              karta?.scrollIntoView({ block: "start", behavior: "instant" });
             }
           }
         }
@@ -852,6 +871,16 @@ export function Scena({
       }
 
       if (czekanie.current) czekanie.current.style.opacity = String(krycieCzekania);
+      // treść w drodze: `aria-busy` na obszarze zakładek (jak dawny szkielet `loading.tsx`,
+      // który zakładki tej sceny zastąpiły czekaniem sceny; E12-10, spojnosc.md, zasada 7)
+      const w = widok.current;
+      if (w) {
+        const zajety = etap.rodzaj === "czekanie" || etap.rodzaj === "odlot";
+        if (zajety !== (w.getAttribute("aria-busy") === "true")) {
+          if (zajety) w.setAttribute("aria-busy", "true");
+          else w.removeAttribute("aria-busy");
+        }
+      }
       // szkielet ładowania nowej zakładki (`loading.tsx`) nie zasłania rozwiania: w odlocie
       // niewidoczny; w czekaniu ze znakiem zakładki też (fala 4, prośba właściciela 12.12.2026:
       // „cokolwiek ma się pokazać dopiero po szali”; wcześniej przy wolnej Trafności modeli tytuł
@@ -907,8 +936,6 @@ export function Scena({
         paralaksa,
         wiatr,
       });
-      const krycieGrani = Number(tla.current.panorama?.style.opacity ?? 0);
-      fala?.rysuj(czasSceny, !spokojnie && krycieGrani > 0);
     };
 
     // pierwsza strona: intro tylko na stronie startowej, i tylko gdy strona o nie prosi; bez
@@ -921,7 +948,7 @@ export function Scena({
       biezaca = start;
       if (start.intro) {
         introOd = spokojnie
-          ? { rozwiej: 1.5, napis: 0 }
+          ? { rozwiej: 0.45, napis: 0 }
           : { rozwiej: INTRO_ROZWIEJ_OD, napis: INTRO_NAPIS_OD };
         etap = { rodzaj: "intro", start: ostatniCzas };
         setWIntro(true);
@@ -1018,7 +1045,7 @@ export function Scena({
           miejsce: od?.miejsce ?? "start",
           cel: miejsceCelu,
           start: ostatniCzas,
-          czas: spokojnie ? SPOKOJNE_CZAS : lotWiatru() ? ODLOT_WIATR_CZAS : ODLOT_CZAS,
+          czas: spokojnie ? SPOKOJNE_CZAS : ODLOT_CZAS,
         };
       }
       routerRef.current.push(docel, { scroll: false });
@@ -1035,8 +1062,6 @@ export function Scena({
         etap.rodzaj === "przebudowa"
       ) {
         etap = { ...etap, start: t - etap.czas };
-      } else if (etap.rodzaj === "czekanie") {
-        etap = { ...etap, od: Math.min(etap.od, t - PRZEDMIOT_TRZYMA) };
       }
     };
     sterowanie.current = { rejestruj: naRejestracje, idz, pomin };
@@ -1057,7 +1082,6 @@ export function Scena({
       szer = ekranSzer();
       wys = ekranWys();
       silnik?.rozmiar(szer, wys, dpr);
-      fala?.rozmiar();
       ksztalty.clear();
       wgraneA = null;
       wgraneB = null;
@@ -1096,6 +1120,11 @@ export function Scena({
       wgraneA = null;
       wgraneB = null;
     });
+    const preferencje = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const zmienRuch = () => {
+      spokojnie = trybSpokojny();
+    };
+    preferencje.addEventListener("change", zmienRuch);
     naTryb.observe(document.documentElement, { attributeFilter: ["data-animacje"] });
 
     let ramka = 0;
@@ -1109,7 +1138,7 @@ export function Scena({
 
     (async () => {
       try {
-        probki = await probkujLogo("/logo.png", n * 0.9);
+        if (silnik) probki = await probkujLogo("/logo.png", n * 0.9);
       } catch {
         probki = null;
       }
@@ -1136,40 +1165,50 @@ export function Scena({
       window.clearTimeout(wczytajTla);
       window.removeEventListener("resize", naRozmiar);
       naUklad.disconnect();
+      preferencje.removeEventListener("change", zmienRuch);
       naTryb.disconnect();
       window.removeEventListener("pointermove", naMysz);
       window.removeEventListener("keydown", naKlawisz);
       window.removeEventListener("pointerdown", naWskazanie);
       sterowanie.current.rejestruj = null;
+      sygnal.abort();
+      biuro?.koniec();
       silnik?.zniszcz();
-      fala?.zniszcz();
       delete window.__kino;
     };
   }, []);
 
-  // telefon w pionie: tytuł pierwszego ekranu (strona główna, Przegląd rynku) tuż pod granią
-  // (pod etykietami OKX i Bybit), a nie stałe 36vh niżej; kadr grani jest tłem CSS, więc
-  // liczymy z tych samych punktów kadru także bez WebGL. Pozycja przez `offsetTop` (treść
-  // ma `transform` w czasie przejścia).
+  // Na telefonie źródła cen mieszczą się w jednym wierszu tuż pod wyszukiwarką.
   useEffect(() => {
     if (!obecna) return;
     const ustaw = () => {
       const t = widok.current?.querySelector<HTMLElement>(".kino-tytul--scena");
       if (!t) return;
+      if (naglowek.current)
+        etykiety.current?.style.setProperty(
+          "--dane-y",
+          naglowek.current.offsetTop + naglowek.current.offsetHeight + 12 + "px",
+        );
       if (!window.matchMedia(PION).matches) {
         t.style.removeProperty("--tytul-odstep");
         return;
       }
-      const szer = window.innerWidth;
-      const wys = window.innerHeight;
-      const plyta = plytaMiejsca(obecna.miejsce, "pion");
-      const y = (p: readonly [number, number]) =>
-        punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie)[1];
-      const dolGrani = Math.max(y(plyta.okx), y(plyta.bybit)) + ETYKIETA_GRANI_DOL;
+      const n = naglowek.current;
+      if (!n) return;
+      const wiersz = n.offsetTop + n.offsetHeight + 24;
+      etykiety.current?.style.setProperty("--dane-y", wiersz + "px");
+      let dolGrani = wiersz + 52;
+      // Pasek z informacją o ryzyku jest poza korzeniem sceny.
+      for (
+        let el = n.offsetParent as HTMLElement | null;
+        el;
+        el = el.offsetParent as HTMLElement | null
+      )
+        dolGrani += el.offsetTop;
       let gora = 0;
       for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
         gora += e.offsetTop;
-      t.style.setProperty("--tytul-odstep", `${odstepPodGrania(dolGrani, gora)}px`);
+      t.style.setProperty("--tytul-odstep", `${odstepPodGrania(dolGrani, gora, 24, 0)}px`);
     };
     ustaw();
     window.addEventListener("resize", ustaw);
@@ -1208,7 +1247,8 @@ export function Scena({
           skala: 1.06,
           naglowekDol: naglowekDol + 4,
           proporcja: PROPORCJA_PASA,
-          powiekszenie: pion ? POWIEKSZENIE_PASA_PION : 1,
+          // Na telefonie pas cząstek sięga łuku orbity nad tytułem.
+          powiekszenie: m === "start" ? (pion ? 2.35 : 0.38) : pion ? POWIEKSZENIE_PASA_PION : 0.28,
           gora: pas.gora,
           dol: pas.dol,
         });
@@ -1332,16 +1372,24 @@ export function Scena({
   // Skaner Solana (E18) stoi na tle Zapytaj rynek (miejsce „rozmowa”)
   const naSkanerze = klucz?.split("?")[0] === "/skaner";
 
-  // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
+  // Pierwszy render bez JS zachowuje wszystkie odnośniki. Po zmianie trasy
+  // zwijamy menu również przy przejściu wstecz.
+  const [menu, setMenu] = useState(false);
+  const przyciskMenu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (klucz === null) return;
-    const lista = naglowek.current?.querySelector<HTMLElement>(".kino-nawigacja");
-    const biezacy = lista?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!lista || !biezacy || lista.scrollWidth <= lista.clientWidth) return;
-    const l = lista.getBoundingClientRect();
-    const b = biezacy.getBoundingClientRect();
-    lista.scrollLeft += b.left - l.left - (l.width - b.width) / 2;
+    if (klucz !== null) setMenu(false);
   }, [klucz]);
+  useEffect(() => {
+    if (!menu) return;
+    const zamknij = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && przyciskMenu.current?.offsetWidth) {
+        setMenu(false);
+        przyciskMenu.current.focus();
+      }
+    };
+    window.addEventListener("keydown", zamknij);
+    return () => window.removeEventListener("keydown", zamknij);
+  }, [menu]);
 
   return (
     <Kontekst.Provider value={kontekst}>
@@ -1352,6 +1400,11 @@ export function Scena({
         data-kino-tla={tlaWszystkie ? "" : undefined}
         onClickCapture={naKlik}
       >
+        <Plan
+          adres={klucz ?? "/"}
+          aktywo={(aktywa.find((a) => a.symbol === "BTC") ?? aktywa[0])?.id}
+          idz={(href) => sterowanie.current.idz(href)}
+        />
         <div className="kino-tla" aria-hidden="true">
           {WARSTWY.map((m) => (
             <div
@@ -1360,12 +1413,10 @@ export function Scena({
               ref={(el) => {
                 tla.current[m] = el;
               }}
-            >
-              {/* falowanie grzbietu (lib/kino/fala.ts); bez niego widać to samo tło z CSS */}
-              {m === "panorama" ? <canvas ref={plotnoFali} className="kino-fala" /> : null}
-            </div>
+            ></div>
           ))}
           <div className="kino-winieta" />
+          <Swiatlo />
         </div>
         {/* płótno to dekoracja i obraz danych dostępnych też w tekście; czytnik ekranu go pomija */}
         <div aria-hidden="true">
@@ -1391,29 +1442,63 @@ export function Scena({
           Wczytywanie zakładki…
         </p>
 
-        <header className="kino-naglowek" ref={naglowek} inert={wIntro}>
+        <header
+          className="kino-naglowek"
+          ref={naglowek}
+          inert={wIntro}
+          data-menu={menu ? "otwarte" : "zamkniete"}
+        >
           <Link href="/" className="kino-marka">
             <Image src="/logo-maly.png" alt="" width={54} height={36} priority />
             <span>GoatCash</span>
           </Link>
-          <nav aria-label={t.nawigacja}>
+          <button
+            type="button"
+            ref={przyciskMenu}
+            className="kino-menu"
+            aria-controls="zakladki-kina ustawienia-kina"
+            aria-expanded={menu === true}
+            onClick={() => setMenu(!menu)}
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            >
+              <path d={menu ? "M4 4L16 16M4 16L16 4" : "M2 5h16M2 10h16M2 15h16"} />
+            </svg>
+            Menu
+          </button>
+          <nav aria-label={t.nawigacja} id="zakladki-kina">
+            <span className="opis-menu">{t.nawigacja}</span>
             <ul className="kino-nawigacja">
               {/* nazwy zakładek bez metafor sceny (poprawki interfejsu 10.12.2026) */}
               <li>
                 <Link href="/" aria-current={miejsce === "start" ? "page" : undefined}>
+                  <Ikona nazwa="start" />
                   <span className="kino-nawigacja__zakladka">{t.start}</span>
                 </Link>
               </li>
               <li>
                 <Link href="/rynek" aria-current={miejsce === "panorama" ? "page" : undefined}>
+                  <Ikona nazwa="rynek" />
                   <span className="kino-nawigacja__zakladka">{t.rynek}</span>
                 </Link>
               </li>
-              {miejsce === "obserwatorium" && obecna ? (
-                <li>
-                  <Link href={obecna.klucz} aria-current="page">
+              {/* Zakładka aktywa jest w HTML z serwera (ścieżka `/aktywa/…`), zanim widok się
+                  zarejestruje: dodana dopiero po hydratacji zawijała pasek zakładek do drugiej
+                  linii i przesuwała całą treść (CLS 0,73 na komputerze, Lighthouse, E12-10). */}
+              {miejsce === "obserwatorium" ||
+              (miejsce === null && sciezka.startsWith("/aktywa/")) ? (
+                <li className="zakladka-aktywa">
+                  <Link href={obecna?.klucz ?? sciezka} aria-current="page">
+                    <Ikona nazwa="aktywo" />
                     <span className="kino-nawigacja__zakladka">
-                      {obecna.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
+                      {obecna?.podpis ? wstaw(t.aktywoZNazwa, { nazwa: obecna.podpis }) : t.aktywo}
                     </span>
                   </Link>
                 </li>
@@ -1423,6 +1508,7 @@ export function Scena({
                   href="/laboratorium"
                   aria-current={miejsce === "laboratorium" ? "page" : undefined}
                 >
+                  <Ikona nazwa="laboratorium" />
                   <span className="kino-nawigacja__zakladka">{t.laboratorium}</span>
                 </Link>
               </li>
@@ -1431,6 +1517,7 @@ export function Scena({
                   href="/sygnaly"
                   aria-current={miejsce === "stacja" && naSygnalach ? "page" : undefined}
                 >
+                  <Ikona nazwa="sygnaly" />
                   <span className="kino-nawigacja__zakladka">{t.sygnaly}</span>
                 </Link>
               </li>
@@ -1441,6 +1528,7 @@ export function Scena({
                     miejsce === "stacja" && !naSygnalach && !naMozgu ? "page" : undefined
                   }
                 >
+                  <Ikona nazwa="metody" />
                   <span className="kino-nawigacja__zakladka">{t.metody}</span>
                 </Link>
               </li>
@@ -1449,6 +1537,7 @@ export function Scena({
                   href="/mozg"
                   aria-current={miejsce === "stacja" && naMozgu ? "page" : undefined}
                 >
+                  <Ikona nazwa="mozg" />
                   <span className="kino-nawigacja__zakladka">{t.mozg}</span>
                 </Link>
               </li>
@@ -1457,6 +1546,7 @@ export function Scena({
                   href="/zapytaj"
                   aria-current={miejsce === "rozmowa" && !naSkanerze ? "page" : undefined}
                 >
+                  <Ikona nazwa="zapytaj" />
                   <span className="kino-nawigacja__zakladka">{t.zapytaj}</span>
                 </Link>
               </li>
@@ -1465,18 +1555,20 @@ export function Scena({
                   href="/skaner"
                   aria-current={miejsce === "rozmowa" && naSkanerze ? "page" : undefined}
                 >
+                  <Ikona nazwa="skaner" />
                   <span className="kino-nawigacja__zakladka">{t.skaner}</span>
                 </Link>
               </li>
               <li>
                 <Link href="/alerty" aria-current={naAlertach ? "page" : undefined}>
+                  <Ikona nazwa="alerty" />
                   <span className="kino-nawigacja__zakladka">{t.alerty}</span>
                 </Link>
               </li>
             </ul>
           </nav>
           <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} />
-          <div className="kino-animacje">
+          <div className="kino-animacje" id="ustawienia-kina">
             <PrzelacznikAnimacji napisy={napisy.animacje} />
             <PrzelacznikJezyka jezyk={jezyk} napisy={napisy.jezyk} />
           </div>

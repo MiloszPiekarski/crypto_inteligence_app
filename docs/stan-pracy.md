@@ -3,7 +3,55 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-22
+**Ostatnia aktualizacja:** 2026-12-24
+
+## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
+
+Prowadzi rozmowa z gałęzią `claude/tender-ptolemy-9g3dfb`.
+
+- **G20a ✅** (`docs/gates/G20a.passed.json`): CI na `main` 51625586564 (`a5110c1d`, #508, zielony
+  job G20a) i `stream-report` 51636111806 z tygodnia do 24.12 17:38 UTC. Wszystkie 12 kryteriów
+  spełnione. Najmniejszy zapas ma CPU serwera p95: 66,2% przy progu 70%. Raport:
+  `docs/gates/G20a.md`.
+- **G20b ✅** (`docs/gates/G20b.passed.json`): dowód zebrany 22.12 (CI 51133479919, `lab-report`
+  51150403105), zapisany po G20a, bo test pilnuje kolejności `recorded_at`.
+- **Koniec wyjątku M51:** `E20b` i `E20c` wróciły w obu mapach `gates/requirements.yaml` do pełnych
+  [G20a] i [G20b]. `G20a` i `G20b` przeszły w `ci.yml` z `gate-next` do macierzy `gate`. Zmianę
+  sprawdził niezależny recenzent: `docs/recenzje/G20a-zamkniecie-mapy.md`. `E21a` zostaje
+  przy [G19a] (ADR-0014).
+- **Dalej:** `brain-study` po wdrożeniu #508, czyli pierwszy pomiar cech kontekstu reżimu fc-1
+  (M64) z estymatorem odpornym M63. Potem M3 (G20c): zamrożony okres, jedna próba na rodzinę.
+
+## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
+
+Prośba właściciela: Mózg AI ma działać jak systemy na 12 zdjęciach, a wszystko najpierw ma być
+w dokumentacji, z planem i bieżącym postępem. **Plan i postęp: `docs/mozg-ai/biurko-ai.md`**
+(mapa funkcji ze zdjęć na kod, kroki BA0–BA9). Specyfikacja przekazana drugi raz jest ta sama co
+w `docs/dokumentacja/mozg-ai.md`. Prowadzi rozmowa z gałęzią `claude/tender-cori-nzfjpo`;
+M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
+
+- **Znalezione:** M4 (strażnik ryzyka) stoi w pętli: `E21a` → G20c → próba na zamrożonym
+  okresie → M56 wymaga kandydata z przewagą, którego nie ma.
+- **Zgoda właściciela 23.12.2026 („Zaczynaj oba”):** D1 (M4 bez czekania na G20c, `E21a`
+  przejściowo [G19a]) i D2 (biurko papierowe w trybie cienia po M4), ADR-0014. Karty A i B
+  nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). BA1 (strażnik ryzyka i limity,
+  `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
+  niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
+  dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
+  Zostały: konto bazy i usługa na stagingu, drugi pomiar detektora (pierwszy, z modelem HMM, wypadł źle:
+  `docs/mozg-ai/regime-2026-12-24.md`; teraz jawne reguły, BA-19, z warunkami
+  podłączenia, których pilnuje kod) i pomiar obciążenia serwera.
+- Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
+- **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
+  przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
+  potok w krachach, koszty ×2 w `brain-study`, cele częściowe i przesuwany stop razem
+  z etykietą w laboratorium.
+- **BA5 (krytyk) gotowy w kodzie, sprawdzony na symulacji:** `brain/_impl/critic.py`, ADR-0014 BA-15,
+  `make brain-critic-test`. Po wdrożeniu: workflow `brain-critic` na prawdziwej historii (zużywa
+  próby, 5 na strategię).
+- **BA7 gotowy w kodzie, po recenzji, w PR:** strategia z Laboratorium albo generatora trafia
+  jednym przyciskiem na konto papierowe (`backtest/_impl/paper.py`, `http_api/paper.py`, ADR-0014
+  BA-16, `make brain-idea-test`). Zostały: scalenie i staging.
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -261,7 +309,7 @@ jest zgoda ode mnie”. Etykiety `E20b` (M2, laboratorium) i `E20c` (M3, modele)
 przejściowy [G19a] w obu mapach `gates/requirements.yaml`; wracają do [G20a] i [G20b] po
 dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal tylko z jego
 bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
-wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
+wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B dalej wymagają G20c (od 23.12.2026 sam start `E21a` nie: ADR-0014). Odnośniki do M51:
 roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
 Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione), PR #434.
 
@@ -309,6 +357,30 @@ prowizja maker, wypełnienie tylko przy przejściu ceny, osobne rodziny prób); 
 cechy M43. Kontrola nocna 23.12 01:00: kompaktacja 22.12 kompletna (wersja 2, 6 dni gotowych,
 0 uszkodzeń), stream bez dq_events i błędów giełd, p99 ≤ 221 ms poza minutą startu po
 wdrożeniu 00:11 (882 ms) i kompaktacją (556 ms), derywaty i likwidacje REST bez błędów.
+
+**23.12.2026:** scalony #484 (M59 badanie łączne, M60 horyzont 1 h, M61 wejście z limitem).
+`brain-study` 51343137577 i `brain-study-limit` 51343205270: przewagi brak
+(`docs/mozg-ai/brain-study-2026-12-23.md`). Wszystkie pary razem: breakout −0,08 R na minutach
+i −0,04 R na godzinach, powrót do średniej i ściśnięcie −0,21 R (1 h: −0,08 do −0,11), carry
+bez dowodu (n ≈ 130–300); 0 z 88 podzbiorów przez Holma. Wejście z limitem pogarsza minuty
+(−0,27 R: próg kosztu wpuszcza marginalne transakcje, wypełnienie to negatywna selekcja).
+Jedyna wskazówka: breakout 1 h z filtrem ML w tę samą stronę na obu giełdach, bez istotności.
+Znaleziony błąd: „z ML” zawsze p = 1 (blok bootstrapu z gęstości wszystkich epizodów);
+poprawka M62 po niezależnej recenzji (`docs/recenzje/M62-blok-bootstrapu.md`): średnia „z ML”
+z bloków w czasie kalendarza i warunek ≥ 20 okresów 21 dni. Recenzja wykazała też, że przy
+dryfie reżimu bootstrap 21 dni daje 6–9% fałszywych odkryć zamiast 0,5%, a próba `--frozen`
+(ok. 182 dni) nie może mieć 20 bloków: następny krok M63, przed kandydatem i próbą.
+
+**24.12.2026 (noc):** scalony #495 (M62). `brain-study` 51445754376
+(`docs/mozg-ai/brain-study-2026-12-23-noc.md`): „z ML” ma już prawdziwe p, przewagi dalej brak
+(najlepsze: różnica breakout Bybit 1 h +0,153 R, p = 0,029, poziom Holma 0,0004). Pierwszy
+pomiar zależności w czasie: VR 3–5 (21 dni) i do 7 (63 dni), czyli wyniki silnie zależne od
+reżimu. M63 (roadmapa, `docs/recenzje/M63-zaleznosc-w-czasie.md`, dwie rundy niezależnego
+recenzenta): dolna granica odchylenia z jądra kowariancji par dni (do 182 dni) z treningu
+i kalibracji, rozkład t z jackknife, jądra reżimów dla „z ML”, warunek rozłożenia także dla
+różnicy, w próbie zamrożonej wybrane w ≥ 70% okresów 21 dni, warunek najgorszego roku. Dotąd
+bootstrap 21 dni miał przy dryfie reżimu 4–22% fałszywych odkryć zamiast 0,5%; teraz
+0,17–1,83%. Moc próby zamrożonej przy α = 0,005: +0,2 R 14–17%, +0,5 R 73–78%.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 
@@ -839,7 +911,7 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   właściciela kod E4 niezależny od G20a (E4-16, E4-8 wyłączony flagą, E4-14 na runnerach
   GitHuba), reszta po G20a, dalej według grafu w `koordynacja.md`. Czerwone `ci-ok` po #375 naprawione w #377 (`main` zielony i wdrożony).
   Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy).
-- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC):** p95 CPU serwera staging 63,5% (próg 70%);
+- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC; zakończony, dowody G20a i G20b w #516):** p95 CPU serwera staging 63,5% (próg 70%);
   zasada dla wszystkich rozmów w `koordynacja.md`, „CI i wdrożenie”. Rozmowa 02 skończyła 18.12
   (skany Lynis i ZAP zielone, uwagi ZAP ocenione w `docs/produkt/stan/02.md`); cotygodniowy
   ZAP wraca po G20a.
@@ -880,6 +952,22 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   `koordynacja.md`, pkt (6)); rozesłane do wszystkich rozmów, E19 i przeglądu Dependabota.
   Około 30 otwartych PR-ów przy jednym scaleniu na 75 min to ponad 1,5 doby kolejki (sprawa
   właściciela 5).
+- **22–24.12.2026 (kolejka i dzień dowodu G20a):** od 22.12 wieczorem kolejka scaliła ok. 40 PR-ów
+  (m.in. #482: `pytest -n auto`, „3 testy” na `main` ok. 18 min zamiast 46; #507 i #506: axe i
+  e2e kina stabilne; #463: migracja 0030). 24.12 zamrożenie scaleń 10:00–16:30 i bez wdrożeń
+  11:40–17:00: jedno naruszenie (#509, rozmowa poza zasięgiem 01), wdrożenie anulował strażnik,
+  staging przez cały pomiar na 7439d60. #508 (16:32), drugi `stream-report` 17:52, **#516 (19:44,
+  f8791f7): `G20a.passed.json` i `G20b.passed.json`, E20b i E20c na pełnych bramkach**
+  (recenzja `docs/recenzje/G20a-zamkniecie-mapy.md`). #513 (19:12): testy kont na macOS i limit
+  panelu 85 min (wcześniej dwa czerwone `ci-ok` na `main`, wdrożenia odrzucone). #452 (E7) po
+  G20a (21:44). Następny wolny numer migracji: 0032 (0031 zajął #509; zasada 2 w
+  `koordynacja.md`). Okna na stagingu: brain-study Mózgu AI (od 21:33), agents-report 04 po
+  wdrożeniu #452, 03 przełącza workera na `fs-1` wdrożeniem #518, 09 smoke/beta10/ZAP po
+  #517, soak 24 h jako okno bez wdrożeń (`koordynacja.md`, „Okna bez wdrożeń”). PR-y z gałęzi
+  `codex/…` (#414, #492, #494) otwarte; #501 i #503 scalone z konta właściciela poza kolejką.
+  Czekają na właściciela: sekcje SOPS `alerts` i `telegram` (08,
+  `docs/runbooks/alerty-staging.md`), klucz Helius (11), hosting W4 (10, #441), budżet LLM W3
+  (05), DNS Resend, próg G4 (03).
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:

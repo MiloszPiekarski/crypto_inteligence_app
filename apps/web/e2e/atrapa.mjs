@@ -32,6 +32,8 @@ export const SCENARIUSZE = [
   // funkcje AI i konto (E12c, G12p2): limit wyczerpany (429) i model niedostępny
   "ai-limit",
   "ai-niedostepne",
+  // czat z włączoną pamięcią rozmów: token `context` w odpowiedzi (kontrakt rozmowy 05, #478)
+  "czat-pamiec",
   // usunięcie konta przy nieświeżej sesji: zegar atrapy 25 h po `sat` (403 jak w API;
   // recenzja logowania panelu, F10)
   "konto-niesweze",
@@ -431,6 +433,80 @@ function zapiszStrategie(sub, cialo) {
   return { status: 201, cialo: zapis };
 }
 
+/** Jedno konto papierowe na użytkownika, ze stałym identyfikatorem (kontrola atrapy). */
+export const ID_WIRTUALNEGO = "7b2d3c4e-5f60-4a71-8b82-c3d4e5f60718";
+const kontaPapierowe = new Map();
+
+/** `POST /v1/me/paper-accounts`: jak API, bez zysku w teście odmowa (tu: „kup i trzymaj”). */
+function wlaczKontoPapierowe(sub, cialo) {
+  const { name, request: r } = cialo ?? {};
+  if (typeof name !== "string" || name.length < 1 || name.length > 80)
+    return problem(422, "name: od 1 do 80 znaków");
+  if (!SYMBOL[r?.asset_id] || typeof r.strategy?.type !== "string")
+    return problem(422, "request: niepoprawna konfiguracja");
+  if (r.strategy.type === "buy_and_hold")
+    return problem(422, "Konto papierowe: strategia straciła w backteście.");
+  const zapis = zapiszStrategie(sub, { name, strategy: r.strategy, costs: r.costs ?? {} }).cialo;
+  zapis.id = ID_WIRTUALNEGO;
+  const start = "2026-12-05T11:00:00Z";
+  const backtest = {
+    start: r.start,
+    end: r.end,
+    trades: 12,
+    final_capital: 10900,
+    final_capital_double_costs: 10300,
+  };
+  zapis.paper = {
+    asset_id: r.asset_id,
+    started_at: start,
+    initial_capital: 10000,
+    exits: r.exits ?? null,
+    sizing: r.sizing ?? null,
+    limits: r.limits ?? null,
+    engine: "e11-dsl-2",
+    backtest,
+  };
+  const costs = { taker_fee: 0.001, slippage: 0.0005 };
+  const zlecenie = (ts, action, opens, price, reason) => ({
+    ts,
+    action,
+    opens,
+    quantity: price === null ? null : 0.1,
+    price,
+    fill: price,
+    reason,
+  });
+  const konto = {
+    id: zapis.id,
+    name,
+    asset: plik("assets").items.find((a) => a.id === r.asset_id),
+    quote: "USDT",
+    strategy: r.strategy,
+    costs,
+    started_at: start,
+    until: "2026-12-06T11:00:00Z",
+    initial_capital: 10000,
+    equity: 10120,
+    equity_double_costs: 10040,
+    position: 0.1,
+    orders: [
+      zlecenie("2026-12-05T12:00:00Z", "buy", true, 100000, "entry"),
+      zlecenie("2026-12-05T18:00:00Z", "sell", false, 101000, "signal"),
+      zlecenie("2026-12-06T02:00:00Z", "buy", true, 100500, "entry"),
+    ],
+    orders_total: 3,
+    pending: [zlecenie("2026-12-06T11:00:00Z", "sell", false, null, "signal")],
+    curve: [{ ts: "2026-12-06T11:00:00Z", equity: 10120, drawdown: 0 }],
+    backtest,
+    ended: false,
+    notes: [],
+    label: "wirtualne, bez dowodu przewagi",
+    disclaimer: "To nie jest porada inwestycyjna.",
+  };
+  kontaPapierowe.set(sub, konto);
+  return { status: 201, cialo: konto };
+}
+
 async function kluczPubliczny(kid) {
   if (!klucze.has(kid)) {
     const odp = await fetch(JWKS);
@@ -481,8 +557,20 @@ const LIMIT = {
   },
 };
 
-function czat(pytanie) {
+// Scenariusz „czat-pamiec”: API z włączoną pamięcią rozmów (kontrakt rozmowy 05, PR #478).
+// Token n-tej tury ma kształt z kontraktu; odpowiedź mówi, jaki token przyszedł z pytaniem.
+const MAC = "m".repeat(43);
+function czatZPamiecia(kontekst) {
+  const tura = /^tura(\d+)\./.exec(kontekst ?? "");
+  const n = tura ? Number(tura[1]) + 1 : 1;
+  const wzor = plik("chat-answered");
+  const przyszlo = typeof kontekst === "string" ? kontekst : "brak";
+  return { ...wzor, answer: `${wzor.answer} [pamięć: ${przyszlo}]`, context: `tura${n}.${MAC}` };
+}
+
+function czat(pytanie, kontekst) {
   if (scenariusz === "ai-niedostepne") return plik("chat-unavailable");
+  if (scenariusz === "czat-pamiec") return czatZPamiecia(kontekst);
   const p = pytanie ?? "";
   if (/porad|kupi|sprzeda/i.test(p)) return plik("chat-declined");
   // pojęcia ze świata kryptowalut: odpowiedź z wiedzy ogólnej (source "general")
@@ -494,6 +582,8 @@ function szkic(zdanie) {
   if (scenariusz === "ai-niedostepne") return plik("draft-unavailable");
   if (/porad|kupi|sprzeda/i.test(zdanie ?? "")) return plik("draft-declined");
   if (/5000/.test(zdanie ?? "")) return plik("draft-invalid");
+  // okres spoza listy generatora (rozmowa 05, #496): podgląd z okresem domyślnym i `period_skipped`
+  if (/przez \d+ dni/.test(zdanie ?? "")) return plik("draft-period-skipped");
   return plik("draft-ready");
 }
 
@@ -838,6 +928,14 @@ async function trasaKonta(metoda, s, cialo, naglowki, url) {
     return { status: 204, cialo: null };
   }
   if (s === "/v1/me/strategies" && metoda === "POST") return zapiszStrategie(c.sub, cialo);
+  if (s === "/v1/me/paper-accounts" && metoda === "POST") return wlaczKontoPapierowe(c.sub, cialo);
+  const papier = /^\/v1\/me\/strategies\/([0-9a-f-]{36})\/paper$/.exec(s);
+  if (papier && metoda === "GET") {
+    const konto = kontaPapierowe.get(c.sub);
+    return konto?.id === papier[1]
+      ? { status: 200, cialo: konto }
+      : problem(404, "Strategia nie działa na koncie papierowym.");
+  }
   if (s === "/v1/me" && metoda === "DELETE") {
     // jak API (`account.delete_me`): sesja utworzona najwyżej 24 h temu (claim `sat`)
     const teraz = Date.now() / 1000 + (scenariusz === "konto-niesweze" ? 25 * 3600 : 0);
@@ -846,7 +944,8 @@ async function trasaKonta(metoda, s, cialo, naglowki, url) {
     return { status: 204, cialo: null };
   }
   if (scenariusz === "ai-limit") return LIMIT;
-  if (s === "/v1/chat" && metoda === "POST") return { status: 200, cialo: czat(cialo?.question) };
+  if (s === "/v1/chat" && metoda === "POST")
+    return { status: 200, cialo: czat(cialo?.question, cialo?.context) };
   if (s === "/v1/strategy-drafts" && metoda === "POST")
     return { status: 200, cialo: szkic(cialo?.sentence) };
   return NIE_MA;

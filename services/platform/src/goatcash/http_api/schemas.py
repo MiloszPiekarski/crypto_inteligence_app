@@ -732,12 +732,40 @@ class SavedStrategyInput(Model):
     costs: Costs = Field(default_factory=Costs)
 
 
+class PaperBacktest(Model):
+    """Backtest, po którym strategia weszła na konto."""
+
+    start: Timestamp
+    end: Timestamp
+    trades: int
+    final_capital: float
+    final_capital_double_costs: float = Field(
+        description="ten sam test z podwojoną prowizją i poślizgiem, co najmniej od domyślnych"
+    )
+
+
+class PaperDefinition(Model):
+    """Konto papierowe strategii: co i od kiedy prowadzi (`GET /v1/me/strategies/{id}/paper`)."""
+
+    asset_id: UUID
+    started_at: Timestamp
+    initial_capital: float
+    exits: Exits | None = None
+    sizing: Sizing | None = None
+    limits: Limits | None = None
+    engine: str = Field(description="wersja silnika testów z chwili włączenia")
+    backtest: PaperBacktest
+
+
 class SavedStrategy(Model):
     id: UUID
     name: StrategyName
     strategy: StrategyConfig
     costs: Costs
     created_at: Timestamp
+    paper: PaperDefinition | None = Field(
+        default=None, description="konto papierowe strategii; null: nie działa na nim"
+    )
 
 
 class SavedStrategyList(Model):
@@ -832,6 +860,13 @@ class StrategyDraftAnswer(Model):
         description="pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee"
     )
     invalid_fields: list[str] = Field(description="pola poza zakresem (status invalid)")
+    period_skipped: str | None = Field(
+        default=None,
+        description="okres ze zdania spoza listy obsługiwanych okresów testu, np. „50 dni”, "
+        "gdy podgląd liczy okres domyślny (tylko przy status ready). Obsługiwane okresy: 1, 3 "
+        "i 6 miesięcy oraz 1, 2 i 3 lata (kody generatora: 1m, 3m, 6m, 1y, 2y, 3y); null: zdanie "
+        "nie podaje okresu spoza listy",
+    )
     note: str = Field(description="skąd pochodzi konfiguracja i jak jest sprawdzana")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 

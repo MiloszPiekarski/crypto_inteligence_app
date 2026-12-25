@@ -74,6 +74,12 @@ marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie, awari
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
 
+marketdata-g4-test: ## Test kontraktowy API, weryfikacja z giełdą, limit zapytań, dane makro (G4)
+	uv run pytest --no-cov services/platform/tests/marketdata/test_contract.py services/platform/tests/marketdata/test_verify.py services/platform/tests/marketdata/test_ratelimit.py services/platform/tests/marketdata/test_macro.py services/platform/tests/marketdata/test_runtime.py
+
+marketdata-universe-g4: ## Uniwersum zgodne z kryterium G4: ≥ 150 par i 4 giełdy (G4)
+	uv run python -c "from goatcash.marketdata.api import SOURCES, load_universe as l; u = l(); n, g = len(set(u.symbols)), set(u.exchanges); print(f'uniwersum: {n} par, giełdy {sorted(g)}'); raise SystemExit(0 if n >= 150 and len(g) >= 4 and g <= set(SOURCES) else 1)"
+
 marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest z jawnymi uprawnieniami (Docker; G4p)
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_read_timeout_db.py
@@ -118,8 +124,19 @@ api-migration-test: ## Migracja 0005 w górę i w dół z danymi, bez utraty dan
 event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_event_schemas.py
 
-agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie) (G7p)
-	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py
+agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie; od G7: OU, poziomy, punkty odniesienia, DQ) (G7p, G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py services/platform/tests/agents/test_agent_properties_e7.py
+
+.PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
+
+agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
+
+agents-derivatives-test: ## Agent Derivatives (funding, OI, przegrzanie) i raport ciągłości 14 dni (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_derivatives.py services/platform/tests/agents/test_agent_continuity.py
+
+agents-performance-test: ## Agenci: wszyscy dla 150 par (2 lata historii) ≤ 60 s od features.ready (G7)
+	GOATCASH_PERF_TEST=1 uv run pytest --no-cov -s services/platform/tests/agents/test_agent_performance.py
 
 agents-contract-test: ## Dowody agentów zgodne z Evidence v1, evidence.published v2, rejestr YAML, tylko MarketView (G7p, F-12)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_contract.py packages/contracts/tests/test_event_schemas.py
@@ -246,6 +263,33 @@ brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewag
 brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
 	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
 
+# Mózg AI, krok M4 (E21a, ADR-0014): część bramki G21a (testy.md 3c). Plik gates/G21a.yaml
+# powstanie z ostatnią częścią M4, żeby niepełna bramka nie dała się zaliczyć.
+.PHONY: brain-guard-test brain-class-test brain-decision-test brain-live-test brain-store-test brain-desk-test brain-critic-test brain-idea-test
+brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i ponad, 1000 losowych ciągów kart i cen, zatrzaski, 24 h) (G21a)
+	uv run pytest --no-cov services/platform/tests/bot_core/test_guard.py services/platform/tests/bot_core/test_guard_sequences.py services/platform/tests/bot_core/test_limits.py
+
+brain-class-test: ## Mózg AI M4: klasa A/B tylko dla rodziny po części ekonomicznej G20c (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_proven.py
+
+brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, łańcuch dziennika, detektor reżimu (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_decision_engine.py services/platform/tests/brain/test_ledger.py services/platform/tests/brain/test_regime.py
+
+brain-live-test: ## Mózg AI M4: dane z giełd co minutę, okazje jak w laboratorium, pętla, pomiar detektora na historii (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_feed.py services/platform/tests/brain/test_live.py services/platform/tests/brain/test_service.py services/platform/tests/brain/test_regime_cli.py
+
+brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, koszty ×2 co do grosza, strażnik w sztucznych krachach (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py
+
+brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum, prawdziwa poprawka, granice prób (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
+
+brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
+
+brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
+	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
+
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
@@ -332,6 +376,21 @@ backtest-dsl-api-test: ## API backtestu z pełnym DSL: bloki = silnik, szablony,
 
 backtest-performance-g11-test: ## Backtest: 1 aktywo, 1 h, 5 lat ≤ 10 s, 5 strategii referencyjnych i wszystkie bloki DSL (G11)
 	uv run pytest --no-cov -s services/platform/tests/backtest/test_bt_performance_g11.py
+
+learning-labels-test: ## Learning: etykiety trzech barier tylko z danych po wejściu, cecha-pułapka z przyszłości odrzucona (G11a)
+	uv run pytest --no-cov services/platform/tests/learning/test_learning_labels.py
+
+learning-loop-test: ## Learning: bandyta (≥ 80% najlepszej po 500 rundach), strojenie ±20% powtarzalne, powrót polityki w ≤ 1 cykl z alertem, filtr z przewagą albo wyłączony (G11a, F-24)
+	uv run pytest --no-cov services/platform/tests/learning/test_learning_loop.py
+
+learning-imports-test: ## Learning: kontrakty import-linter (tylko przez api; bez zapisu ryzyka i zleceń, także pośrednio) (G11a, F-24)
+	uv run lint-imports
+
+learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy (Docker; G11a, F-24)
+	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030_wyniki.py
+
+learning-coverage-test: ## Learning: pokrycie modułu ≥ 95% (G11a)
+	uv run pytest --cov=goatcash.learning --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/learning
 
 backtest-overfit-test: ## Backtest: DSR i PBO (F-36) — przejęte przez krok M3 Mózgu AI; do tego czasu bramka G11 niezaliczona (G11)
 	@echo "F-36 (DSR, PBO): przejęte przez M3 Mózgu AI (docs/produkt/inwentaryzacja.md, E11-5); brak implementacji, G11 niezaliczona"; exit 1
@@ -577,12 +636,6 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots=all
-
-web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
-	$(PLAYWRIGHT) e2e/animacje.spec.ts
-
-web-kino-scena-test: ## [E12] scena: renderer bez GPU = tryb bez WebGL (E12-10); bez kozy nad granią (P20) (G12)
-	$(PLAYWRIGHT) e2e/kino-bez-gpu.spec.ts e2e/kino-bez-kozy.spec.ts
 
 web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
 	$(PLAYWRIGHT) e2e/animacje.spec.ts

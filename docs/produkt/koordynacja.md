@@ -38,7 +38,7 @@ Stan 20.12.2026 (aktualizuje rozmowa 01 na podstawie plików stanu).
 | 10 produkcja i utrzymanie (E16, E17)   | pełne E16, E17                                                   | `claude/E16-*`, `claude/E17-*`                                  | `E16`, `E17`                                                                 | według „Podział na rozmowy” (wiersz 10); twardy stop na koszty                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | start 20.12.2026; plik stanu `docs/produkt/stan/10.md` powstaje w pierwszym PR                                                                                                                                              |
 | 11 skaner Solana (E18)                 | pełne E18                                                        | `claude/E18-*`                                                  | `E18`                                                                        | według „Podział na rozmowy” (wiersz 11); klucz Helius: właściciel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | start 20.12.2026; plik stanu `docs/produkt/stan/11.md` powstaje w pierwszym PR                                                                                                                                              |
 | Sygnały E19 (ADR-0011)                 | kroki S10b–S27d i dalsze S; plan „75%” w `docs/praca/plan-75.md` | `claude/E19-*`                                                  | `E19a`, `E19b`, `E19c` (dawne #341–#345 z `E11` scalone)                     | `goatcash/signals/`, `marketdata/_impl/derivatives.py`, `marketdata/_impl/quarterly.py`, `http_api/signals.py`, `alerts/` (E19c), `ml/sygnaly/`, `apps/web/components/{PlanTransakcji,WykresPrzyszlosci}.tsx`, `apps/web/app/sygnaly/`, `apps/web/lib/sygnaly.ts`, `apps/web/lib/wahania.ts`, `apps/web/components/PrognozaWahan.tsx`, `http_api/volatility.py`, migracje 0013–0014, 0022 (S25), 0025 (S27b) i 0027 (S26b, dziennik kwartalny, #453), tabela S w roadmapie i karta E19, sekcje S na górze `stan-pracy.md`, koniec `docs/praca/metody.md` | trwa (S27d #438)                                                                                                                                                                                                            |
-| Mózg AI E20/E21 (ADR-0012)             | kroki M0–M7 (M7 = bot E14)                                       | `claude/tender-ptolemy-*`, potem `claude/E20-*`, `claude/E21-*` | `documentation`, `E11` (M0, #347); od M1: `E20a`…                            | `goatcash/brain/`, `goatcash/stream/` (w tym zbieranie newsów `stream/_impl/news.py`), planowany `goatcash/news/` (M5), `goatcash/bot_core/`, `services/executor/`, zbiór minutowy w `features`, silnik minutowy w `backtest`, `docs/dokumentacja/mozg-ai.md`, sekcja „Ścieżka Mózgu AI” i karty E20, E21 w roadmapie, `testy.md` 3c, wpisy E20a–E21c w `gates/requirements.yaml`                                                                                                                                                                        | trwa: M1 (G20a 24.12), M2 i M3 od 20.12 bez czekania na G20a (M51, #434)                                                                                                                                                    |
+| Mózg AI E20/E21 (ADR-0012)             | kroki M0–M7 (M7 = bot E14)                                       | `claude/tender-ptolemy-*`, potem `claude/E20-*`, `claude/E21-*` | `documentation`, `E11` (M0, #347); od M1: `E20a`…                            | `goatcash/brain/`, `goatcash/stream/` (w tym zbieranie newsów `stream/_impl/news.py`), planowany `goatcash/news/` (M5), `goatcash/bot_core/`, `services/executor/`, zbiór minutowy w `features`, silnik minutowy w `backtest`, `docs/dokumentacja/mozg-ai.md`, sekcja „Ścieżka Mózgu AI” i karty E20, E21 w roadmapie, `testy.md` 3c, wpisy E20a–E21c w `gates/requirements.yaml`                                                                                                                                                                        | trwa: M1 i M2 zaliczone 24.12 (G20a, G20b), M3 (G20c) i M4 (ADR-0014)                                                                                                                                                       |
 | Interfejs E12d                         | fale poprawek interfejsu na prośbę właściciela                   | `claude/ux*`, `claude/frontend-kinowy*`                         | `E12d`                                                                       | `apps/web/` poza plikami sygnałów i Mózgu AI; `docs/frontend-kinowy/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | uruchamiana na prośbę                                                                                                                                                                                                       |
 | Codex (właściciel, od 20.12.2026)      | prace zlecone przez właściciela poza rozmowami Claude            | `codex/*` (`.worktrees/codex`)                                  | `documentation` + `E0` albo etykieta etapu                                   | własne pliki stanu `docs/produkt/stan/codex.md` i `AGENTS.md` (PR #414); poza tym zasady jak dla każdej rozmowy (własność plików z tej tabeli, próbne scalenie, migracje)                                                                                                                                                                                                                                                                                                                                                                                | szkic #414                                                                                                                                                                                                                  |
 | Dependabot                             | aktualizacje zależności                                          | `dependabot/*`                                                  | `dependencies`                                                               | scala wyłącznie zadanie codziennego przeglądu (sekcja „Dependabot”)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | stałe                                                                                                                                                                                                                       |
@@ -97,7 +97,8 @@ G19a ──► M1 (G20a) ──► 03/E4 (G4) ──► 03/E5 (G5) ──► 04 
   ADR-0013). PR rozmowy produktu ma etykietę swojego etapu (`E4`, `E6`…). Do 20.12.2026 etap startował
   dopiero, gdy wymagane pełne bramki miały dowód; od reguły przyspieszenia (ADR-0013 „Zmiany”)
   etapy E5–E13 i E15–E18 przechodzą `gate-guard` z wpisem przejściowym (G19a; G6 i G19b),
-  a zaliczenie etapu nadal wymaga jego pełnej bramki. E14a–c (bot) i E21a–c zostają pełne.
+  a zaliczenie etapu nadal wymaga jego pełnej bramki. E14a–c (bot), E21b i E21c zostają pełne
+  (E21a od 23.12.2026 przejściowo G19a, ADR-0014 D1).
 - **Reguła przejściowa** (ADR-0013 pkt 4; komentarz w `requirements.yaml`): `E11` → G19a,
   `E19a` → G19a, `E19b` → G19a i G19b, `E12d` → G19b. Etykiety `E11` używają tylko otwarte już
   PR-y E19 i Mózgu AI oraz dwa PR-y rozmowy 01 (dokumentacja i przełącznik, przed
@@ -116,8 +117,8 @@ G19a ──► M1 (G20a) ──► 03/E4 (G4) ──► 03/E5 (G5) ──► 04 
   dokumentacji (także Codexa) `E0` albo etykiety etapu, którego dotyczą.
 - **Mózg AI `E20a`–`E21c`** (od 17.12.2026, decyzja M36): wpisy w obu mapach. Etykieta kroku
   wymaga bramki poprzedniego (`E20a`: G19a, `E20b`: G20a…), więc praca kroku M2 idzie pod
-  `E20b` dopiero po G20a (wyjątek od 20.12.2026, decyzja M51: `E20b` i `E20c` mają wpis
-  przejściowy [G19a] do dowodu G20a i G20b); po zaliczeniu bramki etykieta starszego kroku służy tylko poprawkom
+  `E20b` dopiero po G20a (wyjątek od 20.12.2026 do 24.12.2026, decyzja M51: `E20b` i `E20c`
+  miały wpis przejściowy [G19a] do dowodów G20a i G20b; od nich wpisy pełne); po zaliczeniu bramki etykieta starszego kroku służy tylko poprawkom
   utrzymaniowym tego kroku (jak `E19c`), nie pracy kolejnego (recenzja M36).
 - **`E12d`** wpuszcza tylko poprawki trwającej rozmowy interfejsu; praca pełnego E12
   (rozmowa 07) idzie pod `E12b`/`E12c` (od 20.12.2026 z wpisem przejściowym G6, G19b).
@@ -139,7 +140,9 @@ G19a ──► M1 (G20a) ──► 03/E4 (G4) ──► 03/E5 (G5) ──► 04 
 
   `gate_guard.py` czyta mapę z drzewa roboczego, więc uruchomienie na gałęzi ze zmienioną mapą
   pokazuje wynik po scaleniu. Każdy „CZERWONY”, który był zielony na `main`, blokuje
-  wypchnięcie. Wynik idzie do opisu PR.
+  wypchnięcie. Wynik idzie do opisu PR. PR, który sam wnosi dowody (`G<nr>.passed.json`)
+  razem z powrotem wpisu do pełnego, symuluje z `--ref HEAD` zamiast `--ref origin/main`,
+  bo na `main` tych dowodów jeszcze nie ma (recenzja G20a, 24.12.2026).
 
 ## Migracje Alembic
 
@@ -199,7 +202,13 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
 ## CI i wdrożenie
 
 - Pełne CI trwa ok. godziny. Pracujesz lokalnie i wypychasz gotową paczkę; poprawki do tego
-  samego PR zbierasz w jeden commit. `ci.yml` anuluje zastąpione przebiegi w PR
+  samego PR zbierasz w jeden commit. Od #482 (22.12.2026) testy Pythona biegną równolegle
+  (`pytest -n auto`, tylko w `make test` i w kroku „pytest + pokrycie” `ci.yml`): na `main`
+  job „3 testy” ok. 18 min (było ok. 46), G1 ok. 29 min (było ok. 49), pokrycie bez zmian.
+  Najdłuższy jest job macOS „panel” (G6, G6p2, G12p, G12p2, G12p3): 56–73 min, limit 85 min od
+  #513 (wdrożenie czeka na CI 120 min, a panel startuje ok. 25 min po scaleniu). Od #520
+  bramki w toku (`gate-next`) biegną na `main` tylko na ubuntu, żeby nie zajmowały 5 runnerów
+  macOS przed wymaganymi grupami (`testy.md`, sekcja 4). `ci.yml` anuluje zastąpione przebiegi w PR
   (`cancel-in-progress` dla `pull_request`), na `main` każdy commit ma pełny przebieg.
 - `deploy-staging.yml` ma grupę `staging-server` bez anulowania: wdrożenia idą jedno po
   drugim. Nie scalaj dwóch PR-ów pod rząd w minutę; po scaleniu sprawdź CI i wdrożenie na
@@ -210,7 +219,8 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
 - Długie bramki (72 h, 7, 14, 30 dni na stagingu) i workflow na stagingu (`*-report.yml`,
   `llm-eval.yml`) uruchamia rozmowa-właściciel bramki; nie uruchamiaj dwóch ciężkich
   raportów na serwerze staging naraz (sprawdź `gh api …/actions/runs?status=in_progress`).
-- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC; prośba Mózgu AI, raport z #391):** p95 CPU
+- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC; prośba Mózgu AI, raport z #391; zakończony,
+  dowody G20a i G20b w #516, 24.12.2026; krok okna :10–:54 w `deploy-staging.yml` usunięty):** p95 CPU
   serwera staging to 63,5% przy progu 70%, a podnosi je głównie cogodzinny przebieg workera
   (`features.ready` → dowody, oceny, narracje; ok. 3 min/h ponad 60%). Do tego terminu nie
   dokładasz pracy do cogodzinnego przebiegu workera, nie dodajesz cyklicznych zadań ani nowych
@@ -219,6 +229,18 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   (cogodzinny przebieg workera, kompaktacja; każde wdrożenie to pojedyncze minuty do 82%);
   wdrożenie, które odtwarza kontenery `stream*`, zapowiadasz Mózgowi AI z godziną. Rozłożenie
   przebiegu workera w czasie: po G20a, przez właściciela kodu workera.
+- **Okna bez wdrożeń (od 24.12.2026, wzór z dnia dowodu G20a):** pomiar, który restart
+  kontenerów by zepsuł (dowód G20a, test wytrzymałości 24 h z `load-test-staging.yml`), dostaje
+  okno ogłoszone przez rozmowę 01 wszystkim rozmowom, Mózgowi AI, E19 i przeglądowi Dependabota:
+  (a) zamrożenie scaleń z godziną końca; (b) strażnik rozmowy 01 anuluje każde
+  `deploy-staging` utworzone w oknie, póki czeka na CI (bez restartu, kod wchodzi z pierwszym
+  wdrożeniem po oknie; 24.12 anulował wdrożenie #509 scalonego mimo zamrożenia przez rozmowę,
+  do której 01 nie ma dostępu); (c) druga warstwa w `infra/compose/staging/deploy.sh`: przy
+  działającym kontenerze `goatcash-k6-soak` wdrożenie kończy się wyraźnym błędem, zanim coś
+  zmieni (wniosek R4 z recenzji #517). Ciężkie przebiegi na stagingu (raporty, k6, ZAP,
+  brain-study, przełączenia workera) uruchamiasz w oknie przydzielonym przez 01 i zgłaszasz
+  jego start i koniec. Przebieg jako osobny `docker run --rm` poza compose (jak brain-study)
+  przeżywa restart wdrożenia; zapytaj właściciela przebiegu, zanim wstrzymasz kolejkę.
 - **Macierz `gate-next` w `ci.yml` (od 21.12.2026, propozycja rozmowy 09, #442):** lista
   wielowierszowa, jedna bramka w wierszu (`- "20a"`, `- "15"` …); każda rozmowa dopisuje
   własny wiersz, kto scala później, zostawia oba. Tak samo wiersz po wierszu: kontrakty
@@ -273,12 +295,16 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   (0) scalasz wyłącznie z etykietą `scalanie`, także gdy PR nie jest „behind” (21.12 o 21:39
   scalenie bez etykiety unieważniło zielone CI PR-a, który trzymał kolejkę);
   (1) gałęzi nie aktualizujesz względem `main`, dopóki nie masz etykiety `scalanie`; wcześniej
-  CI ma być skończone i zielone na dotychczasowej bazie (`ci-ok`, `gate-guard`, CodeQL);
+  CI ma być skończone i zielone na dotychczasowej bazie (`ci-ok`, `gate-guard`, CodeQL).
+  Wyjątek (23.12.2026): konflikt z `main` rozwiązujesz aktualizacją w każdej chwili, bez
+  etykiet kolejki, bo przy konflikcie `ci.yml` nie biegnie na PR wcale;
   (2) bierzesz kolejkę: `gh api 'repos/MiloszPiekarski/crypto_inteligence_app/issues?labels=scalanie&state=open' --jq '.[].number'`;
   pusto: dodajesz `scalanie` swojemu PR, po 60 s sprawdzasz ponownie; gdy etykietę ma kilka
   otwartych PR-ów, zostaje przy najniższym numerze, reszta ją zdejmuje i czeka;
   (3) z etykietą: jedna aktualizacja gałęzi (ewentualnie z `macos` na ostatni przebieg),
-  zielone wymagane, scalenie squash w dozwolonym oknie; czerwone CI albo konflikt: zdejmujesz
+  zielone wymagane, scalenie squash w dozwolonym oknie (pętla scalenia liczy tylko najnowszy
+  przebieg każdej nazwy checku, np. `group_by(.name)|map(max_by(.started_at))`, bo zmiana
+  etykiety odpala nowy `gate-guard`, a stary czerwony przebieg zostaje na liście); czerwone CI albo konflikt: zdejmujesz
   `scalanie` od razu i poprawiasz bez kolejki;
   (4) etykietę trzymasz najwyżej 2 h; dłużej: 01 pisze do rozmowy, która ją trzyma;
   (5) czekając, sprawdzasz kolejkę co ok. 5 min, nie częściej; aktualizacji „na zapas” nie ma.
@@ -291,7 +317,11 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   24.12), decyzją albo zgodą właściciela; inaczej niski numer zatrzymałby całą kolejkę. Gdy PR
   przestaje być gotowy (czerwone CI, nowy commit), etykietę zdejmujesz do zielonego CI.
   01 może jawnie zarezerwować kolejkę dla jednego PR (wiadomością do wszystkich rozmów),
-  np. 22.12: po #469 kolejka #459.
+  np. 22.12: po #469 kolejka #459. Pierwszeństwo dotyczy numeru PR (nie etykiety etapu: 25.12
+  „PR z E7” zatrzymał kolejkę na godzinę, bo po scaleniu poprawki czekał inny PR z E7), a jego
+  koniec 01 też ogłasza. Rezerwację i pierwszeństwo 01 ogłasza każdej rozmowie, która
+  ma PR w kolejce (24.12 o 07:47 #506 wziął wolną `scalanie` zgodnie z pkt (6), bo jego rozmowa
+  nie wiedziała o pierwszeństwie #507).
   Etykieta zostaje na scalonym PR i nie przeszkadza (zapytanie liczy tylko otwarte). Szybsze
   rozwiązania (kolejka scaleń GitHuba z `merge_group` albo wyłączenie strict) to zmiana
   ochrony `main` i kontroli bramek: decyzja właściciela, w „Sprawach właściciela” w

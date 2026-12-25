@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -35,7 +36,14 @@ from typing import Any
 import polars as pl
 
 from goatcash.backtest.api import Trial, TrialRegistry, code_hash, module_sources, run_trial
-from goatcash.brain._impl.evidence import holm_decisions
+from goatcash.brain._impl.context import (
+    FEATURE_SET,
+    MARKET_SYMBOL,
+    Context,
+    funding_context,
+    market_context,
+)
+from goatcash.brain._impl.evidence import MIN_BLOCKS, holm_decisions
 from goatcash.brain._impl.labels import Costs, Entry
 from goatcash.brain._impl.scanners import FAMILIES, HOURLY, ScanParams, scan_all
 from goatcash.brain._impl.study import (
@@ -54,6 +62,10 @@ FROZEN_TO_MS = int(datetime(2026, 12, 21, tzinfo=UTC).timestamp() * 1000)
 FROZEN_DAYS = (FROZEN_TO_MS - FROZEN_FROM_MS) // DAY_MS
 KNOWN_AFTER_MS = 65_000
 MIN_WALK_FORWARD_EPISODES = 300
+
+
+FEATURES_DEFAULT = f"fm-1+{FEATURE_SET}"
+FEATURE_CHOICES = ("fm-1", FEATURES_DEFAULT)
 
 
 def family_minutes(family: str, p: ScanParams) -> int:
@@ -144,8 +156,11 @@ def study_pair(  # noqa: PLR0913, PLR0917
     collect: dict[str, list[FamilyEpisodes]] | None = None,
     params: ScanParams | None = None,
     entry: Entry = "market",
+    market_ctx: pl.DataFrame | None = None,
+    features: str = FEATURES_DEFAULT,
 ) -> dict[str, Any]:
-    """Badanie jednej pary. Z `collect` (badanie łączne, `--pooled`) para tylko dokłada
+    """Badanie jednej pary. `market_ctx`: cechy rynku `market_context` (M64; używane, gdy
+    `features` zawiera `fc-1`). Z `collect` (badanie łączne, `--pooled`) para tylko dokłada
     epizody rodzin z `collect` i nie ma własnych prób (M59: Holm tylko na podzbiorach
     łącznych)."""
     until = FROZEN_TO_MS if frozen else FROZEN_FROM_MS
@@ -161,6 +176,14 @@ def study_pair(  # noqa: PLR0913, PLR0917
         t_calib, t_proof = first + int(0.6 * span), first + int(0.8 * span)
     perp = market == "perp"
     funding = load_funding(root, exchange, symbol, until) if perp else None
+    context = (
+        Context(
+            market_ctx,
+            funding_context(funding if perp else load_funding(root, exchange, symbol, until)),
+        )
+        if FEATURE_SET in features
+        else None
+    )
     params = params or ScanParams()
     digest = frame_hash(frame)
     out: dict[str, Any] = {
@@ -182,12 +205,13 @@ def study_pair(  # noqa: PLR0913, PLR0917
             perp=perp,
             scan_params=params,
             entry_mode=entry,
+            min_blocks=0 if frozen else MIN_BLOCKS,
         )
         if collect is not None:
             if family in collect:
                 if cands is None:
                     cands = scan_all(frame, perp=perp, funding=funding, params=params)
-                collect[family].append(family_episodes(frame, cfg, funding, cands))
+                collect[family].append(family_episodes(frame, cfg, funding, cands, context))
             continue
         fam_name = trial_family(family, params, frozen=frozen, entry=entry)
         if frozen:
@@ -210,14 +234,14 @@ def study_pair(  # noqa: PLR0913, PLR0917
         trial = Trial(
             fam_name,
             pair_name,
-            {"min_agree": cfg.min_agree, "n_models": cfg.ensemble.n_models},
+            {"min_agree": cfg.min_agree, "n_models": cfg.ensemble.n_models, "features": features},
             (first, until),
             code,
             digest,
         )
 
         def go(cfg: StudyConfig = cfg, cands: Any = cands) -> dict[str, Any]:
-            return evaluate_episodes(family_episodes(frame, cfg, funding, cands), cfg)
+            return evaluate_episodes(family_episodes(frame, cfg, funding, cands, context), cfg)
 
         def metrics(r: dict[str, Any]) -> dict[str, Any]:
             return dict(r)  # pełny wynik (lata, reżimy, podzbiory): do odtworzenia raportu
@@ -277,6 +301,7 @@ def study_pooled(  # noqa: PLR0913, PLR0917
     *,
     frozen: bool = False,
     entry: Entry = "market",
+    features: str = FEATURES_DEFAULT,
 ) -> dict[str, Any]:
     """Badanie łączne (M59): jeden zespół na rodzinę ze wszystkich par (karta M3: „zespół
     20 modeli z jego rodziny setupów”). Okna na wspólnym kalendarzu od najwcześniejszej świecy
@@ -313,11 +338,17 @@ def study_pooled(  # noqa: PLR0913, PLR0917
             perp=market == "perp",
             scan_params=params,
             entry_mode=entry,
+            min_blocks=0 if frozen else MIN_BLOCKS,
         )
         trial = Trial(
             trial_family(family, params, frozen=frozen, entry=entry),
             name,
-            {"min_agree": cfg.min_agree, "n_models": cfg.ensemble.n_models, "pairs": len(parts)},
+            {
+                "min_agree": cfg.min_agree,
+                "n_models": cfg.ensemble.n_models,
+                "pairs": len(parts),
+                "features": features,
+            },
             (first, until),
             code,
             digest,
@@ -354,9 +385,12 @@ def render(report: dict[str, Any]) -> str:
         mode += f", skaner na świecach {report['bar_minutes'] // 60} h (M60)"
     if report.get("entry") == "limit":
         mode += ", wejście zleceniem z limitem (M61)"
+    if FEATURE_SET in report.get("features", ""):
+        mode += f", cechy {report['features']} (kontekst reżimu, M64)"
     lines = [
         f"# Mózg AI M3: badanie rodzin, {mode}",
         "",
+        *([f"Uwaga: {report['market_context']}.", ""] if "market_context" in report else []),
         f"Kod {report['code_hash'][:12]}; zamrożony okres {report['frozen_from']} – "
         f"{report['frozen_to']}. Wynik w R po kosztach w oknie dowodu; „z ML” = zgodność "
         f"≥ 14/20 i mediana > 0. Holm krokowy na {report['subsets']} podzbiorach przebiegu "
@@ -391,6 +425,7 @@ def render(report: dict[str, Any]) -> str:
                     f"{_fmt(g['lower_r'])} |"
                 )
     lines += cost_floor_lines(report)
+    lines += dependence_lines(report)
     lines += [
         "",
         "Brak przewagi raportujemy tak samo jak przewagę; karty A/B tylko dla rodziny, która "
@@ -427,6 +462,31 @@ def cost_floor_lines(report: dict[str, Any]) -> list[str]:
     return lines
 
 
+def dependence_lines(report: dict[str, Any]) -> list[str]:
+    """Zależność w czasie wyników rodzin badania łącznego (M63): współczynnik wariancji okresów
+    21, 63 i 126 dni z okna treningu (ok. 1 = brak wspólnego reżimu), stopnie swobody rozkładu
+    t i mnożnik odchylenia „bez ML” (√ efektu schematu z jądra treningu i kalibracji)."""
+    fams = report.get("pooled", {}).get("families", {})
+    rows = [(f, r["dependence"]) for f, r in sorted(fams.items()) if "dependence" in r]
+    if not rows:
+        return []
+    lines = [
+        "",
+        "Zależność w czasie (M63: VR z okna treningu, 1 = brak; mnożnik = √ efektu schematu",
+        "w oknie dowodu z jądra treningu i kalibracji, dolna granica odchylenia; t = stopnie",
+        "swobody):",
+        "",
+        "| Rodzina | VR 21 dni | VR 63 dni | VR 126 dni | t | Mnożnik „bez ML” |",
+        "| ------- | --------- | --------- | ---------- | - | ---------------- |",
+    ]
+    for fam, dep in rows:
+        vr = ["—" if dep.get(k) is None else f"{dep[k]:.2f}" for k in ("vr_21", "vr_63", "vr_126")]
+        df = "—" if dep.get("df") is None else str(dep["df"])
+        mult = "—" if dep.get("deff") is None else f"{math.sqrt(dep['deff']):.2f}"
+        lines.append(f"| {fam} | {vr[0]} | {vr[1]} | {vr[2]} | {df} | {mult} |")
+    return lines
+
+
 def _write_atomic(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -447,7 +507,22 @@ def setup(bar_minutes: int, entry_arg: str) -> tuple[ScanParams, Entry]:
     return replace(params, round_trip_cost=costs.maker + costs.taker + costs.slippage), "limit"
 
 
-def study_from_args(argv: Sequence[str] | None = None) -> int:
+def load_market_context(args: argparse.Namespace, report: dict[str, Any]) -> pl.DataFrame | None:
+    """Cechy rynku (BTC-USDT tej giełdy i rynku) do `fc-1`; brak historii zapisuje w raporcie."""
+    if FEATURE_SET not in args.features:
+        return None
+    until = FROZEN_TO_MS if args.frozen else FROZEN_FROM_MS
+    try:
+        frame = load_candles(
+            args.history_root, args.exchange, args.market, MARKET_SYMBOL, until_ms=until
+        )
+    except FileNotFoundError:
+        report["market_context"] = f"brak historii {MARKET_SYMBOL}: cechy rynku puste"
+        return None
+    return market_context(frame)
+
+
+def study_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m goatcash.brain study")
     parser.add_argument("--history-root", type=Path, required=True)
     parser.add_argument("--registry", type=Path, required=True)
@@ -478,6 +553,17 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
         choices=("market", "limit"),
         help="wejście: market (taker) albo zlecenie z limitem ważne 60 min (maker, M61)",
     )
+    parser.add_argument(
+        "--features",
+        default=FEATURES_DEFAULT,
+        choices=FEATURE_CHOICES,
+        help="cechy zespołu: fm-1 albo fm-1 z kontekstem reżimu fc-1 (M64)",
+    )
+    return parser
+
+
+def study_from_args(argv: Sequence[str] | None = None) -> int:
+    parser = study_parser()
     args = parser.parse_args(argv)
     params, entry = setup(args.bar_minutes, args.entry)
     started = time.monotonic()
@@ -501,8 +587,10 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
         "frozen_to": datetime.fromtimestamp(FROZEN_TO_MS / 1000, tz=UTC).date().isoformat(),
         "bar_minutes": args.bar_minutes,
         "entry": entry,
+        "features": args.features,
         "pairs": {},
     }
+    market_ctx = load_market_context(args, report)
     collected: dict[str, list[FamilyEpisodes]] | None = None
     refused: dict[str, dict[str, Any]] = {}
     if args.pooled:
@@ -529,6 +617,8 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
                 collect=collected,
                 params=params,
                 entry=entry,
+                market_ctx=market_ctx,
+                features=args.features,
             )
         except FileNotFoundError as exc:
             report["pairs"][symbol] = {"error": str(exc)}
@@ -545,6 +635,7 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
             params,
             frozen=args.frozen,
             entry=entry,
+            features=args.features,
         )
     report["subsets"] = apply_global_holm(report)
     report["seconds"] = round(time.monotonic() - started, 1)

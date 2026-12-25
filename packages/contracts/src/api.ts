@@ -865,6 +865,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/paper-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Włączenie strategii na koncie papierowym
+         * @description Strategia wchodzi na konto tylko z zyskiem w backteście, także przy podwojonych kosztach
+         *     (inaczej 422 z powodem). Rusza od następnej pełnej godziny, bez wstecznych transakcji. Konto
+         *     jest wirtualne: żadne zlecenie nie trafia na giełdę.
+         */
+        post: operations["createPaperAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/strategies": {
         parameters: {
             query?: never;
@@ -904,7 +926,8 @@ export interface paths {
         get: operations["getStrategy"];
         /**
          * Zmiana zapisanej strategii
-         * @description Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie).
+         * @description Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie). Kończy jej konto
+         *     papierowe: to już inna strategia.
          */
         put: operations["putStrategy"];
         post?: never;
@@ -913,6 +936,28 @@ export interface paths {
          * @description Usuwa zapisaną strategię użytkownika.
          */
         delete: operations["deleteStrategy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/strategies/{strategy_id}/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stan konta papierowego strategii
+         * @description Zlecenia, pozycja i kapitał od włączenia konta, odtworzone ze świec 1 h tym samym silnikiem
+         *     co backtest. Poprawka świecy przez giełdę zmienia też wynik tej godziny. 404, gdy strategia nie
+         *     działa na koncie papierowym.
+         */
+        get: operations["getPaperAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3889,6 +3934,196 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * PaperAccountInput
+         * @description Strategia do prowadzenia na koncie papierowym: `request` jak w `POST /v1/backtests`.
+         */
+        PaperAccountInput: {
+            /**
+             * Name
+             * @description nazwa strategii (bez znaków sterujących)
+             * @example Przecięcie EMA 20/50
+             */
+            name: string;
+            request: components["schemas"]["BacktestRequest"];
+        };
+        /** PaperAccountOut */
+        PaperAccountOut: {
+            asset: components["schemas"]["Asset"];
+            backtest: components["schemas"]["PaperBacktest"];
+            costs: components["schemas"]["Costs"];
+            /**
+             * Curve
+             * @description kapitał dziennie (o północy UTC i na końcu)
+             */
+            curve: components["schemas"]["EquityPoint"][];
+            /**
+             * Disclaimer
+             * @default To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.
+             */
+            disclaimer: string;
+            /**
+             * Ended
+             * @description true: minęło 1096 dni od startu i konto nic już nie robi
+             */
+            ended: boolean;
+            /**
+             * Equity
+             * @description kapitał po kosztach, gdyby pozycję zamknąć teraz
+             */
+            equity: number;
+            /**
+             * Equity Double Costs
+             * @description to samo przy podwojonych kosztach, liczonych co najmniej od domyślnych (0.10% prowizji i 0.05% poślizgu)
+             */
+            equity_double_costs: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Initial Capital */
+            initial_capital: number;
+            /**
+             * Label
+             * @default wirtualne, bez dowodu przewagi
+             */
+            label: string;
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @description uwagi do wyniku
+             */
+            notes: string[];
+            /**
+             * Orders
+             * @description ostatnie zlecenia, od najstarszego
+             */
+            orders: components["schemas"]["PaperOrderOut"][];
+            /** Orders Total */
+            orders_total: number;
+            /**
+             * Pending
+             * @description decyzje na trwającą godzinę; cena będzie znana po jej zamknięciu
+             */
+            pending: components["schemas"]["PaperOrderOut"][];
+            /**
+             * Position
+             * @description ilość aktywa: > 0 długa, < 0 krótka, 0 brak
+             */
+            position: number;
+            /**
+             * Quote
+             * @example BTC
+             */
+            quote: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Strategy */
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
+            /**
+             * Until
+             * Format: date-time
+             * @description stan po ostatniej zapisanej godzinie
+             */
+            until: string;
+        };
+        /**
+         * PaperBacktest
+         * @description Backtest, po którym strategia weszła na konto.
+         */
+        PaperBacktest: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Final Capital */
+            final_capital: number;
+            /**
+             * Final Capital Double Costs
+             * @description ten sam test z podwojoną prowizją i poślizgiem, co najmniej od domyślnych
+             */
+            final_capital_double_costs: number;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Trades */
+            trades: number;
+        };
+        /**
+         * PaperDefinition
+         * @description Konto papierowe strategii: co i od kiedy prowadzi (`GET /v1/me/strategies/{id}/paper`).
+         */
+        PaperDefinition: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            backtest: components["schemas"]["PaperBacktest"];
+            /**
+             * Engine
+             * @description wersja silnika testów z chwili włączenia
+             */
+            engine: string;
+            exits?: components["schemas"]["Exits"] | null;
+            /** Initial Capital */
+            initial_capital: number;
+            limits?: components["schemas"]["Limits"] | null;
+            /** Sizing */
+            sizing?: (components["schemas"]["FixedFraction"] | components["schemas"]["VolatilityTarget"] | components["schemas"]["FixedRisk"]) | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
+        /** PaperOrderOut */
+        PaperOrderOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "buy" | "sell";
+            /**
+             * Fill
+             * @description cena z poślizgiem; null: zlecenie oczekujące
+             */
+            fill: number | null;
+            /**
+             * Opens
+             * @description true: otwiera pozycję; false: zamyka
+             */
+            opens: boolean;
+            /**
+             * Price
+             * @description cena rynkowa; null: zlecenie oczekujące
+             */
+            price: number | null;
+            /**
+             * Quantity
+             * @description null: zlecenie oczekujące
+             */
+            quantity: number | null;
+            /**
+             * Reason
+             * @description entry albo powód wyjścia jak w backteście
+             */
+            reason: string;
+            /**
+             * Ts
+             * Format: date-time
+             * @description początek godziny wypełnienia
+             */
+            ts: string;
+        };
+        /**
          * PriceRange
          * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).
          */
@@ -4401,6 +4636,8 @@ export interface components {
              * @example Przecięcie EMA 20/50
              */
             name: string;
+            /** @description konto papierowe strategii; null: nie działa na nim */
+            paper?: components["schemas"]["PaperDefinition"] | null;
             /** Strategy */
             strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"] | components["schemas"]["Rsi"] | components["schemas"]["Rebalance"];
         };
@@ -4863,6 +5100,11 @@ export interface components {
              * @description skąd pochodzi konfiguracja i jak jest sprawdzana
              */
             note: string;
+            /**
+             * Period Skipped
+             * @description okres ze zdania spoza listy obsługiwanych okresów testu, np. „50 dni”, gdy podgląd liczy okres domyślny (tylko przy status ready). Obsługiwane okresy: 1, 3 i 6 miesięcy oraz 1, 2 i 3 lata (kody generatora: 1m, 3m, 6m, 1y, 2y, 3y); null: zdanie nie podaje okresu spoza listy
+             */
+            period_skipped?: string | null;
             /** @description konfiguracja backtestu E11 (ciało `POST /v1/backtests`), gdy status ready */
             request: components["schemas"]["BacktestRequest"] | null;
             /**
@@ -6044,6 +6286,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Niepoprawne parametry zapytania */
             422: {
                 headers: {
@@ -6797,6 +7048,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Za dużo zapytań */
             429: {
                 headers: {
@@ -6858,6 +7118,15 @@ export interface operations {
             };
             /** @description Nie znaleziono */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6935,6 +7204,15 @@ export interface operations {
             };
             /** @description Nie znaleziono */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8006,6 +8284,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Niepoprawne parametry zapytania */
             422: {
                 headers: {
@@ -8453,6 +8740,111 @@ export interface operations {
             };
         };
     };
+    createPaperAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperAccountInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperAccountOut"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listStrategies: {
         parameters: {
             query?: never;
@@ -8796,6 +9188,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getPaperAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                strategy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperAccountOut"];
+                };
             };
             /** @description Wymagane zalogowanie */
             401: {
@@ -9299,6 +9767,15 @@ export interface operations {
             };
             /** @description Brak dostępu */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

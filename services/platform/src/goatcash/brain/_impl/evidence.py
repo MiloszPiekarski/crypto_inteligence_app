@@ -12,6 +12,9 @@
   E = max(dół − y, y − góra); przedział = [dół − q, góra + q], q = kwantyl E z okna
   kalibracji na poziomie 1 − α_t; po każdym **rozliczonym** wyniku α_{t+1} = α_t + gamma (α − błąd),
   wynik nierozliczony nie zmienia niczego (G20c: ACI nie używa nierozliczonych wyników).
+- **Zależność w czasie (M63):** odchylenie średniej nie mniejsze niż klasyczne pomnożone przez
+  pierwiastek efektu schematu z korelacji wewnątrz okresów zmierzonej na oknie treningu,
+  a wartość p i kwantyl z rozkładu t (`with_dependence`).
 """
 
 from __future__ import annotations
@@ -24,6 +27,10 @@ from statistics import NormalDist
 
 import numpy as np
 import numpy.typing as npt
+from scipy.special import (  # pyright: ignore[reportMissingTypeStubs]
+    stdtr,  # pyright: ignore[reportUnknownVariableType]
+    stdtrit,  # pyright: ignore[reportUnknownVariableType]
+)
 
 FloatArray = npt.NDArray[np.float64]
 _NORMAL = NormalDist()
@@ -171,10 +178,17 @@ class SubsetStat:
     sd: float  # odchylenie średniej (bootstrap stacjonarny)
     skew: float  # skośność rozkładu średnich bootstrapowych (poprawka Cornisha-Fishera)
     enough: bool  # n ≥ MIN_N i n / blok ≥ MIN_BLOCKS oraz sd > 0
+    df: int = 0  # stopnie swobody rozkładu t (M63: zależność z okna treningu); 0 = normalny
+
+    def _inv(self, level: float) -> float:
+        return _student_inv(level, self.df) if self.df > 0 else _NORMAL.inv_cdf(level)
+
+    def _cdf(self, z: float) -> float:
+        return _student_cdf(z, self.df) if self.df > 0 else _NORMAL.cdf(z)
 
     def quantile(self, level: float) -> float:
         """Kwantyl średniej na poziomie `level` z poprawką Cornisha-Fishera (skośność)."""
-        z = _NORMAL.inv_cdf(level)
+        z = self._inv(level)
         return self.mean + self.sd * (z + (z * z - 1) * self.skew / 6)
 
     def p_value(self) -> float:
@@ -191,7 +205,34 @@ class SubsetStat:
                 return 1.0 if self.mean <= 0 else 0.0
             # pierwiastek, który przy g → 0 dąży do t (gałąź monotoniczna rozwinięcia)
             z = (-1 + math.sqrt(disc)) / (2 * g)
-        return _NORMAL.cdf(z)
+        return self._cdf(z)
+
+
+def _student_cdf(z: float, df: int) -> float:
+    return float(stdtr(df, z))  # pyright: ignore[reportUnknownArgumentType]
+
+
+def _student_inv(level: float, df: int) -> float:
+    return float(stdtrit(df, level))  # pyright: ignore[reportUnknownArgumentType]
+
+
+def with_dependence(stat: SubsetStat, *, floor_sd: float, df: int) -> SubsetStat:
+    """Dolna granica odchylenia z zależności w czasie zmierzonej przed oknem dowodu (M63):
+    odchylenie = max(bootstrap, `floor_sd`), rozkład t z `df` stopniami swobody (niepewność
+    samego pomiaru zależności). Skośność bootstrapu przeskalowana do nowego odchylenia
+    i nie dodatnia (recenzja M63, P2-b: dodatnia skośność przy ogonie t łagodziłaby próg).
+    `df` < 1 (zależności nie dało się zmierzyć) = za mało danych."""
+    sd = max(stat.sd, floor_sd)
+    scale = (stat.sd / sd) ** 3 if sd > 0 else 0.0
+    return SubsetStat(
+        stat.key,
+        stat.n,
+        stat.mean,
+        sd,
+        min(stat.skew * scale, 0.0),
+        stat.enough and df >= 1 and floor_sd > 0,
+        max(df, 0),
+    )
 
 
 def _skew(values: FloatArray) -> float:
@@ -200,8 +241,14 @@ def _skew(values: FloatArray) -> float:
     return float((c**3).mean()) / m2**1.5 if m2 > 0 else 0.0
 
 
-def subset_stat(
-    key: str, values: Sequence[float], *, block: float = 10.0, reps: int = 2_000, seed: int = 0
+def subset_stat(  # noqa: PLR0913
+    key: str,
+    values: Sequence[float],
+    *,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+    min_blocks: int = MIN_BLOCKS,
 ) -> SubsetStat:
     n = len(values)
     if n < 2:  # noqa: PLR2004
@@ -211,7 +258,7 @@ def subset_stat(
     # bootstrap stacjonarny zaniża odchylenie średniej przy skończonym n (recenzja G20c, P4):
     # nie mniej niż klasyczne s/√n (dla danych niezależnych to jest właściwa wartość)
     sd = max(float(boot.std(ddof=1)), float(x.std(ddof=1)) / math.sqrt(n))
-    enough = n >= MIN_N and n / block >= MIN_BLOCKS and sd > 0
+    enough = n >= MIN_N and n / block >= min_blocks and sd > 0
     return SubsetStat(key, n, math.fsum(values) / n, sd, _skew(boot), enough)
 
 
@@ -284,22 +331,12 @@ def families_evidence(  # noqa: PLR0913
     ]
 
 
-def difference_stat(  # noqa: PLR0913
-    key: str,
-    values: Sequence[float],
-    chosen: Sequence[bool],
-    *,
-    block: float = 10.0,
-    reps: int = 2_000,
-    seed: int = 0,
-) -> SubsetStat:
-    """Różnica średnich „wybrane − wszystkie” (G20c: „z ML − bez ML”) z bootstrapu par:
-    te same próby bootstrapu stacjonarnego dla obu średnich."""
-    x = np.asarray(values, dtype=float)
-    m = np.asarray(chosen, dtype=bool)
+def _paired_resamples(
+    x: FloatArray, m: npt.NDArray[np.bool_], block: float, reps: int, seed: int
+) -> tuple[FloatArray, FloatArray]:
+    """Próby bootstrapu stacjonarnego pełnej serii (bloki w czasie kalendarza): średnia
+    wybranych i średnia całości w każdej próbie (NaN, gdy próba nie ma wybranych)."""
     n = x.size
-    if n == 0 or m.size != n or not m.any():
-        raise ValueError("puste wyniki albo brak wybranych")
     rng = np.random.default_rng(seed)
     p = 1.0 / block
     starts = rng.integers(0, n, size=(reps, n))
@@ -312,12 +349,72 @@ def difference_stat(  # noqa: PLR0913
     xs, ms = x[idx], m[idx]
     counts = ms.sum(axis=1)
     sel = np.where(counts > 0, (xs * ms).sum(axis=1) / np.maximum(counts, 1), np.nan)
-    diffs = sel - xs.mean(axis=1)
+    return sel, xs.mean(axis=1)
+
+
+def _checked(
+    values: Sequence[float], chosen: Sequence[bool]
+) -> tuple[FloatArray, npt.NDArray[np.bool_]]:
+    x = np.asarray(values, dtype=float)
+    m = np.asarray(chosen, dtype=bool)
+    if x.size == 0 or m.size != x.size or not m.any():
+        raise ValueError("puste wyniki albo brak wybranych")
+    return x, m
+
+
+def difference_stat(  # noqa: PLR0913
+    key: str,
+    values: Sequence[float],
+    chosen: Sequence[bool],
+    *,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+    min_blocks: int = MIN_BLOCKS,
+    periods: int | None = None,
+    min_periods: int = MIN_BLOCKS,
+) -> SubsetStat:
+    """Różnica średnich „wybrane − wszystkie” (G20c: „z ML − bez ML”) z bootstrapu par:
+    te same próby bootstrapu stacjonarnego dla obu średnich."""
+    x, m = _checked(values, chosen)
+    sel, full = _paired_resamples(x, m, block, reps, seed)
+    diffs = sel - full
     diffs = diffs[~np.isnan(diffs)]
     sd = float(diffs.std(ddof=1)) if diffs.size > 1 else 0.0
     chosen_n = int(m.sum())
-    enough = chosen_n >= MIN_N and n / block >= MIN_BLOCKS and sd > 0
+    # recenzja M63 P1-d: ten sam warunek rozłożenia wybranych w czasie co „z ML”
+    spread = periods is None or periods >= min_periods
+    enough = chosen_n >= MIN_N and x.size / block >= min_blocks and spread and sd > 0
     return SubsetStat(key, chosen_n, float(x[m].mean() - x.mean()), sd, _skew(diffs), enough)
+
+
+def selected_stat(  # noqa: PLR0913
+    key: str,
+    values: Sequence[float],
+    chosen: Sequence[bool],
+    *,
+    periods: int,
+    block: float = 10.0,
+    reps: int = 2_000,
+    seed: int = 0,
+    min_blocks: int = MIN_BLOCKS,
+    min_periods: int = MIN_BLOCKS,
+) -> SubsetStat:
+    """Średnia wybranych (G20c: „z ML”) z prób bootstrapu pełnej serii, czyli z blokami
+    w czasie kalendarza (M62, recenzja M62 P1): wybrane skupione w jednym reżimie zostają
+    razem w swoim bloku, więc odchylenie nie jest zaniżone. `periods` to liczba różnych
+    okresów BLOCK_DAYS dni z co najmniej jednym wybranym; mniej niż MIN_BLOCKS = za mało
+    danych (sama długość okna nie świadczy o rozłożeniu wybranych w czasie)."""
+    x, m = _checked(values, chosen)
+    sel, _ = _paired_resamples(x, m, block, reps, seed)
+    sel = sel[~np.isnan(sel)]
+    chosen_n = int(m.sum())
+    picked = x[m]
+    classic = float(picked.std(ddof=1)) / math.sqrt(chosen_n) if chosen_n > 1 else 0.0
+    sd = max(float(sel.std(ddof=1)) if sel.size > 1 else 0.0, classic)
+    spread = periods >= min_periods and x.size / block >= min_blocks
+    enough = chosen_n >= MIN_N and spread and sd > 0
+    return SubsetStat(key, chosen_n, float(picked.mean()), sd, _skew(sel), enough)
 
 
 def difference_lower_bound(  # noqa: PLR0913

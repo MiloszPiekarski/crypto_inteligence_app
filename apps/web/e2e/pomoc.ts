@@ -17,7 +17,16 @@ export async function gotowyWidok(page: Page): Promise<void> {
     () => {
       // ukryty fragment z treścią (sam `<template>` zostaje na stronie 404 i niczego nie dubluje)
       const ukryte = document.querySelectorAll('div[hidden][id^="S:"]');
-      if ([...ukryte].some((d) => d.querySelector(":scope > :not(template)"))) return false;
+      // Po błędzie strumieniowania React zostawia niedokończony fragment S:n w DOM.
+      // W takim wypadku czekamy na widoczny ekran błędu z przyciskiem ponowienia.
+      const blad = document.querySelector<HTMLElement>(
+        '.kino-widoki > [data-stan="blad"][role="alert"] button',
+      );
+      if (
+        !blad?.getClientRects().length &&
+        [...ukryte].some((d) => d.querySelector(":scope > :not(template)"))
+      )
+        return false;
       const kino = document.querySelector<HTMLElement>(".kino");
       if (!kino) return true;
       return kino.dataset.kinoEtap === "spoczynek" || kino.dataset.kinoEtap === "intro";
@@ -144,41 +153,10 @@ export const WIDOKI: Record<string, Widok> = {
   "skaner/page.tsx": { adres: "/skaner", scenariusze: ["dane", "pusto", "blad"] },
   // audyt końcowy rozszerzenia (K1): polityka prywatności, zakładka na tle Konta
   "prywatnosc/page.tsx": { adres: "/prywatnosc", scenariusze: ["dane"] },
-  // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
+  // drugi audyt E12b, U9: strona błędu aplikacji w tych samych kontrolach. Zakładki tej
+  // rozmowy nie mają `loading.tsx` (E12-10, decyzja w spojnosc.md, zasada 7): przy wolnym API
+  // czekanie pokazuje scena (`e2e/stany.spec.ts`); szkielety Sygnałów i Mózgu AI zostają
   "error.tsx": { adres: "/rynek", scenariusze: ["awaria-widoku"] },
-  "loading.tsx": {
-    adres: "/",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/metody",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Strona główna$/ }),
-    },
-  },
-  "rynek/loading.tsx": {
-    adres: "/rynek",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/metody",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Przegląd rynku$/ }),
-    },
-  },
-  // E12d: szkielety ładowania zakładek w scenie (dojście z nawigacji sceny)
-  "laboratorium/loading.tsx": {
-    adres: "/laboratorium",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/rynek",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }),
-    },
-  },
-  "metody/loading.tsx": {
-    adres: "/metody",
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/rynek",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Trafność modeli$/ }),
-    },
-  },
   "sygnaly/loading.tsx": {
     adres: "/sygnaly",
     scenariusze: ["wolno"],
@@ -211,14 +189,6 @@ export const WIDOKI: Record<string, Widok> = {
     ladowanieZ: {
       start: "/rynek",
       odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Alerty$/ }),
-    },
-  },
-  "aktywa/[id]/loading.tsx": {
-    adres: `/aktywa/${BTC}`,
-    scenariusze: ["wolno"],
-    ladowanieZ: {
-      start: "/rynek",
-      odnosnik: (page) => page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ }),
     },
   },
 };
@@ -268,6 +238,8 @@ export async function otworzWidok(page: Page, widok: Widok, stan: string): Promi
   // w toku i przejście czekało na dane bez szkieletu (E12d, PR #238; raport G12p3). Test
   // odpowiada użytkownikowi, który widzi odnośnik, zanim go kliknie.
   const odnosnik = widok.ladowanieZ.odnosnik(page);
+  const menu = naglowekKina(page).getByRole("button", { name: "Menu", exact: true });
+  if (!(await odnosnik.isVisible()) && (await menu.isVisible())) await menu.click();
   await odnosnik.scrollIntoViewIfNeeded();
   await ciszaSieci(page);
   await scenariusz(stan);
@@ -499,4 +471,13 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   await expect(page).toHaveURL(/\/konto$/);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();
+}
+
+/** Przewija do każdego widocznego wykresu na stronie, jak użytkownik: wykresy startują
+ *  dopiero przy zbliżeniu do widoku (`components/useBlisko.ts`, E12-10). Wykres w ukrytym
+ *  panelu (np. zapas stożka w scenie z WebGL) zostaje nienarysowany. */
+export async function przewinDoWykresow(page: Page): Promise<void> {
+  for (const el of await page.locator(".wykres, .wykres-ceny__plotno").all()) {
+    if (await el.isVisible()) await el.scrollIntoViewIfNeeded();
+  }
 }

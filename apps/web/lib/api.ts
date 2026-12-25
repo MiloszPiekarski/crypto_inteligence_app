@@ -8,6 +8,7 @@ import type {
   ChannelInput,
   ConsentInput,
   ConsentKind,
+  PaperAccountInput,
   ProfileInput,
   RuleInput,
   RulePatch,
@@ -166,12 +167,16 @@ async function zLimitem<T>(ms: number, za: Blad, f: (s: AbortSignal) => Promise<
   return !wynik.ok && limit.aborted ? { ok: false as const, blad: za } : wynik;
 }
 
-export function zapytajRynek(pytanie: string, konto: { token: string; ip: string | null }) {
+export function zapytajRynek(
+  pytanie: string,
+  konto: { token: string; ip: string | null },
+  kontekst: string | null = null,
+) {
   return zLimitem(LIMIT_AI_MS, AI_ZA_DLUGO, (signal) =>
     wywolaj(() =>
       klient().POST("/v1/chat", {
         ...bezCache,
-        body: { question: pytanie },
+        body: kontekst === null ? { question: pytanie } : { question: pytanie, context: kontekst },
         headers: naglowkiKonta(konto),
         signal,
       }),
@@ -226,6 +231,33 @@ export function zapiszStrategieApi(
 ) {
   return wywolaj(() =>
     klient().POST("/v1/me/strategies", { ...odczyt(), body, headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Włączenie strategii na koncie papierowym; API najpierw liczy backtest, więc limity jak tam. */
+export function wlaczKontoPapierowe(body: PaperAccountInput, konto: DaneKonta) {
+  return zLimitem(LIMIT_TESTU_MS, ZA_DLUGO, (signal) =>
+    wywolaj(() =>
+      klient().POST("/v1/me/paper-accounts", {
+        ...bezCache,
+        body,
+        headers: naglowkiKonta(konto),
+        signal,
+      }),
+    ),
+  );
+}
+
+export function pobierzKontoPapierowe(id: string, konto: DaneKonta) {
+  return zLimitem(LIMIT_TESTU_MS, ZA_DLUGO, (signal) =>
+    wywolaj(() =>
+      klient().GET("/v1/me/strategies/{strategy_id}/paper", {
+        ...bezCache,
+        params: { path: { strategy_id: id } },
+        headers: naglowkiKonta(konto),
+        signal,
+      }),
+    ),
   );
 }
 

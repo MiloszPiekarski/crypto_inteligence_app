@@ -71,6 +71,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/me/watchlist",
         "/v1/me/strategies",
         "/v1/me/strategies/{strategy_id}",
+        "/v1/me/strategies/{strategy_id}/paper",  # BA7: tests/api/test_api_paper.py
         # pełny E6 (rozmowa 02): tests/api/test_api_admin.py, Schemathesis
         "/v1/me/consents",
         "/v1/admin/users",

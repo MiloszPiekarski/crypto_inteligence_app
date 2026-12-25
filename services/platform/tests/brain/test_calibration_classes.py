@@ -13,13 +13,13 @@ from sklearn.isotonic import IsotonicRegression  # pyright: ignore[reportMissing
 from sklearn.metrics import roc_auc_score  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 from venn_abers import VennAbers  # pyright: ignore[reportMissingTypeStubs]
 
+from goatcash.brain._impl.classes import classify
 from goatcash.brain.api import (
     Assessment,
     Isotonic,
     MetaLabeler,
     VennAbersCalibrator,
     auc,
-    classify,
 )
 
 

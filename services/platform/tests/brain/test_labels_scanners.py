@@ -11,7 +11,7 @@ from typing import Literal
 import numpy as np
 import polars as pl
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from goatcash.backtest.api import Bar, Context, Event, MinuteEngine, Order, SqrtParams
@@ -491,6 +491,8 @@ def _independent_limit_label(
     risk = lim - stp if long else stp - lim
     tgt = lim + dec(c.target_r) * risk if long else lim - dec(c.target_r) * risk
     last = f + c.max_minutes - 1
+    if last >= len(rows):
+        return ("unknown", last)  # limit czasu poza danymi
     reason, ex_i, ex = "time", last, dec(rows[last][3])
     for i in range(f, last + 1):
         o, h, lo = (dec(v) for v in rows[i][:3])
@@ -516,6 +518,7 @@ def _independent_limit_label(
 
 
 @settings(max_examples=200, deadline=None)
+@example(seed=169, long=False, target_r=1.0, offset=-0.01, fill=30)  # wypełnienie w 31. minucie
 @given(
     seed=st.integers(0, 100_000),
     long=st.booleans(),
@@ -539,6 +542,9 @@ def test_limit_entry_label_equals_independent_recalculation(
     if want[0] == "unfilled":
         assert lab.reason == "unfilled"
         assert lab.known_ms == T0 + want[1] * M + KNOWN_AFTER_MS
+        return
+    if want[0] == "unknown":
+        assert lab.reason == "unknown"
         return
     reason, f, ex_i, r_gross, cost_r = want  # type: ignore[misc]
     assert (lab.reason, lab.entry_ms, lab.exit_ms) == (reason, T0 + f * M, T0 + ex_i * M)

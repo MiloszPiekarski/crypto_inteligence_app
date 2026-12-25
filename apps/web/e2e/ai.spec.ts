@@ -209,6 +209,32 @@ test.describe("czat (pytania o rynek)", () => {
     await stan(page, "czat-odmowa");
   });
 
+  test("pamięć rozmowy: token z odpowiedzi wraca z następnym pytaniem, „Nowa rozmowa” go zeruje", async ({
+    page,
+  }) => {
+    await scenariusz("czat-pamiec");
+    await zaloguj(page);
+    await page.goto("/zapytaj");
+    await expect(page.getByRole("button", { name: "Nowa rozmowa" })).toHaveCount(0);
+    await zapytaj(page, "Jak wygląda ocena BTC?");
+    await expect(page.getByTestId("wymiana").first()).toContainText("[pamięć: brak]");
+    const nowa = page.getByRole("button", { name: "Nowa rozmowa" });
+    await expect(nowa).toHaveAttribute("data-pamiec", "jest");
+    await zapytaj(page, "A Ethereum?");
+    await expect(page.getByTestId("wymiana").first()).toContainText("[pamięć: tura1.");
+    await expect(page.getByTestId("wymiana")).toHaveCount(2);
+    // bez localStorage i sessionStorage: token żyje tylko w stanie formularza
+    const magazyn = await page.evaluate(() =>
+      JSON.stringify({ ...localStorage, ...sessionStorage }),
+    );
+    expect(magazyn).not.toContain("tura");
+    await nowa.click();
+    await expect(page.getByTestId("wymiana")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Nowa rozmowa" })).toHaveCount(0);
+    await zapytaj(page, "Jak wygląda ocena ETH?");
+    await expect(page.getByTestId("wymiana").first()).toContainText("[pamięć: brak]");
+  });
+
   test("limit wyczerpany: 429 z Retry-After jako czas do kolejnego pytania", async ({ page }) => {
     await zaloguj(page);
     await scenariusz("ai-limit");
@@ -264,6 +290,27 @@ test.describe("generator strategii (laboratorium)", () => {
       strategy: { type: "ema_cross", fast: 20, slow: 50, stop_loss: 0.05 },
     });
     await stan(page, "generator-wynik", ["sekcja-generatora"]);
+    // pomysł opisany zdaniem trafia na konto papierowe z konfiguracją wyniku (Mózg AI, BA7);
+    // wynik atrapy jest stały, zgodność z prawdziwym API sprawdza `test_api_paper.py`
+    const papier = podglad.getByTestId("konto-papierowe-generator");
+    await papier.getByRole("button", { name: "Włącz na koncie papierowym" }).click();
+    await expect(papier.locator('[data-stan="ok"]')).toContainText("wirtualne");
+    const konta = (await zadaniaApi()).filter((z) => z.sciezka === "/v1/me/paper-accounts");
+    expect(konta).toHaveLength(1);
+    expect(konta[0]?.cialo).toMatchObject({
+      request: { strategy: { type: "ema_cross", fast: 20, slow: 50 } },
+    });
+  });
+
+  test("okres spoza listy: podgląd mówi, że test liczy okres domyślny", async ({ page }) => {
+    await zaloguj(page);
+    await page.goto("/laboratorium");
+    await opisz(page, "EMA 20 i 50 na ETH przez 45 dni, stop loss 5%");
+    const podglad = page.getByTestId("podglad-szkicu");
+    await expect(podglad).toBeVisible();
+    await expect(page.getByTestId("okres-pominiety")).toContainText("„45 dni”");
+    await expect(page.getByTestId("okres-pominiety")).toContainText("okres domyślny");
+    await expect(page.getByTestId("wartosci-domyslne")).toContainText(/okres/i);
   });
 
   test("zalogowany: parametry poza zakresem i odmowa bez podglądu", async ({ page }) => {

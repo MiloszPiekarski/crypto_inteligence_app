@@ -7,10 +7,11 @@ import {
   uruchomSzkic,
 } from "@/app/laboratorium/actions";
 import { opisLimitu } from "@/components/Czat";
+import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
 import { StanLadowania } from "@/components/Stany";
 import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
-import { MAKS_ZDANIA } from "@/lib/ai";
+import { MAKS_ZDANIA, opisOkresuPominietego } from "@/lib/ai";
 import { dzienDanych, liczba, procent } from "@/lib/format";
 import { NAZWA_STRATEGII } from "@/lib/laboratorium";
 import type { Asset, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
@@ -20,6 +21,7 @@ export const POLA: Record<string, string> = {
   asset_id: "aktywo",
   start: "początek okresu",
   end: "koniec okresu",
+  period: "okres",
   initial_capital: "kapitał początkowy",
   "strategy.fast": "szybka EMA",
   "strategy.slow": "wolna EMA",
@@ -96,6 +98,11 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
           Wartości domyślne (opis ich nie podaje): {szkic.defaults.map(etykietaPola).join(", ")}.
         </p>
       ) : null}
+      {szkic.period_skipped ? (
+        <p className="drugorzedny" data-testid="okres-pominiety">
+          {opisOkresuPominietego(szkic.period_skipped)}
+        </p>
+      ) : null}
       <p className="drugorzedny">{szkic.note}</p>
       {stan.rodzaj === "wynik" ? null : (
         <form action={akcja} className="stos-maly">
@@ -115,7 +122,12 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
         </p>
       ) : null}
       {trwa ? <StanLadowania /> : null}
-      {stan.rodzaj === "wynik" ? <WynikiTestu wynik={stan.wynik} strefa={strefa} /> : null}
+      {stan.rodzaj === "wynik" ? (
+        <>
+          <WynikiTestu wynik={stan.wynik} strefa={strefa} />
+          <NaKontoPapierowe wynik={stan.wynik} miejsce="generator" />
+        </>
+      ) : null}
     </div>
   );
 }

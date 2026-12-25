@@ -67,3 +67,22 @@ test("bez WebGL: Panorama, aktywo ze stożkiem ECharts, Laboratorium i Metody", 
   await expect(page.locator(".kino")).toHaveAttribute("data-webgl", "0");
   expect(bledy).toEqual([]);
 });
+
+test("bez WebGL: ręczne włączenie wprawia dysk w ruch, wyłączenie zatrzymuje go", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  const przycisk = page.getByRole("button", { name: /^Animacje:/ });
+  const iskry = page.locator(".gwiazdy .iskry");
+  await expect(przycisk).toHaveAttribute("aria-pressed", "false");
+  await expect(iskry).toBeVisible();
+  const klatka = () => iskry.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  const pusto = await klatka();
+  await przycisk.click();
+  await expect.poll(async () => (await klatka()) !== pusto).toBe(true);
+  const ruch = await klatka();
+  await expect.poll(async () => (await klatka()) !== ruch).toBe(true);
+  await przycisk.click();
+  await expect.poll(async () => (await klatka()) === pusto).toBe(true);
+});
