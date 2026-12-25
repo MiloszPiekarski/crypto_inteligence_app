@@ -65,6 +65,9 @@ db_secret env/worker-db.env worker
 # (nieużywane konto bez uprawnień poza swoją listą), więc włączenie logowania to tylko sekrety.
 db_secret env/users-db.env users
 db_secret env/panel-db.env panel
+# E11a (rozmowa 06): proces uczenia (usługa learning), rola goatcash_learning z migracji 0030
+# z logowaniem; konto powstaje przy każdym wdrożeniu, jak users i panel.
+db_secret env/learning-db.env learning
 
 # Pliki pochodne (tryb 600, zapis atomowy): API czyta hasło goatcash_users ze zmiennej
 # GOATCASH_USERS_DATABASE_PASSWORD (PGPASSWORD w kontenerze api jest hasłem goatcash_api).
@@ -319,6 +322,7 @@ compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-writer-role.sh worker "$TAG"
 ./ensure-writer-role.sh users "$TAG"
 ./ensure-writer-role.sh panel "$TAG"
+./ensure-writer-role.sh learning "$TAG"
 [ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"
 if [ "$NEW_AUTH_SECRET" = 1 ]; then
   compose "$TAG" exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \

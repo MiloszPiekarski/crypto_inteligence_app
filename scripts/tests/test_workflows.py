@@ -1082,8 +1082,8 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     assert first_call < code.index("./ensure-writer-role.sh")
     workflow = (ROOT / ".github/workflows/deploy-staging.yml").read_text(encoding="utf-8")
     assert "--exclude .env" in workflow  # rsync --delete nie usuwa .env serwera
-    # konta users i panel zawsze (także bez logowania), po migracjach
-    for kind in ("users", "panel"):
+    # konta users, panel i learning (E11a) zawsze (także bez logowania), po migracjach
+    for kind in ("users", "panel", "learning"):
         assert f"db_secret env/{kind}-db.env {kind}" in code
         assert code.index(f'./ensure-writer-role.sh {kind} "$TAG"') > code.index("migrate")
     # sekret Better Auth tworzony tylko przy braku albo złym formacie, nigdy wypisywany
@@ -1092,6 +1092,22 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     assert "echo $AUTH_SECRET" not in code
     # pliki z SOPS czytane bez wykonywania (sed), nie przez `.` ani `source`
     assert not re.search(r"(^\s*|[;&|]\s*)(\.|source)\s+\.?/?env/", code, re.MULTILINE)
+
+
+def test_learning_service_is_isolated() -> None:
+    """E11a (rozmowa 06): proces uczenia kontem goatcash_learning, tylko sieć backend,
+    utwardzony kontener, heartbeat w healthchecku."""
+    svc = _services()["learning"]
+    assert svc["command"] == ["python", "-m", "goatcash.learning"]
+    assert svc["env_file"] == ["./env/learning-db.env"]
+    env = cast(dict[str, str], svc["environment"])
+    assert env == {"GOATCASH_DATABASE_URL": "postgresql://goatcash_learning@postgres:5432/postgres"}
+    assert svc["networks"] == ["backend"]
+    assert svc["read_only"] is True
+    assert svc["cap_drop"] == ["ALL"]
+    assert svc["security_opt"] == ["no-new-privileges:true"]
+    assert "ports" not in svc
+    assert "goatcash-learning.heartbeat" in str(svc["healthcheck"])
 
 
 def test_caddy_proxies_panel_and_waits_for_it() -> None:

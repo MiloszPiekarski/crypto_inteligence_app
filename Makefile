@@ -383,8 +383,9 @@ learning-loop-test: ## Learning: bandyta (≥ 80% najlepszej po 500 rundach), st
 learning-imports-test: ## Learning: kontrakty import-linter (tylko przez api; bez zapisu ryzyka i zleceń, także pośrednio) (G11a, F-24)
 	uv run lint-imports
 
-learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy (Docker; G11a, F-24)
+learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy; proces uczenia kontem z ensure-writer-role.sh (Docker; G11a, F-24)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030_wyniki.py
+	uv run pytest --no-cov -m db services/platform/tests/learning/test_learning_collector_db.py
 
 learning-coverage-test: ## Learning: pokrycie modułu ≥ 95% (G11a)
 	uv run pytest --cov=goatcash.learning --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/learning
