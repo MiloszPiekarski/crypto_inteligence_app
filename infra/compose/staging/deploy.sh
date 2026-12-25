@@ -5,14 +5,15 @@
 #   2. usuwa obrazy bez kontenerów i pobiera nowe; pusty wolumen bazy + kopia w repozytorium
 #      = odtworzenie z kopii;
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
-#   0. tworzy hasła kont api, ingest, worker, users i panel, jeśli ich nie ma (env/api-read.env,
-#      env/ingest-db.env, env/worker-db.env, env/users-db.env, env/panel-db.env) i sekret
+#   0. tworzy hasła kont api, ingest, worker, users, panel i learning, jeśli ich nie ma
+#      (env/api-read.env, env/ingest-db.env, env/worker-db.env, env/users-db.env,
+#      env/panel-db.env, env/learning-db.env) i sekret
 #      Better Auth (env/web-auth.env); dołącza nakładki compose.login.yaml, compose.mail.yaml
 #      i compose.ai.yaml tylko przy kompletnych sekretach z SOPS (env/google.env, env/mail.env,
 #      env/llm.env; rozszerzenie 07.12.2026 i „Moje konto” 08.12.2026, runbook
 #      docs/runbooks/logowanie-i-ai-staging.md);
 #   3. uruchamia migracje z nowego obrazu (alembic upgrade head, usługa migrate z api.env)
-#      i zakłada konta api, ingest, worker, users i panel (ensure-api-role.sh,
+#      i zakłada konta api, ingest, worker, users, panel i learning (ensure-api-role.sh,
 #      ensure-writer-role.sh, po migracjach);
 #   4. podnosi całość i czeka na healthchecki;
 #   5. test dymny: /v1/health i strona główna panelu (E12b) przez Caddy (TLS, nagłówek Host
@@ -26,6 +27,9 @@
 # odbiera kontu goatcash_ingest role grupowe przed startem usług; stary obraz (ingest z SET ROLE
 # goatcash_app, brak workera) po rollbacku nie wstanie. Przy porażce tego wdrożenia naprawa do
 # przodu (poprawka i nowe wdrożenie), nie ponowne wdrożenie starszego commitu.
+# Wyjątek jawny (E11a, rozmowa 06, recenzja procesu uczenia, drobne 6): wdrożenie, które
+# wprowadza usługę learning, też nie ma do czego wrócić (stary obraz nie ma
+# `goatcash.learning.__main__`, a compose.yaml już wymaga usługi). Naprawa do przodu.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 TAG="${1:?Użycie: deploy.sh sha-<commit>}"

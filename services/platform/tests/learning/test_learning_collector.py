@@ -96,6 +96,17 @@ def test_regime_needs_full_history() -> None:
     assert regime_at(candles(collector.REGIME_BARS, d, step=-0.1), d) == "spadkowy"
 
 
+def test_regime_with_gap_in_window_is_unknown() -> None:
+    d = int(T0.timestamp() * 1000)
+    hist = candles(collector.REGIME_BARS + 30, d)
+    gap = [c for i, c in enumerate(hist) if not 100 <= i < 110]  # 10 h luki w oknie
+    assert len(gap) >= collector.REGIME_BARS
+    assert regime_at(gap, d) == "brak_historii"
+    stale = candles(collector.REGIME_BARS, d - 5 * HOUR_MS)  # ostatnia świeca 5 h przed decyzją
+    assert regime_at(stale, d) == "brak_historii"
+    assert regime_at(candles(collector.REGIME_BARS, d - HOUR_MS // 2), d) == "wzrostowy"
+
+
 def test_regime_ignores_candles_not_closed_at_decision() -> None:
     d = int(T0.timestamp() * 1000)
     hist = candles(collector.REGIME_BARS, d)
@@ -222,6 +233,33 @@ def test_collect_once_maps_rows_to_insert_parameters() -> None:
         "label": -1,
     }
     assert set(p["features"].obj) == set(signal_features(s))  # type: ignore[attr-defined]
+
+
+def test_persistent_failure_exits_without_heartbeat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Trwały błąd (np. brak uprawnienia, zatruty wiersz): bez świeżego heartbeatu i wyjście
+    kodem 1 po MAX_FAILURES obiegach z rzędu (recenzja W1, W2)."""
+    calls: list[int] = []
+
+    def broken(conn: object, *, limit: int = collector.BATCH) -> int:
+        del conn, limit
+        calls.append(1)
+        raise RuntimeError("zatruty wiersz")
+
+    monkeypatch.setattr(collector, "collect_once", broken)
+    beat = tmp_path / "hb"
+    with pytest.raises(SystemExit) as exc:
+        collector.run(
+            FakeConn,  # type: ignore[arg-type]
+            interval_s=0,
+            heartbeat=beat,
+            sleep=lambda _s: None,
+            stop=lambda: False,
+        )
+    assert exc.value.code == 1
+    assert len(calls) == collector.MAX_FAILURES
+    assert not beat.exists()
 
 
 def test_main_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:

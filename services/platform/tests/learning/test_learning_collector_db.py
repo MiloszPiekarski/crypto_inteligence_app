@@ -49,8 +49,18 @@ def admin(db_url: str, sql: str, params: Any = None) -> list[tuple[Any, ...]]:
 def urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, str]]:
     with PostgresContainer(IMAGE, driver=None) as pg:
         url = pg.get_connection_url()
+        before = os.environ.get("GOATCASH_DATABASE_URL")
         os.environ["GOATCASH_DATABASE_URL"] = url.replace("postgresql://", "postgresql+psycopg://")
-        command.upgrade(Config(str(PLATFORM / "alembic.ini")), "head")
+        try:
+            command.upgrade(Config(str(PLATFORM / "alembic.ini")), "head")
+        finally:  # bez wycieku zmiennej do innych testów sesji (recenzja, drobne 8)
+            if before is None:
+                del os.environ["GOATCASH_DATABASE_URL"]
+            else:
+                os.environ["GOATCASH_DATABASE_URL"] = before
+        # rola z 0030 była grupowa: członek nadany przed skryptem traci członkostwo (recenzja,
+        # drobne 5), inaczej dziedziczyłby odczyt sygnałów
+        admin(url, "CREATE ROLE learning_member_probe LOGIN IN ROLE goatcash_learning")
         work = deploy_dir(tmp_path_factory.mktemp("learning-role"))
         res = run_writer_role(url, work, "learning", PASSWORD)
         assert res.returncode == 0, res.stdout + res.stderr
@@ -62,7 +72,8 @@ def _signal(db_url: str, side: str, as_of: datetime, status: str, net: float | N
     long = side == "long"
     levels = (97.0, 99.0, 100.5, 103.0, 106.0) if long else (103.0, 99.5, 101.0, 97.0, 94.0)
     stop, lo, hi, t1, t2 = levels
-    entry = as_of + timedelta(hours=1) if status != "active" else None
+    # CHECK signals_settlement: wejście tylko w sygnale otwartym i zamkniętym (recenzja B1)
+    entry = as_of + timedelta(hours=1) if status not in ("active", "invalidated") else None
     exit_at = as_of + timedelta(hours=8) if status not in ("active", "open") else None
     admin(
         db_url,
@@ -175,6 +186,6 @@ def test_learning_role_is_login_without_privileged_attributes(urls: tuple[str, s
     ) == [(True, False, False, False, False, 3)]
     assert admin(
         db_url,
-        "SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member "
+        "SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid IN (m.member, m.roleid) "
         "WHERE r.rolname = 'goatcash_learning'",
     ) == [(0,)]

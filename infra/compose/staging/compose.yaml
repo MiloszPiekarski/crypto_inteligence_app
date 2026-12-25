@@ -464,7 +464,8 @@ services:
     pids_limit: 64
     networks: [backend]
     healthcheck:
-      # Heartbeat po każdym obiegu (co 10 min, także po błędzie bazy); brak > 30 min = unhealthy.
+      # Heartbeat tylko po udanym obiegu (co 10 min); 3 nieudane z rzędu = wyjście procesu
+      # i restart; brak heartbeatu > 30 min = unhealthy (recenzja W1).
       test:
         [
           "CMD",

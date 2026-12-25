@@ -13,8 +13,9 @@ się nie zmienia. Chwilę zapisu ustawia baza.
 
 `goatcash_learning` (NOLOGIN, rola grupowa jak w 0001): SELECT i INSERT tylko na
 `trade_outcomes`, żadnego prawa zapisu gdzie indziej, w szczególności do tabel limitów ryzyka
-(E11a-6, F-24: granice uczenia; kontrakt import-linter to druga warstwa). Konto logowania
-procesu uczenia dostanie tę rolę razem z procesem (po tygodniu pomiaru G20a).
+(E11a-6, F-24: granice uczenia; kontrakt import-linter to druga warstwa). Od procesu uczenia
+(25.12.2026, stan 06, decyzja 22) ta sama rola jest kontem logowania procesu: logowanie, hasło
+i jawną listę uprawnień (zamiast tych z migracji) nadaje `ensure-writer-role.sh learning`.
 
 W dół: tabela, funkcja i rola usunięte.
 """
@@ -77,8 +78,8 @@ GRANT SELECT, INSERT ON trade_outcomes TO goatcash_learning;
 GRANT SELECT ON trade_outcomes TO goatcash_readonly;
 """
 
-# Rola usuwana w dół także wtedy, gdy istniała przed migracją (rola grupowa tej migracji;
-# konta logowania z członkostwem tracą je automatycznie). DROP OWNED zdejmuje uprawnienia
+# Rola usuwana w dół także wtedy, gdy istniała przed migracją (rola tej migracji, od decyzji 22
+# stanu 06 także konto logowania procesu uczenia z hasłem ze skryptu wdrożenia). DROP OWNED zdejmuje uprawnienia
 # nadane roli w tej bazie także poza tą migracją.
 _DOWN = """
 DROP TABLE trade_outcomes;

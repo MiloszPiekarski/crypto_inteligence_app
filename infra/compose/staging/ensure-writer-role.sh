@@ -56,7 +56,7 @@
 # asercji cofa też zmianę hasła i REVOKE). Najpierw odbiera wszystko (tabele i kolumny w public,
 # bot i _timescaledb_internal, sekwencje, schematy, członkostwa od dowolnego nadającego), potem
 # nadaje listę. Na końcu asercja, której naruszenie przerywa wdrożenie:
-#   - członkostwo albo atrybut uprzywilejowany;
+#   - członkostwo (konto w roli albo rola w koncie) albo atrybut uprzywilejowany;
 #   - uprawnienie do tabeli albo kolumny spoza listy (także DELETE, TRUNCATE, REFERENCES,
 #     TRIGGER, MAINTAIN od PG17) i jakakolwiek opcja GRANT (recenzja #165, M1, M2);
 #   - w _timescaledb_internal wpis ACL konta, który nie jest uprawnieniem z listy na chunku
@@ -330,6 +330,14 @@ JOIN pg_roles r ON r.oid = m.roleid
 JOIN pg_roles u ON u.oid = m.member
 JOIN pg_roles g ON g.oid = m.grantor
 WHERE u.rolname = :'account' \gexec
+-- członkowie konta (rola dziedziczyłaby jego prawa; `goatcash_learning` była rolą grupową
+-- w migracji 0030, recenzja E11a, drobne 5): odebrane i sprawdzone w asercji
+SELECT format('REVOKE %I FROM %I GRANTED BY %I', r.rolname, u.rolname, g.rolname)
+FROM pg_auth_members m
+JOIN pg_roles r ON r.oid = m.roleid
+JOIN pg_roles u ON u.oid = m.member
+JOIN pg_roles g ON g.oid = m.grantor
+WHERE r.rolname = :'account' \gexec
 SELECT format('GRANT %s%s ON public.%I TO %I', priv,
               CASE WHEN cols IS NULL THEN ''
                    ELSE format(' (%s)', (SELECT string_agg(quote_ident(c), ', ')
@@ -346,7 +354,7 @@ DECLARE
                 THEN ARRAY['MAINTAIN'] ELSE ARRAY[]::text[] END;
     bad text;
 BEGIN
-    IF EXISTS (SELECT FROM pg_auth_members WHERE member = me) OR (
+    IF EXISTS (SELECT FROM pg_auth_members WHERE member = me OR roleid = me) OR (
         SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls
         FROM pg_roles WHERE oid = me
     ) THEN

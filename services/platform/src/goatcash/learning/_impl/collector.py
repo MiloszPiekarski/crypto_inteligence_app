@@ -5,11 +5,15 @@
 rozliczony sygnał daje jeden wiersz `trade_outcomes` (tylko do dopisywania, migracja 0030):
 
 - **chwila decyzji** = `as_of` sygnału (plan zapisany przed faktem, CHECK w bazie);
-- **cechy** tylko z planu, czyli znane w chwili decyzji (pewność, oczekiwany wynik, odległości
-  strefy wejścia, stopu i celu od ceny, horyzont); sprawdza je `check_features` (cecha znana po
-  decyzji = `LookAheadError`, nie cicha wartość);
+- **cechy** tylko z planu (pewność, oczekiwany wynik, odległości strefy wejścia, stopu i celu
+  od ceny, horyzont). Że plan był znany w chwili decyzji, gwarantuje baza, nie ten kod: konto
+  worker nie ma UPDATE kolumn planu, a CHECK `signals_written_before` dopuszcza zapis najwyżej
+  godzinę po `as_of`; `check_features` jest tu tylko wspólnym kształtem cech (recenzja, drobne 3);
 - **reżim** ze świec 1 h zamkniętych najpóźniej w chwili decyzji (ta sama reguła co raport
-  backtestu E11, `regime_labels`); za mało historii = `brak_historii`;
+  backtestu E11, `regime_labels`), tylko z ciągłego okna 224 h przed decyzją: luka w danych
+  albo za mało historii = `brak_historii`. Ceny w bieżącej wersji `candles_ref` (świeca
+  poprawiona po decyzji zmienia reżim; wersje „jak wiedzieliśmy wtedy” z `candles_ref_versions`
+  to osobny krok, ograniczenie jawne);
 - **etykieta** z rozliczenia Ledgera (trzy bariery sygnału: cel 1 = 1, stop = −1, „zamknij
   najpóźniej” = 0), **wynik** = zwrot netto po kosztach z rozliczenia (`net`).
 
@@ -49,6 +53,7 @@ STRATEGY_PREFIX = "e19."
 REGIME_BARS = 224
 BATCH = 200
 INTERVAL_S = 600
+MAX_FAILURES = 3  # tyle nieudanych obiegów z rzędu = wyjście z kodem 1 (widoczny restart)
 HEARTBEAT = Path("/tmp/goatcash-learning.heartbeat")  # noqa: S108 (plik kontenera, healthcheck)
 LABELS: Mapping[str, Label] = {"closed_tp": 1, "closed_sl": -1, "closed_time": 0}
 
@@ -66,7 +71,7 @@ WHERE s.status IN ('closed_tp', 'closed_sl', 'closed_time')
   AND s.exit_at >= s.as_of
   AND s.net > -10 AND s.net < 100
   AND a.symbol ~ '^[A-Z0-9]{2,15}$' AND q.symbol ~ '^[A-Z0-9]{2,15}$'
-  AND s.signal_type ~ '^H[0-9]+_k[0-9.]+$'
+  AND s.signal_type ~ '^H[0-9]+_k[0-9.]+$' AND length(s.signal_type) <= 76
   AND NOT EXISTS (
       SELECT FROM trade_outcomes o
       WHERE o.source = 'signal_ledger'
@@ -85,6 +90,7 @@ SELECT ts, open, high, low, close, volume FROM (
     FROM candles_ref
     WHERE asset_id = %(asset)s AND quote_asset_id = %(quote)s AND timeframe = '1h'
       AND ts <= %(as_of)s - interval '1 hour'
+      AND ts > %(as_of)s - interval '226 hours'
     ORDER BY ts DESC
     LIMIT %(bars)s
 ) c ORDER BY ts
@@ -141,7 +147,11 @@ def signal_features(s: SettledSignal) -> dict[str, FeatureValue]:
 def regime_at(history: Sequence[Candle], decision_ms: int) -> str:
     """Reżim w chwili decyzji ze świec zamkniętych najpóźniej wtedy (reguła raportu E11)."""
     closed = [c for c in history if c.ts_ms + HOUR_MS <= decision_ms]
-    if len(closed) < REGIME_BARS:
+    # ciągłe okno: 224 świece zamknięte w ostatnich 225 h (luka = za mało świec w oknie)
+    if (
+        len(closed) < REGIME_BARS
+        or closed[-REGIME_BARS].ts_ms < decision_ms - (REGIME_BARS + 1) * HOUR_MS
+    ):
         return "brak_historii"
     # `regime_labels` etykietuje świece `candles` zamknięciami sprzed nich; świeca decyzji jest
     # tu tylko miejscem na etykietę (jej ceny nie wchodzą do reguły).
@@ -229,13 +239,17 @@ def run(
     sleep: Callable[[float], None] = time.sleep,
     stop: Callable[[], bool] | None = None,
 ) -> None:
-    """Pętla procesu: obieg co `interval_s` s, heartbeat po każdym obiegu (także nieudanym:
-    błąd bazy jest logowany, a proces czeka do następnego obiegu z nowym połączeniem)."""
+    """Pętla procesu: obieg co `interval_s` s z nowym połączeniem. Heartbeat tylko po udanym
+    obiegu; nieudany obieg (dowolny wyjątek, log samej nazwy klasy, bez treści z danymi)
+    czeka na następny, a `MAX_FAILURES` z rzędu kończy proces kodem 1, żeby trwałe utknięcie
+    (złe hasło, brak uprawnienia, zatruty wiersz) było widać jako restarty i brak heartbeatu,
+    a nie zdrowy kontener bez postępu (recenzja W1, W2)."""
     flag = _Stop()
     if stop is None:
         signal.signal(signal.SIGTERM, flag)
         signal.signal(signal.SIGINT, flag)
         stop = lambda: flag.requested  # noqa: E731
+    failures = 0
     while not stop():
         try:
             with connect() as conn:
@@ -244,9 +258,13 @@ def run(
                     heartbeat.touch()
                     n = collect_once(conn)
             log.info("learning: zebrane wyniki sygnałów (ostatnia partia %d)", n)
-        except (psycopg.Error, ValueError) as e:
-            log.warning("learning: błąd obiegu (%s), ponowienie w następnym", type(e).__name__)
-        heartbeat.touch()
+            heartbeat.touch()
+            failures = 0
+        except Exception as e:  # granica obiegu; trwały błąd: MAX_FAILURES
+            failures += 1
+            log.warning("learning: błąd obiegu (%s), %d z rzędu", type(e).__name__, failures)
+            if failures >= MAX_FAILURES:
+                raise SystemExit(1) from None
         waited = 0.0
         while waited < interval_s and not stop():
             sleep(min(5.0, interval_s - waited))
