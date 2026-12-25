@@ -308,8 +308,25 @@ export function Scena({
     ustaw();
     const obserwator = new ResizeObserver(ustaw);
     obserwator.observe(n);
+    // Safari (WebKit) przy przewijaniu do fokusu pomija `scroll-padding-top`: pole z fokusem
+    // zostawało pod nagłówkiem (G12, WebKit). Po fokusie dosuwamy więc stronę o brakujący
+    // odstęp; w przeglądarkach, które odstęp uwzględniają, element jest już niżej i nic się
+    // nie dzieje. Tylko fokus z klawiatury (`:focus-visible`), żeby kliknięcie nie przewijało.
+    const dosun = (e: FocusEvent) => {
+      const el = e.target;
+      if (!(el instanceof HTMLElement) || n.contains(el) || !el.matches(":focus-visible")) return;
+      if (getComputedStyle(n).position !== "sticky") return;
+      // po przewinięciu przeglądarki do fokusu (bywa po zdarzeniu `focusin`)
+      requestAnimationFrame(() => {
+        const dol = n.getBoundingClientRect().bottom;
+        const gora = el.getBoundingClientRect().top;
+        if (gora < dol) window.scrollBy({ top: gora - dol - 12, behavior: "instant" });
+      });
+    };
+    document.addEventListener("focusin", dosun);
     return () => {
       obserwator.disconnect();
+      document.removeEventListener("focusin", dosun);
       html.style.removeProperty("--wysokosc-naglowka");
     };
   }, []);

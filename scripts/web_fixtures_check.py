@@ -196,6 +196,8 @@ def account_calls() -> list[Call]:
         # E18 (rozmowa 11): skan tokenu Solana (tylko z tokenem)
         ("getOnchainToken", "GET", f"/v1/onchain/tokens/{ONCHAIN_MINT}", None),
         ("listStrategies", "GET", "/v1/me/strategies", None),
+        *paper_calls(),
+        ("listStrategies", "GET", "/v1/me/strategies", None),
         *alert_calls(),
         ("askMarket", "POST", "/v1/chat", {"question": "Jak wygląda ocena BTC?"}),
         ("askMarket", "POST", "/v1/chat", {"question": "Czy kupić BTC?"}),
@@ -204,6 +206,25 @@ def account_calls() -> list[Call]:
         ("draftStrategy", "POST", "/v1/strategy-drafts", {"sentence": "Czy kupić BTC?"}),
         ("deleteMe", "DELETE", "/v1/me", None),
         ("getMe", "GET", "/v1/me", None),
+    ]
+
+
+PAPER = "7b2d3c4e-5f60-4a71-8b82-c3d4e5f60718"  # `ID_WIRTUALNEGO` w atrapie
+
+
+def paper_calls() -> list[Call]:
+    """Konto papierowe (Mózg AI BA7): włączenie, odmowa po stracie w backteście i stan."""
+
+    def account(strategy: dict[str, Any]) -> dict[str, Any]:
+        period = {"start": "2026-01-01T00:00:00Z", "end": "2026-02-01T00:00:00Z"}
+        return {"name": "Mój pomysł", "request": {"asset_id": BTC, **period, "strategy": strategy}}
+
+    ema = {"type": "ema_cross", "fast": 20, "slow": 50}
+    return [
+        ("createPaperAccount", "POST", "/v1/me/paper-accounts", account(ema)),
+        ("createPaperAccount", "POST", "/v1/me/paper-accounts", account({"type": "buy_and_hold"})),
+        ("getPaperAccount", "GET", f"/v1/me/strategies/{PAPER}/paper", None),
+        ("getPaperAccount", "GET", f"/v1/me/strategies/{UNKNOWN}/paper", None),
     ]
 
 

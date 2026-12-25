@@ -3,7 +3,24 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-23
+**Ostatnia aktualizacja:** 2026-12-24
+
+## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
+
+Prowadzi rozmowa z gałęzią `claude/tender-ptolemy-9g3dfb`.
+
+- **G20a ✅** (`docs/gates/G20a.passed.json`): CI na `main` 51625586564 (`a5110c1d`, #508, zielony
+  job G20a) i `stream-report` 51636111806 z tygodnia do 24.12 17:38 UTC. Wszystkie 12 kryteriów
+  spełnione. Najmniejszy zapas ma CPU serwera p95: 66,2% przy progu 70%. Raport:
+  `docs/gates/G20a.md`.
+- **G20b ✅** (`docs/gates/G20b.passed.json`): dowód zebrany 22.12 (CI 51133479919, `lab-report`
+  51150403105), zapisany po G20a, bo test pilnuje kolejności `recorded_at`.
+- **Koniec wyjątku M51:** `E20b` i `E20c` wróciły w obu mapach `gates/requirements.yaml` do pełnych
+  [G20a] i [G20b]. `G20a` i `G20b` przeszły w `ci.yml` z `gate-next` do macierzy `gate`. Zmianę
+  sprawdził niezależny recenzent: `docs/recenzje/G20a-zamkniecie-mapy.md`. `E21a` zostaje
+  przy [G19a] (ADR-0014).
+- **Dalej:** `brain-study` po wdrożeniu #508, czyli pierwszy pomiar cech kontekstu reżimu fc-1
+  (M64) z estymatorem odpornym M63. Potem M3 (G20c): zamrożony okres, jedna próba na rodzinę.
 
 ## Biurko AI: moc ze zdjęć właściciela (23.12.2026, ADR-0014)
 
@@ -19,9 +36,22 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   przejściowo [G19a]) i D2 (biurko papierowe w trybie cienia po M4), ADR-0014. Karty A i B
   nadal tylko po części ekonomicznej G20c (`decide_class`, lista `PROVEN_FAMILIES` pusta). BA1 (strażnik ryzyka i limity,
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
-  niepodłączony. **Następne:** BA2, mózg na żywo z kartą i dziennikiem.
-- **Równolegle:** koszty ×2 w laboratorium (BA3) i krytyka strat na wynikach
-  laboratorium (BA5).
+  niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
+  dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
+  Zostały: konto bazy i usługa na stagingu, drugi pomiar detektora (pierwszy, z modelem HMM, wypadł źle:
+  `docs/mozg-ai/regime-2026-12-24.md`; teraz jawne reguły, BA-19, z warunkami
+  podłączenia, których pilnuje kod) i pomiar obciążenia serwera.
+- Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
+- **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
+  przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
+  potok w krachach, koszty ×2 w `brain-study`, cele częściowe i przesuwany stop razem
+  z etykietą w laboratorium.
+- **BA5 (krytyk) gotowy w kodzie, sprawdzony na symulacji:** `brain/_impl/critic.py`, ADR-0014 BA-15,
+  `make brain-critic-test`. Po wdrożeniu: workflow `brain-critic` na prawdziwej historii (zużywa
+  próby, 5 na strategię).
+- **BA7 gotowy w kodzie, po recenzji, w PR:** strategia z Laboratorium albo generatora trafia
+  jednym przyciskiem na konto papierowe (`backtest/_impl/paper.py`, `http_api/paper.py`, ADR-0014
+  BA-16, `make brain-idea-test`). Zostały: scalenie i staging.
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -881,7 +911,7 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   właściciela kod E4 niezależny od G20a (E4-16, E4-8 wyłączony flagą, E4-14 na runnerach
   GitHuba), reszta po G20a, dalej według grafu w `koordynacja.md`. Czerwone `ci-ok` po #375 naprawione w #377 (`main` zielony i wdrożony).
   Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy).
-- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC):** p95 CPU serwera staging 63,5% (próg 70%);
+- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC; zakończony, dowody G20a i G20b w #516):** p95 CPU serwera staging 63,5% (próg 70%);
   zasada dla wszystkich rozmów w `koordynacja.md`, „CI i wdrożenie”. Rozmowa 02 skończyła 18.12
   (skany Lynis i ZAP zielone, uwagi ZAP ocenione w `docs/produkt/stan/02.md`); cotygodniowy
   ZAP wraca po G20a.
@@ -922,6 +952,22 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   `koordynacja.md`, pkt (6)); rozesłane do wszystkich rozmów, E19 i przeglądu Dependabota.
   Około 30 otwartych PR-ów przy jednym scaleniu na 75 min to ponad 1,5 doby kolejki (sprawa
   właściciela 5).
+- **22–24.12.2026 (kolejka i dzień dowodu G20a):** od 22.12 wieczorem kolejka scaliła ok. 40 PR-ów
+  (m.in. #482: `pytest -n auto`, „3 testy” na `main` ok. 18 min zamiast 46; #507 i #506: axe i
+  e2e kina stabilne; #463: migracja 0030). 24.12 zamrożenie scaleń 10:00–16:30 i bez wdrożeń
+  11:40–17:00: jedno naruszenie (#509, rozmowa poza zasięgiem 01), wdrożenie anulował strażnik,
+  staging przez cały pomiar na 7439d60. #508 (16:32), drugi `stream-report` 17:52, **#516 (19:44,
+  f8791f7): `G20a.passed.json` i `G20b.passed.json`, E20b i E20c na pełnych bramkach**
+  (recenzja `docs/recenzje/G20a-zamkniecie-mapy.md`). #513 (19:12): testy kont na macOS i limit
+  panelu 85 min (wcześniej dwa czerwone `ci-ok` na `main`, wdrożenia odrzucone). #452 (E7) po
+  G20a (21:44). Następny wolny numer migracji: 0032 (0031 zajął #509; zasada 2 w
+  `koordynacja.md`). Okna na stagingu: brain-study Mózgu AI (od 21:33), agents-report 04 po
+  wdrożeniu #452, 03 przełącza workera na `fs-1` wdrożeniem #518, 09 smoke/beta10/ZAP po
+  #517, soak 24 h jako okno bez wdrożeń (`koordynacja.md`, „Okna bez wdrożeń”). PR-y z gałęzi
+  `codex/…` (#414, #492, #494) otwarte; #501 i #503 scalone z konta właściciela poza kolejką.
+  Czekają na właściciela: sekcje SOPS `alerts` i `telegram` (08,
+  `docs/runbooks/alerty-staging.md`), klucz Helius (11), hosting W4 (10, #441), budżet LLM W3
+  (05), DNS Resend, próg G4 (03).
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:

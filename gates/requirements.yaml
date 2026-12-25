@@ -83,6 +83,8 @@
 # sam wpis co E20a) w obu mapach; wracają do pełnych [G20a] i [G20b], gdy te bramki mają
 # dowód (test_transitional_entries_end_when_targets_pass). Zaliczenie kroku nadal wymaga jego
 # bramki; kolejność dowodów pilnuje test_mozg_ai_gate_proofs_follow_step_order.
+# 24.12.2026: G20a (tydzień pomiaru ze staging) i G20b mają dowód, więc E20b i E20c wróciły
+# do pełnych [G20a] i [G20b] w obu mapach.
 # Drugi wyjątek (ADR-0014, decyzja D1, zgoda właściciela 23.12.2026 „Zaczynaj oba”): krok M4
 # (strażnik ryzyka, mózg na żywo, dziennik) nie czeka na G20c, bo G20c wymaga jednorazowej próby
 # na zamrożonym okresie, a tej nie ma bez kandydata z przewagą (M56). E21a ma wpis przejściowy
@@ -116,8 +118,8 @@ praca:
   # Mózg AI (ADR-0012, decyzja M11; dodane w PR kodu M1 z niezależnym recenzentem,
   # docs/recenzje/mozg-ai-m1-bramki.md): zależności według tabeli „Ścieżka Mózgu AI”.
   E20a: [G19a]
-  E20b: [G19a] # przejściowo (decyzja M51); pełne: [G20a]
-  E20c: [G19a] # przejściowo (decyzja M51); pełne: [G20b]
+  E20b: [G20a] # pełne od dowodu G20a (24.12.2026); przejściowo było [G19a] (M51)
+  E20c: [G20b] # pełne od dowodu G20b (24.12.2026); przejściowo było [G19a] (M51)
   E21a: [G19a] # przejściowo (ADR-0014, D1); pełne: [G20c]
   E21b: [G21a]
   E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c
@@ -160,8 +162,8 @@ produkt:
   # Mózg AI (ADR-0012, decyzja M11; dodane w PR kodu M1 z niezależnym recenzentem,
   # docs/recenzje/mozg-ai-m1-bramki.md): zależności według tabeli „Ścieżka Mózgu AI”.
   E20a: [G19a]
-  E20b: [G19a] # przejściowo (decyzja M51); pełne: [G20a]
-  E20c: [G19a] # przejściowo (decyzja M51); pełne: [G20b]
+  E20b: [G20a] # pełne od dowodu G20a (24.12.2026); przejściowo było [G19a] (M51)
+  E20c: [G20b] # pełne od dowodu G20b (24.12.2026); przejściowo było [G19a] (M51)
   E21a: [G19a] # przejściowo (ADR-0014, D1); pełne: [G20c]
   E21b: [G21a]
   E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c
