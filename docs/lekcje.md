@@ -1480,6 +1480,10 @@ rozmowa dopisuje na końcu pliku).
 - **Zanim wstrzymasz kolejkę dla przebiegu na stagingu, zapytaj jego właściciela.** 01 wstrzymało
   scalenia na czas brain-study, a ten jest osobnym `docker run --rm` poza compose
   (`--cpus 1`, niski priorytet) i przeżywa restart wdrożenia; wstrzymanie trwało kilka minut.
+- **Polskie cudzysłowy „…” w skryptach powłoki zatrzymują `make audit`** (shellcheck SC1111,
+  #520). W sesji bez narzędzi z `make tools` shellcheck działa przez
+  `uvx --from shellcheck-py shellcheck <plik>`; uruchamiamy go przed wypchnięciem każdej
+  zmiany `*.sh`.
 
 ## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
 

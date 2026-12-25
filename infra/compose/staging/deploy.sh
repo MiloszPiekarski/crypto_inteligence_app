@@ -283,7 +283,7 @@ echo "== wdrożenie $TAG (poprzedni: ${PREV:-brak})"
 soak_guard() {
   if [ -n "$(docker ps -q --filter 'name=^goatcash-k6-soak$')" ]; then
     echo "trwa test wytrzymałości (kontener goatcash-k6-soak): wdrożenie przerwane, nic nie zmieniono"
-    echo "okno bez wdrożeń: koordynacja.md, „Okna bez wdrożeń”; po teście ponów wdrożenie"
+    echo "okno bez wdrożeń: koordynacja.md, sekcja Okna bez wdrożeń; po teście ponów wdrożenie"
     return 1
   fi
 }
