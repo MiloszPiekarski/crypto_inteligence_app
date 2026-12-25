@@ -340,3 +340,16 @@ def test_query_stats_masking_on_unnormalized_text(db: Db) -> None:
             row = conn.execute(query, (sample,)).fetchone()
             assert row is not None
             assert "sekret" not in str(row[0]), (sample, row[0])
+
+
+def test_compose_preload_is_image_default_plus_stats(db: Db) -> None:
+    """Warunek rozmowy 01 (25.12.2026): compose ładuje dokładnie biblioteki domyślne obrazu
+    (timescaledb, pg_textsearch) i pg_stat_statements; polecenia narzędziowe nie są śledzone."""
+    args = compose_stats_args()
+    if os.environ.get("GOATCASH_TEST_DB_URL"):
+        default = "timescaledb,pg_textsearch"  # baza spoza obrazu staging: wartość z CI 25.12
+    else:
+        default = str(db.sql("SHOW shared_preload_libraries")[0][0])
+        assert default == "timescaledb,pg_textsearch"
+    assert f"shared_preload_libraries={default},pg_stat_statements" in args
+    assert "pg_stat_statements.track_utility=off" in args
