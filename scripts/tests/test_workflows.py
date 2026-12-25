@@ -408,6 +408,37 @@ def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> Non
         assert forbidden not in text
 
 
+def test_agents_continuity_is_manual_readonly_one_off() -> None:
+    """Dowód G7 (14 dni bez luk): tylko ręcznie, bez wejść, środowisko staging, raport
+    w jednorazowym kontenerze usługi worker (konto goatcash_worker, sesja tylko do odczytu),
+    kod raportu przez pipefail, bez zmian na serwerze."""
+    text = (WF / "agents-continuity.yml").read_text(encoding="utf-8")
+    wf = load_wf("agents-continuity.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "agents-continuity")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    run = next(
+        str(s["run"]) for s in steps if "goatcash.agents continuity" in str(s.get("run", ""))
+    )
+    assert "set -o pipefail" in run
+    assert "docker compose run --rm --no-deps -T worker python -m goatcash.agents continuity" in run
+    assert "${{" not in run
+    assert "readonly" not in run
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "restart",
+        "exec -T",
+    ):
+        assert forbidden not in text
+
+
 def test_staging_logs_is_manual_and_readonly() -> None:
     """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
     polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
