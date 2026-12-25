@@ -144,6 +144,10 @@ const POWODY_WYJSCIA: Record<string, string> = {
   signal: "sygnał",
   stop_loss: "SL",
   take_profit: "TP",
+  trailing_stop: "przesuwany SL",
+  time_limit: "limit czasu",
+  drawdown_stop: "wyłącznik strat",
+  liquidation: "likwidacja",
   end_of_test: "koniec testu",
 };
 

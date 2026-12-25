@@ -77,10 +77,7 @@ from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
 from goatcash.brain._impl.regime import (
     Observations,
-    RegimeError,
-    RegimeModel,
     current_regime,
-    fit_regimes,
     observations,
 )
 from goatcash.brain._impl.regime_cli import regime_from_args
@@ -172,8 +169,6 @@ __all__ = [
     "RLabel",
     "ReduceRisk",
     "Regime",
-    "RegimeError",
-    "RegimeModel",
     "Row",
     "ScanParams",
     "StaleStateError",
@@ -205,7 +200,6 @@ __all__ = [
     "evaluate_episodes",
     "families_evidence",
     "family_episodes",
-    "fit_regimes",
     "holm_decisions",
     "holm_levels",
     "holm_reject",

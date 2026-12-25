@@ -527,6 +527,29 @@ def test_instruments_are_checked_every_hour_and_failed_funding_at_once() -> None
     assert feed.OKX_INSTRUMENTS in [u for u, _ in ex.calls]
 
 
+def test_hours_around_a_hole_stay_for_the_regime() -> None:
+    """Jedna brakująca godzina nie może odebrać mózgowi trzech tygodni historii."""
+    ex = Exchange()
+    lost = last_closed(NOW, HOUR_MS) - 50 * HOUR_MS
+
+    async def holey(url: str, params: dict[str, str]) -> dict[str, Any]:
+        body = await ex.fetch(url, params)
+        if params.get("bar") == "1H":
+            body["data"] = [r for r in body["data"] if int(r[0]) != lost]
+        return body
+
+    live = LiveFeed(holey, SYMBOLS, ex.clock)
+    asyncio.run(live.refresh())
+    got = times(live, "BTC-USDT", hours=True)
+    assert len(got) == feed.KEEP["1H"]
+    assert lost not in got
+    # nowa godzina przed kolejną próbą całego okna: dopisana, okno zostaje
+    ex.now += 30 * MINUTE_MS
+    asyncio.run(live.refresh())
+    now = times(live, "BTC-USDT", hours=True)
+    assert now == [*got[1:], got[-1] + HOUR_MS]
+
+
 def test_hole_in_the_candles_is_repaired_or_cut_off() -> None:
     """R6: skaner liczy okna po wierszach, więc nie dostaje świec z dziurą."""
     ex = Exchange()

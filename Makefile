@@ -282,7 +282,7 @@ brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum,
 	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
 
 brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
-	uv run pytest --no-cov services/platform/tests/brain/test_idea.py
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
 
 brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py

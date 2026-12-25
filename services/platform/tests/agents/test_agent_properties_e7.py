@@ -30,6 +30,7 @@ from ag_helpers import (
 )
 
 from goatcash.agents.api import (
+    FEATURE_INDEX,
     Agent,
     BaselinePersistenceAgent,
     BaselineVolAgent,
@@ -95,6 +96,21 @@ def test_mean_reversion_random_walk_mostly_inactive() -> None:
             inactive += 1
             assert ev.p_up == 0.5
     assert inactive >= 34  # test DF na 5% + warunki półokresu i ADX
+
+
+@pytest.mark.parametrize("feature", ["zscore_close_168h", "rsi_14", "bb_pctb_20"])
+def test_mean_reversion_nan_feature_fact_dropped(feature: str) -> None:
+    """Cecha NaN w faktach (płaska cena, rozgrzewka) nie unieważnia dowodu: fakt jest pomijany,
+    dowód przechodzi kontrakt Evidence v1 (agents-report 24.12.2026 padł na ValidationError)."""
+    agent = MeanReversionAgent(spec("mean_reversion"))
+    bars = _ou_bars(0.15, 3, tail=-0.012)
+    panel = panel_at(source({BTC: bars}), T0 + len(bars) * H, [BTC])
+    hist, i = panel.current(BTC)
+    hist.features[i, FEATURE_INDEX[feature]] = math.nan
+    ev = check_evidence(agent.evaluate(panel, BTC))
+    assert feature not in ev.facts
+    assert all(math.isfinite(v) for v in ev.facts.values() if isinstance(v, float))
+    assert ev.p_up is not None
 
 
 def _channel_bars(seed: int, n: int = N, end_at: float = 95.6) -> list[RefBar]:

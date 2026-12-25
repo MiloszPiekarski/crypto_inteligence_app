@@ -105,7 +105,8 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
     pyta strażnika; żadna karta bez zgody strażnika nie jest zaakceptowana;
   - wpis dziennika odtwarza tylko ta wersja silnika, która go zapisała (odcisk reguł we wpisie).
 
-- **BA-10 (detektor reżimu, `brain/_impl/regime.py`; zmieniony 24.12.2026 po drugiej recenzji):**
+- **BA-10 (detektor reżimu z modelem ukrytych stanów; 24.12.2026 zastąpiony przez BA-19 po pomiarze,
+  zapis historyczny):**
   - cztery cechy całego rynku: zwrot 24 h, zmienność 24 h, średnia korelacja par i funding;
   - **panika to jawna reguła** (mediana coinów straciła co najmniej 8% w dobę), a nie stan modelu.
     W symulacji recenzenta model gubił rzadką panikę albo dawał jej nazwę innemu stanowi. Pozostałe
@@ -251,20 +252,74 @@ włączeniem). Cofnięcie: jeden PR przywracający wpis `E21a: [G20c]` i wyłąc
   - **słabość:** mała poprawka przejdzie rzadko (w symulacji z ok. 1900 transakcji w sprawdzianie:
     zysk 0,10–0,17 R przyjęty 8 razy na 8, a 0,05–0,11 R 2 razy na 8). Wolimy przegapić poprawkę
     niż przyjąć przypadek;
+  - bada transakcje z wejściem z limitem (M61), bo taki plan wystawiają karty. Wersja z #509 brała
+    wejście po rynku; poprawiona, zanim zużyła pierwszą próbę;
   - przyjęta reguła niczego nie włącza. Mniejsza strata to nadal strata, a karty A i B wymagają
     dowodu z G20c. Podłączenie reguł do silnika decyzji to osobna zmiana z niezależnym recenzentem.
     Horyzont, podział i progi: decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
-- **BA-16 (pomysł na koncie papierowym, BA7; `brain/_impl/idea.py`):**
-  - konto nie ma własnego silnika: co godzinę odtwarza strategię tym samym backtestem co panel, od
-    włączenia do teraz. Trwająca godzina jest znana tylko z ceny otwarcia, a bez świecy poprzedniej
-    godziny konto czeka;
-  - zlecenie z decyzji widać w godzinie decyzji, a SL, TP i trailing stop po jej zamknięciu, bo
-    wcześniej nie wiadomo, które było pierwsze;
+- **BA-16 (pomysł na koncie papierowym, BA7; `backtest/_impl/paper.py`, `http_api/paper.py`):**
+  - konto nie ma własnego silnika ani księgi: przy każdym odczycie odtwarza strategię tym samym
+    backtestem co panel, od włączenia do ostatniej zapisanej godziny. Poprawka świecy przez giełdę
+    zmienia więc też wynik tej godziny;
+  - decyzję na trwającą godzinę widać jako „oczekującą”, bez ceny; cena pojawia się po zamknięciu
+    godziny. SL, TP i trailing stop widać dopiero wtedy, bo wcześniej nie wiadomo, które było
+    pierwsze;
+  - konto to zapisana strategia (`strategies.definition`, klucz `paper`), bez nowej tabeli i bez
+    nowych uprawnień bazy. Chwilę startu ustawia serwer (następna pełna godzina), a zmiana
+    strategii kończy konto, więc wyniku nie da się cofnąć w czasie ani podmienić;
+  - podwajane są co najmniej koszty domyślne (0,1% prowizji i 0,05% poślizgu): inaczej koszty 0
+    z formularza wyłączałyby cały warunek (recenzja BA7, ustalenie 1);
+  - konto pamięta wersję silnika z chwili włączenia. Zmiana reguł silnika przelicza też dawne
+    zlecenia i konto mówi o tym w uwagach. Po 1096 dniach (najdłuższy backtest) konto się kończy;
   - wstęp: co najmniej jedna transakcja i zysk w backteście także przy kosztach ×2. To nie jest
     dowód przewagi, więc wynik ma podpis „wirtualne, bez dowodu przewagi”;
   - to osobne wirtualne konto, a nie biurko mózgu: strażnik ryzyka go nie pilnuje, limity ma
     strategia. Pozycje krótkie bez fundingu, jak w panelu;
   - rebalans jest odrzucany: silnik nie podaje listy zmian wielkości w trakcie pozycji.
+    Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
+- **BA-19 (detektor z jawnych reguł, BA2; `brain/_impl/regime.py`; zastępuje BA-10):**
+  - **powód:** pomiar na prawdziwej historii (`docs/mozg-ai/regime-2026-12-24.md`). Model ukrytych stanów
+    odmówił uczenia 24 razy na 28, a odczyt był przez 10% godzin. BA-10 zapowiadało na ten przypadek
+    jawne reguły. To odstępstwo od specyfikacji (pkt 3, HMM), agent Reżim (E7) zostaje bez zmian;
+  - **miara:** zwykły dzień rynku, czyli mediana dobowej zmienności z ostatnich 30 dni. Zmienność liczymy
+    z mediany coinów, tak samo jak ruch. Liczona z pojedynczego coina zawyżała miarę i robiła
+    „bok” z każdego rynku, w którym coiny chodzą osobno (recenzja);
+  - **panika:** mediana coinów straciła co najmniej 8% w dobę (bez zmian);
+  - **wzrost i spadek:** ruch z 7 dób jest większy niż zwykły tydzień (zwykły dzień × √7). Mniejszy to rynek
+    boczny;
+  - **przegrzany wzrost:** wzrost, w którym funding to co najmniej dwa razy zwykłe 0,01% za 8 h albo
+    doba jest co najmniej 1,5 raza bardziej zmienna niż zwykle. Stawki rozliczane częściej są
+    przeliczane na 8 h, a bez fundingu wzrost nie ma nazwy;
+  - **brak nazwy, czyli odmowa nowych pozycji:** ostatnia doba przeczy tygodniowi o cały zwykły dzień;
+    przy rynku bocznym ruszyła się o dwa albo była 1,5 raza bardziej zmienna; **doba spadła o 5% lub
+    więcej, a nazwa dopuszczałaby kupno**; od krachu nie minęła doba; brakuje danych albo ceny ma
+    mniej niż 80% coinów;
+  - **niepewny stan** (limit ryzyka o połowę niższy): nazwa trwała krócej niż 22 z ostatnich 24 godzin.
+    Liczba przy stanie to ta część doby, a nie prawdopodobieństwo trafienia;
+  - wobec BA-10 nazwy są szersze: tam bok odpadał przy dobie ±3%, a wzrost przy −1%. Teraz granicą
+    jest zwykły dzień rynku i stałe −5%, bo stałe 1–3% to na krypto zwykły szum;
+  - nazwa opisuje to, co było. Niczego nie prognozuje i nie jest dowodem przewagi;
+  - **progi wynikają z definicji nazw i są zapisane przed pomiarem**, sprawdzone tylko na sztucznych cenach;
+  - **warunki podłączenia, ustalone przed pomiarem** (sprawdza je polecenie `regime`). Pierwszą wersję
+    przechodził w recenzji detektor zmieniający nazwę według kalendarza i detektor z zamienionym
+    wzrostem i spadkiem, więc doszło sprawdzenie samym BTC, którego detektor osobno nie zna:
+    - odczyt przez co najmniej 80% godzin poza dobą po krachu (tam nazwy nie ma celowo; decyzja
+      sprzed pomiaru, druga runda recenzji), a w każdym roku przez co najmniej 70% wszystkich godzin;
+    - co najmniej połowa odczytów pewna i najwyżej 2 zmiany nazwy na dobę (przerwa w odczycie
+      zmiany nie ukrywa);
+    - spokojny wzrost, spadek i bok po co najmniej 5%, przegrzany wzrost 1%, żadna nazwa ponad 80%;
+    - w co najmniej 70% godzin wzrostu BTC zyskał przez 7 dni, a w 70% godzin spadku stracił;
+    - w rynku bocznym typowy tydzień BTC to najwyżej 60% tygodnia we wzroście i w spadku;
+    - doba po przegrzanym wzroście jest bardziej nerwowa niż po spokojnym;
+    - gdy BTC stracił 8% w dobę, co najmniej połowa godzin to panika, a nazwę dopuszczającą kupno ma
+      najwyżej 2%;
+  - to sprawdzenie, czy nazwa znaczy to, co mówi, a nie czy da się na niej zarobić;
+  - **pilnuje tego kod:** pętla na żywo używa detektora tylko wtedy, gdy jego wersja (skrót progów) jest
+    wpisana w `MEASURED`. Dziś pole jest puste, więc stan rynku jest nieznany i mózg odmawia każdej
+    transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
+    progi, a zmianę samych wzorów łapie test ze stałą serią cen (`test_golden_readings_need_a_new_version`);
+  - zmiana progów po pomiarze wymaga nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
+  - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 
 ## Skutki
