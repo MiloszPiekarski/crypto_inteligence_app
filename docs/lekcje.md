@@ -1469,6 +1469,9 @@ rozmowa dopisuje na końcu pliku).
 - **Pierwszeństwo ogłaszamy wszystkim rozmowom z PR w kolejce.** O 07:47 #506 i #507 miały
   `scalanie` naraz: 01 dało pierwszeństwo #507, ale rozmowa #506 o nim nie wiedziała i wzięła
   wolną etykietę zgodnie z pkt (6). Rezerwację wysyłamy każdej rozmowie z `czeka-scalanie`.
+  Listę adresatów bierzemy z API (`issues?labels=czeka-scalanie&state=open` → gałąź i etykieta
+  etapu → rozmowa), nie z pamięci: tego samego wieczoru o 23:32 ogłoszenie pierwszeństwa #522
+  pominęło rozmowę 06 i jej #510 wziął wolną `scalanie` przed poprawką.
 - **Czerwony `ci-ok` na `main` zatrzymuje wdrożenie, a ponowienie joba już nie wdraża.** Na
   ded9dc5 i c9cdcaa job macOS „panel” padł (testy kont > 60 s na wolnym runnerze, potem limit
   75 min); `deploy-staging` odmówił wdrożenia. Czas grupy rósł przez tydzień (40 → 73 min) bez
