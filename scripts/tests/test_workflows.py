@@ -1965,21 +1965,23 @@ def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
     assert "scanner.delayInMs=300" in text
     assert "jq -e '(.paths | length) >= 20'" in text
     zap = job_by_name(yaml.safe_load(text), "zap-full-staging")
-    names = [s.get("uses", s.get("name", "")) for s in zap["steps"]]
+    steps = cast(list[dict[str, object]], zap["steps"])
+    names = [str(s.get("uses", s.get("name", ""))) for s in steps]
     checkout = next(i for i, n in enumerate(names) if n.startswith("actions/checkout@"))
-    assert zap["steps"][checkout]["with"] == {"persist-credentials": False}
-    scan = next(s for s in zap["steps"] if "zap-api-scan.py" in s.get("run", ""))
-    assert checkout < zap["steps"].index(scan)
+    assert steps[checkout]["with"] == {"persist-credentials": False}
+    scan = next(s for s in steps if "zap-api-scan.py" in str(s.get("run", "")))
+    assert checkout < steps.index(scan)
+    run = str(scan["run"])
     # ocena w skrypcie z testami (scripts/tests/test_zap_ocena.py), po obu skanach
     assert (
         "python3 -I scripts/zap_ocena.py --fp tests/zap/falszywe-alarmy.json \\\n"
         "  zap/zap-api.log:20:zap/zap-api.json zap/zap-app.log:5:zap/zap-app.json"
-    ) in scan["run"]
-    assert scan["run"].rstrip().endswith("zap/zap-app.log:5:zap/zap-app.json")
-    assert "|| true" not in scan["run"].split("zap_ocena.py")[1]
+    ) in run
+    assert run.rstrip().endswith("zap/zap-app.log:5:zap/zap-app.json")
+    assert "|| true" not in run.split("zap_ocena.py")[1]
     # porażka oceny kończy job porażką (recenzja E15-pr4, R8)
-    assert scan["run"].startswith("set -euo pipefail\n")
-    assert all("continue-on-error" not in s for s in zap["steps"])
+    assert run.startswith("set -euo pipefail\n")
+    assert all("continue-on-error" not in s for s in steps)
     assert "continue-on-error" not in zap
 
 
