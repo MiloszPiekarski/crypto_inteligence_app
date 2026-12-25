@@ -38,6 +38,7 @@ from api_data import (
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from hypothesis import HealthCheck, settings
+from test_api_backtest_jobs import FakeJobValkey
 from test_api_brain import write_sample
 from test_api_chat import MemoryLimits
 from test_api_onchain import fake_service
@@ -67,6 +68,7 @@ APP = create_app(
     # Mózg AI (M39): pliki stanu zbierania jak z procesów stream i stream-history
     brain_status_dir=write_sample(Path(tempfile.mkdtemp(prefix="goatcash-brain-"))),
     alert_users=ad.alert_store(ACCOUNTS),
+    backtest_queue=FakeJobValkey(),
 )
 APP.state.alerts_unsubscribe_secret = "s" * 40  # wypisanie skonfigurowane (inaczej 503)
 # klucz VAPID skonfigurowany (inaczej `getAlertPushKey` odpowiada 503)
@@ -80,7 +82,14 @@ APP.state.vapid_private_key = (
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
-E11_OPERATIONS = {"runBacktest", "exportBacktestCsv", "listStrategyTemplates"}
+# kolejka backtestów (E11-7, rozmowa 06): zlecenie i wynik tylko z tokenem
+E11_OPERATIONS = {
+    "runBacktest",
+    "exportBacktestCsv",
+    "listStrategyTemplates",
+    "submitBacktestJob",
+    "getBacktestJob",
+}
 E12_OPERATIONS = {"listIndicators"}
 # Poprawki interfejsu 10.12.2026 (E12d): perspektywa ceny na 24 h liczona w API (decyzja D5).
 E12D_OPERATIONS = {"getOutlook"}
@@ -147,6 +156,7 @@ E13_ALERTS = {
 E18_ONCHAIN = {"getOnchainToken"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
 AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/alerts", "/v1/onchain")
+JOB_PATHS = ("/v1/backtests/jobs", "/v1/backtests/{job_id}")  # E11-7, tylko z tokenem
 ALL = (
     E6_OPERATIONS
     | E7_OPERATIONS
@@ -186,7 +196,9 @@ def with_token(case: Any) -> Any:
     panel administratora: token administratora."""
     if str(case.path).startswith("/v1/admin"):
         case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, ADMIN_USER))}
-    elif str(case.path).startswith(AUTH_PATHS) and not str(case.path).startswith(UNSUBSCRIBE):
+    elif (
+        str(case.path).startswith(AUTH_PATHS) and not str(case.path).startswith(UNSUBSCRIBE)
+    ) or str(case.path) in JOB_PATHS:
         user = f"u-st-{uuid4().hex[:12]}"
         ACCOUNTS.users.add(user)
         case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, user))}
