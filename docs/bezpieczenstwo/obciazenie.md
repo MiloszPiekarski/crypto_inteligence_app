@@ -21,6 +21,34 @@ k6 1–15% (nie był wąskim gardłem), loadavg serwera 0,6 → 3,4. `docker sta
 
 **NF-02 na stagingu nie jest spełnione.** Bramka G15 czeka na poprawkę i powtórkę beta10.
 
+## Powtórka beta10 26.12.2026 (staging `4595ff1`: pula w `read.py` #529, cache statystyk sygnałów i osobna pula `ReadLimit` #532)
+
+[51913491842](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/51913491842),
+k6 07:09:16–07:21:45 UTC, statystyki zapytań zresetowane o 07:08:24 (rozmowa 02).
+
+|                  | 25.12                       | 26.12                                   | Próg     |
+| ---------------- | --------------------------- | --------------------------------------- | -------- |
+| p95 z cache      | 4,42 s                      | **154 ms** ✅                           | ≤ 300 ms |
+| p95 bez cache    | 9,37 s                      | **10,27 s** ❌                          | ≤ 1 s    |
+| żądania/s        | 106                         | 116                                     |          |
+| 5xx / 429        | 0 / 0                       | 0 / 0                                   | 0        |
+| sprawdzenia      | 100% z 79 310               | 100% z 86 246                           | 100%     |
+| CPU średnio/maks | api ~100%, postgres do 152% | api 59/115%, postgres 85/152%, k6 6/16% |          |
+
+Ścieżka z cache jest naprawiona; bez cache ogranicza teraz Postgres (loadavg 0,65 → 4,40).
+Najdroższe zapytania w oknie testu (`pg_stat_statements`, akcja `staging-admin top-zapytan`
+rozmowy 02, przebieg 51914958012): zapytania api łącznie ok. 812 s w ok. 750 s okna, z tego 96%
+w dwóch:
+
+1. najnowsze dowody agentów na aktywo (`SELECT DISTINCT ON (a.name, e.horizon) … FROM evidence`),
+   14 366 wywołań, 537 s, średnio 37 ms, jedno na żądanie oceny, prognozy i sygnału, choć dowody
+   zmieniają się raz na godzinę;
+2. agregacja świec 1 h do 4 h i 1 d (`date_bin … FROM candles_ref`, `PostgresReader`), 14 367
+   wywołań, 246 s, średnio 17 ms, ok. 200 wierszy na żądanie.
+
+Dalej: poprawki rozmowy 02 (cache wyniku zapytania 1 albo indeks pod `DISTINCT ON`, cache albo
+pre-agregacja świec 4 h i 1 d) i powtórka beta10, także po `httptools` i `hiredis` (#533).
+
 ## Przyczyna (profil py-spy, odtworzenie lokalne)
 
 Stos lokalny jak staging: Postgres `timescale/timescaledb-ha:pg17` (ten sam digest co w testach)
