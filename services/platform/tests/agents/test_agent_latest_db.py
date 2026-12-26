@@ -112,6 +112,23 @@ def _recording_reader(
     return EvidenceReader(rows)
 
 
+def test_index_on_plain_table(loaded: str) -> None:
+    """`evidence` to zwykła tabela (nie hipertabela Timescale), więc migracja 0032 tworzy jeden
+    indeks, a nie indeksy na chunkach; pilnuje, żeby tak zostało (uwaga rozmowy 01 do #548)."""
+    with psycopg.connect(loaded) as c:
+        hyper = c.execute(
+            "SELECT count(*) FROM timescaledb_information.hypertables"
+            " WHERE hypertable_name = 'evidence'"
+        ).fetchone()
+        index = c.execute(
+            "SELECT indexdef FROM pg_indexes WHERE tablename = 'evidence'"
+            " AND indexname = 'evidence_latest'"
+        ).fetchone()
+    assert hyper == (0,)
+    assert index is not None
+    assert "(asset_id, agent_id, horizon, as_of DESC)" in index[0]
+
+
 def test_per_pair_volume(loaded: str) -> None:
     with psycopg.connect(loaded) as c:
         counts = c.execute(
