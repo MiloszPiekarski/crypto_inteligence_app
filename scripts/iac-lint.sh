@@ -86,8 +86,8 @@ if [ -f infra/ansible/site.yml ]; then
   # Kolekcje w wersjach z requirements.yml (community.general, ansible.posix) do katalogu
   # tymczasowego; bez nich ansible-lint offline nie rozpozna modułów i odrzuci playbook.
   export ANSIBLE_COLLECTIONS_PATH="$work/collections"
-  expect pass "ansible-galaxy: kolekcje z requirements.yml" \
-    ansible-galaxy collection install -r infra/ansible/requirements.yml -p "$work/collections"
+  expect pass "ansible-galaxy: kolekcje z requirements.yml (zapas: GitHub, scripts/ci/ansible-collections.sh)" \
+    scripts/ci/ansible-collections.sh infra/ansible/requirements.yml "$work/collections"
   expect pass "ansible-lint: infra/ansible" ansible_lint infra/ansible/site.yml
 else
   bad "brak playbooka Ansible: infra/ansible/site.yml"
