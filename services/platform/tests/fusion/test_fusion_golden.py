@@ -5,7 +5,11 @@ wagami albo reguła awaryjna z różnym najlepszym agentem), stan jakości danyc
 agentów z aktualnym dowodem (braki, dowód nieaktualny, inny horyzont), wartości `p_up`,
 kwantyle, reżim. Wynik `build_assessment` (cała ocena: szansa, metoda, kwantyle, niezgoda,
 ryzyko z powodami, komunikaty z tekstem, brakujący agenci) jest porównywany z zapisanym
-plikiem `golden/assessments.jsonl.gz` co do bitu (liczby zmiennoprzecinkowe przez `repr`).
+plikiem `golden/assessments.jsonl.gz`: struktura, teksty i liczby całkowite dokładnie, liczby
+zmiennoprzecinkowe z tolerancją względną 1e-9. Decyzja asystenta (zgoda ogólna właściciela
+16.12.2026): pierwotne porównanie co do bitu padło na macOS w CI #541 (6 z 1000 ocen różniło
+się na ostatnich bitach: inna biblioteka matematyczna niż na Linuksie, na którym plik powstał);
+1e-9 jest o rzędy wielkości mniejsze od każdej różnicy, którą zmiana logiki mogłaby dać.
 
 Zmiana kodu fuzji, reguł ryzyka albo szablonów, która zmienia którąkolwiek ocenę, wymaga
 świadomego przepisania pliku (`GOATCASH_GOLDEN_UPDATE=1 make fusion-golden-test`) i uzasadnienia
@@ -17,10 +21,11 @@ from __future__ import annotations
 import dataclasses
 import gzip
 import json
+import math
 import os
 import random
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fu_helpers import RULES, TEMPLATES, evidence, params, quantiles
 
@@ -116,8 +121,43 @@ def test_golden_assessments_unchanged() -> None:
         _write(lines)
     saved = _read()
     assert len(saved) == N_CASES
-    diffs = [i for i, (a, b) in enumerate(zip(lines, saved, strict=True)) if a != b]
+    diffs = [
+        i
+        for i, (a, b) in enumerate(zip(lines, saved, strict=True))
+        if not _same(json.loads(a), json.loads(b))
+    ]
     assert not diffs, f"{len(diffs)} ocen innych niż wzorcowe, pierwsze: {diffs[:10]}"
+
+
+REL_TOL = 1e-9
+
+
+def _same(a: object, b: object) -> bool:
+    """Równość struktury; liczby zmiennoprzecinkowe z tolerancją względną (różnice platform)."""
+    same_type = type(a) is type(b)
+    if isinstance(a, float) or isinstance(b, float):
+        if isinstance(a, bool) or isinstance(b, bool):
+            return a == b
+        if not isinstance(a, int | float) or not isinstance(b, int | float):
+            return False
+        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=1e-12)
+    if isinstance(a, dict) and isinstance(b, dict):
+        da, db = cast(dict[str, Any], a), cast(dict[str, Any], b)
+        return da.keys() == db.keys() and all(_same(da[k], db[k]) for k in da)
+    if isinstance(a, list) and isinstance(b, list):
+        la, lb = cast(list[Any], a), cast(list[Any], b)
+        return len(la) == len(lb) and all(_same(x, y) for x, y in zip(la, lb, strict=True))
+    return same_type and a == b
+
+
+def test_same_tolerates_last_bits_only() -> None:
+    """Tolerancja łapie tylko ostatnie bity: zmiana w 7. cyfrze, tekst albo klucz to różnica."""
+    assert _same({"p": 0.1 + 0.2, "t": "x"}, {"p": 0.3, "t": "x"})
+    assert not _same({"p": 0.3}, {"p": 0.3000003})
+    assert not _same({"p": 0.3, "t": "x"}, {"p": 0.3, "t": "y"})
+    assert not _same({"p": 0.3}, {"q": 0.3})
+    assert not _same([1, 2], [1, 2, 3])
+    assert not _same({"n": 1}, {"n": 1.0000001})
 
 
 def test_golden_cases_cover_paths() -> None:
