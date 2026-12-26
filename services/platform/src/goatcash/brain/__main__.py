@@ -3,7 +3,7 @@
 `crash` (strażnik i biurko w pięciu krachach), `crash-live` (cały mózg w tych samych krachach),
 `regime` (pomiar detektora stanu rynku na historii), `live` (pętla decyzji co minutę) i `replay`
 (odtworzenie dziennika decyzji z bazy), `engine` (wersja silnika),
-`detector` (czy ma zaliczony pomiar)."""
+`detector` (czy ma zaliczony pomiar), `owner` (stan, zatrzymanie i wznowienie przez właściciela)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from goatcash.brain.api import (
     detector_from_args,
     engine_from_args,
     live_from_args,
+    owner_from_args,
     plans_from_args,
     regime_from_args,
     replay_from_args,
@@ -33,6 +34,7 @@ USAGE = (
     "        python -m goatcash.brain replay [--head SUMA]\n"
     "        python -m goatcash.brain engine\n"
     "        python -m goatcash.brain detector\n"
+    "        python -m goatcash.brain owner status|stop|restart|limits\n"
 )
 
 
@@ -47,6 +49,7 @@ COMMANDS = {
     "replay": replay_from_args,
     "engine": engine_from_args,
     "detector": detector_from_args,
+    "owner": owner_from_args,
 }
 
 

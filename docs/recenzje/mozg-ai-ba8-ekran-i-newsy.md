@@ -1,0 +1,40 @@
+# Recenzja: ekran biurka (BA8) i newsy (BA6, część 3)
+
+- **Kto:** niezależny agent (nie pisał kodu), 25.12.2026, commit `1ccd6699`.
+- **Runda 1:** „jeszcze nie scalać”. Nie znalazł drogi, którą news otwiera, zamyka albo powiększa pozycję,
+  wejścia dla osoby bez roli administratora ani wycieku sekretu. 64 mutacje, 49 zabitych.
+
+| Nr  | Waga    | Uwaga                                                                                                 | Co zrobiono                                                                                                                                                                                                |
+| --- | ------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | test    | Test panelu czeka na 12 odczytów, a agentów jest 15                                                   | poprawiony                                                                                                                                                                                                 |
+| 2   | średnia | Zatrzymanie wchodzące w trakcie `owner restart` może zginąć (trzy wyścigi)                            | wznowienie liczy się na stanie sprzed sprawdzenia, a unieważnia tylko prośby o numerach podanych przez właściciela, w jednej transakcji; test każdego wyścigu na prawdziwej bazie                          |
+| 3   | średnia | „Zmniejsz ryzyko” nie ma drogi powrotnej, choć panel mówi, że jest                                    | polecenie `owner limits --restore` (powrót po 24 h), runbook, tekst w panelu                                                                                                                               |
+| 4   | średnia | Żaden test nie pilnuje, że proces `live` wykonuje prośby i czyta newsy                                | test uruchamia prawdziwe `live` z podstawioną pętlą i sprawdza podłączenie                                                                                                                                 |
+| 5   | mała    | Ogłoszone wycofanie z giełdy to „zapowiedź”, więc nigdy nie wstrzyma coina                            | prompt: ogłoszone wycofanie jest pilne, z przykładem; z prawdziwym modelem niesprawdzone (W3)                                                                                                              |
+| 6   | mała    | Utrata kursu przez USDT nie wskazuje żadnego coina                                                    | opisane w projekcie; tego pilnuje osobny limit strażnika                                                                                                                                                   |
+| 7   | mała    | Fałszywe i brakujące skróty w tytułach                                                                | „APT” i „DOT” tylko ze znakiem „$” albo w parze; pary w tytułach wielkimi literami; „BTCUSD”, „XRPL”. Nazwy będące zwykłym słowem („Avalanche of hacks”) zostają: odsiewa je model, skutek to najwyżej 6 h |
+| 8   | test    | Test nieczytelnego rekordu miał go poza oknem odczytu                                                 | rekord jest w oknie                                                                                                                                                                                        |
+| 9   | mała    | Konto ekranu ma zbędny odczyt `brain_news`                                                            | usunięty                                                                                                                                                                                                   |
+| 10  | mała    | Przy niedziałającym mózgu ekran mówi „cena teraz”                                                     | osobny tekst z chwilą ostatniej decyzji; „ostatnia minuta” znika                                                                                                                                           |
+| 11  | testy   | Niepilnowane: weto jako powód, spóźniona opłata w wyniku, limity po 24 h, limit zapytań przy prośbach | cztery testy                                                                                                                                                                                               |
+| 12  | opis    | Nieprawdziwe zdania i nieaktualne tabele w dokumentach                                                | poprawione                                                                                                                                                                                                 |
+| —   | dług    | News z nieudaną analizą nie zostawia śladu, więc każdy przebieg płaci od nowa do granicy budżetu      | do zrobienia razem z usługą analityka (W3)                                                                                                                                                                 |
+
+Recenzent nie sprawdził: testów w przeglądarce, prawdziwego modelu (w tym odporności na polecenia w tytule),
+`compose_staging_test.sh`, wdrożenia na serwerze i obciążenia na arm64.
+
+## Runda 2 (commit `76375e02`, razem z poprawką krytyka strat)
+
+„Jeszcze nie scalać, ale kod wyłącznika jest gotowy”; po poprawieniu uwag 1 i 2 bez trzeciej rundy.
+Próba na prawdziwej bazie: 15 s z czterema wątkami naraz, 718 próśb i 170 wznowień, żadne zatrzymanie nie
+zginęło, bez zakleszczeń. 33 mutacje, 24 zabite. Poniższych poprawek recenzent już nie oglądał.
+
+| Nr  | Waga    | Uwaga                                                                           | Co zrobiono                                                                                                                                               |
+| --- | ------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | średnia | Runbook i projekt niezmienione, choć tabela wyżej mówiła inaczej                | uzupełnione; skrypt z poprawkami przerwał się w połowie i zostało to przeoczone                                                                           |
+| 2   | średnia | Test powtórzonego pomysłu przechodzi także bez poprawki                         | strata tylko w części widzianej przez krytyka; test sprawdza też, że bez pamięci poszłaby kopia                                                           |
+| 3   | mała    | Po pominięciu powtórki raport mówi „jak przypadek”                              | osobne zdanie                                                                                                                                             |
+| 4   | mała    | Trzy za mocne albo niepełne zdania w raporcie krytyka                           | poprawione                                                                                                                                                |
+| 5   | mała    | Próg połowy może nie złapać całej piątki, a reguły o różnej szerokości nigdy    | porównanie z mniejszą grupą (⅔): łapie wszystko to co dawny próg i jeszcze węższe wersje; pokrycie na prawdziwych cechach do zmierzenia przed przebiegiem |
+| 6   | mała    | Drugie „Zatrzymaj” dostaje „już czeka”, więc unieważnienie kasuje obie intencje | zdanie w runbooku                                                                                                                                         |
+| 7   | testy   | Powrót limitów w jednej transakcji, część numerów, prawo odczytu newsów         | trzy testy                                                                                                                                                |

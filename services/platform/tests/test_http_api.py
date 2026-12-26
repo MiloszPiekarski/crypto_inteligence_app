@@ -77,6 +77,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/admin/users",
         "/v1/admin/audit",
         "/v1/admin/dq",  # E6-17 (PR #439): tests/api/test_api_admin.py
+        "/v1/admin/brain/desk",  # E21b: tests/api/test_api_brain_desk.py, brain/test_screen_db.py
         "/v1/assets/{asset_id}/narrative",  # G10p: tests/api/test_api_narrative.py
         # E19 (ADR-0011): tests/api/test_api_signals.py, test_api_future.py, Schemathesis
         "/v1/signals",

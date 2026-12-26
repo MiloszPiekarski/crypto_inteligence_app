@@ -1,0 +1,22 @@
+# Model analityka newsów (BA6, część 3; `docs/mozg-ai/zespol-i-ekran.md`). Osobny od
+# `llm/config/models.yaml`, żeby zmiana tutaj nie dotykała Narratora i czatu.
+#
+# Budżet 0 USD = wyłączony: bramka odrzuca rezerwację kosztu, zanim cokolwiek wyśle. Kwotę
+# podaje właściciel (W3, twarda stopa: koszt). Cena jak w `llm/config/models.yaml` (07.12.2026).
+version: 1
+models:
+  claude-haiku-5-5:
+    provider: anthropic
+    input_usd_per_mtok: 0.10
+    output_usd_per_mtok: 0.50
+    max_prompt_tokens: 100000
+budgets_usd_per_day:
+  news: 0
+roles:
+  news:
+    model: claude-haiku-5-5
+    prompt: 1
+    budget: news
+    max_tokens: 200
+    timeout_s: 30
+    effort: low

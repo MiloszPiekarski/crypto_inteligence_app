@@ -34,6 +34,14 @@ Kontrakty: OpenAPI, JSON Schema zdarzeń, wygenerowany klient TS (etap E2).
 - Test: `make brain-decision-test` (bramka G21a): wzorzec 400 cykli i losowe cykle zgodne
   w 100%, zepsute karty odrzucone, pola takie same jak w kodzie.
 
+## Głosy agentów v1 (`decision/`)
+
+- `desk-evidence.v1.schema.json`: co mówią liczby o jednej okazji (za, przeciw, czego nie wiadomo),
+  treść kolumny `brain_evidence.body`. Opis danych, a nie prognoza; nie wpływa na decyzję.
+- Reguły, której JSON Schema nie wyraża (żadna liczba nie jest późniejsza niż decyzja, każdy agent
+  dokładnie raz), pilnuje test.
+- Test: `make brain-team-test` (bramka G21b).
+
 ## API (`openapi/`, `src/`)
 
 - `openapi/openapi.json`: specyfikacja OpenAPI 3.1 generowana z aplikacji FastAPI

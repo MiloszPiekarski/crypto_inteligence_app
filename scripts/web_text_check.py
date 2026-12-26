@@ -10,6 +10,7 @@ słów decyzyjnych i porady nie dotyczy już tekstów strony.
     uv run python scripts/web_text_check.py        # widoki E12b (G12p)
     uv run python scripts/web_text_check.py --ai   # widoki AI i konta E12c (G12p2)
     uv run python scripts/web_text_check.py --kino # zakładki sceny E12d (G12p3)
+    uv run python scripts/web_text_check.py --biurko # biurko Mózgu AI (G21b)
 """
 
 from __future__ import annotations
@@ -102,6 +103,10 @@ REQUIRED_KINO = tuple(
         "prywatnosc",
     )
 )
+# E21b (`--biurko`): ekran biurka Mózgu AI w stanach z e2e/biurko.spec.ts
+REQUIRED_DESK = tuple(
+    f"kino-biurko-{name}" for name in ("dane", "prosby", "puste", "nie-dziala", "awaria", "telefon")
+)
 MIN_LINES = 3
 # Linie z tekstem sterowania (przyciski, odnośniki, etykiety pól) mają znacznik z e2e/pomoc.ts.
 CONTROL_MARK = "⟦S⟧ "
@@ -134,6 +139,8 @@ def main() -> int:
         required = REQUIRED_KINO
     elif "--ai" in sys.argv:
         required = REQUIRED_AI
+    elif "--biurko" in sys.argv:
+        required = REQUIRED_DESK
     else:
         required = REQUIRED
     errors = check(TEXTS, required)

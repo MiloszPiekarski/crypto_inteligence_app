@@ -529,12 +529,40 @@ def _names(path: Path) -> set[str]:
     return names
 
 
-def test_no_code_issues_the_owner_restart() -> None:
-    """Wznowienie po zatrzymaniu wystawia tylko warstwa właściciela, której jeszcze nie ma."""
+def test_only_the_owner_command_can_restart() -> None:
+    """Wznowienie po zatrzymaniu wydaje jedna funkcja, a dochodzi do niej jedno polecenie w
+    terminalu serwera: nie panel, nie pętla mózgu i nie zadanie z prośbami."""
     src = Path(ledger.__file__).parents[2]
-    allowed = {"brain/_impl/ledger.py", "brain/api.py"}
-    users = {str(p.relative_to(src)) for p in src.rglob("*.py") if "OwnerRestart" in _names(p)}
-    assert users == allowed
+    names = {str(p.relative_to(src)): _names(p) for p in src.rglob("*.py")}
+    owner = "brain/_impl/owner.py"
+    users = {path for path, found in names.items() if "OwnerRestart" in found}
+    assert users == {"brain/_impl/ledger.py", "brain/api.py", owner}
+    command = {path for path, found in names.items() if "owner_from_args" in found}
+    assert command == {"brain/api.py", "brain/__main__.py"}
+
+    tree = ast.parse((src / owner).read_text(encoding="utf-8"))
+    functions = {
+        n.name: n for n in tree.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+
+    def callers(name: str) -> set[str]:
+        return {
+            f.name
+            for f in functions.values()
+            if any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(f))
+        }
+
+    assert callers("OwnerRestart") == {"restart"}
+    assert callers("restart") == {"owner_from_args"}
+    assert callers("owner_from_args") == set()
+    loop = ast.parse((src / "brain/_impl/service.py").read_text(encoding="utf-8"))
+    taken = {
+        a.name
+        for n in ast.walk(loop)
+        if isinstance(n, ast.ImportFrom) and n.module == "goatcash.brain._impl.owner"
+        for a in n.names
+    }
+    assert taken == {"run_requests", "watch_requests"}
 
 
 def test_every_approval_goes_through_the_engine() -> None:

@@ -70,6 +70,8 @@ db_secret env/worker-db.env worker
 # (nieużywane konto bez uprawnień poza swoją listą), więc włączenie logowania to tylko sekrety.
 db_secret env/users-db.env users
 db_secret env/panel-db.env panel
+# Ekran Mózgu AI (E21b, BA8): API czyta dziennik i dopisuje prośby administratora
+db_secret env/desk-db.env desk
 # E11a (rozmowa 06): proces uczenia (usługa learning), rola goatcash_learning z migracji 0030
 # z logowaniem; konto powstaje przy każdym wdrożeniu, jak users i panel.
 db_secret env/learning-db.env learning
@@ -86,6 +88,9 @@ private_env() {
 USERS_PASS="$(sed -n 's/^PGPASSWORD=//p' env/users-db.env | head -n 1)"
 private_env env/api-users.env "GOATCASH_USERS_DATABASE_PASSWORD=$USERS_PASS"
 unset USERS_PASS
+DESK_PASS="$(sed -n 's/^PGPASSWORD=//p' env/desk-db.env | head -n 1)"
+private_env env/api-desk.env "GOATCASH_DESK_DATABASE_PASSWORD=$DESK_PASS"
+unset DESK_PASS
 # Sekret Better Auth (podpis ciasteczek, szyfrowanie tokenów OAuth i klucza JWKS): powstaje na
 # serwerze tylko przy braku pliku (pierwsze wdrożenie, nowy serwer, rotacja: rm pliku) i zostaje.
 # Plik istniejący, ale zły (pusty po awarii, sekcja `web-auth` w SOPS spoza formatu) zatrzymuje
@@ -346,6 +351,7 @@ compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-writer-role.sh worker "$TAG"
 ./ensure-writer-role.sh users "$TAG"
 ./ensure-writer-role.sh panel "$TAG"
+./ensure-writer-role.sh desk "$TAG"
 ./ensure-writer-role.sh learning "$TAG"
 [ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"
 if [ "$NEW_AUTH_SECRET" = 1 ]; then

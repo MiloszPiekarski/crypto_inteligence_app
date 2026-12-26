@@ -59,6 +59,12 @@ PUBLIC_TABLES = {
     "quarterly_ledger",
     # Dziennik decyzji Mózgu AI (0031, E21a)
     "brain_ledger",
+    # Głosy agentów i ostatni odczyt par (0032, E21b)
+    "brain_evidence", "brain_team",
+    # Prośby właściciela z panelu (0033, E21b)
+    "brain_requests",
+    # Rekordy newsów (0034, E21b)
+    "brain_news",
     # Nowe źródła danych dla H2 (0017, S17)
     "ext_klines", "ext_daily", "ext_daily_values",
     # Teksty

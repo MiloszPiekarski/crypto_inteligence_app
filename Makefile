@@ -299,6 +299,27 @@ brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko d
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
 	uv run pytest --no-cov -m db services/platform/tests/brain/test_brain_role_db.py
 
+.PHONY: brain-owner-test
+brain-owner-test: ## Mózg AI BA8: prośby z panelu, „zatrzymaj” przed cyklem, wznowienie tylko na serwerze, konta bazy (Docker) (G21b)
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_owner_db.py
+
+.PHONY: brain-screen-test
+brain-screen-test: ## Mózg AI BA8: liczby na ekranie jak w dzienniku, tylko administrator, prośby (Docker) (G21b)
+	uv run pytest --no-cov services/platform/tests/api/test_api_brain_desk.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_screen_db.py
+
+.PHONY: web-brain-desk-test
+web-brain-desk-test: ## Mózg AI BA8: ekran biurka w przeglądarce (administrator, prośby, stany, 390 px, axe) i teksty (G21b)
+	rm -rf apps/web/e2e/.out/teksty
+	pnpm --filter @goatcash/web exec vitest run lib/biurko.test.ts
+	$(PLAYWRIGHT) e2e/biurko.spec.ts
+	uv run python scripts/web_text_check.py --biurko
+
+# Mózg AI, krok M5 (E21b, ADR-0014 D3): część bramki G21b.
+.PHONY: brain-team-test
+brain-team-test: ## Mózg AI BA6: agenci liczący dowody, kontrakt głosów, plik minut, dziennik bez zmian (G21b)
+	uv run pytest --no-cov services/platform/tests/brain/test_team.py services/platform/tests/brain/test_service.py services/platform/tests/stream/test_stream_status.py
+
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)

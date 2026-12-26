@@ -11,7 +11,8 @@
 #   widoczności usług ze wspólnej sieci egress); sekret Better Auth z env/web-auth.env (tworzy
 #   deploy.sh na serwerze);
 # - api: weryfikacja JWT kluczem z JWKS panelu (sieć front, bez internetu) i dane kont kontem
-#   goatcash_users (hasło w env/api-users.env, tworzy deploy.sh).
+#   goatcash_users (hasło w env/api-users.env, tworzy deploy.sh); ekran Mózgu AI kontem
+#   goatcash_desk (hasło w env/api-desk.env, tworzy deploy.sh).
 services:
   web:
     env_file: [./env/google.env, ./env/web-auth.env, ./env/panel-db.env]
@@ -25,8 +26,10 @@ services:
     networks: [front, authdb, web-egress]
 
   api:
-    env_file: [./env/api-users.env]
+    env_file: [./env/api-users.env, ./env/api-desk.env]
     environment:
       GOATCASH_AUTH_JWKS_URL: http://web:3000/api/auth/jwks
       GOATCASH_AUTH_ISSUER: https://app.goatcash.app
       GOATCASH_USERS_DATABASE_URL: postgresql://goatcash_users@postgres:5432/postgres
+      # ekran Mózgu AI dla administratora (E21b, BA8), konto tylko z odczytem i prośbami
+      GOATCASH_DESK_DATABASE_URL: postgresql://goatcash_desk@postgres:5432/postgres

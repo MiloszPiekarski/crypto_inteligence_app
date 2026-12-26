@@ -43,7 +43,7 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
-  **Wdrożenie BA2 (ADR-0014 BA-17) w osobnym PR, mózg jeszcze nie rusza:** konto `goatcash_brain`, usługa `brain`,
+  **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg jeszcze nie rusza:** konto `goatcash_brain`, usługa `brain`,
   `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. Drugi pomiar detektora
   (25.12.2026, jawne reguły BA-19) spełnił 11 z 12 warunków podłączenia, których pilnuje kod;
   brakuje odczytu w 2020 i 2021 r., najpewniej z braku fundingu
@@ -53,10 +53,11 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
   `docs/mozg-ai/zespol-i-ekran.md`.
-  **Napisane, nie na `main`:** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
-  coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Czekają na:
-  PR wdrożenia mózgu, a prawdziwy model także na kwotę właściciela (W3).
-- Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
+  **W PR zespołu i ekranu:** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
+  coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
+  model czeka na kwotę właściciela (W3).
+- Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
+  całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo
   wyłączone. O włączeniu decyduje porównanie `brain-plans` na prawdziwej historii.
 - **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik

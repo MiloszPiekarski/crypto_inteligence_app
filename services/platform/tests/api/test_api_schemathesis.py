@@ -121,6 +121,8 @@ E6_FULL = {
     "adminSetBlocked",
     "adminAudit",
     "adminDq",  # E6-17 (PR #439): tests/api/test_api_admin.py
+    "adminBrainDesk",  # E21b (BA8): tests/api/test_api_brain_desk.py
+    "adminBrainRequest",
 }
 ADMIN_USER = ad.make_admin(ACCOUNTS)
 # Rozszerzenie 07.12.2026 (G10p): narracja i kontrargument do oceny.
