@@ -1887,7 +1887,7 @@ def test_load_test_staging_is_manual_main_only_and_bounded() -> None:
     # ZAP bez sekretów i bez środowiska (skan z zewnątrz, jak internet)
     assert "environment" not in zap
     assert "secrets." not in yaml.safe_dump(zap)
-    assert zap["permissions"] == {"actions": "read"}
+    assert zap["permissions"] == {"actions": "read", "contents": "read"}
     steps = cast(list[dict[str, object]], k6["steps"])
     assert cast(dict[str, object], steps[0]["with"])["persist-credentials"] is False
     # żaden blok run nie rozwija wyrażeń GitHuba (wejścia tylko przez env)
@@ -1964,8 +1964,25 @@ def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
     assert "scanner.threadPerHost=1" in text
     assert "scanner.delayInMs=300" in text
     assert "jq -e '(.paths | length) >= 20'" in text
-    assert 'r"Total of (\\d+) URLs"' in text
-    assert 'sys.exit(f"FAIL ZAP: {high} alertów wysokich")' in text
+    zap = job_by_name(yaml.safe_load(text), "zap-full-staging")
+    steps = cast(list[dict[str, object]], zap["steps"])
+    names = [str(s.get("uses", s.get("name", ""))) for s in steps]
+    checkout = next(i for i, n in enumerate(names) if n.startswith("actions/checkout@"))
+    assert steps[checkout]["with"] == {"persist-credentials": False}
+    scan = next(s for s in steps if "zap-api-scan.py" in str(s.get("run", "")))
+    assert checkout < steps.index(scan)
+    run = str(scan["run"])
+    # ocena w skrypcie z testami (scripts/tests/test_zap_ocena.py), po obu skanach
+    assert (
+        "python3 -I scripts/zap_ocena.py --fp tests/zap/falszywe-alarmy.json \\\n"
+        "  zap/zap-api.log:20:zap/zap-api.json zap/zap-app.log:5:zap/zap-app.json"
+    ) in run
+    assert run.rstrip().endswith("zap/zap-app.log:5:zap/zap-app.json")
+    assert "|| true" not in run.split("zap_ocena.py")[1]
+    # porażka oceny kończy job porażką (recenzja E15-pr4, R8)
+    assert run.startswith("set -euo pipefail\n")
+    assert all("continue-on-error" not in s for s in steps)
+    assert "continue-on-error" not in zap
 
 
 def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
