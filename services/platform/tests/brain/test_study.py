@@ -165,7 +165,7 @@ def test_pooled_single_pair_equals_study_family() -> None:
 def _ep(decided: list[int], y: list[float], raw: int) -> FamilyEpisodes:
     d = np.array(decided, dtype=np.int64)
     return FamilyEpisodes(
-        np.array([[float(v)] for v in y]), np.array(y), d, d + 65_000, raw, len(y)
+        np.array([[float(v)] for v in y]), np.array(y), np.array(y) / 10, d, d + 65_000, raw, len(y)
     )
 
 
@@ -176,6 +176,7 @@ def test_pool_episodes_orders_by_decision_time_and_sums_counts() -> None:
     assert pooled.decided.tolist() == [10, 20, 30, 30, 40, 50]
     assert pooled.y.tolist() == [1.0, 2.0, 3.0, 3.5, 4.0, 5.0]  # remis: kolejność par
     assert pooled.x[:, 0].tolist() == pooled.y.tolist()  # cechy idą z wynikiem
+    assert pooled.cost.tolist() == [v / 10 for v in pooled.y.tolist()]
     assert pooled.known.tolist() == [t + 65_000 for t in pooled.decided.tolist()]
     assert (pooled.candidates_raw, pooled.candidates, pooled.pairs) == (12, 6, 2)
     with pytest.raises(ValueError, match="brak par"):
@@ -206,7 +207,7 @@ def test_ml_subset_spread_over_time_can_be_tested() -> None:
     x = rng.normal(size=(n, len(archival)))
     signal = x[:, 0] > 1.9
     y = np.where(signal, 1.0, -0.2) + rng.normal(scale=0.3, size=n)
-    ep = FamilyEpisodes(x, y, decided, decided + 65_000, n, n)
+    ep = FamilyEpisodes(x, y, np.where(signal, 0.4, 0.1), decided, decided + 65_000, n, n)
     cfg = StudyConfig(
         family="breakout",
         t_calib=T0 + 1_300 * 1440 * M,
@@ -218,6 +219,11 @@ def test_ml_subset_spread_over_time_can_be_tested() -> None:
     assert out["status"] == "ok"
     assert out["dependence"]["df"] >= 9
     subsets = {s["stat"]["key"]: s for s in out["subsets"]}
+    # BA-14: z tych samych transakcji odchodzi jeszcze raz koszt: 0,1 R i 0,4 R przy sygnale
+    share = float(np.mean(signal[decided >= cfg.t_proof]))
+    mean = {k: s["stat"]["mean"] for k, s in subsets.items()}
+    assert out["costs_x2"]["bez ML"] == pytest.approx(mean["bez ML"] - 0.1 - 0.3 * share, abs=2e-3)
+    assert mean["z ML"] - 0.41 < out["costs_x2"]["z ML"] < mean["z ML"] - 0.35
     ml = subsets["z ML"]
     assert ml["stat"]["df"] == out["dependence"]["df"]
     assert ml["stat"]["n"] >= 200

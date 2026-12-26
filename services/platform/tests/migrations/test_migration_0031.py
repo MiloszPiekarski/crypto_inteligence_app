@@ -258,7 +258,7 @@ def test_replay_command(
     url: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("GOATCASH_DATABASE_URL", url)
-    assert main(["replay"]) == 1
+    assert main(["replay"]) == 4
     assert "pusty" in capsys.readouterr().out
     with connect(url) as conn:
         brain = Brain(BrainLedger(conn))
@@ -267,6 +267,16 @@ def test_replay_command(
         assert main(["replay"]) == 0
         assert "ZGODNY: 2 wpisów, policzone od nowa 2" in capsys.readouterr().out
         assert main(["replay", "--head", first.digest]) == 1
+        # czas minął po pierwszym wpisie: kod 3 i suma, od której idzie reszta
+        capsys.readouterr()
+        assert main(["replay", "--seconds", "-1"]) == 3
+        out = capsys.readouterr().out
+        assert out.startswith("CZĘŚĆ ZGODNA: 1 wpisów")
+        assert f"ostatnia suma {first.digest}\n" in out
+        assert main(["replay", "--seconds", "60", "--checked-to", first.digest]) == 0
+        assert "policzone od nowa 1, sprawdzone wcześniej starą wersją 1" in capsys.readouterr().out
+        with pytest.raises(SystemExit):
+            main(["replay", "--seconds", "1", "--head", first.digest])
         # administrator bazy może wyłączyć wyzwalacz; podmianę wykrywa odtworzenie
         conn.execute("ALTER TABLE brain_ledger DISABLE TRIGGER brain_ledger_frozen")
         conn.execute(

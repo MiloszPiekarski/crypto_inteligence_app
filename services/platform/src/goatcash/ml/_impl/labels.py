@@ -1,4 +1,5 @@
-"""Etykiety 24 h (roadmapa E8, zakres 1 ścieżki pracy): zwrot logarytmiczny i kierunek.
+"""Etykiety 24 h (roadmapa E8, zakres 1 ścieżki pracy), od E8 pełnego także 4 h i 7 d:
+zwrot logarytmiczny i kierunek (wzór niżej z 24 h zastąpionym horyzontem).
 
 Wiersz pary w chwili `as_of = t` (świeca kończąca się w t zamknięta) ma etykietę
 
@@ -25,6 +26,24 @@ HORIZON_MS = HORIZON_HOURS * HOUR_MS
 DAY_MS = 24 * HOUR_MS
 # Definicja etykiety w hashu zbioru: zmiana wzoru albo horyzontu = inny zbiór.
 LABEL_DEFINITION = "r=ln(c[t+24h]/c[t]) z candles_ref 1h; y=1 gdy r>0; znana w t+24h; rev 1"
+# E8 pełne (rozmowa 04, E8-1): horyzonty modelu ML jak w kontrakcie Evidence v1.
+HORIZON_HOURS_BY_NAME: dict[str, int] = {"4h": 4, "1d": 24, "7d": 168}
+
+
+def horizon_name(hours: int) -> str:
+    for name, h in HORIZON_HOURS_BY_NAME.items():
+        if h == hours:
+            return name
+    raise ValueError(f"nieobsługiwany horyzont modelu ML: {hours} h")
+
+
+def label_definition(hours: int = HORIZON_HOURS) -> str:
+    """Definicja etykiety horyzontu; dla 24 h dokładnie `LABEL_DEFINITION` (ten sam skrót
+    zbioru co przed E8 pełnym, więc przypięty artefakt 24 h pozostaje odtwarzalny)."""
+    horizon_name(hours)
+    if hours == HORIZON_HOURS:
+        return LABEL_DEFINITION
+    return f"r=ln(c[t+{hours}h]/c[t]) z candles_ref 1h; y=1 gdy r>0; znana w t+{hours}h; rev 1"
 
 
 def forward_log_returns(close: FloatArray, horizon: int = HORIZON_HOURS) -> FloatArray:
@@ -42,6 +61,6 @@ def direction(returns: FloatArray) -> npt.NDArray[np.int8]:
     return (returns > 0).astype(np.int8)
 
 
-def label_known_at(as_of_ms: IntArray) -> IntArray:
+def label_known_at(as_of_ms: IntArray, hours: int = HORIZON_HOURS) -> IntArray:
     """Chwila, od której etykieta jest znana (koniec horyzontu)."""
-    return as_of_ms + HORIZON_MS
+    return as_of_ms + hours * HOUR_MS

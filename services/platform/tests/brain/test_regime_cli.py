@@ -15,10 +15,11 @@ import polars as pl
 import pytest
 
 from goatcash.brain.__main__ import main
-from goatcash.brain._impl import feed, live
+from goatcash.brain._impl import feed, live, regime
 from goatcash.brain._impl import regime_cli as cli
 from goatcash.brain._impl.cli import FROZEN_FROM_MS
 from goatcash.brain._impl.decision import Regime
+from goatcash.brain._impl.journal import engine_id
 from goatcash.brain._impl.live import HOUR_MS, MINUTE_MS
 from goatcash.brain._impl.regime import PANIC_TREND, VERSION, Observations
 from goatcash.stream.api import Feed
@@ -415,3 +416,19 @@ def test_command_writes_the_report(
     assert main(args) == 1
     monkeypatch.undo()
     assert main(args) == 1  # brak historii
+
+
+def test_engine_command_prints_the_version_of_the_rules(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["engine"]) == 0
+    assert capsys.readouterr().out == engine_id() + "\n"
+
+
+def test_detector_command_says_whether_the_brain_may_start(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(regime, "MEASURED", "rg-3-inna")
+    assert main(["detector"]) == 5
+    assert capsys.readouterr().out == f"bez zaliczonego pomiaru {regime.VERSION}\n"
+    monkeypatch.setattr(regime, "MEASURED", regime.VERSION)
+    assert main(["detector"]) == 0
+    assert capsys.readouterr().out == f"zmierzony {regime.VERSION}\n"

@@ -1562,9 +1562,16 @@ rozmowa dopisuje na końcu pliku).
   w atrapie zatrzymujemy własny proces atrapy.
 - **Cięższy panel zjadł zapas czasu testu klawiatury.** Po #501 „axe” w G12p na `main` trwa
   220–358 s zamiast 142–228 s, a test Z1–Z4 bez myszy (ok. 200 naciśnięć Tab) dwa razy
-  przekroczył 120 s w #514, choć zmiana nie dotykała panelu. Pomiar przy procesorze
+  przekroczył 120 s w #514, na wolnych runnerach. Pomiar przy procesorze
   przeglądarki wolniejszym 4 razy: czas rośnie równo, nic się nie zawiesza. Limit 240 s;
   po zmianie, która wydłuża bramkę o połowę, porównujemy czasy z limitami testów.
+- **Limit prób nie chroni przed powtarzaniem jednego pomysłu.** Krytyk strat (25.12.2026) zużył po pięć
+  jednorazowych prób dwóch strategii na pięć niemal tych samych miar zmienności. Test miał cechy
+  skorelowane słabiej niż prawdziwe. Zanim ruszy coś, czego nie da się powtórzyć, sprawdzamy na
+  prawdziwych cechach (bez wyników), jak bardzo się pokrywają.
+- **Skrypt z wieloma zamianami przerwany w połowie zostawia opis bez zmian.** Tabela recenzji mówiła
+  „runbook poprawiony”, a zmiana nie weszła, bo wcześniejsza zamiana w tym samym skrypcie padła. Po takim
+  skrypcie sprawdzamy `git diff --stat` z listą plików, które miały się zmienić.
 - **Pętla kolejki scaleń w tle (rozmowa 06):** proces uruchomiony przez `nohup … &` ginie po
   zakończeniu wywołania, a zadanie w tle po 2 h i przy restarcie kontenera; pętla musi umieć
   wznowić pracę z etykietą `scalanie` już na PR (czas wzięcia etykiety podany z zewnątrz),
@@ -1573,3 +1580,12 @@ rozmowa dopisuje na końcu pliku).
 - **Bramka po aktualizacji względem `main` może przekroczyć limit czasu bez błędu w kodzie**
   (G12p2 na #463: wszystkie sprawdzenia PASS, anulowana po 30 min, gdy równolegle budowały się
   obrazy). Jedno ponowienie nieudanych zadań, dowód „zielona na `main`” w opisie.
+- **Skaner uruchomiony „lokalnie” może trafić w prawdziwe środowisko (rozmowa 09, E15):**
+  `zap-api-scan.py` z lokalną specyfikacją OpenAPI bierze adres z pola `servers`
+  (`https://api.goatcash.app`), więc bez `-O http://127.0.0.1:<port>` wysłał część żądań na
+  staging poza oknem (25.12.2026, ok. 2 × 7 s). Lokalny skan zawsze z nadpisaniem hosta,
+  mapowaniem domen na 127.0.0.1 (`--add-host`) i sprawdzeniem w raporcie, że jedyna witryna jest
+  lokalna; przed pierwszym uruchomieniem narzędzia sieciowego sprawdzamy, dokąd naprawdę pójdzie.
+  Te trzy blokady są w kodzie: `scripts/zap_lokalnie.py` (test `scripts/tests/test_zap_lokalnie.py`).
+- **Test odporności buduje klienta tą samą fabryką co produkcja (rozmowa 09, #461):** test
+  z własnym klientem bazy zgłosił fałszywą awarię, której produkcja nie miała.
