@@ -54,6 +54,13 @@ services:
       # WAL wysyłany co najmniej co 5 min także przy małym ruchu (RPO ≪ 24 h).
       - -c
       - archive_timeout=300
+      # Statystyki zapytań do testów obciążenia (E15, akcje staging-admin `top-zapytan`
+      # i `reset-statystyk-zapytan`; obraz ładuje tylko timescaledb i pg_textsearch); bez poleceń
+      # narzędziowych (mogą nieść hasła ról). Test: test_staging_admin_db.py (te same argumenty).
+      - -c
+      - shared_preload_libraries=timescaledb,pg_textsearch,pg_stat_statements
+      - -c
+      - pg_stat_statements.track_utility=off
     shm_size: 256mb
     volumes:
       - pgdata:/home/postgres/pgdata
