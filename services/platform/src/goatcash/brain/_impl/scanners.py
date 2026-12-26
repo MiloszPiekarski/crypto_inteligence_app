@@ -36,7 +36,7 @@ from dataclasses import dataclass
 
 import polars as pl
 
-from goatcash.brain._impl.labels import Candidate, RLabel
+from goatcash.brain._impl.labels import Candidate, Exits, RLabel
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +62,7 @@ class ScanParams:
     carry_minutes: int = 480
     round_trip_cost: float = 0.0016  # 2 × (taker 0,05% + poślizg 0,03%), jak `Costs`
     max_cost_r: float = 0.25
+    exits: Exits = "single"  # BA-18: "scaled" = połowa w pół drogi do celu i stop za ceną
 
 
 FAMILIES = ("breakout", "mean_reversion", "squeeze", "carry")
@@ -139,9 +140,10 @@ def scan(
     perp: bool,
     funding: pl.DataFrame | None = None,
     params: ScanParams = ScanParams(),
+    last_only: bool = False,
 ) -> list[Candidate]:
     """Kandydaci wszystkich rodzin po progu kosztu (M57); argumenty jak `scan_all`."""
-    found = scan_all(candles, perp=perp, funding=funding, params=params)
+    found = scan_all(candles, perp=perp, funding=funding, params=params, last_only=last_only)
     return [c for c in found if affordable(c, params)]
 
 
@@ -151,9 +153,11 @@ def scan_all(
     perp: bool,
     funding: pl.DataFrame | None = None,
     params: ScanParams = ScanParams(),
+    last_only: bool = False,
 ) -> list[Candidate]:
     """Kandydaci wszystkich rodzin przed progiem kosztu; `candles`: ts_ms, high, low, close,
-    known_at_ms; `funding` (opcjonalnie): ts_ms, value (stawka znana od `ts_ms`)."""
+    known_at_ms; `funding` (opcjonalnie): ts_ms, value (stawka znana od `ts_ms`). `last_only`:
+    tylko kandydaci ostatniej świecy (na żywo starszych i tak nikt nie użyje)."""
     p = params
     df = _indicators(resample(candles, p.bar_minutes), p)
     if funding is not None and funding.height:
@@ -164,7 +168,8 @@ def scan_all(
     else:
         df = df.with_columns(pl.lit(None, pl.Float64).alias("rate"))
     out: list[Candidate] = []
-    for r in df.sort("ts_ms").iter_rows(named=True):
+    df = df.sort("ts_ms")
+    for r in (df.tail(1) if last_only else df).iter_rows(named=True):
         known, close = int(r["known_at_ms"]), float(r["close"])
         hi, lo, mean = r["prev_high"], r["prev_low"], r["trend_mean"]
         if hi is not None and lo is not None and mean is not None:

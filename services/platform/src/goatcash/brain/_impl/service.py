@@ -26,7 +26,7 @@ from pathlib import Path
 
 import psycopg
 
-from goatcash.brain._impl.decision import CycleInput, CycleOutput
+from goatcash.brain._impl.decision import CycleInput, CycleOutput, Regime
 from goatcash.brain._impl.desk import LOST_MS, Desk
 from goatcash.brain._impl.feed import LiveFeed
 from goatcash.brain._impl.ledger import SHADOW_CAPITAL, OutOfOrderError, Prices, Start
@@ -55,6 +55,7 @@ WRITE_ATTEMPTS = 3
 ASK_MS = 60 * MINUTE_MS
 HTTP_TIMEOUT_S = 8
 REQUESTS_PER_S = 8.0  # OKX pozwala na 20 zapytań o świece na sekundę
+METRIC = "goatcash_brain_last_cycle_timestamp_seconds"
 HEARTBEAT = Path("/tmp/brain-heartbeat")  # noqa: S108 (plik w kontenerze, jak w `stream`)
 URL_VAR = "GOATCASH_DATABASE_URL"
 
@@ -78,9 +79,15 @@ class Result:
 class LiveBrain:
     """Jeden cykl: dane rynku i stan portfela z bazy → wpis w dzienniku."""
 
-    def __init__(self, feed: LiveFeed, capital: Decimal = SHADOW_CAPITAL) -> None:
+    def __init__(
+        self,
+        feed: LiveFeed,
+        capital: Decimal = SHADOW_CAPITAL,
+        regime: Callable[[Snapshot], Regime | None] = regime_now,
+    ) -> None:
         self._feed = feed
         self._capital = capital
+        self._regime = regime
 
     async def refresh(self, clock: Callable[[], int], stop: asyncio.Event, pause: Pause) -> None:
         deadline = clock() + DEADLINE_MS
@@ -103,7 +110,7 @@ class LiveBrain:
     def _decide_once(self, brain: Brain) -> Result:
         snap = self._feed.snapshot()
         found, skipped = opportunities(snap)
-        regime = regime_now(snap)
+        regime = self._regime(snap)
         self._run_desk(brain, snap)
         state, output = brain.cycle(
             lambda state: CycleInput(
@@ -194,6 +201,7 @@ async def run_loop(  # noqa: PLR0913
     heartbeat: Path,
     clock: Callable[[], int],
     pause: Pause = stopped,
+    metrics: Path | None = None,
 ) -> int:
     """Cykle aż do `stop`; zwraca liczbę zapisanych.
 
@@ -224,10 +232,28 @@ async def run_loop(  # noqa: PLR0913
                 continue
             done += 1
             heartbeat.touch()
+            if metrics is not None:
+                write_metric(metrics, clock() // 1000)
             LOG.info("mózg: %s, %.0f ms", summary(result), (time.monotonic() - started) * 1000)
     finally:
         _closed(conn)
     return done
+
+
+def write_metric(folder: Path, now_s: int) -> None:
+    """Chwila ostatniego zapisanego cyklu dla node-exportera: Grafana alarmuje, gdy się starzeje.
+    Pełny dysk albo złe prawa nie zatrzymują mózgu; brak pliku i tak wywoła alarm."""
+    tmp = folder / "brain.prom.tmp"  # exporter czyta tylko *.prom, więc nie zobaczy połowy
+    try:
+        tmp.write_text(
+            f"# HELP {METRIC} Ostatni zapisany cykl Mozgu AI.\n"
+            f"# TYPE {METRIC} gauge\n{METRIC} {now_s}\n",
+            encoding="utf-8",
+        )
+        tmp.chmod(0o644)
+        tmp.replace(folder / "brain.prom")
+    except OSError as exc:
+        LOG.warning("mózg: metryka niezapisana (%s)", type(exc).__name__)
 
 
 def live_from_args(argv: Sequence[str]) -> int:
@@ -236,6 +262,7 @@ def live_from_args(argv: Sequence[str]) -> int:
 
     parser = argparse.ArgumentParser(prog="python -m goatcash.brain live")
     parser.add_argument("--heartbeat", type=Path, default=HEARTBEAT)
+    parser.add_argument("--metrics-dir", type=Path, default=None)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     url = os.environ.get(URL_VAR, "").replace("postgresql+psycopg://", "postgresql://", 1)
@@ -263,6 +290,7 @@ def live_from_args(argv: Sequence[str]) -> int:
                 stop=stop,
                 heartbeat=args.heartbeat,
                 clock=wall_clock_ms,
+                metrics=args.metrics_dir,
             )
 
     asyncio.run(main())

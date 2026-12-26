@@ -45,6 +45,7 @@ WORST_SHARE = 0.2
 CUTS = (0.1, 0.2, 0.3, 0.4, 0.5)  # jaka część transakcji odpada
 SHIFTS = 499
 CAUSE_LEVEL = 0.05  # przyczynę zgłaszamy, gdy przypadek dałby taką rzadziej niż raz na 20
+SAME_SHARE = 2 / 3  # tyle z mniejszej grupy odrzuconych transakcji jest wspólne = ten sam pomysł
 MIN_SEEN = 200
 MIN_LEFT = 200  # tyle transakcji ma zostać po zmianie w sprawdzianie
 PERIOD_DAYS = (21, 42, 63)
@@ -260,15 +261,43 @@ def current_version(registry: TrialRegistry, strategy: str) -> Version:
     return version
 
 
+def same_trades(a: Rule, b: Rule, x: FloatArray) -> bool:
+    """Czy obie reguły odrzucają w większości te same transakcje. To ta sama próba pod inną nazwą:
+    na prawdziwej historii pięć miar zmienności zużyło pięć prób na jeden pomysł."""
+    out_a, out_b = ~a.keeps(x), ~b.keeps(x)
+    smaller = min(int(out_a.sum()), int(out_b.sum()))  # węższa wersja reguły to też ten sam pomysł
+    return int((out_a & out_b).sum()) > SAME_SHARE * smaller
+
+
 def propose(
     registry: TrialRegistry, strategy: str, ep: FamilyEpisodes, split: Split
 ) -> tuple[Version, Cause] | None:
-    """Następna wersja do sprawdzenia: najmocniejsza przyczyna, której jeszcze nie próbowano."""
+    """Następna wersja do sprawdzenia: najmocniejsza przyczyna, której jeszcze nie próbowano, także
+    pod inną nazwą (`same_trades`)."""
+    current, causes, _ = _untried(registry, strategy, ep, split)
+    return (current.with_rule(causes[0].rule), causes[0]) if causes else None
+
+
+def only_repeats(registry: TrialRegistry, strategy: str, ep: FamilyEpisodes, split: Split) -> bool:
+    """Czy przyczyny strat jeszcze są, ale wszystkie to już sprawdzone pomysły pod inną nazwą."""
+    _, causes, repeated = _untried(registry, strategy, ep, split)
+    return repeated > 0 and not causes
+
+
+def _untried(
+    registry: TrialRegistry, strategy: str, ep: FamilyEpisodes, split: Split
+) -> tuple[Version, list[Cause], int]:
+    """(bieżąca wersja, przyczyny jeszcze niepróbowane, liczba pominiętych powtórek)."""
     current = current_version(registry, strategy)
     seen, _ = split_trades(ep, split)
-    tried = {(e["params"]["feature"], e["params"]["side"]) for e in past_tries(registry, strategy)}
-    causes = find_causes(part(seen, current.keeps(seen.x)), skip=tried)
-    return (current.with_rule(causes[0].rule), causes[0]) if causes else None
+    left = part(seen, current.keeps(seen.x))
+    tried = [
+        Rule(p["feature"], p["side"], p["threshold"])
+        for p in (e["params"] for e in past_tries(registry, strategy))
+    ]
+    found = find_causes(left, skip={(r.feature, r.side) for r in tried})
+    new = [c for c in found if not any(same_trades(c.rule, r, left.x) for r in tried)]
+    return current, new, len(found) - len(new)
 
 
 def attempt(  # noqa: PLR0913

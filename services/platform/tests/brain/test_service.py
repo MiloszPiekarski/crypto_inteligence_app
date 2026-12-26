@@ -19,7 +19,7 @@ from test_feed import NOW, Exchange
 from goatcash.bot_core.api import LimitBook
 from goatcash.brain.__main__ import main
 from goatcash.brain._impl import feed as feed_module
-from goatcash.brain._impl import service
+from goatcash.brain._impl import live, service
 from goatcash.brain._impl.feed import OKX_CANDLES, OKX_FUNDING, OKX_HISTORY, OKX_TICKER, LiveFeed
 from goatcash.brain._impl.journal import JournalError
 from goatcash.brain._impl.ledger import (
@@ -34,7 +34,8 @@ from goatcash.brain._impl.ledger import (
     restore,
     verify,
 )
-from goatcash.brain._impl.live import DAY_MS, HOUR_MS, MINUTE_MS
+from goatcash.brain._impl.live import DAY_MS, HOUR_MS, MINUTE_MS, Snapshot
+from goatcash.brain._impl.regime import VERSION
 from goatcash.brain._impl.results import closed_trades
 from goatcash.brain._impl.service import LiveBrain, next_run, run_loop, summary
 from goatcash.brain._impl.store import Brain, BrainLedger, ClockError, StaleStateError
@@ -81,6 +82,7 @@ class World:
         self.live = LiveBrain(LiveFeed(self.ex.fetch, SYMBOLS, self.ex.clock))
         self.stop = asyncio.Event()
         self.heartbeat = tmp_path / "heartbeat"
+        self.metrics: Path | None = None
         self.connections = self.closed = 0
         self.pauses: list[float] = []
         monkeypatch.setattr(service, "BrainLedger", lambda _conn: self.memory)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
@@ -108,6 +110,7 @@ class World:
                 heartbeat=self.heartbeat,
                 clock=self.ex.clock,
                 pause=pause,
+                metrics=self.metrics,
             )
         )
 
@@ -228,12 +231,20 @@ def test_broken_ledger_stops_the_process(world: World) -> None:
     assert world.closed == 2
 
 
+@pytest.mark.parametrize("measured", [True, False])
 def test_regime_from_prices_goes_to_the_ledger(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, monkeypatch: pytest.MonkeyPatch, *, measured: bool
 ) -> None:
-    monkeypatch.setattr(service, "regime_now", lambda snap: Regime("down", D(1), snap.now_ms, "rg"))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType, reportUnknownMemberType]
+    """Domyślna droga na żywo: odczyt trafia do dziennika tylko z zaliczonym pomiarem."""
+
+    def reading(snap: Snapshot) -> Regime:
+        return Regime("down", D(1), snap.now_ms, "rg")
+
+    monkeypatch.setattr(live, "read_regime", reading)
+    monkeypatch.setattr(live, "MEASURED", VERSION if measured else "")
     assert world.run(NOW + MINUTE_MS) == 1
-    assert cycles(world)[0]["regime"]["name"] == "down"
+    found = cycles(world)[0]["regime"]
+    assert (found["name"] if found else None) == ("down" if measured else None)
 
 
 def test_log_line_says_what_happened(world: World, caplog: pytest.LogCaptureFixture) -> None:
@@ -560,3 +571,36 @@ def test_day_without_any_answer_does_not_end_the_position(world: World) -> None:
     world.stop.clear()
     world.run(world.ex.now + 2 * MINUTE_MS)
     assert [c.end for c in closed_trades(world.memory.saved)] == ["time"]
+
+
+def test_metric_says_when_the_last_cycle_was_saved(world: World, tmp_path: Path) -> None:
+    folder = tmp_path / "metryki"
+    folder.mkdir()
+    world.metrics = folder
+    assert world.run(NOW + 2 * MINUTE_MS) == 2
+    assert [f.name for f in folder.iterdir()] == ["brain.prom"]
+    lines = (folder / "brain.prom").read_text(encoding="utf-8").splitlines()
+    name, value = lines[-1].split()
+    assert name == service.METRIC
+    assert lines[1] == f"# TYPE {name} gauge"
+    assert NOW // 1000 <= int(value) <= NOW // 1000 + 180
+
+
+def test_unsaved_cycle_does_not_refresh_the_metric(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_brain: Brain) -> service.Result:
+        raise psycopg.OperationalError
+
+    world.metrics = tmp_path
+    monkeypatch.setattr(world.live, "decide", broken)
+    assert world.run(NOW + 2 * MINUTE_MS) == 0
+    assert not (tmp_path / "brain.prom").exists()
+
+
+def test_metric_that_cannot_be_written_does_not_stop_the_brain(
+    world: World, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    world.metrics = tmp_path / "nie-ma"
+    assert world.run(NOW + 2 * MINUTE_MS) == 2
+    assert "metryka niezapisana" in caplog.text

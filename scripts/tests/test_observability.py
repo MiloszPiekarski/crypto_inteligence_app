@@ -9,6 +9,8 @@ import json
 import re
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 MAIN = ROOT / "infra" / "terraform" / "observability" / "main.tf"
 
@@ -20,7 +22,7 @@ def rules() -> list[str]:
 
 def test_every_prometheus_query_is_instant() -> None:
     found = rules()
-    assert len(found) == 6
+    assert len(found) == 7
     for rule in found:
         query = rule.split('ref_id         = "C"')[0]
         assert "instant = true" in query, rule.splitlines()[1]
@@ -56,6 +58,50 @@ def test_retention_alert_matches_pgbackrest_config() -> None:
     assert 'no_data_state  = "Alerting"' in rule
     backup = (ROOT / "infra/compose/staging/backup.sh").read_text(encoding="utf-8")
     assert "goatcash_backup_oldest_timestamp_seconds {oldest}" in backup
+
+
+def test_brain_alert_watches_the_metric_the_brain_writes() -> None:
+    """Nazwa metryki, katalog i wolumen muszą się zgadzać w czterech miejscach, inaczej alarm
+    milczy albo wyje bez powodu."""
+    staging = ROOT / "infra/compose/staging"
+    rule = next(r for r in rules() if '"Mozg AI nie zapisuje decyzji > 20 min"' in r)
+    service = (ROOT / "services/platform/src/goatcash/brain/_impl/service.py").read_text("utf-8")
+    match = re.search(r'^METRIC = "([a-z_]+)"$', service, re.M)
+    assert match
+    assert f"(time() - max({match.group(1)})) / 60" in rule
+    assert 'no_data_state  = "Alerting"' in rule
+    # wstrzymana dokładnie tak długo, jak mózg czeka na zaliczony pomiar detektora
+    regime = (ROOT / "services/platform/src/goatcash/brain/_impl/regime.py").read_text("utf-8")
+    measured = re.search(r'^MEASURED = "(.*)"$', regime, re.M)
+    paused = re.search(r"^\s*is_paused\s*= (true|false)$", rule, re.M)
+    assert measured
+    assert paused
+    assert (paused.group(1) == "true") == (measured.group(1) == "")
+    # próg dłuższy niż najdłuższe sprawdzanie dziennika przy wdrożeniu
+    up = (staging / "brain-up.sh").read_text(encoding="utf-8")
+    longest = max(int(s) for s in re.findall(r'^\s*out="\$\(brain \S+ (\d+) replay', up, re.M))
+    threshold = re.search(r"params = \[(\d+)\]", rule)
+    assert threshold
+    assert int(threshold.group(1)) * 60 >= longest + 300
+    services = yaml.safe_load((staging / "compose.yaml").read_text("utf-8"))["services"]
+    command = services["brain"]["command"]
+    folder = command[command.index("--metrics-dir") + 1]
+    assert f"brainmetrics:{folder}" in services["brain"]["volumes"]
+    exporter = services["brain-exporter"]
+    assert exporter["volumes"] == ["brainmetrics:/textfile:ro"]
+    assert "--collector.textfile.directory=/textfile" in exporter["command"]
+    # mózg pisze plik sam, więc nie może podać cudzej metryki, np. udanej kopii (recenzja BA6)
+    assert not any("brainmetrics" in v for v in services["node-exporter"]["volumes"])
+    collector = yaml.safe_load((staging / "otel/collector.yaml").read_text("utf-8"))
+    jobs = {
+        j["job_name"]: j for j in collector["receivers"]["prometheus"]["config"]["scrape_configs"]
+    }
+    assert jobs["brain"]["static_configs"] == [{"targets": ["brain-exporter:9100"]}]
+    (only,) = jobs["brain"]["metric_relabel_configs"]
+    assert (only["regex"], only["action"]) == (match.group(1), "keep")
+    assert not re.fullmatch(jobs["node"]["metric_relabel_configs"][0]["regex"], match.group(1))
+    docker = (ROOT / "services/platform/Dockerfile").read_text(encoding="utf-8")
+    assert re.search(rf"chown goatcash:goatcash .*{folder}\b", docker)
 
 
 def _queries() -> list[str]:

@@ -18,6 +18,7 @@
 #   4. podnosi całość i czeka na healthchecki;
 #   5. test dymny: /v1/health i strona główna panelu (E12b) przez Caddy (TLS, nagłówek Host
 #      jak z Cloudflare);
+#      Mózg AI startuje osobno (brain-up.sh, krok deploy-staging.yml; ADR-0014 BA-17);
 #   6. przy błędzie w krokach 4-5: powrót do poprzedniego tagu i kod błędu 1.
 # Migracje muszą być wstecznie zgodne (expand/contract): rollback cofa obraz, nie schemat.
 # Wyjątek jawny (E12b, recenzja wdrożenia web): wdrożenie, które wprowadza usługę web, nie ma
@@ -72,6 +73,8 @@ db_secret env/panel-db.env panel
 # E11a (rozmowa 06): proces uczenia (usługa learning), rola goatcash_learning z migracji 0030
 # z logowaniem; konto powstaje przy każdym wdrożeniu, jak users i panel.
 db_secret env/learning-db.env learning
+# Mózg AI (ADR-0014 BA-17): konto zakłada brain-up.sh, plik musi istnieć dla każdego `compose`.
+db_secret env/brain-db.env brain
 
 # Pliki pochodne (tryb 600, zapis atomowy): API czyta hasło goatcash_users ze zmiennej
 # GOATCASH_USERS_DATABASE_PASSWORD (PGPASSWORD w kontenerze api jest hasłem goatcash_api).
@@ -256,6 +259,9 @@ restore_if_empty() {
   info="$("${pg[@]}" pgbackrest postgres --stanza=goatcash --output=json info 2>/dev/null || true)"
   if grep -q '"backup":\[{' <<<"$info"; then
     echo "== pusty wolumen bazy, kopia w repozytorium: odtwarzam z kopii"
+    # Cofnięty dziennik mózgu trzeba sprawdzić, zanim ktoś do niego dopisze (ADR-0014 BA-17).
+    : > .brain-blocked
+    compose "$1" --profile brain stop brain
     "${pg[@]}" pgbackrest postgres --stanza=goatcash restore
     echo "odtworzenie z kopii: OK"
   else

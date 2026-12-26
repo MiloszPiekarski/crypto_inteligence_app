@@ -7,7 +7,7 @@ import json
 import random
 import re
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import fields, replace
 from decimal import ROUND_UP, Decimal, localcontext
 from pathlib import Path
 from typing import Any
@@ -16,16 +16,20 @@ import numpy as np
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from jsonschema import Draft202012Validator
 
 from goatcash.bot_core.api import (
+    Approval,
     CoinQuality,
     GuardState,
     LimitBook,
     MarketState,
     OpenPosition,
+    OrderCard,
+    Reason,
     halt,
 )
-from goatcash.brain._impl import journal, proven
+from goatcash.brain._impl import decision, journal, proven
 from goatcash.brain._impl.decision import SURE_REGIME
 from goatcash.brain.api import (
     ALLOWED_REGIMES,
@@ -84,7 +88,9 @@ CODES = {
     "size",
 }
 NOW = 20_000 * 86_400_000 + 3_600_000
+CONTRACT = Path(__file__).parents[4] / "packages/contracts/decision/decision-card.v1.schema.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "decision-golden.json"
+CARD_SCHEMA = Draft202012Validator(json.loads(CONTRACT.read_text(encoding="utf-8")))
 CALM = MarketState(1_000, D("0.001"), D("1.0002"), exchange_ok=True)
 GOOD = CoinQuality(True, D(500_000_000), 3000, volume_credible=True)
 BEST = Assessment(lower_r=0.5, agree=20, known=True, similar=5000, healthy=True)
@@ -136,6 +142,18 @@ def rejected(card: DecisionCard) -> set[str]:
 
 
 # --- plan i wielkość ----------------------------------------------------------------------
+
+
+def test_scaled_family_gets_the_first_target_half_way(monkeypatch: pytest.MonkeyPatch) -> None:
+    """BA-18; dziś żadna rodzina nie ma takiego planu."""
+    assert frozenset() == decision.SCALED_FAMILIES
+    monkeypatch.setattr(decision, "SCALED_FAMILIES", frozenset({OPP.family}))
+    card = one()
+    assert card.accepted
+    assert card.order.targets == (105, 110)
+    assert "zamyka się połowa" in describe(card)
+    short = one(replace(OPP, direction="short", stop=D(105)))
+    assert short.order.targets == (95, 90)
 
 
 def test_plan_and_size_by_hand() -> None:
@@ -615,7 +633,7 @@ def cycles(draw: st.DrawFn) -> CycleInput:
     sure = st.decimals(D(0), D(1), places=3)
     return CycleInput(
         now_ms=NOW,
-        regime=draw(st.none() | st.builds(Regime, names, sure, st.just(NOW))),
+        regime=draw(st.none() | st.builds(Regime, names, sure, st.just(NOW), st.just("rg"))),
         market=replace(
             CALM,
             btc_move_15m=draw(st.sampled_from([D(0), D("0.05"), D("-0.051"), None])),
@@ -642,6 +660,7 @@ def test_random_cycles(cycle: CycleInput, rng: Any) -> None:
     rng.shuffle(shuffled)
     with localcontext(prec=9, rounding=ROUND_UP):
         assert decide_cycle(replace(cycle, opportunities=tuple(shuffled))) == out
+    assert [e for c in out.cards for e in contract_errors(journal.encode(c))] == []
     # każda okazja ma kartę, a każda karta zgodę albo powód
     assert len(out.cards) == len(cycle.opportunities)
     for card in out.cards:
@@ -988,3 +1007,108 @@ def test_golden_decisions_need_a_new_engine_version(monkeypatch: pytest.MonkeyPa
         "virtual": [d for d, _ in virtual],
         "paper": [d for d, _ in paper],
     }
+
+
+# --- kontrakt karty (JSON dla bota) ---------------------------------------------------------
+
+
+def contract_errors(card: dict[str, Any]) -> list[str]:
+    found: Any = CARD_SCHEMA.iter_errors(card)  # pyright: ignore[reportUnknownMemberType]
+    return [f"{e.json_path}: {e.message}" for e in found]
+
+
+def _stored(cards: Any) -> list[dict[str, Any]]:
+    """Karty tak, jak czyta je bot: z tekstu dziennika."""
+    return json.loads(journal.canonical([journal.encode(c) for c in cards]))
+
+
+def test_every_golden_card_fits_the_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    cards = [c for seed in range(200) for c in _digest(seed)[1].cards]
+    every = frozenset(proven.setup_key(f, h) for f in FAMILIES for h in proven.HORIZONS)
+    monkeypatch.setattr(proven, "PROVEN_FAMILIES", every)
+    cards += [c for seed in range(200) for c in _digest(seed)[1].cards]
+    seen = {(c.klass, c.accepted, c.approval is None) for c in cards}
+    assert {("A", True, False), ("B", True, False), ("Obserwacja", True, False)} <= seen
+    assert {("Obserwacja", False, False), ("Obserwacja", False, True)} <= seen
+    assert [e for card in _stored(cards) for e in contract_errors(card)] == []
+
+
+def test_contract_has_exactly_the_fields_of_the_card() -> None:
+    """Nowe pole w kodzie bez nowej wersji kontraktu pada tutaj."""
+    doc = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    parts: dict[str, Any] = {"karta": doc, **doc["$defs"]}
+    parts["quality"] = parts["order"]["properties"]["quality"]
+    kinds: dict[str, Any] = {
+        "karta": DecisionCard,
+        "order": OrderCard,
+        "quality": CoinQuality,
+        "regime": Regime,
+        "assessment": Assessment,
+        "approval": Approval,
+        "reason": Reason,
+    }
+    for name, kind in kinds.items():
+        names = {f.name for f in fields(kind)}
+        assert set(parts[name]["properties"]) == names, name
+        assert set(parts[name]["required"]) == names, name
+        assert parts[name]["additionalProperties"] is False, name
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        ("klass", "A"),
+        ("klass", "C"),
+        ("order.klass", "B"),
+        ("order.mode", "paper"),
+        ("order.mode", "live"),
+        ("order.stop", 95.0),
+        ("order.stop", "NaN"),
+        ("order.stop", "0"),
+        ("order.stop", "-95"),
+        ("order.entry_high", "0.00"),
+        ("order.targets", []),
+        ("order.targets", ["101", "102", "103"]),
+        ("order.targets", ["0"]),
+        ("order.exchange_stop", False),
+        ("order.leverage", "3"),
+        ("order_type", "market"),
+        ("regime", None),
+        ("approval", None),
+        ("approval.qty", "0"),
+        ("approval.planned_risk", "-1"),
+        ("approval.vetoes", [{"code": "halt", "text": "stop"}]),
+        ("approval.approved", False),
+        ("rejections", [{"code": "stale", "text": "stare"}]),
+        ("max_minutes", 0),
+    ],
+)
+def test_contract_refuses_a_broken_card(path: str, value: Any) -> None:
+    card = _stored([one()])[0]
+    assert contract_errors(card) == []
+    assert card["approval"]["approved"] is True
+    *parents, last = path.split(".")
+    target = card
+    for name in parents:
+        target = target[name]
+    target[last] = value
+    assert contract_errors(card)
+
+
+def test_contract_refuses_a_short_on_spot() -> None:
+    card = _stored([one()])[0]
+    card["market"] = "spot"
+    assert contract_errors(card) == []
+    card["order"]["direction"] = "short"
+    assert contract_errors(card)
+
+
+def test_contract_needs_a_reason_and_an_assessment() -> None:
+    refused = _stored([one(regime=None)])[0]
+    assert contract_errors(refused) == []
+    assert contract_errors(refused | {"rejections": []})
+    card = _stored([one()])[0]
+    card["klass"] = card["order"]["klass"] = "A"
+    card["order"]["mode"] = "paper"
+    assert card["assessment"] is None
+    assert contract_errors(card)

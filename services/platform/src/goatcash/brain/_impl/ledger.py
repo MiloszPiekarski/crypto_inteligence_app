@@ -321,12 +321,16 @@ def verify(
     state: State | None = None
     replayed = old = 0
     waiting = checked_to is not None
+    before: Row | None = None
     for row in rows:
         try:
             if waiting:
-                state = _linked(state, row)
-                waiting = row.digest != checked_to
+                _linked(before, row)
+                before = row
                 old += 1
+                waiting = row.digest != checked_to
+                if not waiting:
+                    state = restore(row)
                 continue
             again, state = _redo(state, row)
         except JournalError:
@@ -343,12 +347,16 @@ def verify(
     return Verified(state, replayed, old)
 
 
-def _linked(state: State | None, row: Row) -> State:
-    """Stan z wpisu, który tylko łączy się z poprzednim."""
-    seq, prev = (0, GENESIS) if state is None else (state.seq, state.digest)
+def _linked(before: Row | None, row: Row) -> None:
+    """Czy wpis sprawdzony już wcześniej nadal łączy się z poprzednim i ma swoją sumę."""
+    seq, prev = (0, GENESIS) if before is None else (before.seq, before.digest)
     if (row.seq, row.prev_digest) != (seq + 1, prev):
         raise JournalError(f"wpis {row.seq}: nie wynika z poprzedniego")
-    return restore(row)
+    if before is not None and row.portfolio != before.portfolio:
+        raise JournalError(f"wpis {row.seq}: inny portfel")
+    if chain_digest(row.prev_digest, row.body) != row.digest:
+        raise JournalError(f"wpis {row.seq}: zła suma")
+    read_body(row)
 
 
 def restore(row: Row) -> State:

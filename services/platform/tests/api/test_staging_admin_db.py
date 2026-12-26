@@ -29,6 +29,7 @@ import pytest
 import yaml
 from alembic import command
 from alembic.config import Config
+from psycopg import sql as sql_text
 from testcontainers.community.postgres import PostgresContainer
 
 pytestmark = pytest.mark.db
@@ -187,3 +188,168 @@ def test_admin_only_with_strong_login_revoke_always(konta: Db) -> None:
         "zatwierdzone",
     ]
     assert len(audit(konta)) == before + 2
+
+
+# --- statystyki zapytań (akcje `top-zapytan` i `reset-statystyk-zapytan`, E15, 25.12.2026) ---
+
+
+def stats_sql() -> str:
+    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    steps = wf["jobs"]["staging-admin"]["steps"]
+    run = next(
+        str(s["run"]) for s in steps if s.get("name") == "statystyki zapytań (pg_stat_statements)"
+    )
+    found = re.search(r"cat <<'SQL'\n(.*?)\nSQL\n", run, re.S)
+    assert found, "brak skryptu SQL w kroku statystyk"
+    return found.group(1) + "\n"
+
+
+def stats(db: Db, tryb: str, *, check: bool = True) -> str:
+    """Jak polecenie zdalne workflow: psql -X -q -v tryb -f - (superużytkownik, jak postgres)."""
+    args = ["-X", "-q", "-v", f"tryb={tryb}", "-f", "-"]
+    if db.container:
+        cmd = ["docker", "exec", "-i", db.container, "psql", "-U", "test", "-d", "test"]
+    else:
+        psql = shutil.which("psql")
+        assert psql, "bez Dockera test wymaga psql w PATH"
+        cmd = [psql, "-d", db.url]
+    out = subprocess.run(  # noqa: S603 (stała lista argumentów, bez powłoki)
+        [*cmd, *args], input=stats_sql(), capture_output=True, text=True, check=check
+    )
+    return out.stdout + out.stderr
+
+
+def compose_stats_args() -> list[str]:
+    """Argumenty `-c` usługi postgres z compose staging dotyczące pg_stat_statements."""
+    compose = yaml.safe_load(
+        (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
+    )
+    command = [str(c) for c in compose["services"]["postgres"]["command"]]
+    pairs = [command[i + 1] for i, c in enumerate(command) if c == "-c"]
+    found = [p for p in pairs if "pg_stat_statements" in p]
+    assert any(p.startswith("shared_preload_libraries=") for p in found), found
+    return found
+
+
+@pytest.fixture(scope="module")
+def stats_db() -> Iterator[Db]:
+    """Baza z modułem załadowanym tak jak na stagingu (argumenty z compose)."""
+    if url := os.environ.get("GOATCASH_TEST_STATS_DB_URL"):
+        yield Db(url, None)
+        return
+    flags = " ".join(f"-c {a}" for a in compose_stats_args())
+    with PostgresContainer(PG_IMAGE, driver=None).with_command(f"postgres {flags}") as pg:
+        yield Db(pg.get_connection_url(), pg.get_wrapped_container().id)
+
+
+def test_query_stats_without_module_fails_loudly(db: Db) -> None:
+    """Obraz bez pg_stat_statements w shared_preload_libraries (stan sprzed tej zmiany):
+    jawny błąd, nie pusty wynik."""
+    if "pg_stat_statements" in str(db.sql("SHOW shared_preload_libraries")[0][0]):
+        pytest.skip("baza testowa ma moduł załadowany")
+    out = stats(db, "top", check=False)
+    assert "pg_stat_statements nie jest w shared_preload_libraries" in out
+
+
+def test_query_stats_top_and_reset_with_least_privilege(stats_db: Db) -> None:
+    """Obraz bazy staging ładuje pg_stat_statements; rozszerzenie w schemacie `goatcash_stats`
+    bez praw PUBLIC (recenzja K1); odczyt pokazuje okno i tylko DML bez literałów i komentarzy;
+    reset czyści statystyki; rola `goatcash_stats` bez logowania, bez zapisu, nikomu nienadana."""
+    assert "pg_stat_statements" in str(stats_db.sql("SHOW shared_preload_libraries")[0][0])
+    stats_db.sql("CREATE TABLE IF NOT EXISTS dane_probne (x text)")
+    stats_db.sql("DROP ROLE IF EXISTS stats_probe")
+    stats_db.sql("CREATE ROLE stats_probe NOLOGIN")  # jak konto procesu: tylko prawa PUBLIC
+    reset = stats(stats_db, "reset")
+    assert re.search(r"reset 20\d\d-\d\d-\d\dT", reset), reset
+    # zapytanie z literałem, komentarz z adresem i polecenie z hasłem: nie mogą trafić do wyniku
+    stats_db.sql("SELECT count(*) FROM pg_class WHERE relname = 'tajny@example.test'")
+    stats_db.sql("SELECT 1 /* email: komentarz@example.test */ AS a")
+    stats_db.sql("CREATE ROLE stats_probe_role LOGIN PASSWORD 'sekret-testowy-123'")
+    stats_db.sql("DROP ROLE stats_probe_role")
+    top = stats(stats_db, "top")
+    assert re.search(r"od resetu 20\d\d-\d\d-\d\dT", top), top
+    assert "pg_class" in top  # zapytanie widać (znormalizowane)
+    for leak in ("tajny@example.test", "komentarz@example.test", "sekret-testowy-123"):
+        assert leak not in top
+    assert "CREATE ROLE stats_probe_role" not in top  # polecenia nie-DML pominięte
+    # reset czyści: po nim zapytania z pg_class już nie ma
+    assert re.search(r"reset 20", stats(stats_db, "reset"))
+    assert "relname" not in stats(stats_db, "top")
+    # rozszerzenie poza `public`, a jego obiekty niedostępne dla PUBLIC (konto procesu)
+    ((schema,),) = stats_db.sql(
+        "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace "
+        "WHERE e.extname = 'pg_stat_statements'"
+    )
+    assert schema == "goatcash_stats"
+    leaks = stats_db.sql(
+        "SELECT c.oid::regclass::text FROM pg_class c JOIN pg_depend d ON d.objid = c.oid "
+        "JOIN pg_extension e ON e.oid = d.refobjid WHERE e.extname = 'pg_stat_statements' "
+        "AND has_any_column_privilege('stats_probe', c.oid, 'SELECT') "
+        "UNION ALL SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_depend d "
+        "ON d.objid = p.oid JOIN pg_extension e ON e.oid = d.refobjid "
+        "WHERE e.extname = 'pg_stat_statements' "
+        "AND has_function_privilege('stats_probe', p.oid, 'EXECUTE')"
+    )
+    assert leaks == []
+    ((usage,),) = stats_db.sql(
+        "SELECT has_schema_privilege('stats_probe', 'goatcash_stats', 'USAGE')"
+    )
+    assert usage is False
+    # najmniejsze uprawnienia i członkostwa w obie strony (recenzja D3)
+    ((login, superuser, createrole),) = stats_db.sql(
+        "SELECT rolcanlogin, rolsuper, rolcreaterole FROM pg_roles WHERE rolname = 'goatcash_stats'"
+    )
+    assert (login, superuser, createrole) == (False, False, False)
+    ((members,),) = stats_db.sql(
+        "SELECT array_agg(b.rolname ORDER BY b.rolname) FROM pg_auth_members m "
+        "JOIN pg_roles b ON b.oid = m.roleid JOIN pg_roles u ON u.oid = m.member "
+        "WHERE u.rolname = 'goatcash_stats'"
+    )
+    assert members == ["pg_read_all_stats"]
+    stats_db.sql("GRANT goatcash_stats TO stats_probe")  # przypadkowe nadanie kontu procesu
+    stats(stats_db, "top")
+    ((granted,),) = stats_db.sql(
+        "SELECT count(*) FROM pg_auth_members m JOIN pg_roles b ON b.oid = m.roleid "
+        "WHERE b.rolname = 'goatcash_stats'"
+    )
+    assert granted == 0  # akcja odbiera rolę statystyk każdemu
+    ((can_write,),) = stats_db.sql(
+        "SELECT has_table_privilege('goatcash_stats', 'dane_probne', 'INSERT,UPDATE,DELETE,SELECT')"
+    )
+    assert can_write is False
+    stats_db.sql("DROP ROLE stats_probe")
+
+
+def test_query_stats_masking_on_unnormalized_text(db: Db) -> None:
+    """Wyrażenia maskujące z workflow na tekście nieznormalizowanym (wpis wyparty z
+    pg_stat_statements; recenzja D1, D2, N1): komentarze, '…' (także z \\ na końcu), E'…'
+    z ucieczkami, $$…$$ i $tag$…$tag$ nie zostawiają sekretów."""
+    sql = stats_sql()
+    start = sql.index("left(regexp_replace(")
+    expr = sql[start : sql.index(" AS zapytanie", start)].replace("s.query", "q")
+    samples = [
+        "SELECT 'C:\\' , 'sekret1' FROM t",
+        "SELECT E'a\\'b sekret2', 'it''s sekret3' FROM t",
+        "SELECT $$sekret4$$, $tag$sekret5$tag$ FROM t -- sekret6@example.test",
+        "SELECT 1 /* sekret7@example.test */ AS a",
+    ]
+    with psycopg.connect(db.url, autocommit=True) as conn:
+        conn.execute("SET search_path = pg_catalog")
+        for sample in samples:
+            query = sql_text.SQL(f"SELECT {expr} FROM (SELECT %s::text AS q) v")  # pyright: ignore[reportArgumentType]  # noqa: S608
+            row = conn.execute(query, (sample,)).fetchone()
+            assert row is not None
+            assert "sekret" not in str(row[0]), (sample, row[0])
+
+
+def test_compose_preload_is_image_default_plus_stats(db: Db) -> None:
+    """Warunek rozmowy 01 (25.12.2026): compose ładuje dokładnie biblioteki domyślne obrazu
+    (timescaledb, pg_textsearch) i pg_stat_statements; polecenia narzędziowe nie są śledzone."""
+    args = compose_stats_args()
+    if os.environ.get("GOATCASH_TEST_DB_URL"):
+        default = "timescaledb,pg_textsearch"  # baza spoza obrazu staging: wartość z CI 25.12
+    else:
+        default = str(db.sql("SHOW shared_preload_libraries")[0][0])
+        assert default == "timescaledb,pg_textsearch"
+    assert f"shared_preload_libraries={default},pg_stat_statements" in args
+    assert "pg_stat_statements.track_utility=off" in args
