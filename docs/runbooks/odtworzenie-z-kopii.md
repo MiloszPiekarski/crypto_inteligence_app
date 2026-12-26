@@ -26,12 +26,13 @@ Tailscale, albo przez konsolę szeregową OCI):
 
    ```bash
    cd /srv/goatcash/compose && export GOATCASH_IMAGE_TAG="$(cat .image-tag)"
-   docker compose down
+   docker compose --profile brain down
    docker volume rm goatcash_pgdata
    ```
 2. Wdróż ponownie bieżący obraz: GitHub → Actions → ostatni zielony **deploy-staging** →
    Re-run all jobs. W logu: `odtworzenie z kopii: OK`, potem `test dymny: OK`.
-3. Sprawdź: `restore-test` (punkt A) i pulpit Postgres w Grafanie.
+3. Sprawdź: `restore-test` (punkt A) i pulpit Postgres w Grafanie. Gdy krok „Mózg AI” ma
+   ostrzeżenie: [mozg-ai-staging.md](mozg-ai-staging.md), „Po odtworzeniu z kopii”.
 
 ## C. Odtworzenie do punktu w czasie (PITR)
 
@@ -39,6 +40,7 @@ Gdy trzeba wrócić przed błędną zmianę (np. `2026-12-01 10:15:00+00`):
 
 ```bash
 cd /srv/goatcash/compose && export GOATCASH_IMAGE_TAG="$(cat .image-tag)"
+docker compose --profile brain stop brain && touch .brain-blocked
 docker compose stop api postgres
 docker compose run --rm --no-deps -T --entrypoint pgbackrest postgres \
   --stanza=goatcash --delta restore --type=time --target="2026-12-01 10:15:00+00" \
@@ -49,6 +51,9 @@ docker compose up -d --wait
 Po PITR baza zaczyna nową oś czasu (timeline); pgBackRest archiwizuje ją dalej. Zrób od razu
 pełną kopię: GitHub → Actions → **backup-now** → Run workflow (bez Tailscale na komputerze)
 albo na serwerze `sudo systemctl start goatcash-backup@full.service`.
+
+Mózg AI ruszy dopiero po sprawdzeniu cofniętego dziennika:
+[mozg-ai-staging.md](mozg-ai-staging.md), „Po odtworzeniu z kopii”.
 
 ## D. Kopia na żądanie
 

@@ -15,6 +15,9 @@ z limitem, M61), bo inaczej wyniku na żywo nie dałoby się porównać z badani
   Stawka, którą giełda podała później, liczy się po tej samej cenie, a gdy transakcja już się
   skończyła, wchodzi jako korekta (`Late`) przez 12 h.
 
+Karta z dwoma celami to wyjście na raty (BA-18, `label_r(exits="scaled")`): przy pierwszym celu
+zamyka się `scale_qty`, a stop reszty idzie od następnej minuty 1 R za zamknięciem minuty.
+
 Ponad etykietę (strażnik, nie rodzina):
 - zatrzymanie kasuje czekające zlecenia, także w minucie, w której przyszło, a zatrzymanie
   z zamknięciem zamyka też pozycje po otwarciu następnej minuty. Rozkaz zostaje w transakcji,
@@ -29,7 +32,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from typing import Literal
 
 from goatcash.bot_core.api import GuardState, OpenPosition, tighten_stops
@@ -42,7 +45,7 @@ LOST_MS = 24 * HOUR_MS  # tyle bez świec i transakcja jest uznana za zgubioną
 OWED_MS = 12 * HOUR_MS  # tak długo po rozliczeniu czekamy na jego stawkę
 KEEP_FREE_MS = 60 * MINUTE_MS  # dłużej niż najstarsza okazja, jaką przyjmie silnik
 # Odcisk wyników wzorca (test liczy go od nowa); wchodzi do wersji silnika w dzienniku.
-DESK_RULES = "9d3a918406bb"
+DESK_RULES = "cfece5588d5c"
 ZERO = Decimal(0)
 _COSTS = Costs()  # te same stawki co w badaniach
 MAKER = Decimal(repr(_COSTS.maker))
@@ -84,10 +87,11 @@ class Rate:
 
 @dataclass(frozen=True, slots=True)
 class Hour:
-    """Cena otwarcia pełnej godziny, w której mogło być rozliczenie o nieznanej jeszcze stawce."""
+    """Pełna godzina, w której mogło być rozliczenie o nieznanej jeszcze stawce."""
 
     ts_ms: int
     open: Decimal
+    signed_qty: Decimal  # pozycja w tej chwili; ujemna dla shorta
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,11 +105,14 @@ class Trade:
     family: str
     horizon: Literal["1m", "1h"]
     direction: Literal["long", "short"]
-    qty: Decimal
+    qty: Decimal  # tyle jeszcze jest
+    first_qty: Decimal  # z karty: od niej liczy się R
     entry: Decimal
-    stop: Decimal  # bieżący; po anomalii bliżej ceny
+    stop: Decimal  # bieżący; po anomalii i po pierwszym celu bliżej ceny
     first_stop: Decimal  # z karty: od niego liczy się R
     target: Decimal
+    scale_at: Decimal | None  # pierwszy cel; puste = jeden cel
+    scale_qty: Decimal  # tyle zamyka się przy pierwszym celu
     planned_risk: Decimal
     beta_btc: Decimal
     group: str | None
@@ -120,6 +127,10 @@ class Trade:
     hours: tuple[Hour, ...] = ()  # rozliczenia, na których stawkę czekamy
     cancel_ms: int | None = None  # rozkaz skasowania zlecenia od tej chwili
     flatten_ms: int | None = None  # rozkaz zamknięcia pozycji od tej chwili
+    scaled: bool = False  # pierwszy cel osiągnięty, stop idzie za ceną
+    tightened: bool = False  # stop przesunął strażnik po anomalii
+    banked: Decimal = ZERO  # wynik zamkniętej części po kosztach, bez fundingu
+    banked_costs: Decimal = ZERO
 
     @property
     def sign(self) -> int:
@@ -132,7 +143,7 @@ class Trade:
             symbol=self.symbol,
             direction=self.direction,
             notional=self.qty * price,
-            planned_risk=self.planned_risk,
+            planned_risk=self.planned_risk * self.qty / self.first_qty,
             beta_btc=self.beta_btc,
             group=self.group,
         )
@@ -144,9 +155,25 @@ class Trade:
         return self.result(self.mark, self.taker)[0]
 
     def result(self, price: Decimal, exit_rate: Decimal) -> tuple[Decimal, Decimal]:
-        """Wynik netto i koszty przy wyjściu po `price`."""
-        costs = self.qty * (self.entry * self.maker + price * exit_rate)
-        return self.sign * self.qty * (price - self.entry) - costs + self.funding, costs
+        """Wynik netto i koszty całej transakcji, gdy reszta wychodzi po `price`."""
+        net, costs = self._leg(self.qty, price, exit_rate)
+        return net + self.banked + self.funding, costs + self.banked_costs
+
+    def one_r(self) -> Decimal:
+        return self.first_qty * abs(self.entry - self.first_stop)
+
+    def scale_out(self) -> Trade:
+        """Pierwszy cel osiągnięty: część zamknięta z limitem po jego cenie."""
+        if self.scale_at is None or self.scaled:
+            raise ValueError("ta transakcja nie ma już pierwszego celu")
+        net, costs = self._leg(self.scale_qty, self.scale_at, self.maker)
+        return replace(
+            self, qty=self.qty - self.scale_qty, scaled=True, banked=net, banked_costs=costs
+        )
+
+    def _leg(self, qty: Decimal, price: Decimal, exit_rate: Decimal) -> tuple[Decimal, Decimal]:
+        costs = qty * (self.entry * self.maker + price * exit_rate)
+        return self.sign * qty * (price - self.entry) - costs, costs
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +186,7 @@ class Closed:
     price: Decimal | None
     costs: Decimal
     net: Decimal
-    net_r: Decimal  # wynik w R: 1 R = |wejście − stop z karty| × ilość
+    net_r: Decimal  # wynik w R: 1 R = |wejście − stop z karty| × ilość z karty
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,7 +195,6 @@ class Owed:
 
     number: int
     symbol: str
-    signed_qty: Decimal  # ujemna dla shorta
     hours: tuple[Hour, ...]
 
 
@@ -242,10 +268,15 @@ def accept(desk: Desk, cards: Sequence[DecisionCard], slippage: Decimal = SLIPPA
                 horizon=card.horizon,
                 direction=order.direction,
                 qty=card.approval.qty,
+                first_qty=card.approval.qty,
                 entry=order.worst_entry,
                 stop=order.stop,
                 first_stop=order.stop,
                 target=order.targets[-1],
+                scale_at=order.targets[0] if len(order.targets) > 1 else None,
+                scale_qty=_half(card.approval.qty, order.lot_step)
+                if len(order.targets) > 1
+                else ZERO,
                 planned_risk=card.approval.planned_risk,
                 beta_btc=order.beta_btc,
                 group=order.group,
@@ -258,6 +289,11 @@ def accept(desk: Desk, cards: Sequence[DecisionCard], slippage: Decimal = SLIPPA
         )
         number += 1
     return replace(desk, trades=tuple(trades), next_number=number)
+
+
+def _half(qty: Decimal, lot_step: Decimal) -> Decimal:
+    """Połowa w dół do kroku ilości giełdy; przy najmniejszej pozycji zero."""
+    return (qty / 2 / lot_step).to_integral_value(rounding=ROUND_FLOOR) * lot_step
 
 
 def advance(  # noqa: PLR0913, PLR0917
@@ -317,7 +353,7 @@ def owed_after(done: Closed) -> list[Owed]:
     trade = done.trade
     if done.price is None or not trade.hours:
         return []
-    return [Owed(trade.number, trade.symbol, trade.sign * trade.qty, trade.hours)]
+    return [Owed(trade.number, trade.symbol, trade.hours)]
 
 
 def _settle_late(
@@ -330,7 +366,7 @@ def _settle_late(
         rates = paid.get(item.symbol, {})
         due = [h for h in item.hours if h.ts_ms in rates]
         late += [
-            Late(item.number, h.ts_ms, -item.signed_qty * rates[h.ts_ms].rate * h.open) for h in due
+            Late(item.number, h.ts_ms, -h.signed_qty * rates[h.ts_ms].rate * h.open) for h in due
         ]
         hours = tuple(h for h in item.hours if h not in due and h.ts_ms > now_ms - OWED_MS)
         if hours:
@@ -377,9 +413,25 @@ def _minute(  # noqa: PLR0911
         return _finish(trade, "stop", ts, bar.open, trade.taker)
     if bar.low <= trade.stop if long else bar.high >= trade.stop:
         return _finish(trade, "stop", ts, trade.stop, trade.taker)
-    if bar.high > trade.target if long else bar.low < trade.target:
+    best = bar.high if long else bar.low
+    if trade.scale_at is not None and not trade.scaled and _past(best, trade.scale_at, long):
+        trade = trade.scale_out()
+    if _past(best, trade.target, long):
         return _finish(trade, "target", ts, trade.target, trade.maker)
-    return _timed(trade, bar)
+    return _timed(_trailed(trade, bar.close), bar)
+
+
+def _past(price: Decimal, level: Decimal, long: bool) -> bool:
+    return price > level if long else price < level
+
+
+def _trailed(trade: Trade, close: Decimal) -> Trade:
+    """Po pierwszym celu: stop 1 R za zamknięciem minuty, od następnej minuty, tylko bliżej."""
+    if not trade.scaled:
+        return trade
+    behind = close - trade.sign * abs(trade.entry - trade.first_stop)
+    pick = max if trade.direction == "long" else min
+    return replace(trade, stop=pick(trade.stop, behind))
 
 
 def _funded(trade: Trade, bar: Minute, rates: dict[int, Rate]) -> Trade:
@@ -387,14 +439,16 @@ def _funded(trade: Trade, bar: Minute, rates: dict[int, Rate]) -> Trade:
         return trade
     ts, hours = bar.ts_ms, trade.hours
     if ts % HOUR_MS == 0 or ts in rates:
-        hours = (*hours, Hour(ts, bar.open))
+        hours = (*hours, Hour(ts, bar.open, trade.sign * trade.qty))
     if not hours:
         return trade
     # każda godzina jest rozliczana raz, w chwili, w której poznaliśmy jej stawkę
-    paid = sum((rates[h.ts_ms].rate * h.open for h in hours if h.ts_ms in rates), ZERO)
+    paid = sum(
+        (rates[h.ts_ms].rate * h.open * h.signed_qty for h in hours if h.ts_ms in rates), ZERO
+    )
     return replace(
         trade,
-        funding=trade.funding - trade.sign * paid * trade.qty,
+        funding=trade.funding - paid,
         hours=tuple(h for h in hours if h.ts_ms not in rates and h.ts_ms > ts - OWED_MS),
     )
 
@@ -412,14 +466,13 @@ def _finish(
     if trade.opened_ms is None or price is None:
         return Closed(trade, end, at_ms, None, ZERO, ZERO, ZERO)
     net, costs = trade.result(price, exit_rate)
-    one_r = trade.qty * abs(trade.entry - trade.first_stop)
-    return Closed(trade, end, at_ms, price, costs, net, net / one_r)
+    return Closed(trade, end, at_ms, price, costs, net, net / trade.one_r())
 
 
 def _tightened(trade: Trade) -> Trade:
-    """Raz: stop na połowę drogi między stopem z karty a bieżącą ceną, nigdy dalej."""
-    if trade.opened_ms is None or trade.mark is None or trade.stop != trade.first_stop:
+    """Raz: stop na połowę drogi między bieżącym stopem a ceną, nigdy dalej."""
+    if trade.opened_ms is None or trade.mark is None or trade.tightened:
         return trade
-    middle = (trade.first_stop + trade.mark) / 2
     pick = max if trade.direction == "long" else min
-    return replace(trade, stop=pick(trade.first_stop, middle))
+    stop = pick(trade.stop, (trade.stop + trade.mark) / 2)
+    return trade if stop == trade.stop else replace(trade, stop=stop, tightened=True)

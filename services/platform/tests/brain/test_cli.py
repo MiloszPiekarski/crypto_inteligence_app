@@ -110,6 +110,23 @@ def test_frozen_requires_walk_forward_and_is_single_trial(tmp_path: Path) -> Non
     assert rep["registry_head"] == reg.head()
 
 
+@pytest.mark.parametrize("pooled", [False, True])
+def test_other_exits_do_not_give_a_second_frozen_trial(tmp_path: Path, pooled: bool) -> None:
+    """BA-18: zamrożony okres użyty z jednym planem jest zamknięty także dla drugiego."""
+    write_history(tmp_path, "AAA-USDT", 120, 3)
+    reg = TrialRegistry(tmp_path / "r.jsonl")
+    name = "okx-perp-pooled" if pooled else "okx-perp-AAA-USDT"
+    for fam in ("m3-breakout", "m3-breakout-scaled"):
+        reg.record(Trial(fam, name, {}, (0, 1), "c", "d"), "ok", {"episodes": 300})
+    args = ("--frozen", "--families", "breakout", *(("--pooled",) if pooled else ()))
+    run(tmp_path, *args, "--exits", "scaled")
+    assert len(reg.family("m3-frozen-breakout-scaled")) == 1
+    _, rep = run(tmp_path, *args)
+    group = rep["pooled"] if pooled else rep["pairs"]["AAA-USDT"]
+    assert group["families"]["breakout"]["status"].startswith("odrzucone")
+    assert reg.family("m3-frozen-breakout") == []
+
+
 def _subsets(rep: dict[str, Any]) -> int:
     groups = [*rep["pairs"].values(), rep.get("pooled", {})]
     return sum(len(f.get("subsets", [])) for g in groups for f in g.get("families", {}).values())
@@ -284,6 +301,42 @@ def test_limit_entry_is_a_separate_trial_family_with_maker_cost_floor(tmp_path: 
     run(tmp_path, "--families", "breakout", "--pooled", "--entry", "limit", "--bar-minutes", "60")
     entries = TrialRegistry(tmp_path / "r.jsonl").entries()
     assert [e["family"] for e in entries] == ["m3-breakout-limit", "m3-breakout-1h-limit"]
+
+
+def test_scaled_exits_are_a_separate_trial_family_with_other_results(tmp_path: Path) -> None:
+    """BA-18: te same dane, osobna rodzina prób, inne etykiety i podpis w raporcie."""
+    write_history(tmp_path, "AAA-USDT", 120, 5)
+    write_history(tmp_path, "BBB-USDT", 120, 6)
+    common = ("--families", "breakout", "--pooled", "--entry", "limit")
+    _, single = run(tmp_path, *common)
+    code, scaled = run(tmp_path, *common, "--exits", "scaled")
+    assert code == 0
+    assert (single["exits"], scaled["exits"]) == ("single", "scaled")
+    assert "wyjście na raty" in cli.render(scaled)
+    assert "wyjście na raty" not in cli.render(single)
+    entries = TrialRegistry(tmp_path / "r.jsonl").entries()
+    assert [e["family"] for e in entries] == ["m3-breakout-limit", "m3-breakout-limit-scaled"]
+    assert entries[0]["metrics"] != entries[1]["metrics"]
+
+
+def test_double_cost_lines_mark_profit_that_disappears() -> None:
+    subsets = [{"stat": {"key": "bez ML", "mean": 0.05}}, {"stat": {"key": "z ML", "mean": 0.3}}]
+    good = {"subsets": subsets, "costs_x2": {"bez ML": -0.05, "z ML": 0.1}}
+    lost = {
+        "subsets": [{"stat": {"key": "bez ML", "mean": -0.1}}],
+        "costs_x2": {"bez ML": -0.2},
+    }
+    report = {
+        "pairs": {"okx BTC": {"families": {"breakout": good}}, "okx X": {"error": "brak świec"}},
+        "pooled": {"families": {"squeeze": lost, "carry": {"status": "brak epizodów"}}},
+    }
+    rows = [x for x in cli.double_cost_lines(report) if x.startswith(("| okx", "| wszystkie"))]
+    assert rows == [
+        "| okx BTC | breakout | bez ML | 0.0500 | -0.0500 | nie wytrzymuje kosztów ×2 |",
+        "| okx BTC | breakout | z ML | 0.3000 | 0.1000 |  |",
+        "| wszystkie | squeeze | bez ML | -0.1000 | -0.2000 |  |",
+    ]
+    assert cli.double_cost_lines({"pairs": {}}) == []
 
 
 def test_dependence_lines_render_pooled_families() -> None:
