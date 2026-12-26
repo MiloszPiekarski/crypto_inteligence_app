@@ -129,6 +129,17 @@ agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend
 
 .PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
 
+.PHONY: fusion-ablation-test fusion-golden-test fusion-g9-condition
+
+fusion-ablation-test: ## Fuzja: ablacje i udział Shapleya agentów (efektywność, wzór ręczny, sygnał vs szum) (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_ablation.py
+
+fusion-golden-test: ## Fuzja: 1000 ocen wzorcowych (golden files), zmiana = przepisanie z uzasadnieniem w PR (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_golden.py
+
+fusion-g9-condition: ## Fuzja: przypięte parametry mają metodę fusion (Brier fuzji ≤ najlepszy agent), warunek G9
+	GOATCASH_G9_CONDITION=1 uv run pytest --no-cov services/platform/tests/fusion/test_fusion_g9_condition.py
+
 .PHONY: ml-horizons-test ml-inference-test
 
 ml-horizons-test: ## ML: horyzonty 4 h i 7 d (etykiety, purging, artefakt, agenci) (G8)
