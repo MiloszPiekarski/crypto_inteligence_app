@@ -279,3 +279,12 @@ def test_packaged_schema_is_contract_copy() -> None:
     for path in sorted((EXAMPLES / "invalid").glob("*.json")):
         with pytest.raises(EvidenceContractError):
             validate_evidence(_load(path))
+
+
+def test_reader_horizons_match_contract_enum() -> None:
+    """`EvidenceReader.latest` pyta o każdy horyzont z listy (LATERAL, migracja 0032), więc lista
+    musi być dokładnie enumem `horizon` kontraktu Evidence v1: brak horyzontu = zgubiony dowód."""
+    from goatcash.agents._impl.evidence import EVIDENCE_HORIZONS  # noqa: PLC0415
+
+    schema = json.loads((CONTRACTS / "evidence" / "evidence.v1.schema.json").read_text("utf-8"))
+    assert list(EVIDENCE_HORIZONS) == schema["properties"]["horizon"]["enum"]
