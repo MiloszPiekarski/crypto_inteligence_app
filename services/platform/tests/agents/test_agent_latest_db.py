@@ -77,7 +77,8 @@ def loaded(db_url: str) -> str:
                     " as_of, data_cutoff, p_up, facts, invalidation, status, schema_version,"
                     " agent_version, model_version, content_hash)"
                     " SELECT gen_random_uuid(), a.agent_id, b.asset_id, q.asset_id, %(h)s,"
-                    " t, t, 0.5 + (g %% 7) / 100.0, '{}'::jsonb, 'x', 'active', 1, '1.0.0', 'm',"
+                    " t, t, 0.5 + (g %% 7) / 100.0, '{\"n\": 1}'::jsonb, 'x', 'active', 1,"
+                    " '1.0.0', 'm',"
                     " repeat('a', 64)"
                     " FROM agents a, assets b, assets q,"
                     " generate_series(0, %(n)s - 1) AS g,"
@@ -92,7 +93,8 @@ def loaded(db_url: str) -> str:
             " data_cutoff, p_up, facts, invalidation, status, schema_version, agent_version,"
             " model_version, content_hash)"
             " SELECT gen_random_uuid(), a.agent_id, b.asset_id, q.asset_id, '1d',"
-            " timestamptz '2026-12-31', timestamptz '2026-12-31', 0.42, '{}'::jsonb, 'x', 'active',"
+            " timestamptz '2026-12-31', timestamptz '2026-12-31', 0.42, '{\"n\": 1}'::jsonb,"
+            " 'x', 'active',"
             " 1, '1.0.0', 'm', repeat('b', 64) FROM agents a, assets b, assets q"
             " WHERE a.name = 'agent_00' AND b.symbol = 'ETH' AND q.symbol = 'USDC'"
         )
@@ -174,7 +176,12 @@ def test_plan_uses_index_without_scanning_history(loaded: str) -> None:
     assert on_evidence, plan
     assert all(n["Node Type"] in ("Index Scan", "Index Only Scan") for n in on_evidence), plan
     assert all(n.get("Index Name") == "evidence_latest" for n in on_evidence), plan
-    read = sum(n["Actual Rows"] * n["Actual Loops"] for n in on_evidence)
-    assert read == len(result) <= len(AGENTS) * 3, (read, len(result))
+    # `Actual Rows` to średnia na pętlę (w PG17 zaokrąglona), więc ograniczenie zamiast sumy:
+    # każde wejście w indeks oddaje najwyżej 1 wiersz (LIMIT 1), a wejść jest tyle, ile par
+    # (agent, horyzont): 11 agentów × 4 horyzonty kontraktu.
+    assert all(n["Actual Rows"] <= 1 for n in on_evidence), plan
+    loops = sum(n["Actual Loops"] for n in on_evidence)
+    assert loops <= (len(AGENTS) + 1) * 4, plan
     old_rows = len(AGENTS) * HOURS  # rząd wielkości historii aktywa, którą czytał DISTINCT ON
-    assert read * 100 < old_rows
+    assert loops * 50 < old_rows
+    assert 0 < len(result) <= loops
