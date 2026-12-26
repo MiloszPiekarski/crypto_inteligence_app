@@ -998,6 +998,8 @@ Decyzje asystenta (zgoda ogólna właściciela 16.12.2026; uzasadnienia w `docs/
 
 **Status:** ✅ zakres pracy (G8p zaliczona 02.12.2026, dowód `docs/gates/G8p.passed.json`: CI 47086157573 i `ml-report.yml` 47093743896 po audycie (wcześniej 46924572580 i 46952483165), raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`; PR #164, #171; niezależny audyt 03.12.2026 `docs/recenzje/E8-audyt.md` i poprawki w PR #174) · ⏸ reszta w produkcie (pełna bramka G8)
 
+**Ścieżka produktu (rozmowa 04, od 21.12.2026):** ⏳ pełne E8 w toku (`docs/produkt/stan/04.md`, bramka `gates/G8.yaml` w `gate-next`).
+
 Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie co tydzień, promowane wyłącznie przez bramkę champion/challenger, a każdy wynik da się odtworzyć z MLflow.
 
 | Pole       | Treść                                                                                                                                                                   |
@@ -1030,6 +1032,21 @@ Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie
 na R2, UI przez Tailscale); Optuna (100 prób); ~~SHAP w `facts`~~ (w ścieżce pracy od 07.12.2026, niżej); Anomaly Agent; tryb cienia
 14 dni i skrypt promocji; monitoring dryfu (PSI); cotygodniowy retrening; testy: promocja,
 dryf, wydajność inferencji. Pełna bramka G8.
+
+**Ścieżka produktu: pełne E8 (rozmowa 04), decyzje asystenta (zgoda ogólna właściciela
+16.12.2026; uzasadnienia w `docs/produkt/stan/04.md`):**
+
+1. **♻️ MLflow (E8-2):** zastąpiony rejestrem w bazie Mózgu AI (ADR-0012, decyzja M3); do kroku
+   M3 artefakt z SHA-256 manifestu przypięty w repo (`agents/config/<agent>.json`), jak w G8p.
+2. **Horyzonty 4 h i 7 d (E8-1):** osobni agenci `ml_forecaster_4h` i `ml_forecaster_7d` (ten
+   sam potok, etykieta = zwrot w horyzoncie, purging równy horyzontowi, własne przypięcie
+   artefaktu). Definicja etykiety 24 h bez zmian, więc artefakt 24 h pozostaje odtwarzalny.
+   Fuzja (E9) czyta tylko 24 h, więc ocena nie oczekuje agentów 4 h i 7 d. Trening na runnerach
+   GitHuba (`ml-horizons.yml`), nie na serwerze.
+3. **Optuna (E8-3) i Anomaly Agent (E8-5):** czekają na rejestr prób (M2) i detektor nowości (M3)
+   Mózgu AI, żeby nie budować drugiego rejestru ani drugiego detektora.
+4. **Tryb cienia, promocja, dryf, retrening (E8-6…E8-8):** mechanizm M6 (ADR-0012); G8 do G21c
+   uczciwie niezaliczona.
 
 **Decyzje właściciela 01.12.2026 (plan E8, zapis jawny; odstępstwa oznaczone):**
 

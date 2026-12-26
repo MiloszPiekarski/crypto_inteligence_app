@@ -408,6 +408,32 @@ def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> Non
         assert forbidden not in text
 
 
+def test_ml_horizons_is_manual_and_trains_off_server() -> None:
+    """Dowód G8 (E8-1): tylko ręcznie, sekrety tylko w jobie `dane` (eksport tylko do odczytu
+    w jednorazowym kontenerze), trening 4h i 7d na runnerze bez uprawnień i bez sekretów,
+    horyzont z macierzy przez zmienną środowiska (bez wstawiania wyrażeń w polecenie)."""
+    text = (WF / "ml-horizons.yml").read_text(encoding="utf-8")
+    wf = load_wf("ml-horizons.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    dane = job_by_name(wf, "dane")
+    assert dane["environment"] == "staging"
+    for horizon in ("4h", "7d"):
+        train = job_by_name(wf, f"ml-horizon-{horizon}")
+        assert train["permissions"] == {}
+        assert "environment" not in train
+        assert "secrets." not in str(train)
+        steps = cast(list[dict[str, object]], train["steps"])
+        step = next(s for s in steps if "goatcash.ml train" in str(s.get("run", "")))
+        run = str(step["run"])
+        assert '--horizon "$HORIZON"' in run
+        assert cast(dict[str, str], step["env"])["HORIZON"] == horizon
+        assert "${{" not in run
+        assert "set -o pipefail" in run
+    for forbidden in ("SOPS_AGE_KEY", "psql", "deploy.sh", "docker compose up", "restart"):
+        assert forbidden not in text
+
+
 def test_agents_continuity_is_manual_readonly_one_off() -> None:
     """Dowód G7 (14 dni bez luk): tylko ręcznie, bez wejść, środowisko staging, raport
     w jednorazowym kontenerze usługi worker (konto goatcash_worker, sesja tylko do odczytu),
@@ -1893,3 +1919,33 @@ def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
     assert "jq -e '(.paths | length) >= 20'" in text
     assert 'r"Total of (\\d+) URLs"' in text
     assert 'sys.exit(f"FAIL ZAP: {high} alertów wysokich")' in text
+
+
+def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
+    """Pomiar cyklu cech na A1 (E5): tylko ręcznie, bez wejść, środowisko staging, jednorazowy
+    kontener usługi worker (sesja tylko do odczytu w kodzie `bench`), kod przez pipefail, bez
+    zmian na serwerze."""
+    text = (WF / "features-bench.yml").read_text(encoding="utf-8")
+    wf = load_wf("features-bench.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "features-bench")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    bench = next(str(s["run"]) for s in steps if "goatcash.features bench" in str(s.get("run", "")))
+    assert "set -o pipefail" in bench
+    assert "docker compose run --rm --no-deps -T worker python -m goatcash.features bench" in bench
+    assert "${{" not in bench
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "restart",
+        "exec -T",
+        "recompute",
+        "readonly",
+    ):
+        assert forbidden not in text
