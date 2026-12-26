@@ -1838,3 +1838,33 @@ def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
     assert "jq -e '(.paths | length) >= 20'" in text
     assert 'r"Total of (\\d+) URLs"' in text
     assert 'sys.exit(f"FAIL ZAP: {high} alertów wysokich")' in text
+
+
+def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
+    """Pomiar cyklu cech na A1 (E5): tylko ręcznie, bez wejść, środowisko staging, jednorazowy
+    kontener usługi worker (sesja tylko do odczytu w kodzie `bench`), kod przez pipefail, bez
+    zmian na serwerze."""
+    text = (WF / "features-bench.yml").read_text(encoding="utf-8")
+    wf = load_wf("features-bench.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "features-bench")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    bench = next(str(s["run"]) for s in steps if "goatcash.features bench" in str(s.get("run", "")))
+    assert "set -o pipefail" in bench
+    assert "docker compose run --rm --no-deps -T worker python -m goatcash.features bench" in bench
+    assert "${{" not in bench
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "restart",
+        "exec -T",
+        "recompute",
+        "readonly",
+    ):
+        assert forbidden not in text
