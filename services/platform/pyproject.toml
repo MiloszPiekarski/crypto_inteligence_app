@@ -41,6 +41,9 @@ dependencies = [
     "pyyaml>=6.0.3,<6.0.4",
     # E4: klient Valkey (protokół Redis) do publikacji candle.closed (ADR-0003); wersja z 30.07.2026.
     "redis>=8.1.0,<8.2",
+    # E15 (beta10 rozmowy 09, 25.12.2026): parser odpowiedzi redis-py w C; redis-py używa go sam,
+    # gdy jest zainstalowany (cache odpowiedzi i limity API w pętli zdarzeń). Wersja z 15.10.2026.
+    "hiredis>=3.5.0,<3.6",
     # E7: agenci analityczni (roadmapa E7, ścieżka pracy). numpy jawnie (wcześniej tylko
     # pośrednio, wersja z 15.11.2026); scipy (optymalizacja wiarygodności GARCH, rozkłady;
     # wersja z 21.08.2026); scikit-learn (regresja logistyczna agenta Trend, w E8-E9 kalibracja
@@ -59,6 +62,9 @@ dependencies = [
     "sqlalchemy>=2.1.10",
     # E3: serwer HTTP procesu api (Compose staging, test dymny /v1/health); wersja z 14.09.2026.
     "uvicorn>=0.55.0,<0.56",
+    # E15 (beta10 rozmowy 09, 25.12.2026): parser HTTP uvicorn w C zamiast h11 (h11 22,8% CPU
+    # procesu api w profilu); uvicorn wybiera go sam (`--http auto`). Wersja z 09.10.2026.
+    "httptools>=0.9.0,<0.10",
     "websockets>=15,<17",
 ]
 
