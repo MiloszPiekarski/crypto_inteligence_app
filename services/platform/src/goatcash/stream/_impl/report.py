@@ -513,6 +513,10 @@ def build_report(  # noqa: PLR0913
         "host_cpu_p95": _percentile(values("host_cpu_pct"), 0.95),
         "host_cpu_busy_hours": busy_hours(scan.stats),
         "rss_max_mb": max(values("rss_mb"), default=None),
+        # zajętość pętli zdarzeń (minuty sprzed pomiaru, czyli bez klucza, są pomijane)
+        "loop_lag_p99_ms": _percentile(values("loop_lag_ms_max"), 0.99),
+        "loop_lag_max_ms": max(values("loop_lag_ms_max"), default=None),
+        "archive_flush_max_ms": max(values("archive_flush_ms_max"), default=None),
         # różne minuty, nie wiersze: dwa procesy naraz (nakładka przy wdrożeniu) nie zawyżą
         "stats_minutes": len({int(st.get("ts_ms", 0)) // MINUTE_MS for st in scan.stats}),
         "archive_dropped": {
@@ -733,6 +737,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"maks. {report['latency_minute_p99_max_ms']})",
         f"- CPU procesu p95: {report['process_cpu_p95']}% rdzenia, CPU serwera p95: "
         f"{report['host_cpu_p95']}%, RSS maks.: {report['rss_max_mb']} MB",
+        f"- spóźnienie taktu pętli zdarzeń p99 / maks. (minutowe maksima): "
+        f"{report.get('loop_lag_p99_ms')} / {report.get('loop_lag_max_ms')} ms, najdłuższy "
+        f"zapis archiwum: {report.get('archive_flush_max_ms')} ms",
         f"- godziny z CPU serwera ≥ 60% (minuty, maks.): {report.get('host_cpu_busy_hours')}",
         f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
