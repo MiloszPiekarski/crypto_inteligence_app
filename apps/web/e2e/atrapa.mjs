@@ -52,7 +52,13 @@ export const SCENARIUSZE = [
   // E18 (rozmowa 11): skaner Solana bez klucza RPC (503) i skan niepełny
   "skaner-brak-klucza",
   "skaner-niepelny",
+  // E21b (BA8): administrator, a mózg jeszcze nie zaczął pracy, przestał działać albo baza nie
+  // odpowiada (503)
+  "biurko-puste",
+  "biurko-nie-dziala",
+  "biurko-awaria",
 ];
+const ADMINISTRATOR = ["konto-admin", "biurko-puste", "biurko-nie-dziala", "biurko-awaria"];
 
 let scenariusz = "dane";
 // Atrapa poczty (rejestracja e-mailem, G6p2): panel z `GOATCASH_AUTH_TEST_MAIL` wysyła tu
@@ -698,7 +704,7 @@ function profil(sub) {
     ...plik("me"),
     id: publicznyId(sub),
     ...(profileKont.get(sub) ?? {}),
-    role: scenariusz === "konto-admin" ? "admin" : "user",
+    role: ADMINISTRATOR.includes(scenariusz) ? "admin" : "user",
     blocked: scenariusz === "konto-zablokowane",
   };
 }
@@ -816,11 +822,40 @@ function zmienKonto(sub, id, zmiana, akcja, szczegoly) {
   return { status: 200, cialo: kontaAdmina(sub).find((k) => k.id === id) };
 }
 
+/** Teksty stanów jak w `status_of` (brain/_impl/screen.py). */
+function biurko(dane) {
+  if (scenariusz === "biurko-puste")
+    return {
+      ...dane,
+      status: "empty",
+      text: "Mózg jeszcze nie zaczął pracy.",
+      last_cycle_ms: null,
+      money: null,
+      idle: [],
+      chances: [],
+      team: [],
+      limits: [],
+      requests: [],
+    };
+  if (scenariusz === "biurko-nie-dziala")
+    return {
+      ...dane,
+      status: "down",
+      text: "Mózg nie działa: od ponad 5 minut nie zapisał żadnej decyzji.",
+      last_cycle_ms: dane.now_ms - 3_600_000,
+      idle: [],
+    };
+  return dane;
+}
+
+/** oczekujące prośby do Mózgu AI per konto administratora */
+const prosby = new Map();
+
 function trasaAdmina(metoda, url, cialo, sub, amr) {
   const s = url.pathname;
   if (scenariusz === "konto-awaria") return LOGOWANIE_NIEDOSTEPNE;
   if (scenariusz === "konto-zablokowane") return ZABLOKOWANE;
-  if (scenariusz !== "konto-admin") return BEZ_ROLI;
+  if (!ADMINISTRATOR.includes(scenariusz)) return BEZ_ROLI;
   if (!SILNE_AMR.has(amr)) return SILNE_LOGOWANIE;
   const limit = limitStrony(url);
   if (s === "/v1/admin/users" && metoda === "GET") {
@@ -857,6 +892,31 @@ function trasaAdmina(metoda, url, cialo, sub, amr) {
       status: 200,
       cialo: { items, counts: { down: 1, stale: 1, degraded: 1, ok: 1 } },
     };
+  }
+  // Biurko Mózgu AI (E21b): prośba zostaje „czeka”, dopóki nie wykona jej mózg, jak w API
+  if (s === "/v1/admin/brain/desk" && metoda === "GET") {
+    if (scenariusz === "biurko-awaria")
+      return problem(503, "Ekran Mózgu AI jest chwilowo niedostępny.");
+    const dane = biurko(plik("brain-desk"));
+    return {
+      status: 200,
+      cialo: { ...dane, requests: [...(prosby.get(sub) ?? []), ...dane.requests].slice(0, 5) },
+    };
+  }
+  if (s === "/v1/admin/brain/requests" && metoda === "POST") {
+    if (!["stop", "stop_flatten", "reduce_risk"].includes(cialo?.kind))
+      return problem(
+        422,
+        "body.kind: dozwolone wartości: 'stop', 'stop_flatten' albo 'reduce_risk'",
+      );
+    const moje = prosby.get(sub) ?? [];
+    if (moje.some((p) => p.kind === cialo.kind))
+      return problem(409, "Taka prośba już czeka na wykonanie.");
+    prosby.set(sub, [
+      { kind: cialo.kind, at_ms: plik("brain-desk").now_ms, done_ms: null, outcome: null },
+      ...moje,
+    ]);
+    return { status: 202, cialo: { saved: true } };
   }
   if (s === "/v1/admin/audit" && metoda === "GET") {
     if (typeof limit === "string") return problem(422, limit);

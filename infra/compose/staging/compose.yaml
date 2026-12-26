@@ -527,18 +527,29 @@ services:
   brain:
     # Mózg AI, biurko papierowe (E21a, BA2; ADR-0014 BA-17): co minutę publiczne ceny z OKX,
     # decyzje i wpis w dzienniku `brain_ledger`. Portfel wirtualny: proces nie zna kluczy giełd
-    # i nie umie wysłać zlecenia. Konto bazy goatcash_brain widzi tylko dziennik. Profil `brain`:
+    # i nie umie wysłać zlecenia. Konto bazy goatcash_brain widzi tylko dziennik i głosy agentów. Profil `brain`:
     # główne `up` w deploy.sh go pomija, startuje go brain-up.sh po testach dymnych, więc awaria
     # mózgu nie cofa wdrożenia aplikacji.
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     profiles: [brain]
     restart: unless-stopped
-    command: ["python", "-m", "goatcash.brain", "live", "--metrics-dir", "/data/metrics"]
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.brain",
+        "live",
+        "--metrics-dir",
+        "/data/metrics",
+        "--stream-status-dir",
+        "/data/status",
+      ]
     env_file: [./env/brain-db.env]
     environment:
       GOATCASH_DATABASE_URL: postgresql://goatcash_brain@postgres:5432/postgres
     volumes:
       - brainmetrics:/data/metrics # chwila ostatniego cyklu dla brain-exportera
+      - streamstatus:/data/status:ro # ostatnia godzina minut dla agentów (BA6)
     networks: [backend, brain-egress]
     read_only: true
     tmpfs: ["/tmp:size=16m"]

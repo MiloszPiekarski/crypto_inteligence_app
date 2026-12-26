@@ -5,6 +5,7 @@ import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
 import { Porownanie } from "@/components/kino/Wskazniki";
+import { Biurko } from "@/components/mozg/Biurko";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzDaneMozgu } from "@/lib/api";
 import { cenaZLiczby, czas, liczba } from "@/lib/format";
@@ -221,6 +222,7 @@ export default async function MozgAI() {
       <>
         <div data-widok="mozg" className="kino-tresc">
           <Naglowek />
+          <Biurko strefa={strefa} />
           <div className="kino-panel" data-kino-panel>
             <StanBledu blad={wynik.blad} sekcja="Dane Mózgu AI" />
           </div>
@@ -262,6 +264,8 @@ export default async function MozgAI() {
             {dziala ? `; proces zbierania działa od ${dziala}` : ""}. {s.note}
           </p>
         </Naglowek>
+
+        <Biurko strefa={strefa} />
 
         {s.available ? (
           <>

@@ -297,6 +297,23 @@ def test_account_writes_are_limited(valkey: RateLimitStore) -> None:
     assert client.get("/v1/me/watchlist", headers=h).status_code == 200  # odczyt bez limitu
 
 
+def test_brain_requests_are_limited(valkey: RateLimitStore) -> None:
+    accounts = ad.store()
+    ad.make_admin(accounts)
+    desk = ad.FakeDesk()
+    app = ad.app(ad.JwksSource([KEYS]), accounts=accounts, ratelimit=valkey, desk=desk)
+    app.state.clock = clock
+    client = ad.Api(app)
+    rule = next(r for r in auth.LIMITS["account"] if r.scope == "user")
+    h = ad.bearer(ad.token(KEYS, ad.ADMIN, amr="totp")) | {auth.CLIENT_IP_HEADER: "203.0.113.61"}
+    codes = [
+        client.post("/v1/admin/brain/requests", json={"kind": "stop"}, headers=h).status_code
+        for _ in range(rule.limit + 1)
+    ]
+    assert codes == [202] * rule.limit + [429]
+    assert len(desk.asked) == rule.limit
+
+
 def test_retry_after_and_headers_from_decision(valkey: RateLimitStore) -> None:
     rule = Rule("generator", "ip", 1, 60)
     now = int(clock().timestamp() * 1000)

@@ -18,6 +18,7 @@ pracy z makietą i projektem stanów braku danych.
 | [figma.md](figma.md)                                     | instrukcja dla właściciela: Figma Free krok po kroku (limity planu, zmienne, komponenty, eksport, wgranie) |
 | [widoki.yaml](widoki.yaml)                               | manifest: persony, zadania, widoki ze stanami, komponenty (czyta `scripts/check_gui.py`)                   |
 | `lofi/<widok>.svg`                                       | makiety niskiej wierności, generowane przez `scripts/gui_wireframes.py`, import do Figmy                   |
+| `mozg/`                                                  | zrzuty ekranu biurka Mózgu AI (E21b, dane z atrapy), robi je `apps/web/e2e/zrzuty-biurka.spec.ts`          |
 | `eksport/`                                               | eksport z Figma Free (lo-fi i hi-fi PNG, design system PDF), od PR makiet                                  |
 | `narzedzia/referencje_kolorow.py`                        | generator wartości referencyjnych kolorów (colour-science, colorspacious) dla testów                       |
 | `narzedzia/figma-wtyczka/`                               | wtyczka deweloperska Figmy, która zbudowała plik „GoatCash GUI” i eksport (opis niżej)                     |

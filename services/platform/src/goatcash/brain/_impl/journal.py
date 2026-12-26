@@ -27,7 +27,10 @@ from goatcash.brain._impl.classes import ClassThresholds
 from goatcash.brain._impl.decision import (
     ALLOWED_REGIMES,
     ENTRY_VALID_MS,
+    EVENT_NAMES,
     LATENCY_MS,
+    MAX_HOLD_MS,
+    MAX_HOLDS,
     MAX_PLAN_CHANGE,
     MAX_REGIME_AGE_MS,
     MAX_SIGNAL_AGE_MS,
@@ -43,7 +46,7 @@ from goatcash.brain._impl.proven import PROVEN_FAMILIES, is_proven
 SCHEMA = "brain-decision-1"
 # Odcisk decyzji wzorca (`decision-golden.json`). Zmiana reguł silnika albo strażnika zmienia
 # decyzje, a test wymusza wpisanie nowego odcisku tutaj, więc wpisy dostają nową wersję silnika.
-RULES = "81684faa2072"
+RULES = "df89ef0c9c9c"
 ENGINE = "be-2"
 
 
@@ -69,6 +72,7 @@ def engine_id() -> str:
         "thresholds": asdict(ClassThresholds()),
         "ceilings": {k: [str(a), str(b)] for k, (a, b) in CEILINGS.items()},
         "times": [ENTRY_VALID_MS, LATENCY_MS, MAX_SIGNAL_AGE_MS, MAX_REGIME_AGE_MS],
+        "holds": [MAX_HOLD_MS, MAX_HOLDS, sorted(EVENT_NAMES)],
         "shares": [str(SURE_REGIME), str(MAX_PLAN_CHANGE)],
     }
     return f"{ENGINE}-{hashlib.sha256(canonical(config).encode()).hexdigest()[:12]}"
