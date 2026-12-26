@@ -109,6 +109,13 @@ class Invalidator:
         self._last_ids: dict[str, str] | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        # Pokolenie danych świec dla cache w procesie (`datacache.CachedMarketReader`): rośnie
+        # przy każdym `candle.closed` i każdym (ponownym) połączeniu (mogły przepaść zdarzenia).
+        self._generation = 0
+
+    @property
+    def generation(self) -> int:
+        return self._generation
 
     def healthy(self) -> bool:
         last = self._last_ok
@@ -123,6 +130,7 @@ class Invalidator:
             last[stream] = _id(newest[0][0]) if newest else "0-0"
         self._last_ids = last
         self._client.incr(GLOBAL)
+        self._generation += 1
         self._last_ok = self._clock()
 
     def poll(self, block_ms: int = BLOCK_MS) -> int:
@@ -142,6 +150,7 @@ class Invalidator:
                     if name == CANDLE_STREAM:
                         asset = asset_from_event(fields)
                         self._client.incr(GLOBAL if asset is None else asset_version_key(asset))
+                        self._generation += 1
                     self._client.incr(OVERVIEW)
                     last[name] = _id(entry_id)
                     handled += 1

@@ -50,6 +50,7 @@ from goatcash.http_api import (
     brain,
     cache,
     chat,
+    datacache,
     errors,
     generator,
     limits,
@@ -355,6 +356,12 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         app.state.analysis = analysis_reader
     else:
         app.state.analysis = analysis_from_env() if reader is None else None
+    # Cache danych z bazy w procesie api (E15, beta10 26.12.2026): tylko czytniki z bazy, nie
+    # z testów; świece unieważnia słuchacz `candle.closed`, dowody wygasają po minucie.
+    if reader is None and app.state.reader is not None:
+        app.state.reader = datacache.CachedMarketReader(app.state.reader, invalidator)
+    if analysis_reader is None and app.state.analysis is not None:
+        app.state.analysis = datacache.CachedAnalysisReader(app.state.analysis)
     if assessment_reader is not None:
         app.state.assessments = assessment_reader
     else:
