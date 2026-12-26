@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ensure-writer-role.sh KONTO TAG: konta logowania procesów, które zapisują w bazie
-# (KONTO: ingest, worker, users, panel, alerts albo learning). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
+# (KONTO: ingest, worker, users, panel, alerts, learning albo brain). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
 # grupowych (zgłoszenie #155, decyzja właściciela 1.12.2026, E7): goatcash_app i goatcash_readonly
 # widzą dane użytkowników (public."user", profiles, notification_channels) i tabele bota
 # (INSERT do bot.order_intents, UPDATE bot.kill_switches), a ingest parsuje odpowiedzi giełd
@@ -74,7 +74,7 @@
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
 # (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel i od E13 alerts po 10,
-# worker 20, od E11a learning 3: proces uczenia trzyma 1 połączenie) jest
+# worker 20, od E11a learning 3: proces uczenia trzyma 1 połączenie, od E21a brain 3) jest
 # mniejsza niż max_connections obrazu Postgresa minus połączenia zastrzeżone dla superużytkownika
 # (test bazy test_worker_narrates_within_role_connection_limit, ten sam obraz co staging).
 #
@@ -84,8 +84,8 @@
 # serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts|learning sha-<commit>}"
-TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts|learning sha-<commit>}"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts|learning|brain sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel|alerts|learning|brain sha-<commit>}"
 CONNLIMIT=10
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
@@ -262,7 +262,14 @@ case "$KIND" in
     GRANTS+=";assets=SELECT(asset_id|symbol);candles_ref=SELECT"
     GRANTS+=";trade_outcomes=SELECT,INSERT(source|strategy_id|pair|side|decision_at|exit_at|regime|features|net_return|label)"
     ;;
-  *) echo "nieznane konto: $KIND (ingest, worker, users, panel, alerts albo learning)"; exit 1 ;;
+  brain)
+    # Mózg AI (E21a, ADR-0014 BA-17): proces parsuje odpowiedzi giełdy z internetu, więc widzi
+    # tylko swój dziennik: odczyt i dopisywanie (bez created_at: chwila z zegara bazy; bez UPDATE
+    # i DELETE, których i tak nie przepuszcza wyzwalacz). Połączenia: pętla, `replay` i zapas.
+    CONNLIMIT=3
+    GRANTS="brain_ledger=SELECT,INSERT(portfolio|seq|kind|prev_digest|body|digest)"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest, worker, users, panel, alerts, learning albo brain)"; exit 1 ;;
 esac
 ENV_FILE="./env/$KIND-db.env"
 PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"

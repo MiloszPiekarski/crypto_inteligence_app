@@ -10,7 +10,7 @@ strażnika z cyklu, którego nie udało się zapisać, nigdy nie wychodzą na ze
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from dataclasses import fields, replace
 
 import psycopg
@@ -47,7 +47,7 @@ _INSERT = (
 # Wpis, którego własna chwila odbiega od zegara bazy: ktoś podał datę wsteczną albo zegar kłamie.
 _FAR = """
 SELECT seq FROM brain_ledger
- WHERE portfolio = %s AND abs(extract(epoch FROM created_at) * 1000 - (
+ WHERE portfolio = %s AND seq > %s AND abs(extract(epoch FROM created_at) * 1000 - (
         CASE WHEN kind = 'cycle' THEN body::jsonb #>> '{cycle,input,now_ms}'
              ELSE body::jsonb #>> '{command,at_ms}' END)::numeric) > %s
  ORDER BY seq LIMIT 1"""
@@ -79,7 +79,7 @@ class BrainLedger:
         row = self._conn.execute(_LAST, (portfolio,)).fetchone()
         return None if row is None else restore(Row(*row))
 
-    def rows(self, portfolio: Portfolio) -> Iterator[Row]:
+    def rows(self, portfolio: Portfolio) -> Generator[Row]:
         """Cały łańcuch od początku, porcjami (do `ledger.verify`)."""
         with self._conn.transaction(), self._conn.cursor("brain_ledger_rows") as cur:
             cur.itersize = 200
@@ -87,9 +87,10 @@ class BrainLedger:
             for row in cur:
                 yield Row(*row)
 
-    def far_from_clock(self, portfolio: Portfolio) -> int | None:
-        """Numer pierwszego wpisu, którego chwila różni się od zegara bazy o ponad 5 minut."""
-        row = self._conn.execute(_FAR, (portfolio, MAX_CLOCK_GAP_MS)).fetchone()
+    def far_from_clock(self, portfolio: Portfolio, after: int = 0) -> int | None:
+        """Numer pierwszego wpisu po `after`, którego chwila różni się od zegara bazy o ponad
+        5 minut."""
+        row = self._conn.execute(_FAR, (portfolio, after, MAX_CLOCK_GAP_MS)).fetchone()
         return None if row is None else int(row[0])
 
     def now_ms(self) -> int:

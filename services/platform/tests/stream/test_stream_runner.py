@@ -210,9 +210,21 @@ def test_run_archives_messages_book_snapshots_and_resubscribes(tmp_path: Path) -
                 tick_s=0.01,
             )
         )
-        await asyncio.sleep(0.3)
+
+        # Czekamy na zdarzenie, nie na czas: archiwum robi `fsync` w pętli zdarzeń, więc na
+        # wolnym dysku CI (`pytest -n auto`) 0,3 s nie wystarczało na lukę i ponowną subskrypcję
+        # (main 6711ca8, job 160345149025; odtworzone z `fsync` opóźnionym o 0,15 s).
+        def resubscribed() -> bool:
+            ops = [json.loads(t).get("op") for t in sent.get(OKX_PUB, [])]
+            return ops.count("subscribe") >= 2 and "unsubscribe" in ops
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 30
+        while not resubscribed() and not task.done() and loop.time() < deadline:
+            await asyncio.sleep(0.01)
         stop.set()
         collector = await task
+        assert resubscribed(), "brak ponownej subskrypcji po luce w ciągu 30 s"
         assert collector.pipeline.out.book_gaps[("okx", "BTC-USDT")] == 1
 
     asyncio.run(main())

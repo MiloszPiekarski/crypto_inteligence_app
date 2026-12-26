@@ -188,7 +188,7 @@ karty **E20** i **E21** na końcu roadmapy; kryteria bramek G20a–G20c i G21a�
 | M1   | E20a | G19a, M0                                   | **Dane (moduł 1):** WebSockety OKX i Bybit (świece 1 min, transakcje, arkusz 20 poziomów, funding, OI, likwidacje), dwa znaczniki czasu, kontrola jakości (dziury, duplikaty, absurdalne ceny, opóźnienia), archiwum Parquet, historia 3–5 lat świec 1 min i derywatów, pomiar miejsca | tydzień bez dziur w danych; historia i dane na żywo dają identyczne cechy → **G20a**                                                                                                            | ✅ G20a 24.12.2026 (`docs/gates/G20a.passed.json`) |
 | M2   | E20b | G20a                                       | **Laboratorium (moduły 2, 9):** silnik cech minutowych point-in-time (5 min, 1 h, 4 h, 1 dzień; 150–300 cech), backtester zdarzeniowy minutowy z kosztami, arkuszem, fundingiem i opóźnieniem, rejestr prób, Monte Carlo, dwie strategie bez ML jako punkt odniesienia                 | backtester odtwarza ręcznie policzone transakcje co do grosza → **G20b**                                                                                                                        | ✅ G20b 24.12.2026 (`docs/gates/G20b.passed.json`) |
 | M3   | E20c | G20b                                       | **Modele i ocena okazji (moduły 4, 5):** skanery pięciu rodzin setupów, etykiety potrójnej bariery w R, zespół 20 modeli rozkładowych, kalibracja, conformal (ACI/EnbPI), detektor nowości, dowód historyczny z shrinkage i bootstrapem, meta-labeling, klasy A i B, zamrożony okres   | strategia z ML bije wersję bez ML na zamrożonym okresie, pokrycie przedziałów 80% w 77–83% → **G20c** (część techniczna zalicza bramkę; ekonomiczna dopuszcza rodzinę do kart A/B, decyzja M16) | ⏳ część CI G20c 4/4; brak przewagi                |
-| M4   | E21a | G20c (przejściowo G19a, ADR-0014 D1)       | **Reżim, decyzja, ryzyko (moduły 3, 7, 8):** detektor reżimu (HMM, 5 stanów z pewnością), silnik decyzji (klasa, wybór przy braku miejsc, wejście, SL, TP, czas), strażnik ryzyka z tabeli specyfikacji, ¼ Kelly, karta decyzji JSON, dziennik decyzji z odtwarzaniem                  | historyczne krachy (03.2020, 05.2021, Luna 05.2022, FTX 11.2022, 08.2024) nie łamią limitów → **G21a**                                                                                          | ⬜                                                 |
+| M4   | E21a | G20c (przejściowo G19a, ADR-0014 D1)       | **Reżim, decyzja, ryzyko (moduły 3, 7, 8):** detektor reżimu (5 stanów, reguły, BA-19), silnik decyzji (klasa, wybór przy braku miejsc, wejście, SL, TP, czas), strażnik ryzyka z tabeli specyfikacji, ¼ Kelly, karta decyzji JSON, dziennik decyzji z odtwarzaniem                    | historyczne krachy (03.2020, 05.2021, Luna 05.2022, FTX 11.2022, 08.2024) nie łamią limitów → **G21a**                                                                                          | ⬜                                                 |
 | M5   | E21b | G21a (przejściowo G19a, ADR-0014 D3)       | **Analityk LLM i panel (moduły 6, 11):** newsy (RSS, darmowe źródła), katalog zdarzeń z reakcją cen 1 h / 24 h / 7 dni, rekord zdarzenia z LLM (5 przebiegów), ekrany panelu, karta decyzji na stronie, czat na dzienniku, alerty Telegram, raport tygodniowy                          | każdą kartę decyzji właściciel rozumie bez pytania (protokół w `testy.md` 3c) → **G21b**                                                                                                        | ⬜                                                 |
 | M6   | E21c | G21b + rodzina po części ekonomicznej G20c | **Paper trading na żywo i uczenie ciągłe (moduł 10):** cały system w trybie Paper, cotygodniowe douczanie (mistrz i pretendent), dryf, PSR i CUSUM, kalibracja na żywo, automatyczne zmniejszanie i wyłączanie strategii                                                               | wszystkie progi z sekcji „Oczekiwany wynik” specyfikacji, do 100 transakcji (najwyżej 12 tygodni) → **G21c**                                                                                    | ⬜                                                 |
 | M7   | E14  | G21c                                       | **Bot i mały kapitał (moduł 12, karta E14):** executor wykonuje kartę decyzji (Półautomat, potem Automat), stop-loss na giełdzie, uzgadnianie pozycji; włącza wyłącznie właściciel                                                                                                     | 2–3 miesiące zgodności z testami, zanim kapitał wzrośnie → **G14b, G14c** (+ kryterium M7 w `testy.md` 3c)                                                                                      | ⬜                                                 |
@@ -998,6 +998,8 @@ Decyzje asystenta (zgoda ogólna właściciela 16.12.2026; uzasadnienia w `docs/
 
 **Status:** ✅ zakres pracy (G8p zaliczona 02.12.2026, dowód `docs/gates/G8p.passed.json`: CI 47086157573 i `ml-report.yml` 47093743896 po audycie (wcześniej 46924572580 i 46952483165), raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`; PR #164, #171; niezależny audyt 03.12.2026 `docs/recenzje/E8-audyt.md` i poprawki w PR #174) · ⏸ reszta w produkcie (pełna bramka G8)
 
+**Ścieżka produktu (rozmowa 04, od 21.12.2026):** ⏳ pełne E8 w toku (`docs/produkt/stan/04.md`, bramka `gates/G8.yaml` w `gate-next`).
+
 Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie co tydzień, promowane wyłącznie przez bramkę champion/challenger, a każdy wynik da się odtworzyć z MLflow.
 
 | Pole       | Treść                                                                                                                                                                   |
@@ -1030,6 +1032,21 @@ Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie
 na R2, UI przez Tailscale); Optuna (100 prób); ~~SHAP w `facts`~~ (w ścieżce pracy od 07.12.2026, niżej); Anomaly Agent; tryb cienia
 14 dni i skrypt promocji; monitoring dryfu (PSI); cotygodniowy retrening; testy: promocja,
 dryf, wydajność inferencji. Pełna bramka G8.
+
+**Ścieżka produktu: pełne E8 (rozmowa 04), decyzje asystenta (zgoda ogólna właściciela
+16.12.2026; uzasadnienia w `docs/produkt/stan/04.md`):**
+
+1. **♻️ MLflow (E8-2):** zastąpiony rejestrem w bazie Mózgu AI (ADR-0012, decyzja M3); do kroku
+   M3 artefakt z SHA-256 manifestu przypięty w repo (`agents/config/<agent>.json`), jak w G8p.
+2. **Horyzonty 4 h i 7 d (E8-1):** osobni agenci `ml_forecaster_4h` i `ml_forecaster_7d` (ten
+   sam potok, etykieta = zwrot w horyzoncie, purging równy horyzontowi, własne przypięcie
+   artefaktu). Definicja etykiety 24 h bez zmian, więc artefakt 24 h pozostaje odtwarzalny.
+   Fuzja (E9) czyta tylko 24 h, więc ocena nie oczekuje agentów 4 h i 7 d. Trening na runnerach
+   GitHuba (`ml-horizons.yml`), nie na serwerze.
+3. **Optuna (E8-3) i Anomaly Agent (E8-5):** czekają na rejestr prób (M2) i detektor nowości (M3)
+   Mózgu AI, żeby nie budować drugiego rejestru ani drugiego detektora.
+4. **Tryb cienia, promocja, dryf, retrening (E8-6…E8-8):** mechanizm M6 (ADR-0012); G8 do G21c
+   uczciwie niezaliczona.
 
 **Decyzje właściciela 01.12.2026 (plan E8, zapis jawny; odstępstwa oznaczone):**
 

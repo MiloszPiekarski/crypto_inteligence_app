@@ -27,9 +27,10 @@ RUN useradd --create-home --uid 10001 goatcash
 # dziedziczy właściciela z obrazu, więc proces bez roota może do niego pisać. /data/parquet:
 # tabele dzienne z archiwum (usługa stream-compact, decyzja M38), osobny wolumen. /data/status:
 # pliki stanu zbierania dla panelu „Mózg AI” (decyzja M39), api ma je tylko do odczytu.
+# /data/metrics: chwila ostatniego cyklu mózgu dla node-exportera (E21a, alert w Grafanie).
 # /data/lab: rejestr prób laboratorium (krok M2, decyzja M48; workflow lab-report).
-RUN mkdir -p /data/stream /data/parquet /data/status /data/lab \
-    && chown goatcash:goatcash /data/stream /data/parquet /data/status /data/lab
+RUN mkdir -p /data/stream /data/parquet /data/status /data/lab /data/metrics \
+    && chown goatcash:goatcash /data/stream /data/parquet /data/status /data/lab /data/metrics
 COPY --from=build --chown=goatcash:goatcash /app/.venv /app/.venv
 # Konfiguracja Alembic: migracje uruchamiane z obrazu (`alembic upgrade head` w /app) przy
 # wdrożeniu (deploy-staging.yml, E3). Skrypty migracji są w pakiecie goatcash.migrations.

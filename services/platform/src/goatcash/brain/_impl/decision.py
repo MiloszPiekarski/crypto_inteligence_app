@@ -56,6 +56,8 @@ MINUTE_MS = 60_000
 
 ENTRY_VALID_MS = 60 * MINUTE_MS  # okno limitu jak w etykiecie (M61)
 LATENCY_MS = 500  # opóźnienie zlecenia jak w etykiecie (`label_r`)
+# Rodziny z wyjściem na raty (BA-18): puste, dopóki badanie nie pokaże, że taki plan jest lepszy.
+SCALED_FAMILIES: frozenset[str] = frozenset()
 MAX_SIGNAL_AGE_MS = 3 * MINUTE_MS
 MAX_REGIME_AGE_MS = 120 * MINUTE_MS  # reżim liczy się co godzinę; dwa braki z rzędu = nieznany
 MAX_PLAN_CHANGE = Decimal("0.05")  # ile krok ceny może zmienić ryzyko i zysk w R
@@ -327,6 +329,9 @@ def _order(opp: Opportunity, verdict: Verdict, cycle: CycleInput) -> OrderCard:
     long = opp.direction == "long"
     distance = opp.reference - opp.stop if long else opp.stop - opp.reference
     target = opp.reference + opp.target_r * distance * (1 if long else -1)
+    aims = [target]
+    if opp.family in SCALED_FAMILIES:
+        aims = [(opp.reference + target) / 2, target]
     entry = _to_step(opp.reference, opp.price_step, up=not long)
     return OrderCard(
         symbol=opp.symbol,
@@ -336,7 +341,7 @@ def _order(opp: Opportunity, verdict: Verdict, cycle: CycleInput) -> OrderCard:
         entry_low=entry,
         entry_high=entry,
         stop=_to_step(opp.stop, opp.price_step, up=not long),
-        targets=(_to_step(target, opp.price_step, up=long),),
+        targets=tuple(_to_step(aim, opp.price_step, up=long) for aim in aims),
         risk_fraction=_risk(opp, verdict, cycle),
         cost_fraction=opp.cost_fraction,
         beta_btc=opp.beta_btc,
@@ -394,7 +399,7 @@ def _level_problems(opp: Opportunity, order: OrderCard) -> list[Reason]:
     planned = (opp.reference - opp.stop) * sign
     if risk <= 0 or planned <= 0:
         return [Reason("levels", "stop po złej stronie wejścia")]
-    reward = (order.targets[0] - order.entry_low) * sign / risk
+    reward = (order.targets[-1] - order.entry_low) * sign / risk
     if (
         abs(risk / planned - 1) > MAX_PLAN_CHANGE
         or abs(reward / opp.target_r - 1) > MAX_PLAN_CHANGE
@@ -464,6 +469,11 @@ def _lines(card: DecisionCard) -> list[str]:
         f"stop {_num(o.stop)}, cel {', '.join(_num(t) for t in o.targets)}, najdłużej "
         f"{card.max_minutes // 60} h {card.max_minutes % 60} min",
     ]
+    if len(o.targets) > 1:
+        lines.append(
+            "Przy pierwszym celu zamyka się połowa (w dół do kroku ilości giełdy), "
+            "a stop reszty idzie za ceną"
+        )
     if card.approval is not None and card.approval.approved:
         a = card.approval
         loss = f"{a.planned_risk:.2f}".replace(".", ",")

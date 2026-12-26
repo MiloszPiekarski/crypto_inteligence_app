@@ -10,6 +10,7 @@ from goatcash.brain._impl.classes import (
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
 from goatcash.brain._impl.crash import crash_from_args
+from goatcash.brain._impl.crash_live import crash_live_from_args
 from goatcash.brain._impl.critic_cli import critic_from_args
 from goatcash.brain._impl.decision import (
     ALLOWED_REGIMES,
@@ -74,6 +75,7 @@ from goatcash.brain._impl.ledger import (
     verify,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
+from goatcash.brain._impl.plans import plans_from_args
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
 from goatcash.brain._impl.regime import (
     Observations,
@@ -81,7 +83,7 @@ from goatcash.brain._impl.regime import (
     observations,
 )
 from goatcash.brain._impl.regime_cli import regime_from_args
-from goatcash.brain._impl.replay_cli import replay_from_args
+from goatcash.brain._impl.replay_cli import detector_from_args, engine_from_args, replay_from_args
 from goatcash.brain._impl.results import closed_trades, report
 from goatcash.brain._impl.scanners import (
     FAMILIES,
@@ -188,14 +190,17 @@ __all__ = [
     "chosen_periods",
     "closed_trades",
     "crash_from_args",
+    "crash_live_from_args",
     "critic_from_args",
     "current_regime",
     "decide_class",
     "decide_cycle",
     "dependence_floors",
     "describe",
+    "detector_from_args",
     "difference_lower_bound",
     "difference_stat",
+    "engine_from_args",
     "episodes",
     "evaluate_episodes",
     "families_evidence",
@@ -212,6 +217,7 @@ __all__ = [
     "measure_dependence",
     "measure_model",
     "observations",
+    "plans_from_args",
     "pool_episodes",
     "proof_stats",
     "record",

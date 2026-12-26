@@ -67,7 +67,7 @@ def trades(
         v = x[:, ARCHIVAL.index(cause[0])]
         bad = v > np.quantile(v, 0.8) if cause[1] == "above" else v < np.quantile(v, 0.2)
         y = np.where(bad, y - hurt, y)
-    return FamilyEpisodes(x, y, decided, decided + 3_600_000, n, n)
+    return FamilyEpisodes(x, y, np.zeros(n), decided, decided + 3_600_000, n, n)
 
 
 def random_cause(rng: np.random.Generator) -> tuple[str, critic.Side]:
@@ -297,6 +297,68 @@ def test_an_accepted_side_is_not_proposed_again(
     accept(registry, found[1].rule, ep, monkeypatch)
     again = propose(registry, "s", ep, SPLIT)
     assert again is None or (again[1].rule.feature, again[1].rule.side) != ("rsi_14", "above")
+
+
+def test_the_same_idea_under_another_name_does_not_use_up_a_try(registry: TrialRegistry) -> None:
+    """Kopia odrzuconej reguły (i cecha niemal taka sama) nie dostaje osobnej próby. Strata jest
+    tylko w części, którą krytyk widzi, więc pierwsza próba nie przechodzi i przyczyna zostaje."""
+    rng = np.random.default_rng(6)
+    ep = trades(rng, 3_000)
+    first, copy, near = ARCHIVAL.index("rsi_14"), 0, 1
+    assert first > near
+    bad = ep.x[:, first] > np.quantile(ep.x[:, first], 0.8)
+    ep.y[bad & (ep.decided < SPLIT.at_ms)] -= 1.0
+    ep.x[:, copy] = -ep.x[:, first]  # ta sama strona pod przeciwnym znakiem
+    ep.x[:, near] = ep.x[:, first] + rng.normal(0, 0.1, len(ep.y))
+    names = {ARCHIVAL[i] for i in (first, copy, near)}
+    found = propose(registry, "s", ep, SPLIT)
+    assert found is not None
+    assert found[1].rule.feature in names
+    assert not try_rule(registry, found[0], ep).accepted
+    seen, _ = critic.split_trades(ep, SPLIT)
+    tried = found[1].rule
+    assert (
+        find_causes(seen, skip=[(tried.feature, tried.side)])[0].rule.feature in names
+    )  # bez pamięci poszłaby kopia
+    again = propose(registry, "s", ep, SPLIT)
+    assert again is None or again[1].rule.feature not in names
+
+
+def test_report_tells_repeats_from_chance(
+    registry: TrialRegistry, monkeypatch: pytest.MonkeyPatch, noise: FamilyEpisodes
+) -> None:
+    rules = some_rules(noise)
+    cause = critic.Cause(rules[0], 9, 10, 30, 100, -0.5, 0.1, 0.01)
+    try_rule(registry, Version("s", (rules[0],)), noise)
+
+    def report() -> str:
+        lines = critic_cli.review(registry, "s", noise, SPLIT, code="k", data="d")
+        return "\n".join(lines)
+
+    monkeypatch.setattr(critic, "find_causes", lambda *_, **__: [cause])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    assert "te same transakcje co w sprawdzonych" in report()
+    assert "jak przypadek" not in report()
+    monkeypatch.setattr(critic, "find_causes", lambda *_, **__: [])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    assert "jak przypadek" in report()
+
+
+def test_overlap_is_counted_from_the_rejected_trades() -> None:
+    x = np.full((10, len(ARCHIVAL)), np.nan)
+    x[:, 0] = x[:, 1] = np.arange(10)
+    x[:, 2] = np.arange(10)[::-1]
+
+    def rule(feature: int, side: critic.Side, threshold: float) -> Rule:
+        return Rule(ARCHIVAL[feature], side, threshold)
+
+    low = rule(0, "below", 3)  # odrzuca 0–2
+    assert critic.same_trades(low, rule(1, "below", 3), x)
+    assert critic.same_trades(low, rule(1, "below", 8), x)  # szersza wersja tego samego
+    assert critic.same_trades(rule(1, "below", 8), low, x)
+    assert critic.same_trades(low, rule(2, "above", 6), x)  # te same transakcje od drugiej strony
+    assert not critic.same_trades(low, rule(1, "above", 0), x)  # 2 z 3 to jeszcze nie więcej niż ⅔
+    assert not critic.same_trades(low, rule(1, "above", 5), x)
+    nothing = rule(0, "below", -1)
+    assert not critic.same_trades(nothing, nothing, x)
 
 
 @pytest.mark.parametrize("limit", sorted(RISK_KEYS))
