@@ -19,7 +19,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import numpy as np
 
@@ -29,6 +29,7 @@ from goatcash.agents._impl.evidence import (
     AgentRef,
     Evidence,
     FactValue,
+    Horizon,
     Quantiles,
     Regime,
     iso,
@@ -102,18 +103,29 @@ class Agent(ABC):
 
     kind: ClassVar[str]
     invalidation: ClassVar[str]
+    # Agenci E7 liczą na horyzoncie 24 h; model ML od E8 pełnego także 4 h i 7 d (E8-1).
+    horizons_allowed: ClassVar[tuple[str, ...]] = (HORIZON,)
 
     def __init__(self, spec: AgentSpec, params: AgentParams | None = None) -> None:
         if spec.kind != self.kind:
             raise ValueError(f"{spec.name}: rodzaj {spec.kind} ≠ {self.kind}")
-        if HORIZON not in spec.horizons:
-            raise ValueError(f"{spec.name}: ścieżka pracy ma tylko horyzont 24 h ({HORIZON})")
+        if len(spec.horizons) != 1 or spec.horizons[0] not in self.horizons_allowed:
+            raise ValueError(
+                f"{spec.name}: jeden horyzont z {self.horizons_allowed}, jest {spec.horizons}"
+            )
         self.spec = spec
         self.params = params
 
     @property
     def name(self) -> str:
         return self.spec.name
+
+    @property
+    def horizon(self) -> Horizon:
+        return cast(Horizon, self.spec.horizons[0])
+
+    def invalidation_text(self) -> str:
+        return self.invalidation
 
     @property
     def model_version(self) -> str | None:
@@ -151,14 +163,14 @@ class Agent(ABC):
             agent=AgentRef(name=self.spec.name, version=self.spec.version),
             model_version=self.model_version,
             asset=hist.pair.base,
-            horizon=HORIZON,
+            horizon=self.horizon,
             as_of=ms_to_dt(panel.as_of_ms),
             data_cutoff=ms_to_dt(cutoff),
             p_up=p_up,
             quantiles=quantiles,
             regime_view=regime_view,
             facts=finite_facts(facts),
-            invalidation=self.invalidation,
+            invalidation=self.invalidation_text(),
             status="active",
         )
 
@@ -999,10 +1011,13 @@ class MlForecasterAgent(Agent):
     wyłączony w `build_agents` (jawny stan), nigdy nie zgaduje."""
 
     kind = "ml"
+    horizons_allowed = ("4h", "1d", "7d")
+    # tekst 24 h bez zmian (dowody wersji 0.1.0 mają tę samą treść co przed E8 pełnym)
     invalidation = (
         "Prognoza modelu ML na 24 h traci ważność po upływie horyzontu albo przy nowej świecy"
         " (nowy dowód co godzinę); model nie zna wiadomości ani zdarzeń spoza danych cenowych."
     )
+    _HORIZON_WORDS: ClassVar[dict[str, str]] = {"4h": "4 h", "1d": "24 h", "7d": "7 dni"}
 
     def __init__(
         self,
@@ -1013,6 +1028,10 @@ class MlForecasterAgent(Agent):
         super().__init__(spec, params)
         if artifact is None:
             raise ValueError(f"{spec.name}: agent ML wymaga artefaktu modelu")
+        if artifact.horizon != spec.horizons[0]:
+            raise ValueError(
+                f"{spec.name}: artefakt ma horyzont {artifact.horizon}, agent {spec.horizons[0]}"
+            )
         unknown = set(artifact.feature_names) - set(FEATURE_INDEX)
         if unknown:
             raise ValueError(f"{spec.name}: cechy artefaktu spoza fs-1p: {sorted(unknown)}")
@@ -1021,6 +1040,9 @@ class MlForecasterAgent(Agent):
     @property
     def model_version(self) -> str | None:
         return self.artifact.artifact_id
+
+    def invalidation_text(self) -> str:
+        return self.invalidation.replace("na 24 h", f"na {self._HORIZON_WORDS[self.horizon]}")
 
     def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
         hist, i = panel.current(pair)

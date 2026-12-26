@@ -241,7 +241,18 @@ def test_committed_calibration_is_consistent() -> None:
     raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
     assert hashlib.sha256(raw).hexdigest() == doc["report_hash"]
     rows = {r["agent"]: r for r in doc["agents"]}
-    assert set(rows) == {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
+    assert set(rows) == {
+        "trend",
+        "risk",
+        "regime",
+        "historical",
+        "mean_reversion",
+        "levels",
+        "baseline_50",
+        "baseline_freq",
+        "baseline_persistence",
+        "baseline_vol",
+    }
     assert doc["validated"] == doc["evidence"] > 0
     assert doc["fit_failures"] == []
     for name, flag in params.experimental.items():

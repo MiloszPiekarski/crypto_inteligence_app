@@ -21,6 +21,7 @@ import ipaddress
 import logging
 from typing import Any
 
+import anyio
 import anyio.to_thread
 import redis
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -32,6 +33,20 @@ from goatcash.users.api import Decision, RateLimitStore, Rule, check, headers, n
 
 log = logging.getLogger("goatcash.api.readlimit")
 EXEMPT = frozenset({"/v1/health"})
+# Własna pula wątków licznika (profil beta10 rozmowy 09, 25.12.2026): we wspólnej puli anyio
+# (40 wątków) sprawdzenie limitu czekało za wątkami endpointów zablokowanymi na bazie, więc nawet
+# odpowiedź z cache stała w kolejce. Licznik to jedno krótkie wywołanie Valkey z limitem gniazda.
+LIMITER_THREADS = 16
+
+
+def _threads(scope: Scope) -> anyio.CapacityLimiter:
+    """Limiter aplikacji, tworzony leniwie w jej pętli zdarzeń (jeden na aplikację)."""
+    state = scope["app"].state
+    found: anyio.CapacityLimiter | None = getattr(state, "readlimit_threads", None)
+    if found is None:
+        found = anyio.CapacityLimiter(LIMITER_THREADS)
+        state.readlimit_threads = found
+    return found
 
 
 def _client_ip(scope: Scope) -> str | None:
@@ -79,7 +94,11 @@ class ReadLimit:
             await self.app(scope, receive, send)
             return
         ip = _client_ip(scope)
-        decision = None if ip is None else await anyio.to_thread.run_sync(self._decide, scope, ip)
+        decision = (
+            None
+            if ip is None
+            else await anyio.to_thread.run_sync(self._decide, scope, ip, limiter=_threads(scope))
+        )
         if decision is None:
             await self.app(scope, receive, send)
             return
