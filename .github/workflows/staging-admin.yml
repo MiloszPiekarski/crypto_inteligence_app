@@ -8,7 +8,13 @@
 #     środowiska `STAGING_ADMIN_EMAIL` (adres nie trafia do wejść ani do logu: repo publiczne),
 #     zmiana i wpis audytu `rola_zmieniona` w jednej transakcji; `admin` tylko dla konta z TOTP,
 #     passkey albo logowaniem Google (ADR-0004); gdy zmienione konto nie jest dokładnie jedno,
-#     SQL wycofuje transakcję, a krok się oblewa.
+#     SQL wycofuje transakcję, a krok się oblewa;
+#   - `top-zapytan` / `reset-statystyk-zapytan` (E15, powtórka beta10, decyzja rozmowy 01 z
+#     25.12.2026): 20 zapytań z `pg_stat_statements` o największym łącznym czasie (tylko
+#     SELECT/INSERT/UPDATE/DELETE/WITH, tekst znormalizowany, literały w apostrofach zamaskowane)
+#     albo reset tych statystyk przed testem; rozszerzenie w schemacie `goatcash_stats` bez praw
+#     PUBLIC; odczyt i reset jako rola `goatcash_stats` (NOLOGIN, tylko `pg_read_all_stats`
+#     i prawa do obiektów rozszerzenia), bez SQL z wejścia (recenzja docs/recenzje/).
 # Tylko ręcznie; środowisko `staging` (tylko main); Tailscale (OIDC, tag goatcash-ci: tylko
 # tcp:22) i klucz wdrożeń jak staging-logs.yml. Polecenia zdalne są stałe; adres i rola idą
 # przez stdin, a psql wstawia adres jako literał (:'email').
@@ -22,7 +28,8 @@ on:
       akcja:
         description: co zrobić na serwerze staging
         type: choice
-        options: [uprawnienia-logow, nadaj-admina, odbierz-admina]
+        options:
+          [uprawnienia-logow, nadaj-admina, odbierz-admina, top-zapytan, reset-statystyk-zapytan]
         default: uprawnienia-logow
 
 permissions: {}
@@ -151,6 +158,123 @@ jobs:
           # bez TOTP, passkey i logowania Google.
           grep -qx "zmienione=1 audyt=1 rola=$rola" "$RUNNER_TEMP/wynik.txt"
           grep -qx "zatwierdzone" "$RUNNER_TEMP/wynik.txt"
+      - name: statystyki zapytań (pg_stat_statements)
+        if: inputs.akcja == 'top-zapytan' || inputs.akcja == 'reset-statystyk-zapytan'
+        env:
+          AKCJA: ${{ inputs.akcja }}
+        run: |
+          set -euo pipefail
+          case "$AKCJA" in
+            top-zapytan) tryb="top" ;;
+            reset-statystyk-zapytan) tryb="reset" ;;
+            *) echo "nieznana akcja" >&2; exit 1 ;;
+          esac
+          {
+            printf '%s\n' "$tryb"
+            cat <<'SQL'
+          \set ON_ERROR_STOP on
+          SET client_min_messages = warning;
+          -- Superużytkownik w bazie aplikacji: bez niekwalifikowanych nazw z search_path
+          -- (recenzja D4, CVE-2018-1058).
+          SET search_path = pg_catalog;
+          SELECT :'tryb' = 'reset' AS reset \gset
+          -- Moduł musi być załadowany przy starcie serwera; bez niego jawny błąd, nie pusty wynik.
+          DO $$ BEGIN
+            IF current_setting('shared_preload_libraries') !~ '(^|[ ,])pg_stat_statements([ ,]|$)' THEN
+              RAISE EXCEPTION 'pg_stat_statements nie jest w shared_preload_libraries';
+            END IF;
+          END $$;
+          -- Rozszerzenie w osobnym schemacie bez praw PUBLIC (recenzja K1): w `public` jego widoki
+          -- miałyby SELECT dla PUBLIC, czyli także dla kont procesów (goatcash_api z internetu),
+          -- a asercje ensure-api-role.sh i ensure-writer-role.sh zatrzymałyby wdrożenie.
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'goatcash_stats') THEN
+              CREATE ROLE goatcash_stats NOLOGIN;
+            END IF;
+          END $$;
+          ALTER ROLE goatcash_stats NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE SCHEMA IF NOT EXISTS goatcash_stats AUTHORIZATION CURRENT_USER;
+          REVOKE ALL ON SCHEMA goatcash_stats FROM PUBLIC;
+          GRANT USAGE ON SCHEMA goatcash_stats TO goatcash_stats;
+          CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA goatcash_stats;
+          DO $$ BEGIN
+            IF (SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+                WHERE e.extname = 'pg_stat_statements') <> 'goatcash_stats' THEN
+              ALTER EXTENSION pg_stat_statements SET SCHEMA goatcash_stats;
+            END IF;
+          END $$;
+          -- Odebrane PUBLIC (i komukolwiek innemu), nadane tylko roli statystyk: widoki, funkcje
+          -- odczytu i reset (has_table_privilege nie patrzy na USAGE schematu).
+          DO $$ DECLARE o record; BEGIN
+            FOR o IN SELECT c.oid::regclass AS r FROM pg_class c JOIN pg_depend d ON d.objid = c.oid
+                     JOIN pg_extension e ON e.oid = d.refobjid
+                     WHERE e.extname = 'pg_stat_statements' AND d.deptype = 'e' LOOP
+              EXECUTE format('REVOKE ALL ON %s FROM PUBLIC', o.r);
+              EXECUTE format('GRANT SELECT ON %s TO goatcash_stats', o.r);
+            END LOOP;
+            FOR o IN SELECT p.oid::regprocedure AS f FROM pg_proc p JOIN pg_depend d ON d.objid = p.oid
+                     JOIN pg_extension e ON e.oid = d.refobjid
+                     WHERE e.extname = 'pg_stat_statements' AND d.deptype = 'e' LOOP
+              EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', o.f);
+              EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO goatcash_stats', o.f);
+            END LOOP;
+          END $$;
+          -- Członkostwa w obie strony (recenzja D3): rola statystyk należy tylko do
+          -- pg_read_all_stats, a sama nie jest nadana nikomu (np. kontu procesu).
+          GRANT pg_read_all_stats TO goatcash_stats;
+          DO $$ DECLARE m record; BEGIN
+            FOR m IN SELECT b.rolname AS grupa, u.rolname AS czlonek, g.rolname AS nadajacy
+                     FROM pg_auth_members a JOIN pg_roles b ON b.oid = a.roleid
+                     JOIN pg_roles u ON u.oid = a.member JOIN pg_roles g ON g.oid = a.grantor
+                     WHERE (u.rolname = 'goatcash_stats' AND b.rolname <> 'pg_read_all_stats')
+                        OR b.rolname = 'goatcash_stats' LOOP
+              EXECUTE format('REVOKE %I FROM %I GRANTED BY %I CASCADE', m.grupa, m.czlonek, m.nadajacy);
+            END LOOP;
+            IF EXISTS (SELECT FROM pg_auth_members a JOIN pg_roles b ON b.oid = a.roleid
+                       JOIN pg_roles u ON u.oid = a.member
+                       WHERE (u.rolname = 'goatcash_stats' AND b.rolname <> 'pg_read_all_stats')
+                          OR b.rolname = 'goatcash_stats') THEN
+              RAISE EXCEPTION 'goatcash_stats: zostało członkostwo poza pg_read_all_stats';
+            END IF;
+          END $$;
+          SET ROLE goatcash_stats;
+          \if :reset
+          SELECT goatcash_stats.pg_stat_statements_reset() AS r \gset
+          SELECT 'reset ' || to_char(stats_reset AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS wynik
+          FROM goatcash_stats.pg_stat_statements_info;
+          \else
+          SELECT 'od resetu ' || to_char(stats_reset AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS okno
+          FROM goatcash_stats.pg_stat_statements_info;
+          -- Tekst do publicznego logu: bez komentarzy (D1), literały w apostrofach, E'…'
+          -- i $tag$…$tag$ zamaskowane (D2; tekst bywa nieznormalizowany, gdy wpis wyparto);
+          -- E'…' osobno od '…', bo w zwykłym literale \ nie jest ucieczką (N1).
+          SELECT row_number() OVER (ORDER BY s.total_exec_time DESC) AS nr,
+                 s.calls AS wywolania,
+                 round(s.total_exec_time::numeric, 1) AS ms_lacznie,
+                 round(s.mean_exec_time::numeric, 2) AS ms_srednio,
+                 s.rows AS wiersze,
+                 coalesce(r.rolname, '?') AS rola,
+                 left(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+                        s.query, '/\*.*?\*/|--[^\n]*', ' ', 'g'),
+                        '\$([A-Za-z_]*)\$.*?\$\1\$', '$$?$$', 'g'),
+                        '\m[Ee]''(?:[^''\\]|\\.|'''')*''', '''?''', 'g'),
+                        '''(?:[^'']|'''')*''', '''?''', 'g'),
+                        '\s+', ' ', 'g'), 400) AS zapytanie
+          FROM goatcash_stats.pg_stat_statements s LEFT JOIN pg_roles r ON r.oid = s.userid
+          WHERE s.query ~* '^\s*(select|insert|update|delete|with)\M'
+          ORDER BY s.total_exec_time DESC
+          LIMIT 20;
+          \endif
+          SQL
+          } | ssh goatcash-staging \
+            'set -eu; IFS= read -r t; case "$t" in top|reset) ;; *) echo "zły tryb" >&2; exit 2 ;; esac; cd /srv/goatcash/compose; GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose exec -T postgres psql -X -q -U postgres -d postgres -v tryb="$t" -f -' \
+            | tr '`' "'" | tee "$RUNNER_TEMP/wynik.txt"
+          # reset: znacznik czasu resetu; odczyt: początek okna statystyk (stats_reset)
+          if [ "$tryb" = "reset" ]; then
+            grep -q "reset 20" "$RUNNER_TEMP/wynik.txt"
+          else
+            grep -q "od resetu 20" "$RUNNER_TEMP/wynik.txt"
+          fi
       - name: wynik w zakładce Summary
         if: always()
         run: |
