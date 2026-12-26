@@ -20,7 +20,7 @@ import math
 import re
 from datetime import UTC, datetime
 from itertools import pairwise
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -39,6 +39,7 @@ from pydantic import (
 from goatcash.marketdata.api import OutboxEvent, uuid7
 
 Horizon = Literal["1h", "4h", "1d", "7d"]
+EVIDENCE_HORIZONS: tuple[str, ...] = get_args(Horizon)
 Regime = Literal["trend_up", "trend_down", "range", "high_volatility", "crisis"]
 Status = Literal["active", "invalidated", "expired", "settled"]
 REGIMES: tuple[Regime, ...] = ("trend_up", "trend_down", "range", "high_volatility", "crisis")

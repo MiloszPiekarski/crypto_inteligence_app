@@ -162,7 +162,7 @@ agents-walkforward-test: ## Kalibracja walk-forward i raport Brier/ECE vs punkty
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_walkforward.py
 
 agents-db-test: ## Dowody, worker i Evaluator na Postgresie z Timescale, konto goatcash_worker z jawnymi uprawnieniami (Docker; G7p)
-	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_db.py
+	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_db.py services/platform/tests/agents/test_agent_latest_db.py
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_writer_role_script.py -k "not ingest"
 
 ml-determinism-test: ## ML: dwa treningi z tym samym hashem danych i seedem = identyczne predykcje (G8p, F-14)
