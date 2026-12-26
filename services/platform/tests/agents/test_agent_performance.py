@@ -65,7 +65,7 @@ def test_all_agents_150_pairs_within_60_s() -> None:
         regime=fit_regime(calib, spec("regime"), seeds=(0,), max_iter=30),
     )
     built = build_agents(load_registry(), params, pairs)
-    assert set(built.disabled) == {"ml_forecaster"}
+    assert set(built.disabled) == {"ml_forecaster", "ml_forecaster_4h", "ml_forecaster_7d"}
     dq = DataQualityAgent()
     # funding co 8 h (OKX i Bybit) i OI co godzinę (3 dni) dla każdej pary, jak w bazie
     deriv: dict[tuple[str, str, str, str], list[tuple[int, float]]] = {}

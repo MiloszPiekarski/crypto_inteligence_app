@@ -45,6 +45,7 @@ from goatcash.http_api import (
     admin_dq,
     alerts,
     analysis,
+    backtest_jobs,
     backtests,
     brain,
     cache,
@@ -278,6 +279,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     alert_users: AlertUserStore | None = None,
     app_origin: str | None = None,
     dq_reader: admin_dq.DqReader | None = None,
+    backtest_queue: backtest_jobs.JobValkey | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -380,6 +382,13 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         else (brain.status_dir_from_env() if reader is None else None)
     )
     app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)
+    # Kolejka backtestów (E11-7): atrapa w testach, w procesie api ten sam klient Valkey co
+    # cache (krótkie limity czasu, bez ponowień); bez Valkey endpointy kolejki dają 503.
+    app.state.backtest_jobs = (
+        backtest_queue
+        if backtest_queue is not None
+        else (cast(backtest_jobs.JobValkey, valkey) if valkey_from_env_used else None)
+    )
     # Konta: atrapy w testach; w procesie api z env tylko wtedy, gdy dane rynkowe są z bazy.
     _accounts_state(
         app,
@@ -409,6 +418,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(market.router)
     v1.include_router(analysis.router)
     v1.include_router(backtests.router)
+    v1.include_router(backtest_jobs.router)
     v1.include_router(account.router)
     v1.include_router(paper.router)
     v1.include_router(chat.router)

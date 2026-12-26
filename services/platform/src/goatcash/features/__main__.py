@@ -5,6 +5,9 @@
   i `GOATCASH_VALKEY_URL`. Na staging od E7 (decyzja właściciela 27.11.2026, karta E5).
 - `recompute [--until ISO]`: pełne przeliczenie historii cech i zapis (zadanie wsadowe).
 - `export --month RRRR-MM --out KATALOG`: miesiąc `fs-1p` do Parquet z manifestem (E5-2).
+- `bench [--as-of ISO] [--repeats N]`: czas cyklu cech na żywo (`fs-1p` i `fs-1`) dla
+  wszystkich par, bez zapisu, w sesji tylko do odczytu na koncie z `GOATCASH_DATABASE_URL`
+  (bez `SET ROLE`: na stagingu konto workera, które czyta serie spoza świec; E5, pomiar na A1).
 """
 
 from __future__ import annotations
@@ -129,6 +132,35 @@ def export_main(month: str, out: str) -> int:
     return 0
 
 
+def bench_main(as_of: str | None, repeats: int) -> int:
+    """Pomiar cyklu na żywo bez zapisu (`features-bench.yml`, jednorazowy kontener workera)."""
+    from goatcash.features._impl.bench import bench_cycle, bench_markdown  # noqa: PLC0415
+    from goatcash.features._impl.pgstore import (  # noqa: PLC0415
+        PostgresExoSource,
+        PostgresRefSource,
+    )
+    from goatcash.features._impl.types import HOUR_MS  # noqa: PLC0415
+
+    if as_of is None:
+        now_ms = round(datetime.now(tz=UTC).timestamp() * 1000)
+        as_of_ms = now_ms - now_ms % HOUR_MS
+    else:
+        moment = datetime.fromisoformat(as_of)
+        if moment.tzinfo is None:
+            raise SystemExit("--as-of wymaga strefy czasowej (np. 2026-12-25T09:00:00Z)")
+        as_of_ms = round(moment.timestamp() * 1000)
+    url = _env("GOATCASH_DATABASE_URL").replace("postgresql+psycopg://", "postgresql://")
+    # Bez SET ROLE (goatcash_app nie czyta serii spoza świec); zapis wyłączony w sesji.
+    conn = psycopg.connect(url, autocommit=True, options="-c default_transaction_read_only=on")
+    with conn:
+        result = bench_cycle(
+            PostgresRefSource(conn), PostgresExoSource(conn), as_of_ms, repeats=repeats
+        )
+    iso = datetime.fromtimestamp(as_of_ms / 1000, tz=UTC).isoformat()
+    print(bench_markdown(result, iso))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m goatcash.features")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -138,7 +170,12 @@ def main(argv: list[str] | None = None) -> int:
     exp = sub.add_parser("export", help="eksport miesiąca cech do Parquet z manifestem (E5-2)")
     exp.add_argument("--month", required=True, help="miesiąc RRRR-MM")
     exp.add_argument("--out", required=True, help="katalog wynikowy")
+    ben = sub.add_parser("bench", help="czas cyklu cech na żywo, bez zapisu (pomiar na A1)")
+    ben.add_argument("--as-of", help="chwila (ISO 8601 ze strefą); domyślnie pełna godzina teraz")
+    ben.add_argument("--repeats", type=int, default=3, help="liczba powtórzeń (domyślnie 3)")
     args = parser.parse_args(argv)
+    if args.command == "bench":
+        return bench_main(args.as_of, args.repeats)
     if args.command == "worker":
         return worker_main()
     if args.command == "export":
