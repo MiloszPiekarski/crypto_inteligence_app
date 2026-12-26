@@ -31,6 +31,7 @@ import contextlib
 import json
 import logging
 import signal
+import time
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -102,6 +103,7 @@ class Collector:
         self.clock_ms = clock_ms
         self.pipeline = Pipeline(feed, start_ms=clock_ms())
         self.outboxes: dict[str, asyncio.Queue[str]] = {}
+        self.loop_lag_ms_max = 0.0  # najdłuższe spóźnienie taktu od ostatnich statystyk
         self.messages: Counter[str] = Counter()
         self.started_ms = clock_ms()
         self.last_message_ms: dict[str, int] = {}
@@ -259,9 +261,13 @@ class Collector:
             "archive_write_errors": self.archive.stats.write_errors,
             "archive_buffered_bytes": self.archive.stats.buffered_bytes,
             "disk_free": round(self.archive.stats.free_fraction, 4),
+            "archive_flush_ms_max": round(self.archive.stats.flush_ms_max, 1),
+            "loop_lag_ms_max": round(self.loop_lag_ms_max, 1),
             **self.meter.sample(),
         }
         self.messages.clear()
+        self.archive.stats.flush_ms_max = 0.0
+        self.loop_lag_ms_max = 0.0
         # do archiwum: raport tygodnia czyta CPU, pamięć i opóźnienia bez dostępu do logów
         self.archive.add("stats", STATS_URL, now_ms, json.dumps(stats, default=str))
         return stats
@@ -279,7 +285,8 @@ async def _ticker(
         collector.snapshot_books(now)
         collector.pipeline.flush(now)
         try:
-            collector.archive.flush(now)
+            # kompresja i fsync w wątku: wolny dysk nie wstrzymuje odbioru (uwaga przy #543)
+            await collector.archive.flush_async(now)
             flush_failures = 0
         except ArchiveWriteError as exc:
             flush_failures += 1
@@ -297,8 +304,13 @@ async def _ticker(
             collector.write_status(now, stats)
             if collector.archive.stats.free_fraction < collector.archive.book_min_free:
                 LOG.error("stream: mało miejsca na dysku (%.1f%% wolnego)", stats["disk_free"])
+        waited = time.monotonic()
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=tick_s)
+        if not stop.is_set():
+            # spóźnienie budzenia = jak długo pętla zdarzeń była zajęta czymś innym
+            lag_ms = (time.monotonic() - waited - tick_s) * 1000
+            collector.loop_lag_ms_max = max(collector.loop_lag_ms_max, lag_ms)
 
 
 async def run(  # noqa: PLR0913

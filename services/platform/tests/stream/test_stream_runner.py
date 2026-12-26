@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import os
+import threading
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -102,6 +104,86 @@ def test_failed_write_keeps_only_that_buffer_and_retries(tmp_path: Path) -> None
     arch.flush(2_000, force=True)
     assert [r[2] for r in iter_archive(only(tmp_path / "bybit" / "1970-01-01"))] == ["b"]
     assert arch.stats.buffered_bytes == 0
+
+
+def test_flush_async_writes_in_thread_while_loop_keeps_adding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Kompresja i fsync poza pętlą zdarzeń: fsync czeka, aż pętla doda nowy wiersz; gdyby
+    zapis blokował pętlę, zdarzenie nigdy by nie przyszło (uwaga koordynatora przy #543)."""
+    arch = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+    loop_ran = threading.Event()
+    seen: list[bool] = []
+    real_fsync = os.fsync
+
+    def gated_fsync(fd: int) -> None:
+        seen.append(loop_ran.wait(timeout=10))
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", gated_fsync)
+
+    async def main() -> None:
+        arch.add("okx", OKX_BIZ, 1_000, "a")
+        flushing = asyncio.create_task(arch.flush_async(1_000, force=True))
+        await asyncio.sleep(0)  # zapis ruszył w wątku z partią ["a"]
+        arch.add("okx", OKX_BIZ, 1_500, "b")  # pętla działa w trakcie zapisu
+        loop_ran.set()
+        await flushing
+
+    asyncio.run(main())
+    assert seen == [True]
+    path = only(tmp_path / "okx" / "1970-01-01")
+    assert [r[2] for r in iter_archive(path)] == ["a"]
+    assert arch.stats.flush_ms_max > 0
+    arch.flush(2_000, force=True)
+    assert [r[2] for r in iter_archive(path)] == ["a", "b"]
+    assert arch.stats.buffered_bytes == 0
+
+
+def test_flush_async_failure_puts_lines_back_before_newer_ones(tmp_path: Path) -> None:
+    arch = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+    (tmp_path / "bybit").write_text("plik zamiast katalogu")
+
+    async def main() -> None:
+        arch.add("bybit", "wss://b", 1_000, "1")
+        flushing = asyncio.create_task(arch.flush_async(1_000, force=True))
+        await asyncio.sleep(0)
+        arch.add("bybit", "wss://b", 1_100, "2")  # dopisany w trakcie nieudanego zapisu
+        with pytest.raises(ArchiveWriteError):
+            await flushing
+
+    asyncio.run(main())
+    assert arch.stats.write_errors == 1
+    (tmp_path / "bybit").unlink()
+    arch.flush(2_000, force=True)
+    rows = [r[2] for r in iter_archive(only(tmp_path / "bybit" / "1970-01-01"))]
+    assert rows == ["1", "2"]  # kolejność odbioru zachowana
+    assert arch.stats.buffered_bytes == 0
+
+
+def test_flush_root_error_keeps_everything(tmp_path: Path) -> None:
+    root = tmp_path / "plik"
+    root.write_text("nie katalog")
+    arch = RawArchive(root, disk_usage=plenty, run_id="1")
+    arch.add("okx", OKX_BIZ, 1_000, "a")
+    with pytest.raises(ArchiveWriteError, match="archiwum"):
+        asyncio.run(arch.flush_async(1_000, force=True))
+    assert arch.stats.write_errors == 1
+    assert arch.stats.buffered_bytes > 0
+    root.unlink()
+    arch.flush(2_000, force=True)
+    assert [r[2] for r in iter_archive(only(root / "okx" / "1970-01-01"))] == ["a"]
+
+
+def test_minute_stats_report_and_reset_flush_and_loop_lag(tmp_path: Path) -> None:
+    collector = Collector(
+        Feed(symbols=("BTC-USDT",)), RawArchive(tmp_path, disk_usage=plenty), lambda: 0
+    )
+    collector.archive.stats.flush_ms_max = 12.34
+    collector.loop_lag_ms_max = 250.0
+    stats = collector.minute_stats(60_000)
+    assert (stats["archive_flush_ms_max"], stats["loop_lag_ms_max"]) == (12.3, 250.0)
+    assert (collector.archive.stats.flush_ms_max, collector.loop_lag_ms_max) == (0.0, 0.0)
 
 
 def test_buffer_limit_drops_instead_of_growing(tmp_path: Path) -> None:
