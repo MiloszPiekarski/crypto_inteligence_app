@@ -11,6 +11,7 @@ warunek jest w bazie i w schemacie odpowiedzi). Odczyt kontem `goatcash_api` (ty
 
 from __future__ import annotations
 
+import functools
 import logging
 import threading
 import time
@@ -144,9 +145,16 @@ def reader(request: Request) -> SignalReader:
 Signals = Annotated[SignalReader, Depends(reader)]
 
 
+# Konfiguracje z plików pakietu (niemutowalne dataclassy, plik nie zmienia się w działającym
+# procesie): wczytane raz zamiast przy każdym żądaniu (profil beta10 rozmowy 09, 25.12.2026:
+# parsowanie TOML uniwersum 8,7% i JSON typów 2,7% czasu procesu api).
+_load_types = functools.cache(load_types)
+_load_universe = functools.cache(load_universe)
+
+
 def types_config(request: Request) -> TypesConfig:
     cfg: TypesConfig | None = getattr(request.app.state, "signal_types", None)
-    return cfg if cfg is not None else load_types()
+    return cfg if cfg is not None else _load_types()
 
 
 def next_check(now: datetime) -> datetime:
@@ -223,6 +231,39 @@ def type_infos(cfg: TypesConfig, settled: Sequence[StoredSignal]) -> list[Signal
             )
         )
     return out
+
+
+# Rozliczone sygnały i statystyki typów z bazy w pamięci przez `STATS_TTL_S` (profil beta10
+# rozmowy 09, 25.12.2026: `settled_all()` i `type_infos` przy każdym żądaniu dawały 82,6% czasu
+# procesu api i p95 w sekundach). Sygnały rozlicza worker raz na godzinę, więc minuta opóźnienia
+# nie zmienia wyników na stronie. Jedno przeliczenie naraz (blokada): przy ok. 100 żądaniach/s
+# wygasły wpis nie uruchamia stu równoległych odczytów tej samej tabeli. Czytnik bez bazy
+# (atrapa w testach, bez `connection`) jest tani i czytany wprost, jak stan strażnika prognoz.
+STATS_TTL_S = 60.0
+_STATS_LOCK = threading.Lock()
+
+
+def settled_stats(
+    request: Request, cfg: TypesConfig, data: SignalReader
+) -> tuple[list[StoredSignal], list[SignalTypeInfo]]:
+    """`(data.settled_all(), type_infos(cfg, …))`, dla czytnika z bazy z cache `STATS_TTL_S`."""
+    if getattr(data, "connection", None) is None:
+        settled = data.settled_all()
+        return settled, type_infos(cfg, settled)
+    state = request.app.state
+    key = (id(cfg), id(data))
+    with _STATS_LOCK:
+        cache = cast(
+            tuple[float, tuple[int, int], list[StoredSignal], list[SignalTypeInfo]] | None,
+            getattr(state, "signal_stats_cache", None),
+        )
+        now = time.monotonic()
+        if cache is not None and cache[1] == key and now - cache[0] < STATS_TTL_S:
+            return cache[2], cache[3]
+        settled = data.settled_all()
+        infos = type_infos(cfg, settled)
+        state.signal_stats_cache = (now, key, settled, infos)
+        return settled, infos
 
 
 GUARD_TTL_S = 300.0  # stan strażnika prognoz liczy worker co godzinę (S14)
@@ -368,7 +409,7 @@ def quarterly_plans(request: Request, base: str | None = None) -> list[Quarterly
         try:
             now_ms = int(request.app.state.clock().timestamp() * 1000)
             since = now_ms - 6 * 3_600_000
-            rows = reader.latest(load_universe().quote.symbol, cfg.exchange, since)
+            rows = reader.latest(_load_universe().quote.symbol, cfg.exchange, since)
             views = quarterly_views(cfg, rows, now_ms)
             out += [_quarterly(cfg, v) for v in views if base is None or v.base == base]
         except Exception:
@@ -444,7 +485,7 @@ def asset_funding(request: Request, symbol: str) -> FundingForecast | None:
             with _FUNDING_INIT:  # jedna usługa przy równoczesnych pierwszych żądaniach (D6')
                 service = getattr(request.app.state, "funding_service", None)
                 if service is None:
-                    service = FundingService(reader, load_funding(), load_universe().quote.symbol)
+                    service = FundingService(reader, load_funding(), _load_universe().quote.symbol)
                     request.app.state.funding_service = service
         now: datetime = request.app.state.clock()
         v = service.forecast(symbol, int(now.timestamp() * 1000))
@@ -624,7 +665,7 @@ def list_signals(data: Signals, request: Request) -> SignalsNow:
     """
     now: datetime = request.app.state.clock()
     cfg = types_config(request)
-    infos = type_infos(cfg, data.settled_all())
+    _, infos = settled_stats(request, cfg, data)
     ccfg, cstore = carry_state(request)
     ctype = (
         None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore, _now_ms(request))
@@ -661,7 +702,7 @@ def signal_history(
     """
     cfg = types_config(request)
     _, cstore = carry_state(request)
-    settled = data.settled_all()
+    settled, infos = settled_stats(request, cfg, data)
     results = [x for s in settled if (x := s.settled()) is not None]
     hits = sum(1 for x in results if x.hit)
     total = sum(x.net for x in results)
@@ -676,7 +717,7 @@ def signal_history(
             _dt(min(s.as_of_ms for s in settled if s.settled() is not None)) if results else None
         ),
         carry=[] if cstore is None else [carry_signal(c) for c in cstore.history(limit)],
-        types=type_infos(cfg, settled),
+        types=infos,
         **_period(cfg),
         disclaimer=DISCLAIMER,
     )
@@ -698,7 +739,7 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
         raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
     now: datetime = request.app.state.clock()
     cfg = types_config(request)
-    infos = type_infos(cfg, data.settled_all())
+    _, infos = settled_stats(request, cfg, data)
     enabled = _enabled(infos)
     ccfg, cstore = carry_state(request)
     ctype = (
