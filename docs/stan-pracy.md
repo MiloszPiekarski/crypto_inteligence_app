@@ -43,22 +43,32 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
-  Zostały: konto bazy i usługa na stagingu, trzeci pomiar detektora i pomiar obciążenia serwera.
-  Drugi pomiar (25.12.2026, jawne reguły BA-19) spełnił 11 z 12 warunków podłączenia, których
-  pilnuje kod; brakuje odczytu w 2020 i 2021 r., najpewniej z braku fundingu
-  (`docs/mozg-ai/regime-2026-12-24.md`). Mózg zostaje wyłączony do zaliczonego pomiaru.
+  **Wdrożenie BA2 (ADR-0014 BA-17) w osobnym PR, mózg jeszcze nie rusza:** konto `goatcash_brain`, usługa `brain`,
+  `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. Drugi pomiar detektora
+  (25.12.2026, jawne reguły BA-19) spełnił 11 z 12 warunków podłączenia, których pilnuje kod;
+  brakuje odczytu w 2020 i 2021 r., najpewniej z braku fundingu
+  (`docs/mozg-ai/regime-2026-12-24.md`). Zostały: trzeci pomiar (termin na serwerze przydziela
+  rozmowa 01), potem start mózgu i pomiar obciążenia serwera.
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
   `docs/mozg-ai/zespol-i-ekran.md`.
+  **Napisane, nie na `main`:** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
+  coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Czekają na:
+  PR wdrożenia mózgu, a prawdziwy model także na kwotę właściciela (W3).
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509), sam kod bez wdrożenia.
+- **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo
+  wyłączone. O włączeniu decyduje porównanie `brain-plans` na prawdziwej historii.
 - **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
   przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
-  potok w krachach, koszty ×2 w `brain-study`, cele częściowe i przesuwany stop razem
+  potok w krachach, cele częściowe i przesuwany stop razem
   z etykietą w laboratorium.
-- **BA5 (krytyk) gotowy w kodzie, sprawdzony na symulacji:** `brain/_impl/critic.py`, ADR-0014 BA-15,
-  `make brain-critic-test`. Po wdrożeniu: workflow `brain-critic` na prawdziwej historii (zużywa
-  próby, 5 na strategię).
+- **Wdrożenie mózgu:** `compose_staging_test.sh` przeszedł 25.12.2026 w całości na lokalnym Dockerze
+  (start, powrót, aktualizacja, odtworzenie z kopii), drugi raz z blokadą startu bez zaliczonego
+  pomiaru. Serwer (arm64) i prawdziwa giełda: jeszcze nie.
+- **BA5 (krytyk):** pierwszy przebieg na prawdziwej historii 25.12.2026: 12 prób, żadna zmiana reguły
+  nie przeszła (`docs/mozg-ai/brain-critic-2026-12-25.md`). Powrót do średniej i ściśnięcie nie mają już
+  prób na tej historii. Przed następnym przebiegiem zmierzyć pokrycie cech na prawdziwych danych.
 - **BA7 gotowy w kodzie, po recenzji, w PR:** strategia z Laboratorium albo generatora trafia
   jednym przyciskiem na konto papierowe (`backtest/_impl/paper.py`, `http_api/paper.py`, ADR-0014
   BA-16, `make brain-idea-test`). Zostały: scalenie i staging.

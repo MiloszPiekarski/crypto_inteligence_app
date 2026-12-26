@@ -34,8 +34,8 @@ def double_cost(done: Closed) -> Decimal:
 
 
 def by_strategy(done: Closed) -> bool:
-    """Koniec według planu karty: cel, stop z karty albo czas."""
-    return done.end in {"target", "stop", "time"} and done.trade.stop == done.trade.first_stop
+    """Koniec według planu karty: cel, stop (z karty albo idący za ceną) lub czas."""
+    return done.end in {"target", "stop", "time"} and not done.trade.tightened
 
 
 def closed_trades(rows: Iterable[Row]) -> list[Closed]:
@@ -54,7 +54,7 @@ def closed_trades(rows: Iterable[Row]) -> list[Closed]:
                 done,
                 trade=replace(done.trade, funding=done.trade.funding + late.amount),
                 net=done.net + late.amount,
-                net_r=done.net_r + late.amount / _one_r(done.trade),
+                net_r=done.net_r + late.amount / done.trade.one_r(),
             )
     return list(out.values())
 
@@ -89,7 +89,7 @@ def _part(trades: list[Closed], still: list[Trade]) -> dict[str, Any]:
     net = closed_net + open_net
     doubled = net - sum((t.costs for t in filled), ZERO) - sum((cost for _, cost in marks), ZERO)
     plan_r = [t.net_r for t in plan]
-    plan_r_doubled = [double_cost(t) / _one_r(t.trade) for t in plan]
+    plan_r_doubled = [double_cost(t) / t.trade.one_r() for t in plan]
     return {
         "ends": dict(sorted(Counter(t.end for t in trades).items())),
         # wszystko razem: zamknięte i otwarte, jakby otwarte zamknąć teraz
@@ -110,10 +110,6 @@ def _part(trades: list[Closed], still: list[Trade]) -> dict[str, Any]:
         "plan_note": _note(sum(plan_r, ZERO), sum(plan_r_doubled, ZERO)),
         "warning": FEW if len(plan) < ENOUGH_TRADES else None,
     }
-
-
-def _one_r(trade: Trade) -> Decimal:
-    return trade.qty * abs(trade.entry - trade.first_stop)
 
 
 def _note(normal: Decimal, doubled: Decimal) -> str | None:

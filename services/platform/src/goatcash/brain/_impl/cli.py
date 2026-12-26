@@ -44,7 +44,8 @@ from goatcash.brain._impl.context import (
     market_context,
 )
 from goatcash.brain._impl.evidence import MIN_BLOCKS, holm_decisions
-from goatcash.brain._impl.labels import Costs, Entry
+from goatcash.brain._impl.labels import Costs, Entry, Exits
+from goatcash.brain._impl.results import FRAGILE
 from goatcash.brain._impl.scanners import FAMILIES, HOURLY, ScanParams, scan_all
 from goatcash.brain._impl.study import (
     FamilyEpisodes,
@@ -62,6 +63,7 @@ FROZEN_TO_MS = int(datetime(2026, 12, 21, tzinfo=UTC).timestamp() * 1000)
 FROZEN_DAYS = (FROZEN_TO_MS - FROZEN_FROM_MS) // DAY_MS
 KNOWN_AFTER_MS = 65_000
 MIN_WALK_FORWARD_EPISODES = 300
+PROOF_FROM = 0.8  # część historii przed oknem dowodu walk-forward
 
 
 FEATURES_DEFAULT = f"fm-1+{FEATURE_SET}"
@@ -119,12 +121,26 @@ def load_funding(root: Path, exchange: str, symbol: str, until_ms: int) -> pl.Da
 
 
 def trial_family(family: str, params: ScanParams, *, frozen: bool, entry: Entry = "market") -> str:
-    """Rodzina prób w rejestrze; horyzont godzinowy (M60) i wejście z limitem (M61) to
-    osobne rodziny `…-1h`, `…-limit`."""
+    """Rodzina prób w rejestrze; horyzont godzinowy (M60), wejście z limitem (M61)
+    i wyjście na raty (BA-18) to osobne rodziny `…-1h`, `…-limit`, `…-scaled`."""
     base = f"m3-frozen-{family}" if frozen else f"m3-{family}"
     if params.bar_minutes != 1:
         base += f"-{params.bar_minutes // 60}h"
-    return base if entry == "market" else f"{base}-{entry}"
+    if entry != "market":
+        base += f"-{entry}"
+    return base if params.exits == "single" else f"{base}-{params.exits}"
+
+
+def frozen_used(
+    registry: TrialRegistry, family: str, name: str, params: ScanParams, entry: Entry
+) -> list[dict[str, Any]]:
+    """Zużyte próby na zamrożonym okresie. Inny plan wyjścia to ta sama hipoteza, więc nie daje
+    drugiej próby (BA-18)."""
+    plans: tuple[Exits, ...] = ("single", "scaled")
+    names = [
+        trial_family(family, replace(params, exits=x), frozen=True, entry=entry) for x in plans
+    ]
+    return [e for n in names for e in registry.family(n) if e["name"] == name]
 
 
 def _walk_forward_ok(
@@ -173,7 +189,7 @@ def study_pair(  # noqa: PLR0913, PLR0917
     if frozen:
         t_calib, t_proof = first + int(0.75 * span), FROZEN_FROM_MS
     else:
-        t_calib, t_proof = first + int(0.6 * span), first + int(0.8 * span)
+        t_calib, t_proof = first + int(0.6 * span), first + int(PROOF_FROM * span)
     perp = market == "perp"
     funding = load_funding(root, exchange, symbol, until) if perp else None
     context = (
@@ -215,7 +231,7 @@ def study_pair(  # noqa: PLR0913, PLR0917
             continue
         fam_name = trial_family(family, params, frozen=frozen, entry=entry)
         if frozen:
-            used = [e for e in registry.family(fam_name) if e["name"] == pair_name]
+            used = frozen_used(registry, family, pair_name, params, entry)
             if used:
                 out["families"][family] = {
                     "status": "odrzucone: zamrożony okres już użyty (jedna próba)",
@@ -271,8 +287,7 @@ def pooled_allowed(  # noqa: PLR0913
     allowed: list[str] = []
     refused: dict[str, dict[str, Any]] = {}
     for family in families:
-        fam_name = trial_family(family, params, frozen=True, entry=entry)
-        used = [e for e in registry.family(fam_name) if e["name"] == name]
+        used = frozen_used(registry, family, name, params, entry)
         if used:
             refused[family] = {
                 "status": "odrzucone: zamrożony okres już użyty (jedna próba)",
@@ -317,7 +332,7 @@ def study_pooled(  # noqa: PLR0913, PLR0917
     if frozen:
         t_calib, t_proof = first + int(0.75 * span), FROZEN_FROM_MS
     else:
-        t_calib, t_proof = first + int(0.6 * span), first + int(0.8 * span)
+        t_calib, t_proof = first + int(0.6 * span), first + int(PROOF_FROM * span)
     digest = hashlib.sha256(
         "".join(f"{k}:{v['data_hash']};" for k, v in sorted(with_history.items())).encode()
     ).hexdigest()
@@ -385,6 +400,8 @@ def render(report: dict[str, Any]) -> str:
         mode += f", skaner na świecach {report['bar_minutes'] // 60} h (M60)"
     if report.get("entry") == "limit":
         mode += ", wejście zleceniem z limitem (M61)"
+    if report.get("exits") == "scaled":
+        mode += ", wyjście na raty (BA-18)"
     if FEATURE_SET in report.get("features", ""):
         mode += f", cechy {report['features']} (kontekst reżimu, M64)"
     lines = [
@@ -424,6 +441,7 @@ def render(report: dict[str, Any]) -> str:
                     f"{_fmt(g['level'])} | {'tak' if g['rejected'] else 'nie'} | "
                     f"{_fmt(g['lower_r'])} |"
                 )
+    lines += double_cost_lines(report)
     lines += cost_floor_lines(report)
     lines += dependence_lines(report)
     lines += [
@@ -433,6 +451,32 @@ def render(report: dict[str, Any]) -> str:
         "zmienności z pokryciem warunkowym: wersja JSON (`--json`) i plik w `--out-dir`.",
     ]
     return "\n".join(lines)
+
+
+def double_cost_lines(report: dict[str, Any]) -> list[str]:
+    """Średnia R tych samych transakcji przy podwojonej prowizji i poślizgu (BA-14)."""
+    groups = [*report["pairs"].items()]
+    if "pooled" in report:
+        groups.append(("wszystkie", report["pooled"]))
+    rows: list[str] = []
+    for pair, data in groups:
+        for fam, r in data.get("families", {}).items():
+            normal = {s["stat"]["key"]: s["stat"]["mean"] for s in r.get("subsets", [])}
+            for key, doubled in r.get("costs_x2", {}).items():
+                mean = normal[key]
+                note = FRAGILE if mean > 0 >= doubled else ""
+                rows.append(f"| {pair} | {fam} | {key} | {_fmt(mean)} | {_fmt(doubled)} | {note} |")
+    if not rows:
+        return []
+    return [
+        "",
+        "Koszty ×2 (BA-14: te same transakcje, podwojona prowizja i poślizg, funding bez zmian;",
+        "nie wpływa na decyzję o przewadze):",
+        "",
+        "| Para | Rodzina | Podzbiór | Średnia R | Średnia R przy kosztach ×2 | Uwaga |",
+        "| ---- | ------- | -------- | --------- | -------------------------- | ----- |",
+        *rows,
+    ]
 
 
 def cost_floor_lines(report: dict[str, Any]) -> list[str]:
@@ -554,6 +598,12 @@ def study_parser() -> argparse.ArgumentParser:
         help="wejście: market (taker) albo zlecenie z limitem ważne 60 min (maker, M61)",
     )
     parser.add_argument(
+        "--exits",
+        default="single",
+        choices=("single", "scaled"),
+        help="wyjście: jeden cel albo połowa w pół drogi i stop idący za ceną (BA-18)",
+    )
+    parser.add_argument(
         "--features",
         default=FEATURES_DEFAULT,
         choices=FEATURE_CHOICES,
@@ -566,6 +616,7 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
     parser = study_parser()
     args = parser.parse_args(argv)
     params, entry = setup(args.bar_minutes, args.entry)
+    params = replace(params, exits=args.exits)
     started = time.monotonic()
     registry = TrialRegistry(args.registry)
     registry.verify()
@@ -577,6 +628,7 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
     horizon = ("" if args.bar_minutes == 1 else f"-{args.bar_minutes // 60}h") + (
         "-limit" if args.entry == "limit" else ""
     )
+    horizon += "-scaled" if args.exits == "scaled" else ""
     out_file = (args.out_dir or args.registry.parent) / (
         f"brain-{mode}{horizon}-{args.exchange}-{stamp}.json"
     )
@@ -587,6 +639,7 @@ def study_from_args(argv: Sequence[str] | None = None) -> int:
         "frozen_to": datetime.fromtimestamp(FROZEN_TO_MS / 1000, tz=UTC).date().isoformat(),
         "bar_minutes": args.bar_minutes,
         "entry": entry,
+        "exits": args.exits,
         "features": args.features,
         "pairs": {},
     }

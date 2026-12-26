@@ -1,8 +1,9 @@
 """Polecenia modułu brain: `study` (badanie rodzin M3 na historii, przed zamrożonym okresem),
-`critic` (przyczyny strat i próba zmiany jednej reguły),
-`crash` (strażnik i biurko w pięciu krachach),
+`critic` (przyczyny strat i próba zmiany jednej reguły), `plans` (jeden cel czy wyjście na raty),
+`crash` (strażnik i biurko w pięciu krachach), `crash-live` (cały mózg w tych samych krachach),
 `regime` (pomiar detektora stanu rynku na historii), `live` (pętla decyzji co minutę) i `replay`
-(odtworzenie dziennika decyzji z bazy)."""
+(odtworzenie dziennika decyzji z bazy), `engine` (wersja silnika),
+`detector` (czy ma zaliczony pomiar)."""
 
 from __future__ import annotations
 
@@ -10,8 +11,12 @@ import sys
 
 from goatcash.brain.api import (
     crash_from_args,
+    crash_live_from_args,
     critic_from_args,
+    detector_from_args,
+    engine_from_args,
     live_from_args,
+    plans_from_args,
     regime_from_args,
     replay_from_args,
     study_from_args,
@@ -21,9 +26,13 @@ USAGE = (
     "użycie: python -m goatcash.brain study --history-root … --registry …\n"
     "        python -m goatcash.brain regime --history-root … --out PLIK\n"
     "        python -m goatcash.brain crash --history-root … --out PLIK\n"
+    "        python -m goatcash.brain crash-live --history-root … --out PLIK\n"
     "        python -m goatcash.brain critic --history-root … --registry …\n"
+    "        python -m goatcash.brain plans --history-root … --registry …\n"
     "        python -m goatcash.brain live\n"
     "        python -m goatcash.brain replay [--head SUMA]\n"
+    "        python -m goatcash.brain engine\n"
+    "        python -m goatcash.brain detector\n"
 )
 
 
@@ -31,9 +40,13 @@ COMMANDS = {
     "study": study_from_args,
     "regime": regime_from_args,
     "crash": crash_from_args,
+    "crash-live": crash_live_from_args,
     "critic": critic_from_args,
+    "plans": plans_from_args,
     "live": live_from_args,
     "replay": replay_from_args,
+    "engine": engine_from_args,
+    "detector": detector_from_args,
 }
 
 

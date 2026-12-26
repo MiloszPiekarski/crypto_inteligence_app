@@ -47,6 +47,17 @@ def test_double_cost_equals_a_replay_with_doubled_rates() -> None:
     assert double_cost(normal) == doubled.net
 
 
+def test_double_cost_covers_both_parts_of_a_scaled_trade() -> None:
+    """Podwojenie stawek od początku daje to samo co odjęcie kosztów obu części."""
+    plan = {"scale_at": D(105), "scale_qty": D(2)}
+    bars = (FILL, candle(1, "101", "106", "100", "105"), candle(2, "105", "105", "99", "100"))
+    normal = play(order(**plan), *bars)[1][0]
+    t = normal.trade
+    assert t.scaled
+    doubled = play(order(**plan, maker=2 * t.maker, taker=2 * t.taker), *bars)[1][0]
+    assert double_cost(normal) == doubled.net
+
+
 def test_profit_that_dies_at_double_cost_is_marked() -> None:
     # koniec czasu po 100,15: 0,75 zysku i 0,5006 kosztów
     thin = play(order(max_minutes=2), FILL, candle(1, "100", "101", "99.9", "100.15"))[1][0]
@@ -62,7 +73,7 @@ def test_report_is_signed_and_separates_what_the_guard_ended() -> None:
     target = one_trade("111")
     gap = play(order(), FILL, candle(3, "104", "105", "103", "104"))[1][0]
     unfilled = play(order(), candle(2, "101", "102", "101", "101"))[1][0]
-    moved = play(order(stop=D(98)), FILL, candle(1, "99", "99", "97", "98"))[1][0]
+    moved = play(order(stop=D(98), tightened=True), FILL, candle(1, "99", "99", "97", "98"))[1][0]
     assert [by_strategy(t) for t in (target, gap, moved)] == [True, False, False]
     doc = report([target, gap, unfilled, moved], NONE)
     assert doc["label"] == SIGNATURE
@@ -85,8 +96,10 @@ def test_report_is_signed_and_separates_what_the_guard_ended() -> None:
 def test_open_loss_is_not_hidden_behind_a_closed_profit() -> None:
     """Recenzja U7."""
     waiting = order().trades
-    opened = play(order(qty=D(50), stop=D(50)), FILL, candle(1, "95", "96", "94", "94"))[0]
-    desk = replace(opened, trades=(*waiting, *opened.trades), owed=(Owed(9, ETH, D(1), ()),))
+    opened = play(
+        order(qty=D(50), first_qty=D(50), stop=D(50)), FILL, candle(1, "95", "96", "94", "94")
+    )[0]
+    desk = replace(opened, trades=(*waiting, *opened.trades), owed=(Owed(9, ETH, ()),))
     doc = report([one_trade("111")], desk)
     assert doc["funding_unsettled"] == 1
     part = doc["all"]

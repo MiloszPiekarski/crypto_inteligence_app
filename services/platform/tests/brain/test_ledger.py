@@ -15,7 +15,7 @@ import pytest
 from test_decision_engine import CALM, MIN, NOW, OPP
 
 from goatcash.bot_core.api import GuardState, LimitBook, MarketState
-from goatcash.brain._impl import journal, ledger
+from goatcash.brain._impl import decision, journal, ledger
 from goatcash.brain._impl.desk import Minute
 from goatcash.brain._impl.ledger import (
     CashFlow,
@@ -34,6 +34,7 @@ from goatcash.brain._impl.ledger import (
     restore,
     verify,
 )
+from goatcash.brain._impl.replay_cli import Within
 from goatcash.brain.api import CycleInput, JournalError, Regime
 
 D = Decimal
@@ -312,6 +313,27 @@ def test_new_engine_trusts_only_what_the_old_one_checked(monkeypatch: pytest.Mon
         verify([], checked_to=seal)
 
 
+def test_checking_in_parts_reaches_the_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`replay --seconds`: każda część zaczyna od sumy poprzedniej i posuwa się choć o jeden wpis,
+    a czas nie ucina części sprawdzonej wcześniej."""
+    monkeypatch.setattr(journal, "ENGINE", "be-0")
+    rows, seal, parts = story(), None, list[tuple[int, int]]()
+    ticks = iter(range(10_000))
+    while True:
+        some = Within(rows, 0.5, seal, clock=lambda: next(ticks))
+        done = verify(some, checked_to=seal)
+        assert done.state is not None
+        parts.append((done.checked, done.replayed))
+        seal = done.state.digest
+        if not some.cut:
+            break
+    assert parts == [(i, 1) for i in range(len(rows))]
+    assert seal == rows[-1].digest
+    whole = Within(rows, None, None, clock=lambda: next(ticks))
+    assert verify(whole).replayed == len(rows)
+    assert not whole.cut
+
+
 def test_every_field_of_an_old_row_is_protected(monkeypatch: pytest.MonkeyPatch) -> None:
     """Recenzja X1: podmiana samego rodzaju wpisu ukrywała stratę w raporcie."""
     old, _ = _two_engines(monkeypatch)
@@ -436,6 +458,26 @@ def test_price_of_an_open_position_is_as_fresh_as_its_last_minute() -> None:
     state = execute("shadow", state, bar(99))[1]
     late = execute("shadow", state, Prices((), (), NOW + 30 * MIN))[1]
     assert late.guard.equity_at_ms == NOW + 2 * MIN
+
+
+def test_scaled_trade_is_in_the_ledger_and_replays(monkeypatch: pytest.MonkeyPatch) -> None:
+    """BA-18: częściowe zamknięcie i stop idący za ceną wynikają z dziennika co do bajtu."""
+    monkeypatch.setattr(decision, "SCALED_FAMILIES", frozenset({OPP.family}))
+    row, state = execute("shadow", None, BEGIN)
+    rows = [row]
+    row, state, _ = decide(state, cycle(state))
+    rows.append(row)
+    sizes: list[Decimal] = []
+    stops: list[Decimal] = []
+    for i, price in enumerate((99, 106, 108, 102), start=1):
+        row, state = execute("shadow", state, bar(price, NOW + i * MIN))
+        rows.append(row)
+        sizes += [t.qty for t in state.desk.trades]
+        stops += [t.stop for t in state.desk.trades]
+    assert sizes == [5, D("2.5"), D("2.5")]
+    assert stops == [95, 101, 103]
+    assert not state.desk.trades  # 102 jest pod stopem 103
+    assert verify(rows, head=state.digest).state == state
 
 
 def test_random_histories_replay_to_the_same_state() -> None:
