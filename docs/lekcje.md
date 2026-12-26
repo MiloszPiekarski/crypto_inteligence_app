@@ -1580,3 +1580,9 @@ rozmowa dopisuje na końcu pliku).
 - **Bramka po aktualizacji względem `main` może przekroczyć limit czasu bez błędu w kodzie**
   (G12p2 na #463: wszystkie sprawdzenia PASS, anulowana po 30 min, gdy równolegle budowały się
   obrazy). Jedno ponowienie nieudanych zadań, dowód „zielona na `main`” w opisie.
+- **Wybrane katalogi testów to nie cały zestaw (#549).** Lokalnie szły `tests/{brain,api,…}`, a listę
+  adresów API sprawdza `tests/test_http_api.py`, który leży poziom wyżej. Po zmianie API uruchamiamy też
+  `services/platform/tests/test_*.py` i cel `make api-data-test`, a po zmianie panelu
+  `make web-kino-assets-test`.
+- **Pomiar, który zależy od podziału plików, potrafi zmienić wynik bez zmiany rozmiaru (#549).** Zanim
+  zmniejszymy kod albo podniesiemy limit, porównujemy z `main` listę plików, a nie samą sumę.
