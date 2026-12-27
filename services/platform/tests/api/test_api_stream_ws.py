@@ -76,9 +76,15 @@ def test_change_sends_new_state_otherwise_ping(tmp_path: Path) -> None:
         first = ws.receive_json()
         stream = json.loads((tmp_path / "stream.json").read_text())
         stream["pairs"] = ["BTC-USDT"]
-        (tmp_path / "stream.json").write_text(json.dumps(stream))
+        # Jedna zmiana stanu, atomowo: plik tymczasowy z czasem zmiany i `os.replace`. Zapis
+        # wprost (obcięcie, zapis, `utime`) dawał serwerowi (sprawdza co 50 ms czas zmiany
+        # i rozmiar) dwie albo trzy zmiany, a więc dwa stany zamiast stanu i `ping` (main
+        # 46ef4a7, 26.12.2026, przebieg 51963083997).
+        tmp = tmp_path / "stream.json.tmp"
+        tmp.write_text(json.dumps(stream))
         later = time.time() + 5
-        os.utime(tmp_path / "stream.json", (later, later))
+        os.utime(tmp, (later, later))
+        os.replace(tmp, tmp_path / "stream.json")
         # pod obciążeniem `ping` może przyjść przed nowym stanem
         second = ws.receive_json()
         while second["type"] == "ping":
