@@ -176,9 +176,9 @@ plan; „W3”, „W4” to sprawy właściciela z ADR-0012.
 | E11-2  | funding w backteście                                        | brak                                                                                      | 🔀 M2 (backtester minutowy z fundingiem)        | —          | 0 zł  | —                  |
 | E11-3  | poślizg zależny od wolumenu i zmienności                    | stały `SLIPPAGE = 0.0005`                                                                 | 🔀 M2 (arkusz, decyzja M12)                     | —          | 0 zł  | —                  |
 | E11-4  | walk-forward strategii                                      | brak                                                                                      | 🔀 M2 / M3 (rejestr prób)                       | —          | 0 zł  | —                  |
-| E11-5  | Deflated Sharpe Ratio i PBO (F-36)                          | brak                                                                                      | ⏳ PR rozmowy 06 (funkcje M2)                   | —          | 0 zł  | —                  |
+| E11-5  | Deflated Sharpe Ratio i PBO (F-36)                          | brak                                                                                      | ✅ #525 (F-36 w G11)                            | —          | 0 zł  | —                  |
 | E11-6  | tryb wektorowy (vectorbt) i test „wektorowy vs zdarzeniowy” | brak                                                                                      | ⬜ (rozmowa 06 ocenia potrzebę obok silnika M2) | M2         | 0 zł  | —                  |
-| E11-7  | kolejka arq z limitami i cache                              | synchroniczny backtest z limitami (`http_api/backtests.py`)                               | ⏳ PR (strumień Valkey zamiast arq, stan 06)    | —          | 0 zł  | —                  |
+| E11-7  | kolejka arq z limitami i cache                              | synchroniczny backtest z limitami (`http_api/backtests.py`)                               | ✅ #524 (strumień Valkey, stan 06)              | —          | 0 zł  | —                  |
 | E11-8  | raport per reżim i CSV                                      | brak                                                                                      | ⬜                                              | —          | 0 zł  | —                  |
 | E11-9  | `/v1/strategies/templates`                                  | brak (jest `/v1/me/strategies`)                                                           | ⬜                                              | E11-1      | 0 zł  | —                  |
 | E11-10 | 5 strategii referencyjnych (RSI, rebalans)                  | 3 z 5 (`backtest/_impl/strategies.py`); M2 dodaje dwie strategie bez ML                   | ⬜ / 🔀 M2 (odniesienia)                        | E11-1      | 0 zł  | —                  |
@@ -187,15 +187,15 @@ plan; „W3”, „W4” to sprawy właściciela z ADR-0012.
 
 ## E11a. Pętla samouczenia (bramka G11a; cała karta ⏸)
 
-| Nr     | Punkt                                                  | Stan faktyczny w kodzie                                                    | Status                                         | Zależności | Koszt | Wymaga właściciela |
-| ------ | ------------------------------------------------------ | -------------------------------------------------------------------------- | ---------------------------------------------- | ---------- | ----- | ------------------ |
-| E11a-1 | `trade_outcomes` (zbiór uczący decyzji)                | brak; najbliżej Ledger sygnałów (v0010) i dziennik decyzji M4 (decyzja M7) | 🔀 M4 (dziennik decyzji) / ⬜ (wspólna tabela) | G11        | 0 zł  | —                  |
-| E11a-2 | meta-model (L4)                                        | brak                                                                       | 🔀 M3 (meta-labeling)                          | —          | 0 zł  | —                  |
-| E11a-3 | portfel strategii z bandytą (L5)                       | brak                                                                       | ⬜                                             | E11-1      | 0 zł  | —                  |
-| E11a-4 | miesięczne strojenie Optuną z celem DSR (L6)           | brak                                                                       | ⬜                                             | E8-3       | 0 zł  | —                  |
-| E11a-5 | rejestr polityk, champion/challenger, 14 dni cienia    | brak                                                                       | 🔀 M6 (mistrz i pretendent)                    | —          | 0 zł  | —                  |
-| E11a-6 | strażnik granic (moduł `learning` tylko odczyt ryzyka) | kontrakt import-linter dla `bot_core` w M2 (ADR-0012 pkt 3)                | 🔀 M4 / ⬜ (moduł `learning`)                  | —          | 0 zł  | —                  |
-| E11a-7 | panel „Jak system się uczy”                            | brak                                                                       | ⬜                                             | E12        | 0 zł  | —                  |
+| Nr     | Punkt                                                  | Stan faktyczny w kodzie                                                    | Status                          | Zależności | Koszt | Wymaga właściciela |
+| ------ | ------------------------------------------------------ | -------------------------------------------------------------------------- | ------------------------------- | ---------- | ----- | ------------------ |
+| E11a-1 | `trade_outcomes` (zbiór uczący decyzji)                | brak; najbliżej Ledger sygnałów (v0010) i dziennik decyzji M4 (decyzja M7) | ✅ #463, #526 (`signal_ledger`) | G11        | 0 zł  | —                  |
+| E11a-2 | meta-model (L4)                                        | brak                                                                       | 🔀 M3 (meta-labeling)           | —          | 0 zł  | —                  |
+| E11a-3 | portfel strategii z bandytą (L5)                       | brak                                                                       | ⬜                              | E11-1      | 0 zł  | —                  |
+| E11a-4 | miesięczne strojenie Optuną z celem DSR (L6)           | brak                                                                       | ⬜                              | E8-3       | 0 zł  | —                  |
+| E11a-5 | rejestr polityk, champion/challenger, 14 dni cienia    | brak                                                                       | 🔀 M6 (mistrz i pretendent)     | —          | 0 zł  | —                  |
+| E11a-6 | strażnik granic (moduł `learning` tylko odczyt ryzyka) | kontrakt import-linter dla `bot_core` w M2 (ADR-0012 pkt 3)                | 🔀 M4 / ⬜ (moduł `learning`)   | —          | 0 zł  | —                  |
+| E11a-7 | panel „Jak system się uczy”                            | brak                                                                       | ⬜                              | E12        | 0 zł  | —                  |
 
 ## E12. Frontend (pełna bramka G12)
 
