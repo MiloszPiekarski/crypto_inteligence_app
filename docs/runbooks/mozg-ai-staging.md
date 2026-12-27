@@ -2,16 +2,15 @@
 
 Biurko papierowe: wirtualny portfel, bez kluczy giełd i bez zleceń. Decyzja: ADR-0014, BA-17.
 Mózg startuje sam po każdym udanym wdrożeniu (ostatni krok `deploy-staging.yml` → `brain-up.sh`).
-Pierwszy raz ruszy dopiero, gdy detektor stanu rynku ma zaliczony pomiar (`MEASURED`); do tego
-czasu przebieg pokazuje „Mózg AI czeka” i to nie jest błąd.
+Pusty dziennik zaczyna tylko obraz, którego detektor stanu rynku ma zaliczony pomiar (`MEASURED`,
+od 26.12.2026). Bez niego przebieg pokazuje „Mózg AI czeka” i to nie jest błąd.
 Jego awaria nie cofa wdrożenia aplikacji: widać ją w ostrzeżeniu przebiegu i w `staging-logs`.
 
 **Alarm.** Mózg po każdym zapisanym cyklu podaje chwilę zapisu
 (`goatcash_brain_last_cycle_timestamp_seconds`). Reguła Grafany „Mozg AI nie zapisuje decyzji” alarmuje
-po 20 minutach ciszy. Do pierwszego startu mózgu jest wstrzymana (`is_paused = true`
-w `infra/terraform/observability/main.tf`), bo bez metryki wyłaby od razu. Włącza ją zmiana na `false`
-w tym samym PR, który wpisuje zaliczony pomiar do `MEASURED`, a potem `terraform apply` właściciela, gdy
-mózg już pracuje. Celowe zatrzymanie mózgu też włącza alarm: wtedy regułę wycisza się w Grafanie na
+po 20 minutach ciszy. W kodzie jest włączona razem z zaliczonym pomiarem (`is_paused = false`
+w `infra/terraform/observability/main.tf`), a w Grafanie zacznie działać po `terraform apply` właściciela.
+Zrób go dopiero, gdy mózg już pracuje: bez metryki reguła alarmuje od razu. Celowe zatrzymanie mózgu też włącza alarm: wtedy regułę wycisza się w Grafanie na
 czas przerwy.
 
 Usługa `brain` co minutę pobiera ceny z OKX, podejmuje decyzje i zapisuje wpis w `brain_ledger`. Jest
@@ -87,7 +86,19 @@ polecenie tylko pokazuje limity:
 docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain owner limits --restore
 ```
 
-## Wyłączenie procesu i ponowny start
+## Obciążenie serwera i trwałe wyłączenie
+
+GitHub → Actions → `brain-switch` → Run workflow (bez logowania na serwer):
+
+- `obciazenie`: procesor serwera doba po dobie, licząc wstecz od chwili uruchomienia. Uruchom ją
+  24 godziny po starcie mózgu: wtedy górny wiersz to doba po starcie, a drugi doba przed nim. Jedna doba
+  waha się bardziej niż tydzień, więc spójrz też na medianę i starsze wiersze. Nie uruchamiaj w tym czasie ciężkich badań. p95 po starcie powyżej 70% = `zatrzymaj`;
+- `zatrzymaj`: mózg staje i **nie ruszy przy następnych wdrożeniach** (plik `.brain-off`);
+- `wlacz`: usuwa plik i startuje, a gdy w czasie przerwy zmienił się obraz, stary najpierw sprawdza dziennik.
+
+Nowy serwer nie zna pliku `.brain-off`. Jeśli mózg ma na nim stać, wyłącz go ponownie po wdrożeniu.
+
+## Wyłączenie procesu do następnego wdrożenia
 
 ```bash
 docker compose --profile brain stop brain
@@ -98,7 +109,7 @@ docker compose --profile brain stop brain
 ```
 
 Zatrzymany mózg nie traci pozycji: po starcie biurko dolicza przerwę świeca po świecy.
-Następne wdrożenie uruchomi go znowu.
+Następne wdrożenie uruchomi go znowu; na dłużej użyj `brain-switch`.
 
 ## Sprawdzenie dziennika
 
