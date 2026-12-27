@@ -8,6 +8,7 @@ import type {
   ChannelInput,
   ConsentInput,
   ConsentKind,
+  DeskRequestKind,
   PaperAccountInput,
   ProfileInput,
   RuleInput,
@@ -344,6 +345,24 @@ export function ustawBlokadeApi(id: string, blocked: boolean, konto: DaneKonta) 
 export function pobierzDqAdmin(konto: DaneKonta) {
   return wywolaj(() =>
     klient().GET("/v1/admin/dq", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Biurko Mózgu AI (administrator, E21b): stan, pozycje, okazje z głosami, limity, prośby. */
+export function pobierzBiurko(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/brain/desk", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Prośba do mózgu (202 = zapisana, wykona ją mózg). */
+export function wyslijProsbeApi(kind: DeskRequestKind, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().POST("/v1/admin/brain/requests", {
+      ...odczyt(),
+      body: { kind },
+      headers: naglowkiKonta(konto),
+    }),
   );
 }
 

@@ -24,6 +24,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/brain/desk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ekran Mózgu AI (administrator)
+         * @description Co robi mózg, wirtualny kapitał, okazje z głosami agentów, limity i prośby. Okazje z trybu cienia nie są sygnałami.
+         */
+        get: operations["adminBrainDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/brain/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prośba do Mózgu AI: zatrzymaj albo zmniejsz ryzyko (administrator)
+         * @description Zapisuje prośbę; wykonuje ją mózg. Wznowienia i podniesienia limitu API nie ma.
+         */
+        post: operations["adminBrainRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/dq": {
         parameters: {
             query?: never;
@@ -2101,6 +2141,38 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /** BrainDesk */
+        BrainDesk: {
+            /** Chances */
+            chances: components["schemas"]["DeskChance"][];
+            /**
+             * Idle
+             * @description dlaczego ostatni cykl nie otworzył pozycji
+             */
+            idle: string[];
+            /** Last Cycle Ms */
+            last_cycle_ms: number | null;
+            /** Limits */
+            limits: components["schemas"]["DeskLimit"][];
+            money: components["schemas"]["DeskMoney"] | null;
+            /**
+             * Now Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            now_ms: number;
+            /** Requests */
+            requests: components["schemas"]["DeskRequest"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "empty" | "down" | "stopped" | "guarded" | "working";
+            stopped: components["schemas"]["DeskStopped"] | null;
+            /** Team */
+            team: components["schemas"]["DeskTeam"][];
+            /** Text */
+            text: string;
+        };
         /** BrainLiquidation */
         BrainLiquidation: {
             /**
@@ -2202,6 +2274,23 @@ export interface components {
             last_ok_at: string | null;
             /** Source */
             source: string;
+        };
+        /** BrainRequestInput */
+        BrainRequestInput: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stop" | "stop_flatten" | "reduce_risk";
+        };
+        /** BrainRequestSaved */
+        BrainRequestSaved: {
+            /**
+             * Saved
+             * @default true
+             * @constant
+             */
+            saved: true;
         };
         /**
          * BrierPoint
@@ -2934,6 +3023,333 @@ export interface components {
              * @description dowody agentów
              */
             evidence: string[];
+        };
+        /** DeskChance */
+        DeskChance: {
+            /** Accepted */
+            accepted: boolean;
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Entry */
+            entry: number;
+            /** Family */
+            family: string;
+            /** Horizon */
+            horizon: string;
+            /** Id */
+            id: string;
+            /**
+             * Klass
+             * @enum {string}
+             */
+            klass: "A" | "B" | "Obserwacja";
+            /** Reasons */
+            reasons: string[];
+            /** Stop */
+            stop: number;
+            /** Symbol */
+            symbol: string;
+            /** Target */
+            target: number;
+            /** @description puste = agenci nie zdążyli albo zawiedli */
+            votes: components["schemas"]["DeskVotes"] | null;
+        };
+        /** DeskLimit */
+        DeskLimit: {
+            /** Cap */
+            cap: number;
+            /** Name */
+            name: string;
+            /** Used */
+            used: number;
+        };
+        /** DeskMissing */
+        DeskMissing: {
+            /** Agent */
+            agent: string;
+            /** Reason */
+            reason: string;
+        };
+        /** DeskMoney */
+        DeskMoney: {
+            all: components["schemas"]["DeskResult"];
+            /** Equity */
+            equity: number;
+            /** Note */
+            note: string;
+            /** Peak */
+            peak: number;
+            /** Positions */
+            positions: components["schemas"]["DeskPosition"][];
+            /** Strategies */
+            strategies: components["schemas"]["DeskStrategy"][];
+        };
+        /** DeskPosition */
+        DeskPosition: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Entry */
+            entry: number;
+            /** Family */
+            family: string;
+            /**
+             * Opened Ms
+             * @description puste = zlecenie czeka na cenę wejścia
+             */
+            opened_ms: number | null;
+            /** Price */
+            price: number | null;
+            /**
+             * Result
+             * @description wynik, gdyby zamknąć teraz, po kosztach
+             */
+            result: number | null;
+            /** Stop */
+            stop: number;
+            /** Symbol */
+            symbol: string;
+            /** Target */
+            target: number;
+            /** Value */
+            value: number;
+        };
+        /** DeskReading */
+        DeskReading: {
+            /** Agent */
+            agent: string;
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /**
+             * Lean
+             * @enum {string}
+             */
+            lean: "up" | "down" | "none" | "caution";
+            /** Source */
+            source: string;
+            /**
+             * Strength
+             * @description ile razy przekroczony próg uwagi; to nie szansa
+             */
+            strength: number;
+            /** Text */
+            text: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** DeskRequest */
+        DeskRequest: {
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /** Done Ms */
+            done_ms: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stop" | "stop_flatten" | "reduce_risk";
+            /** Outcome */
+            outcome: ("done" | "expired" | "superseded") | null;
+        };
+        /**
+         * DeskResult
+         * @description Wynik po kosztach w USD wirtualnych; `*_double_cost` = przy dwa razy wyższych kosztach.
+         */
+        DeskResult: {
+            /** Closed Net */
+            closed_net: number;
+            /** Ends */
+            ends: {
+                [key: string]: number;
+            };
+            /** Net */
+            net: number;
+            /** Net Double Cost */
+            net_double_cost: number;
+            /** Note */
+            note: string | null;
+            /** Open Net */
+            open_net: number;
+            /** Open Positions */
+            open_positions: number;
+            /** Outside Plan */
+            outside_plan: number;
+            /** Outside Plan Mean R */
+            outside_plan_mean_r: number | null;
+            /** Outside Plan Net */
+            outside_plan_net: number;
+            /** Plan Mean R */
+            plan_mean_r: number | null;
+            /** Plan Mean R Double Cost */
+            plan_mean_r_double_cost: number | null;
+            /** Plan Note */
+            plan_note: string | null;
+            /** Plan Trades */
+            plan_trades: number;
+            /** Trades */
+            trades: number;
+            /** Warning */
+            warning: string | null;
+        };
+        /** DeskSkeptic */
+        DeskSkeptic: {
+            /** Against */
+            against: number;
+            /** Agent */
+            agent: string | null;
+            /** Text */
+            text: string;
+            /** Unknown */
+            unknown: string[];
+        };
+        /** DeskStopped */
+        DeskStopped: {
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /** Close Positions */
+            close_positions: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "panel" | "server";
+        };
+        /** DeskStrategy */
+        DeskStrategy: {
+            /** Closed Net */
+            closed_net: number;
+            /** Ends */
+            ends: {
+                [key: string]: number;
+            };
+            /**
+             * Name
+             * @description rodzina i horyzont, np. breakout/1h
+             */
+            name: string;
+            /** Net */
+            net: number;
+            /** Net Double Cost */
+            net_double_cost: number;
+            /** Note */
+            note: string | null;
+            /** Open Net */
+            open_net: number;
+            /** Open Positions */
+            open_positions: number;
+            /** Outside Plan */
+            outside_plan: number;
+            /** Outside Plan Mean R */
+            outside_plan_mean_r: number | null;
+            /** Outside Plan Net */
+            outside_plan_net: number;
+            /** Plan Mean R */
+            plan_mean_r: number | null;
+            /** Plan Mean R Double Cost */
+            plan_mean_r_double_cost: number | null;
+            /** Plan Note */
+            plan_note: string | null;
+            /** Plan Trades */
+            plan_trades: number;
+            /** Trades */
+            trades: number;
+            /** Warning */
+            warning: string | null;
+        };
+        /** DeskTeam */
+        DeskTeam: {
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /** Missing */
+            missing: components["schemas"]["DeskMissing"][];
+            /** Readings */
+            readings: components["schemas"]["DeskReading"][];
+            /** Symbol */
+            symbol: string;
+        };
+        /** DeskVote */
+        DeskVote: {
+            /** Agent */
+            agent: string;
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /**
+             * Lean
+             * @enum {string}
+             */
+            lean: "up" | "down" | "none" | "caution";
+            /** Source */
+            source: string;
+            /**
+             * Stance
+             * @enum {string}
+             */
+            stance: "supports" | "opposes" | "neutral";
+            /**
+             * Strength
+             * @description ile razy przekroczony próg uwagi; to nie szansa
+             */
+            strength: number;
+            /** Text */
+            text: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** DeskVotes */
+        DeskVotes: {
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Missing */
+            missing: components["schemas"]["DeskMissing"][];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            skeptic: components["schemas"]["DeskSkeptic"];
+            /** Symbol */
+            symbol: string;
+            /** Team Version */
+            team_version: string;
+            /** Votes */
+            votes: components["schemas"]["DeskVote"][];
         };
         /** Disagreement */
         Disagreement: {
@@ -5634,6 +6050,158 @@ export interface operations {
             };
             /** @description Brak dostępu */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBrainDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainDesk"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBrainRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrainRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainRequestSaved"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

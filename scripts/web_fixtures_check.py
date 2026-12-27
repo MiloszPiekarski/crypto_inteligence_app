@@ -75,6 +75,10 @@ SCENARIOS = (
     # E18 (rozmowa 11): skaner Solana bez klucza RPC (503) i skan niepełny
     "skaner-brak-klucza",
     "skaner-niepelny",
+    # E21b (BA8): mózg jeszcze nie zaczął, przestał działać, baza nie odpowiada (503)
+    "biurko-puste",
+    "biurko-nie-dziala",
+    "biurko-awaria",
 )
 # Kody getMe, deleteMe, getMe: token przyjęty, konto usunięte, potem odrzucony; przy
 # nieświeżej sesji usunięcie odrzucone, a konto zostaje.
@@ -191,6 +195,11 @@ def account_calls() -> list[Call]:
         ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_GONE}/block", {"blocked": True}),
         ("adminAudit", "GET", "/v1/admin/audit?limit=20", None),
         ("adminDq", "GET", "/v1/admin/dq", None),
+        # E21b (BA8): biurko Mózgu AI, prośba, druga taka sama (409) i nieznana (422)
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "stop"}),
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "stop"}),
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "restart"}),
+        ("adminBrainDesk", "GET", "/v1/admin/brain/desk", None),
         ("adminAudit", "GET", "/v1/admin/audit?limit=2&before=1000", None),
         ("getWatchlist", "GET", "/v1/me/watchlist", None),
         # E18 (rozmowa 11): skan tokenu Solana (tylko z tokenem)

@@ -976,7 +976,7 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
 
 def test_brain_is_optional_paper_only_and_hardened() -> None:
     """Mózg AI (E21a, ADR-0014 BA-17): profil `brain`, więc główne `up` go nie startuje; bez
-    sekretów poza hasłem własnego konta bazy i jeden wolumen, na metrykę."""
+    sekretów poza hasłem własnego konta bazy; pisze tylko na wolumen metryki."""
     compose = yaml.safe_load(COMPOSE.read_text("utf-8"))
     services = cast(dict[str, dict[str, object]], compose["services"])
     brain = services["brain"]
@@ -988,7 +988,10 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     assert "mem_limit" in brain
     assert "ports" not in brain
     # jedyny zapis poza bazą: chwila ostatniego cyklu dla brain-exportera
-    assert brain["volumes"] == ["brainmetrics:/data/metrics"]
+    # i odczyt minut z procesu `stream` dla agentów (BA6)
+    assert brain["volumes"] == ["brainmetrics:/data/metrics", "streamstatus:/data/status:ro"]
+    command = cast(list[str], brain["command"])
+    assert command[command.index("--stream-status-dir") + 1] == "/data/status"
     assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {"brain"}
     assert cast(int, brain["cpu_shares"]) < 1024  # aplikacja ma domyślne 1024
     assert brain["env_file"] == ["./env/brain-db.env"]
@@ -1124,11 +1127,12 @@ def test_login_overlay_is_minimal() -> None:
     # (Valkey, eksportery, kolektor) ani wspólny egress
     assert web["networks"] == ["front", "authdb", "web-egress"]
     assert set(api) == {"env_file", "environment"}  # api bez nowych sieci
-    assert api["env_file"] == ["./env/api-users.env"]
+    assert api["env_file"] == ["./env/api-users.env", "./env/api-desk.env"]
     assert api["environment"] == {
         "GOATCASH_AUTH_JWKS_URL": "http://web:3000/api/auth/jwks",
         "GOATCASH_AUTH_ISSUER": "https://app.goatcash.app",
         "GOATCASH_USERS_DATABASE_URL": "postgresql://goatcash_users@postgres:5432/postgres",
+        "GOATCASH_DESK_DATABASE_URL": "postgresql://goatcash_desk@postgres:5432/postgres",
     }
     for service in o.values():
         for url in cast(dict[str, str], service["environment"]).values():
@@ -1266,8 +1270,8 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     assert first_call < code.index("./ensure-writer-role.sh")
     workflow = (ROOT / ".github/workflows/deploy-staging.yml").read_text(encoding="utf-8")
     assert "--exclude .env" in workflow  # rsync --delete nie usuwa .env serwera
-    # konta users, panel i learning (E11a) zawsze (także bez logowania), po migracjach
-    for kind in ("users", "panel", "learning"):
+    # konta users, panel, learning (E11a) i desk (E21b) zawsze (także bez logowania), po migracjach
+    for kind in ("users", "panel", "learning", "desk"):
         assert f"db_secret env/{kind}-db.env {kind}" in code
         assert code.index(f'./ensure-writer-role.sh {kind} "$TAG"') > code.index("migrate")
     # sekret Better Auth tworzony tylko przy braku albo złym formacie, nigdy wypisywany

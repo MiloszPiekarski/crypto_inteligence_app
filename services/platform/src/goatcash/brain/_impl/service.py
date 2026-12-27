@@ -29,7 +29,7 @@ import psycopg
 from goatcash.brain._impl.decision import CycleInput, CycleOutput, Regime
 from goatcash.brain._impl.desk import LOST_MS, Desk
 from goatcash.brain._impl.feed import LiveFeed
-from goatcash.brain._impl.ledger import SHADOW_CAPITAL, OutOfOrderError, Prices, Start
+from goatcash.brain._impl.ledger import SHADOW_CAPITAL, OutOfOrderError, Prices, Start, State
 from goatcash.brain._impl.live import (
     BTC,
     DAY_MS,
@@ -42,7 +42,24 @@ from goatcash.brain._impl.live import (
     opportunities,
     regime_now,
 )
-from goatcash.brain._impl.store import Brain, BrainLedger, StaleStateError
+from goatcash.brain._impl.news import Known, choose_holds
+from goatcash.brain._impl.owner import run_requests, watch_requests
+from goatcash.brain._impl.store import (
+    Brain,
+    BrainLedger,
+    StaleStateError,
+    recent_daily,
+    recent_news,
+    save_team,
+)
+from goatcash.brain._impl.tape import TapeError, read_tape
+from goatcash.brain._impl.team import (
+    Sources,
+    evidence_document,
+    next_macro,
+    readings,
+    team_document,
+)
 
 LOG = logging.getLogger("goatcash.brain")
 
@@ -74,6 +91,9 @@ class Result:
     seq: int
     output: CycleOutput
     skipped: tuple[Skipped, ...]
+    state: State
+    snap: Snapshot
+    regime: Regime | None
 
 
 class LiveBrain:
@@ -97,20 +117,24 @@ class LiveBrain:
                 return
             await self._feed.refresh()
 
-    def decide(self, brain: Brain) -> Result:
+    def decide(self, brain: Brain, news: Sequence[Known] = ()) -> Result:
         """Policz i zapisz cykl. Gdy ktoś zmienił stan w trakcie, policz od nowa na nowym stanie
         i na teraz: wpis nie może być wcześniejszy niż ten, który go wyprzedził."""
         for _ in range(WRITE_ATTEMPTS - 1):
             try:
-                return self._decide_once(brain)
+                return self._decide_once(brain, news)
             except StaleStateError:
                 continue
-        return self._decide_once(brain)
+        return self._decide_once(brain, news)
 
-    def _decide_once(self, brain: Brain) -> Result:
+    def _decide_once(self, brain: Brain, news: Sequence[Known]) -> Result:
         snap = self._feed.snapshot()
         found, skipped = opportunities(snap)
         regime = self._regime(snap)
+        universe = {i.symbol for i in snap.instruments}
+        holds, left = choose_holds(news, universe, snap.now_ms)
+        if left:
+            LOG.warning("newsy: %d coinów ponad limit wstrzymań", left)
         self._run_desk(brain, snap)
         state, output = brain.cycle(
             lambda state: CycleInput(
@@ -121,12 +145,13 @@ class LiveBrain:
                 book=state.book,
                 positions=state.desk.positions(),
                 opportunities=tuple(o for o in found if state.desk.allows(o.symbol, o.decided_ms)),
+                holds=holds,
             )
         )
         self._feed.follow(
             {t.symbol for t in state.desk.trades} | {o.symbol for o in state.desk.owed}
         )
-        return Result(state.seq, output, skipped)
+        return Result(state.seq, output, skipped, state, snap, regime)
 
     def _run_desk(self, brain: Brain, snap: Snapshot) -> None:
         """Najpierw nowe ceny dla biurka, potem decyzje: cykl ma widzieć aktualne pozycje.
@@ -163,6 +188,41 @@ class LiveBrain:
                 }
             )
         )
+
+
+def hear_team(conn: psycopg.Connection, result: Result, status: Path | None) -> None:
+    """Głosy agentów o zapisanym już cyklu (BA6). Dostają te same dane co decyzja, nie odwrotnie:
+    tu nie ma drogi z powrotem do dziennika."""
+    now = result.snap.now_ms
+    tape, problem = None, ""
+    try:
+        tape = read_tape(status, now)
+    except TapeError as exc:
+        problem = str(exc)
+    sources = Sources(
+        result.snap,
+        tape,
+        problem,
+        result.regime,
+        next_macro,
+        recent_news(conn, now, DAY_MS),
+        recent_daily(conn),
+    )
+    symbols = {i.symbol for i in result.snap.instruments}
+    symbols |= {c.order.symbol for c in result.output.cards}
+    team = {s: readings(sources, s) for s in sorted(symbols)}
+    save_team(
+        conn,
+        result.state,
+        {
+            i: evidence_document(c.order.symbol, c.order.direction, team[c.order.symbol], now)
+            for i, c in enumerate(result.output.cards)
+            # Skaner znajduje tę samą okazję co minutę przez całą godzinę. Spóźnioną silnik i tak
+            # odrzuca, a jej głosy są już przy pierwszym wpisie.
+            if all(r.code != "signal_age" for r in c.rejections)
+        },
+        {s: team_document(s, found, now) for s, found in team.items()},
+    )
 
 
 def summary(result: Result) -> str:
@@ -202,6 +262,9 @@ async def run_loop(  # noqa: PLR0913
     clock: Callable[[], int],
     pause: Pause = stopped,
     metrics: Path | None = None,
+    team: Callable[[psycopg.Connection, Result], None] | None = None,
+    requests: Callable[[psycopg.Connection], object] | None = None,
+    news: Callable[[psycopg.Connection, int], Sequence[Known]] | None = None,
 ) -> int:
     """Cykle aż do `stop`; zwraca liczbę zapisanych.
 
@@ -221,7 +284,10 @@ async def run_loop(  # noqa: PLR0913
             try:
                 if conn is None:
                     conn = await asyncio.to_thread(connect)
-                result = await asyncio.to_thread(live.decide, Brain(BrainLedger(conn)))
+                if requests is not None:  # czekające „zatrzymaj” wyprzedza każdą decyzję
+                    await asyncio.to_thread(requests, conn)
+                known = await asyncio.to_thread(news, conn, clock()) if news is not None else ()
+                result = await asyncio.to_thread(live.decide, Brain(BrainLedger(conn)), known)
             except (psycopg.OperationalError, psycopg.InterfaceError, StaleStateError) as exc:
                 # treść błędu połączenia zawiera adres i konto, więc tylko nazwa
                 LOG.error("mózg: cykl niezapisany (%s)", type(exc).__name__)
@@ -235,6 +301,12 @@ async def run_loop(  # noqa: PLR0913
             if metrics is not None:
                 write_metric(metrics, clock() // 1000)
             LOG.info("mózg: %s, %.0f ms", summary(result), (time.monotonic() - started) * 1000)
+            if team is not None:
+                try:
+                    await asyncio.to_thread(team, conn, result)
+                except Exception as exc:  # głosy są dodatkiem: cykl jest już zapisany
+                    LOG.error("zespół: głosy niezapisane (%s)", type(exc).__name__)
+                    conn = _closed(conn)
     finally:
         _closed(conn)
     return done
@@ -263,12 +335,16 @@ def live_from_args(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m goatcash.brain live")
     parser.add_argument("--heartbeat", type=Path, default=HEARTBEAT)
     parser.add_argument("--metrics-dir", type=Path, default=None)
+    parser.add_argument("--stream-status-dir", type=Path, default=None)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     url = os.environ.get(URL_VAR, "").replace("postgresql+psycopg://", "postgresql://", 1)
     if not url:
         LOG.error("mózg: brak zmiennej %s", URL_VAR)
         return 2
+
+    def connect() -> psycopg.Connection:
+        return psycopg.connect(url, autocommit=True, connect_timeout=5, options=DB_OPTIONS)
 
     async def main() -> None:
         import aiohttp  # noqa: PLC0415
@@ -282,16 +358,22 @@ def live_from_args(argv: Sequence[str]) -> int:
             # bez ponawiania w środku: pętla i tak pyta znowu, dopóki czegoś brakuje
             fetch = http_fetch(session, Pacer(REQUESTS_PER_S), HistoryStats(), attempts=1)
             feed = LiveFeed(fetch, Feed.from_universe().symbols, wall_clock_ms)
-            await run_loop(
-                LiveBrain(feed),
-                lambda: psycopg.connect(
-                    url, autocommit=True, connect_timeout=5, options=DB_OPTIONS
-                ),
-                stop=stop,
-                heartbeat=args.heartbeat,
-                clock=wall_clock_ms,
-                metrics=args.metrics_dir,
-            )
+            watch = asyncio.create_task(watch_requests(connect, stop, stopped))
+            try:
+                await run_loop(
+                    LiveBrain(feed),
+                    connect,
+                    stop=stop,
+                    heartbeat=args.heartbeat,
+                    clock=wall_clock_ms,
+                    metrics=args.metrics_dir,
+                    team=lambda conn, result: hear_team(conn, result, args.stream_status_dir),
+                    requests=run_requests,
+                    news=recent_news,
+                )
+            finally:
+                stop.set()
+                await watch
 
     asyncio.run(main())
     return 0

@@ -75,6 +75,7 @@ from goatcash.brain._impl.ledger import (
     verify,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
+from goatcash.brain._impl.owner import owner_from_args
 from goatcash.brain._impl.plans import plans_from_args
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
 from goatcash.brain._impl.regime import (
@@ -94,6 +95,12 @@ from goatcash.brain._impl.scanners import (
     resample,
     scan,
     scan_all,
+)
+from goatcash.brain._impl.screen import (
+    AlreadyWaitingError,
+    DeskScreen,
+    RequestKind,
+    TooOftenError,
 )
 from goatcash.brain._impl.service import live_from_args
 from goatcash.brain._impl.store import Brain, BrainLedger, StaleStateError
@@ -138,6 +145,7 @@ __all__ = [
     "MIN_N",
     "PROVEN_FAMILIES",
     "AdaptiveConformal",
+    "AlreadyWaitingError",
     "Assessment",
     "Brain",
     "BrainLedger",
@@ -152,6 +160,7 @@ __all__ = [
     "DecisionCard",
     "Dependence",
     "DependenceModel",
+    "DeskScreen",
     "EnsembleConfig",
     "EnsemblePrediction",
     "Entry",
@@ -171,6 +180,7 @@ __all__ = [
     "RLabel",
     "ReduceRisk",
     "Regime",
+    "RequestKind",
     "Row",
     "ScanParams",
     "StaleStateError",
@@ -179,6 +189,7 @@ __all__ = [
     "Stop",
     "StudyConfig",
     "SubsetStat",
+    "TooOftenError",
     "VennAbersCalibrator",
     "Verdict",
     "Verified",
@@ -217,6 +228,7 @@ __all__ = [
     "measure_dependence",
     "measure_model",
     "observations",
+    "owner_from_args",
     "plans_from_args",
     "pool_episodes",
     "proof_stats",

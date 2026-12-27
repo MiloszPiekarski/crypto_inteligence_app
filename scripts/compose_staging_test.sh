@@ -282,6 +282,7 @@ PY
 writer_db_check ingest candles_ref
 writer_db_check worker evidence
 writer_db_check brain brain_ledger
+writer_db_check brain brain_team
 ok "ingest, worker i brain: konta goatcash_ingest, goatcash_worker i goatcash_brain (jawne uprawnienia, bez ról grupowych i superużytkownika)"
 
 # E6: api łączy się kontem goatcash_api (tylko odczyt), nie kontem postgres; nawet po
@@ -464,7 +465,7 @@ env_of() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(dc p
 [ "$(api_code /v1/me)" = 503 ] || fail "bez logowania /v1/me powinno dać 503"
 grep -q "logowanie Google: wyłączone" "$WORK/deploy1d.log" || fail "deploy.sh: brak komunikatu o wyłączonym logowaniu"
 grep -q "funkcje AI na modelu: wyłączone" "$WORK/deploy1d.log" || fail "deploy.sh: brak komunikatu o wyłączonym AI"
-for f in users-db panel-db; do
+for f in users-db panel-db desk-db; do
   F="$WORK/compose/env/$f.env"
   [ -f "$F" ] && [ "$(stat -c %a "$F")" = 600 ] || fail "deploy.sh nie utworzył env/$f.env (600)"
   grep -Eq '^PGPASSWORD=[0-9a-f]{48}$' "$F" || fail "env/$f.env: niepoprawny format"
@@ -477,6 +478,10 @@ F="$WORK/compose/env/api-users.env"
 [ "$(stat -c %a "$F")" = 600 ] || fail "env/api-users.env nie ma trybu 600"
 [ "$(sed -n 's/^GOATCASH_USERS_DATABASE_PASSWORD=//p' "$F")" = "$(sed -n 's/^PGPASSWORD=//p' "$WORK/compose/env/users-db.env")" ] \
   || fail "env/api-users.env: inne hasło niż env/users-db.env"
+F="$WORK/compose/env/api-desk.env"
+[ "$(stat -c %a "$F")" = 600 ] || fail "env/api-desk.env nie ma trybu 600"
+[ "$(sed -n 's/^GOATCASH_DESK_DATABASE_PASSWORD=//p' "$F")" = "$(sed -n 's/^PGPASSWORD=//p' "$WORK/compose/env/desk-db.env")" ] \
+  || fail "env/api-desk.env: inne hasło niż env/desk-db.env"
 grep -qx "COMPOSE_FILE=compose.yaml:compose.override.yaml" "$WORK/compose/.env" || fail "deploy.sh: .env bez COMPOSE_FILE"
 # R7: sama połowa sekretów albo zły format = wyłączone
 GID=123456789012-g3atrapa0123456789.apps.googleusercontent.com
@@ -533,6 +538,8 @@ dc exec -T api python -c "import urllib.request,sys; sys.exit(0 if urllib.reques
   || fail "api nie pobiera JWKS z panelu (http://web:3000/api/auth/jwks)"
 dc exec -T api python -c "import os,psycopg; psycopg.connect(os.environ['GOATCASH_USERS_DATABASE_URL'], password=os.environ['GOATCASH_USERS_DATABASE_PASSWORD']).close()" \
   || fail "api nie łączy się kontem goatcash_users"
+dc exec -T api python -c "import os; from goatcash.brain.api import DeskScreen; print(DeskScreen.from_url(os.environ['GOATCASH_DESK_DATABASE_URL'], os.environ['GOATCASH_DESK_DATABASE_PASSWORD']).read()['status'])" \
+  || fail "api nie czyta ekranu Mózgu AI kontem goatcash_desk"
 KEYS="$(dc exec -T postgres psql -U postgres -tAc 'SELECT count(*) FROM jwks')"
 [ "$KEYS" -ge 1 ] || fail "panel nie zapisał klucza JWKS w bazie (konto goatcash_panel)"
 [ "$(api_code /v1/me)" = 401 ] || fail "z logowaniem /v1/me bez tokena powinno dać 401"

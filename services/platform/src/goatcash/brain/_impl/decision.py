@@ -52,6 +52,7 @@ from goatcash.brain._impl.proven import Horizon, decide_class, is_proven, setup_
 
 Direction = Literal["long", "short"]
 RegimeName = Literal["calm_up", "hot_up", "range", "down", "panic"]
+HoldEvent = Literal["hack", "outage", "delisting", "depeg"]
 MINUTE_MS = 60_000
 
 ENTRY_VALID_MS = 60 * MINUTE_MS  # okno limitu jak w etykiecie (M61)
@@ -60,11 +61,20 @@ LATENCY_MS = 500  # opóźnienie zlecenia jak w etykiecie (`label_r`)
 SCALED_FAMILIES: frozenset[str] = frozenset()
 MAX_SIGNAL_AGE_MS = 3 * MINUTE_MS
 MAX_REGIME_AGE_MS = 120 * MINUTE_MS  # reżim liczy się co godzinę; dwa braki z rzędu = nieznany
+MAX_HOLD_MS, MAX_HOLDS = 360 * MINUTE_MS, 5  # wstrzymanie coina po newsie (część 3 BA6)
 MAX_PLAN_CHANGE = Decimal("0.05")  # ile krok ceny może zmienić ryzyko i zysk w R
 _SMALLEST, _LARGEST = Decimal("1e-15"), Decimal("1e15")  # ceny poza tym zakresem to błąd danych
 SURE_REGIME = Decimal("0.90")  # poniżej tego dopasowania stan rynku jest niepewny: połowa ryzyka
 HALF = Decimal("0.5")
 
+EVENT_NAMES: Mapping[HoldEvent, str] = MappingProxyType(
+    {
+        "hack": "włamanie",
+        "outage": "awaria sieci",
+        "delisting": "wycofanie z giełdy",
+        "depeg": "utrata kursu przez stablecoina",
+    }
+)
 REGIME_NAMES: Mapping[str, str] = MappingProxyType(
     {
         "calm_up": "spokojny wzrost",
@@ -197,6 +207,22 @@ def _bad_assessment(a: Assessment) -> list[str]:
 
 
 @dataclass(frozen=True, slots=True)
+class NewsHold:
+    """Zakaz nowych pozycji na jednym coinie po groźnym newsie. Umie tylko odjąć zgodę.
+
+    Granice pilnuje typ, a nie autor wstrzymania, bo tytuł newsa może być fałszywy."""
+
+    symbol: str
+    event: HoldEvent
+    from_ms: int
+    until_ms: int
+
+    def __post_init__(self) -> None:
+        if not 0 < self.until_ms - self.from_ms <= MAX_HOLD_MS:
+            raise ValueError(f"wstrzymanie {self.symbol}: od 1 ms do 6 h")
+
+
+@dataclass(frozen=True, slots=True)
 class CycleInput:
     """Wszystko, od czego zależą decyzje jednego cyklu; nic poza tym nie wpływa na wynik."""
 
@@ -207,6 +233,11 @@ class CycleInput:
     book: LimitBook
     positions: tuple[OpenPosition, ...]  # razem ze zleceniami czekającymi na wypełnienie
     opportunities: tuple[Opportunity, ...]
+    holds: tuple[NewsHold, ...] = ()
+
+    def __post_init__(self) -> None:
+        if len(self.holds) > MAX_HOLDS or len({h.symbol for h in self.holds}) != len(self.holds):
+            raise ValueError(f"wstrzymania: najwyżej {MAX_HOLDS} coinów, każdy raz")
 
 
 @dataclass(frozen=True, slots=True)
@@ -389,6 +420,11 @@ def _engine_rejections(opp: Opportunity, order: OrderCard, cycle: CycleInput) ->
         out.append(Reason("regime_age", "reżim rynku policzony zbyt dawno albo z przyszłości"))
     if opp.market == "spot" and (opp.direction == "short" or opp.family == "carry"):
         out.append(Reason("market", "tej transakcji nie da się zrobić na rynku spot"))
+    out += [
+        Reason("news_hold", f"coin wstrzymany po newsie: {EVENT_NAMES[h.event]}")
+        for h in cycle.holds
+        if h.symbol == opp.symbol and h.from_ms <= cycle.now_ms < h.until_ms
+    ]
     out += _level_problems(opp, order)
     return tuple(out)
 

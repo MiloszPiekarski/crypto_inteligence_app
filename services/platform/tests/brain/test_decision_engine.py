@@ -30,7 +30,7 @@ from goatcash.bot_core.api import (
     halt,
 )
 from goatcash.brain._impl import decision, journal, proven
-from goatcash.brain._impl.decision import SURE_REGIME
+from goatcash.brain._impl.decision import MAX_HOLD_MS, SURE_REGIME, HoldEvent, NewsHold
 from goatcash.brain.api import (
     ALLOWED_REGIMES,
     FAMILIES,
@@ -60,6 +60,7 @@ CODES = {
     "regime_age",
     "regime_unknown",
     "market",
+    "news_hold",
     "halt",
     "daily_loss",
     "drawdown",
@@ -577,6 +578,42 @@ def test_proven_card_says_the_side(monkeypatch: pytest.MonkeyPatch) -> None:
     assert text.startswith("ETH-USDT: SPRZEDAŻ (short) · klasa A\n")
 
 
+# --- wstrzymanie coina po newsie -------------------------------------------------------------
+
+
+def test_hold_blocks_only_its_coin_and_only_in_its_time() -> None:
+    btc = replace(OPP, symbol="BTC-USDT")
+    for start, end, blocked in (
+        (NOW, NOW + 1, True),
+        (NOW - MAX_HOLD_MS + 1, NOW + 1, True),
+        (NOW + 1, NOW + 2, False),  # jeszcze się nie zaczęło
+        (NOW - 5, NOW, False),  # właśnie się skończyło
+    ):
+        hold = NewsHold("ETH-USDT", "hack", start, end)
+        cards = decide_cycle(replace(CYCLE, opportunities=(OPP, btc), holds=(hold,))).cards
+        assert {c.order.symbol: c.accepted for c in cards} == {
+            "ETH-USDT": not blocked,
+            "BTC-USDT": True,
+        }
+        held = next(c for c in cards if c.order.symbol == "ETH-USDT")
+        assert [r.text for r in held.rejections] == (
+            ["coin wstrzymany po newsie: włamanie"] if blocked else []
+        )
+
+
+def test_hold_has_hard_limits() -> None:
+    """Tytuł newsa może być fałszywy, więc granic nie przekroczy żaden autor wstrzymania."""
+    NewsHold("ETH-USDT", "hack", NOW, NOW + MAX_HOLD_MS)
+    for until in (NOW, NOW - 1, NOW + MAX_HOLD_MS + 1):
+        with pytest.raises(ValueError, match="6 h"):
+            NewsHold("ETH-USDT", "hack", NOW, until)
+    holds = tuple(NewsHold(f"C{i}-USDT", "hack", NOW, NOW + 1) for i in range(6))
+    assert replace(CYCLE, holds=holds[:5]).holds == holds[:5]
+    for bad in (holds, (holds[0], holds[0])):
+        with pytest.raises(ValueError, match="najwyżej 5"):
+            replace(CYCLE, holds=bad)
+
+
 # --- losowe cykle -------------------------------------------------------------------------
 
 money = st.decimals(D("0.01"), D(50_000), places=2, allow_nan=False)
@@ -645,6 +682,10 @@ def cycles(draw: st.DrawFn) -> CycleInput:
             OpenPosition(f"{c}-USDT", "long", D(500), D(20), D("1.2"), "l1") for c in held
         ),
         opportunities=tuple(opps),
+        holds=tuple(
+            NewsHold(f"{c}-USDT", "hack", NOW - 1, NOW + 1)
+            for c in draw(st.lists(st.sampled_from(["BTC", "ETH", "SOL"]), max_size=2, unique=True))
+        ),
     )
 
 
@@ -671,6 +712,14 @@ def test_random_cycles(cycle: CycleInput, rng: Any) -> None:
             assert card.approval.approved or card.approval.vetoes
         assert (card.klass, card.order.mode) == ("Obserwacja", "shadow")
         assert describe(card)
+    # wstrzymanie działa dokładnie tak, jakby skaner nie zgłosił tych okazji: nie dodaje zgód,
+    # nie zmienia limitów ani pozostałych kart
+    names = {h.symbol for h in cycle.holds}
+    rest = tuple(o for o in cycle.opportunities if o.symbol not in names)
+    without = decide_cycle(replace(cycle, opportunities=rest, holds=()))
+    assert [c for c in out.cards if c.order.symbol not in names] == list(without.cards)
+    assert out.guard == without.guard
+    assert not any(c.accepted for c in out.cards if c.order.symbol in names)
     taken = [c for c in out.cards if c.accepted]
     assert bool(out.idle) is not bool(taken)
     # niezależne przeliczenie limitów całego portfela po cyklu
@@ -861,6 +910,7 @@ def test_garbage_is_a_journal_error(text: str) -> None:
 
 
 GUARD = CYCLE.guard
+HELD: tuple[tuple[str, HoldEvent], ...] = (("BTC", "hack"), ("ETH", "outage"), ("SOL", "delisting"))
 # rzadkie sytuacje, po jednej na co drugi cykl wzorcowy: reszta cyklu jest zwyczajna
 ODD: list[dict[str, Any]] = [
     {"regime": None},
@@ -884,6 +934,7 @@ ODD: list[dict[str, Any]] = [
     {"guard": replace(GUARD, peak=D("NaN"))},
     {"book": LimitBook().reduce_risk(NOW)},
     {"book": LimitBook().reduce_risk(NOW)},
+    {"holds": tuple(NewsHold(f"{coin}-USDT", event, NOW - 1, NOW + 1) for coin, event in HELD)},
     {  # ceny odjechały: shorty ponad 100% kapitału, więc dźwignia wiąże przed ekspozycją
         "positions": (
             OpenPosition("UNI-USDT", "long", D(7_500), D(20), D(1), "inne"),

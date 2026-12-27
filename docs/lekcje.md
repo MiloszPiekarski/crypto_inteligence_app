@@ -1589,3 +1589,9 @@ rozmowa dopisuje na końcu pliku).
   Te trzy blokady są w kodzie: `scripts/zap_lokalnie.py` (test `scripts/tests/test_zap_lokalnie.py`).
 - **Test odporności buduje klienta tą samą fabryką co produkcja (rozmowa 09, #461):** test
   z własnym klientem bazy zgłosił fałszywą awarię, której produkcja nie miała.
+- **Wybrane katalogi testów to nie cały zestaw (#549).** Lokalnie szły `tests/{brain,api,…}`, a listę
+  adresów API sprawdza `tests/test_http_api.py`, który leży poziom wyżej. Po zmianie API uruchamiamy też
+  `services/platform/tests/test_*.py` i cel `make api-data-test`, a po zmianie panelu
+  `make web-kino-assets-test`.
+- **Pomiar, który zależy od podziału plików, potrafi zmienić wynik bez zmiany rozmiaru (#549).** Zanim
+  zmniejszymy kod albo podniesiemy limit, porównujemy z `main` listę plików, a nie samą sumę.

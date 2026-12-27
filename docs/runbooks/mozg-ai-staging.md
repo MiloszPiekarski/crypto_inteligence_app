@@ -54,7 +54,40 @@ Ostrzeżenie **„Dziennik mózgu niesprawdzony”** przy działającym mózgu: 
 nie odpowiedziała, a następne wdrożenie spróbuje znowu. Gdy powtarza się przy każdym wdrożeniu,
 zajmij się nim przed zmianą reguł silnika, bo wtedy mózg stanie.
 
-## Zatrzymanie i ponowny start
+## Zatrzymanie i wznowienie handlu (właściciel)
+
+Mózg działa dalej i pilnuje otwartych pozycji, tylko nie otwiera nowych. To samo „Zatrzymaj” jest
+w panelu, w zakładce „Mózg AI”. Wznowić można tylko tutaj:
+
+```bash
+docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain owner status
+```
+
+```bash
+docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain owner stop
+```
+
+```bash
+docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain owner restart
+```
+
+- `stop --close-positions` zamyka też otwarte pozycje. Tego nie da się cofnąć;
+- `restart` odmówi, gdy czeka prośba z panelu, i pokaże jej numer. `--drop-requests NUMER` unieważnia
+  tylko podane prośby. Gdy ktoś w tym czasie kliknął „Zatrzymaj” drugi raz, panel odpowiedział „już czeka”,
+  więc unieważnienie obejmuje też to kliknięcie;
+- po wstrzymaniu za duży spadek kapitału potrzebne jest jeszcze `--accept-drawdown`.
+
+### Powrót limitów po „Zmniejsz ryzyko”
+
+Każde kliknięcie dzieli limity ryzyka na pół i zostaje tak, dopóki nie wydasz polecenia. Limity wracają do
+wartości początkowych 24 godziny po nim, a nowe „Zmniejsz ryzyko” w tym czasie kasuje powrót. Bez `--restore`
+polecenie tylko pokazuje limity:
+
+```bash
+docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain owner limits --restore
+```
+
+## Wyłączenie procesu i ponowny start
 
 ```bash
 docker compose --profile brain stop brain
