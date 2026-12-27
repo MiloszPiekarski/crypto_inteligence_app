@@ -122,7 +122,8 @@ próśb i oznaczenie wykonania.
 
 - **Wstrzymuje silnik decyzji, nie strażnik.** Strażnik zostaje bez zmian (D3). Wstrzymanie jest
   polem `CycleInput`, więc widać je w dzienniku i da się odtworzyć. To pole wchodzi do formatu
-  wpisu, zanim mózg ruszy na serwerze: późniejsza zmiana formatu wymaga nowego portfela (BA-11).
+  wpisu, zanim mózg ruszy na serwerze. Stare wpisy bez niego też da się odczytać; nowy portfel jest
+  potrzebny dopiero po zmianie pól strażnika, limitów albo biurka (BA-11).
 - **Działa tylko w stronę ostrożności:** zakaz nowych pozycji na coinie. Niczego nie otwiera, nie
   zamyka i nie zmienia limitów.
 - **Ograniczenia, bo news może być fałszywy:** coin musi być z naszych 20 par, wstrzymanie trwa
@@ -198,7 +199,8 @@ Prawdziwy model wymaga budżetu W3. Asystent poda kwotę z policzonej liczby wyw
 przejdzie testy na atrapie. Dopóki mózg nie działa na serwerze (czeka na zaliczony detektor), ekran
 pokazuje „mózg nie działa”, a testy biegną na nagranych danych.
 
-**Obciążenie serwera:** przed włączeniem mierzymy procesor (p95 to dziś ok. 64–67% przy progu 70%).
+**Obciążenie serwera:** p95 to dziś ok. 64–67% przy progu 70%. Mierzymy je w dobę po starcie, z trwałym
+wyłącznikiem (ADR-0014 BA-17, workflow `brain-switch`).
 Dowodów nie kasujemy; ich rozmiar sprawdzamy po pierwszym miesiącu.
 
 ## Testy

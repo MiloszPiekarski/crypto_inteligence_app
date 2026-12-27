@@ -128,6 +128,14 @@ state="$(docker inspect -f '{{.State.Health.Status}}' "$(bdc ps -q brain)")"
 REPLAY="$(bdc exec -T brain python -m goatcash.brain replay)" || fail "mózg: dziennik niezgodny ($REPLAY)"
 grep -q "^ZGODNY: " <<<"$REPLAY" || fail "mózg: replay: $REPLAY"
 ok "mózg: działa po wdrożeniu, dziennik zgodny"
+# Trwały wyłącznik (workflow brain-switch): następne wdrożenie nie rusza mózgu, po włączeniu wraca.
+touch "$WORK/compose/.brain-off"
+brain_up "$GOOD"
+[ -z "$(bdc ps -q --status running brain)" ] || fail "mózg działa mimo .brain-off"
+rm "$WORK/compose/.brain-off"
+brain_up "$GOOD"
+[ -n "$(bdc ps -q --status running brain)" ] || fail "mózg nie wrócił po usunięciu .brain-off"
+ok "mózg: wyłącznik zatrzymuje na stałe, włączenie przywraca pracę"
 # E12b: panel przez Caddy (TLS): strona główna z informacją o braku porady, CSP z nonce
 # i HSTS; kontener bez uprawnień roota, z systemem plików tylko do odczytu, bez dostępu do
 # bazy i Valkey (nie jest w sieci backend) i bez wyjścia do internetu; z api rozmawia przez

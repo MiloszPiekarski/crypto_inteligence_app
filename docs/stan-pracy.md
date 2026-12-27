@@ -44,11 +44,10 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
   **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg jeszcze nie rusza:** konto `goatcash_brain`, usługa `brain`,
-  `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. Drugi pomiar detektora
-  (25.12.2026, jawne reguły BA-19) spełnił 11 z 12 warunków podłączenia, których pilnuje kod;
-  brakuje odczytu w 2020 i 2021 r., najpewniej z braku fundingu
-  (`docs/mozg-ai/regime-2026-12-24.md`). Zostały: trzeci pomiar (termin na serwerze przydziela
-  rozmowa 01), potem start mózgu i pomiar obciążenia serwera.
+  `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. **Trzeci pomiar detektora
+  (26.12.2026, przebieg 51945354287) spełnił wszystkie warunki podłączenia** (jawne reguły BA-19,
+  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: scalenie PR z wpisem `MEASURED` po PR zespołu i ekranu,
+  start mózgu przy wdrożeniu, pomiar obciążenia serwera, `terraform apply` alarmu (właściciel).
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
