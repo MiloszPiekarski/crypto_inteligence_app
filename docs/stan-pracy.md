@@ -46,13 +46,13 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg jeszcze nie rusza:** konto `goatcash_brain`, usługa `brain`,
   `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. **Trzeci pomiar detektora
   (26.12.2026, przebieg 51945354287) spełnił wszystkie warunki podłączenia** (jawne reguły BA-19,
-  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: scalenie PR z wpisem `MEASURED` po PR zespołu i ekranu,
+  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: scalenie PR z wpisem `MEASURED` (PR #553),
   start mózgu przy wdrożeniu, pomiar obciążenia serwera, `terraform apply` alarmu (właściciel).
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
   `docs/mozg-ai/zespol-i-ekran.md`.
-  **W PR zespołu i ekranu:** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
+  **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
   model czeka na kwotę właściciela (W3).
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
