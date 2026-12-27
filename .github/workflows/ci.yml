@@ -511,6 +511,8 @@ jobs:
           - "7"
           # 8: rozmowa 04 (E8 pełne); tryb cienia i dryf z M6 Mózgu AI (po G21c)
           - "8"
+          # 9: rozmowa 04 (E9 pełne); warunek Briera blokujący (dziś reguła awaryjna)
+          - "9"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
