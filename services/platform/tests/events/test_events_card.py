@@ -5,10 +5,12 @@ walk-forward, i przy prawdopodobieństwie ≥ 60% (ADR-0011 pkt 2); inaczej „b
 
 from __future__ import annotations
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from goatcash.events.api import (
+    MIN_EVALUATED,
     MIN_PROBABILITY,
     NO_EDGE,
     Distribution,
@@ -17,9 +19,11 @@ from goatcash.events.api import (
     EventFacts,
     Outcome,
     Report,
+    Scenario,
     SourceInfo,
     Sources,
     event_card,
+    invalidated,
     parse_exposure,
     scenario,
 )
@@ -48,7 +52,8 @@ TWO = (Report("A", "a"), Report("B", "b"))
 REGISTRY = {
     "A": SourceInfo("Redakcja A", "wydawca-a", ("a.example",)),
     "B": SourceInfo("Redakcja B", "wydawca-b", ("b.example",)),
-    "firma": SourceInfo("Komunikat firmy", "firma", ("firma.example",)),
+    "firma": SourceInfo("Komunikat firmy", "firma", ("firma.example",), ("fundacja-sol",)),
+    "obca": SourceInfo("Inna firma", "obca", ("obca.example",), ("inny-podmiot",)),
 }
 URLS = {0: "https://a.example/1", 1: "https://b.example/1"}
 
@@ -160,6 +165,11 @@ def test_independence_uses_registry_owner_not_report() -> None:
     assert c.scenario == NO_EDGE
 
 
+def test_unregistered_source_first_keeps_links_aligned() -> None:
+    c = card(reports=(Report("N", "n"), *TWO), urls={1: URLS[0], 2: URLS[1]})
+    assert [s.url for s in c.sources] == [URLS[0], URLS[1]]
+
+
 def test_sources_only_with_link_in_source_domain() -> None:
     c = card(urls={0: "https://a.example/1", 1: "https://zly.example/1"})
     assert [s.source for s in c.sources] == ["A"]
@@ -188,3 +198,101 @@ def test_scenario_probability_is_never_near_half(shock: float, p: float | None, 
         assert sc.invalid_if in ("below", "above")
         # wzrost jest unieważniany spadkiem CAR, spadek wzrostem
         assert sc.invalid_if == ("below" if sc.assessment == "wzrostowy" else "above")
+
+
+# --- poprawki drugiej recenzji
+
+
+def test_event_about_person_is_rejected() -> None:
+    facts = EventFacts("e3", "osoba_kluczowa", 1999 * H, about_person=True)
+    with pytest.raises(ValueError, match="person_card"):
+        card(facts=facts)
+
+
+def test_official_flag_counts_only_for_registered_entity() -> None:
+    one_official = (Report("firma", "f", official=True),)
+    urls = {0: "https://firma.example/1"}
+    assert card(reports=one_official, urls=urls).status == "confirmed"  # firma od fundacja-sol
+    foreign = (Report("obca", "o", official=True),)
+    assert card(reports=foreign, urls={0: "https://obca.example/1"}).status == "unconfirmed"
+    unknown = (Report("nieznana", "n", official=True),)
+    assert card(reports=unknown, urls={0: "https://n.example/1"}).status == "unconfirmed"
+
+
+def test_scenario_already_invalidated_gives_no_edge() -> None:
+    # kontynuacja spadku unieważniona, gdy rynek oddał cały ruch (CAR ≥ 0)
+    assert card(realized_car=0.0).scenario == NO_EDGE
+    assert card(realized_car=0.01).scenario == NO_EDGE
+    assert card(realized_car=-0.001).scenario.assessment == "spadkowy"
+    # odbicie po spadku unieważnione nowym minimum za ruchem z okna szoku (−2%)
+    rev = history("hack", 40, 4)
+    assert card(history=rev, realized_car=-0.021).scenario == NO_EDGE
+    assert card(history=rev, realized_car=-0.02).scenario.assessment == "wzrostowy"
+
+
+@pytest.mark.parametrize(
+    ("assessment", "threshold", "invalid_if", "realized", "expected"),
+    [
+        ("wzrostowy", 0.0, "below", 0.0, True),
+        ("wzrostowy", 0.0, "below", 0.001, False),
+        ("spadkowy", 0.0, "above", 0.0, True),
+        ("spadkowy", 0.0, "above", -0.001, False),
+        ("spadkowy", 0.05, "above", 0.05, False),  # odbicie po szoku +5%: dopiero powyżej
+        ("spadkowy", 0.05, "above", 0.051, True),
+        ("wzrostowy", -0.05, "below", -0.05, False),
+        ("wzrostowy", -0.05, "below", -0.051, True),
+    ],
+)
+def test_invalidated(
+    assessment: str, threshold: float, invalid_if: str, realized: float, expected: bool
+) -> None:
+    sc = Scenario(assessment, 0.7, threshold, invalid_if)  # type: ignore[arg-type]
+    assert invalidated(sc, realized) is expected
+    assert invalidated(NO_EDGE, realized) is False
+
+
+def test_evaluation_needs_minimum_number_of_forecasts() -> None:
+    few = Evaluation(n=MIN_EVALUATED - 1, brier_model=0.20, brier_baseline=0.24, ece_model=0.03)
+    enough = Evaluation(n=MIN_EVALUATED, brier_model=0.20, brier_baseline=0.24, ece_model=0.03)
+    assert not few.publish_direction
+    assert enough.publish_direction
+    assert card(evaluations={"hack": few}).scenario == NO_EDGE
+
+
+def test_current_and_later_events_are_not_history() -> None:
+    """Zdarzenia z chwilą równą bieżącemu albo późniejszą nie wchodzą do modelu, nawet gdy
+    są już rozstrzygnięte w `now_ms` (np. backtest z zegarem ściennym)."""
+    base = history("hack", 40, 36)
+    later = [Outcome(1999 * H + i, "hack", -0.02, 0.01, 1999 * H + 2 * H, H) for i in range(500)]
+    assert card(history=base).scenario == card(history=[*base, *later]).scenario
+
+
+def test_no_direction_before_shock_window_ends() -> None:
+    facts = EventFacts("e1", "hack", 1999 * H, entities=("fundacja-sol",), shock_ms=2 * H)
+    assert card(facts=facts, now_ms=2000 * H).scenario == NO_EDGE
+    assert card(facts=facts, now_ms=2001 * H).scenario.assessment == "spadkowy"
+
+
+def test_probability_boundaries() -> None:
+    """Granice 60% i 40%: p = 0,6 daje kontynuację, p = 0,4 odbicie (1 − p = 0,6)."""
+    assert scenario(shock=-0.02, p_continuation=0.6, evaluation=GOOD).assessment == "spadkowy"
+    assert scenario(shock=-0.02, p_continuation=0.4, evaluation=GOOD).assessment == "wzrostowy"
+    assert scenario(shock=-0.02, p_continuation=0.5999, evaluation=GOOD) == NO_EDGE
+    assert scenario(shock=-0.02, p_continuation=0.4001, evaluation=GOOD) == NO_EDGE
+
+
+def test_evaluation_is_taken_for_the_event_kind() -> None:
+    assert card(evaluations={"listing": GOOD, "hack": BAD_ECE}).scenario == NO_EDGE
+    assert card(evaluations={"hack": GOOD, "listing": BAD_ECE}).scenario != NO_EDGE
+
+
+def test_card_uses_model_not_baseline() -> None:
+    """Model rozdziela duże i małe szoki; punkt odniesienia nie. Duże szoki zawsze dają
+    kontynuację, małe nigdy, więc dla dużego szoku model daje kierunek, a baseline (50%) nie."""
+    hist: list[Outcome] = []
+    for i in range(40):
+        big = i % 2 == 0
+        shock = -0.05 if big else -0.01
+        drift = -0.01 if big else 0.01
+        hist.append(Outcome(i * H, "hack", shock, drift, i * H + 24 * H, H))
+    assert card(history=hist, shock=-0.05, realized_car=-0.05).scenario.assessment == "spadkowy"

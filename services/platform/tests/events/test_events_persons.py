@@ -268,17 +268,35 @@ def test_cited_sources_skip_suspicious_unreliable_denial_and_keep_first_per_owne
         5: "https://b.example/5",
         6: "https://b.example/6",
     }
-    cited = cited_sources(registered(reports, REGISTRY), urls, sources, REGISTRY)
+    cited = cited_sources(reports, urls, sources, REGISTRY)
     assert [(s.source, s.url) for s in cited] == [
         ("A", "https://a.example/3"),
         ("B", "https://b.example/5"),
     ]
 
 
-def test_unregistered_sources_never_share_an_owner() -> None:
-    out = registered((Report("X", "same"), Report("Y", "same")), REGISTRY)
-    assert out[0].owner != out[1].owner
-    assert all(r.owner != "same" for r in out)
+def test_unregistered_source_before_registered_keeps_links_aligned() -> None:
+    """Źródło spoza rejestru na początku listy nie przesuwa odnośników pozostałych."""
+    card = make(event(), (Report("N", "n"), *TWO), {1: URLS[0], 2: URLS[1]})
+    assert isinstance(card, Card)
+    assert [s.url for s in card.sources] == [URLS[0], URLS[1]]
+
+
+def test_unregistered_sources_do_not_confirm_but_may_deny() -> None:
+    """Źródło spoza rejestru nie potwierdza (wiadomość odpada), nawet z wyuczoną
+    wiarygodnością i podane dwa razy; jego dementi zostaje z niepowtarzalnym właścicielem."""
+    sources = trained()
+    for _ in range(30):
+        sources.resolve("X", confirmed=True)
+    claims = registered((Report("X", "zly"), Report("X", "zly")), REGISTRY)
+    assert claims == []
+    assert verify(registered((Report("A", "a"), Report("X", "x")), REGISTRY), sources) == (
+        "unconfirmed"
+    )
+    denials = registered((Report("X", "s", denial=True), Report("Y", "s", denial=True)), REGISTRY)
+    assert len(denials) == 2
+    assert denials[0].owner != denials[1].owner
+    assert all(r.owner != "s" for r in denials)
 
 
 @given(
@@ -308,7 +326,7 @@ def test_card_requires_two_registered_credible_cited_owners(
 
 
 def test_registry_source_info_shape() -> None:
-    assert set(SourceInfo.__dataclass_fields__) == {"name", "owner", "domains"}
+    assert set(SourceInfo.__dataclass_fields__) == {"name", "owner", "domains", "official_for"}
 
 
 def test_review_file_is_current() -> None:
@@ -316,3 +334,50 @@ def test_review_file_is_current() -> None:
     assert REVIEW.exists(), "brak pliku przeglądu: person_cases.py --write"
     current = REVIEW.read_text(encoding="utf-8")
     assert review_text_without_status(current) == review_text_without_status(render())
+
+
+# --- poprawki drugiej recenzji
+
+
+@pytest.mark.parametrize(
+    ("url", "ok"),
+    [
+        ("https://zly.example\\.a.example/x", False),  # ukośnik wsteczny: przeglądarka idzie na zly
+        ("https://a.example:8443/x", False),  # port
+        ("https://a.example:abc/x", False),  # błędny port
+        ("https://A.EXAMPLE/x", True),  # wielkie litery w hoście
+        ("https://a_b.a.example/x", False),  # znak spoza a-z0-9.-
+        ("https://xn--bcher-kva.a.example/x", True),  # punycode w poddomenie
+    ],
+)
+def test_valid_url_host_rules(url: str, ok: bool) -> None:
+    assert valid_url(url, ("a.example",)) is ok
+
+
+def test_valid_url_registry_domain_case_is_ignored() -> None:
+    assert valid_url("https://a.example/x", ("A.Example",))
+
+
+@pytest.mark.parametrize(
+    ("org", "person"),
+    [
+        ("Lasica Labs", "Paweł Łasica"),  # ł bez rozkładu w NFKD
+        ("Łasica Labs", "Pawel Lasica"),
+        ("Orsted Fund", "Søren Ørsted"),
+        ("Kowalski Capital", "Jan K\u043ewalski"),  # cyrylickie o w imieniu i nazwisku
+    ],
+)
+def test_organization_name_folds_letters_and_non_latin_person(org: str, person: str) -> None:
+    assert organization_name("x", person, {"x": org}) == GENERIC_ORG
+
+
+def test_cited_sources_require_credibility_threshold() -> None:
+    """Źródło z dolną granicą wiarygodności 0,5–0,6 nie jest odnośnikiem (próg 0,6)."""
+    sources = trained()
+    for k in range(7):
+        sources.resolve("M", confirmed=k != 0)  # Beta(7, 2): dolna granica ok. 0,56
+    assert 0.5 <= sources.of("M").lower < 0.6
+    registry = {**REGISTRY, "M": SourceInfo("Średnie M", "wydawca-m", ("m.example",))}
+    reports = (Report("A", "a"), Report("M", "m"))
+    urls = {0: "https://a.example/1", 1: "https://m.example/1"}
+    assert [s.source for s in cited_sources(reports, urls, sources, registry)] == ["A"]

@@ -23,14 +23,18 @@ zdarzenia: kontynuacja wzrostu jest unieważniona, gdy CAR spadnie do 0 lub niż
 oddał cały ruch); odbicie po szoku wzrostowym, gdy CAR przekroczy ruch z okna szoku (nowe
 maksimum); symetrycznie dla szoku spadkowego.
 
-Zdarzenia o konkretnych osobach mają osobną kartę (`person_card`): ta funkcja ich nie
-przyjmuje. Modele językowe nie biorą udziału w ocenie (ADR-0011 pkt 5).
+Zdarzenia o konkretnych osobach mają osobną kartę (`person_card`): `event_card` odrzuca je
+błędem (`EventFacts.about_person`). Flaga „oficjalny” liczy się tylko dla źródła, które rejestr
+przypisuje do podmiotu zdarzenia (`SourceInfo.official_for`); źródło spoza rejestru nie
+potwierdza zdarzenia. Kierunek dopiero po oknie szoku (`EventFacts.shock_ms`), z historii
+zdarzeń sprzed bieżącego, a scenariusz już unieważniony przez ruch od zdarzenia daje „brak
+przewagi”. Modele językowe nie biorą udziału w ocenie (ADR-0011 pkt 5).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from goatcash.events._impl.exposure import ExposureMap
@@ -53,6 +57,8 @@ class EventFacts:
     entities: tuple[str, ...] = ()
     categories: tuple[str, ...] = ()
     assets: tuple[str, ...] = ()
+    about_person: bool = False  # zdarzenie o konkretnej osobie: tylko `person_card`
+    shock_ms: int = 3_600_000  # długość okna szoku (kierunek dopiero po nim)
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +111,31 @@ def scenario(
     return NO_EDGE
 
 
+def invalidated(sc: Scenario, realized_car: float) -> bool:
+    """Scenariusz już unieważniony przez ruch od zdarzenia: kontynuacja, gdy CAR osiągnął 0
+    (rynek oddał cały ruch), odbicie, gdy CAR przekroczył ruch z okna szoku."""
+    if sc.invalidation_car is None or sc.invalid_if is None:
+        return False
+    if sc.invalidation_car == 0.0:
+        return realized_car <= 0 if sc.invalid_if == "below" else realized_car >= 0
+    if sc.invalid_if == "below":
+        return realized_car < sc.invalidation_car
+    return realized_car > sc.invalidation_car
+
+
+def _official_from_registry(
+    reports: Sequence[Report], registry: Mapping[str, SourceInfo], entities: Sequence[str]
+) -> list[Report]:
+    """Flaga „oficjalny” tylko dla źródła, które rejestr przypisuje do podmiotu zdarzenia
+    (flaga z wiadomości to deklaracja, nie fakt)."""
+    out: list[Report] = []
+    for r in reports:
+        info = registry.get(r.source)
+        official = r.official and info is not None and bool(set(info.official_for) & set(entities))
+        out.append(replace(r, official=official))
+    return out
+
+
 def event_card(  # noqa: PLR0913 (wszystko po nazwie)
     facts: EventFacts,
     *,
@@ -125,12 +156,17 @@ def event_card(  # noqa: PLR0913 (wszystko po nazwie)
     `history`: rozstrzygnięte zdarzenia do modelu fazy reakcji; `evaluations`: ocena
     walk-forward modelu dla każdego typu zdarzenia; `registry`: rejestr źródeł (właściciel
     i domeny; niezależność liczona po właścicielu z rejestru, nie z wiadomości)."""
-    reports = registered(reports, registry)
-    status = verify(reports, sources)
+    if facts.about_person:
+        raise ValueError("zdarzenie o osobie: karta tylko przez person_card (zasady wobec osób)")
+    checked = registered(_official_from_registry(reports, registry, facts.entities), registry)
+    status = verify(checked, sources)
     weights = exposure.exposure(
         entities=facts.entities, categories=facts.categories, assets=facts.assets
     )
-    p = continuation(history, kind=facts.kind, shock=shock, now_ms=now_ms)
+    if now_ms < facts.ts_ms + facts.shock_ms:
+        shock = 0.0  # okno szoku trwa: bez kierunku
+    past = [o for o in history if o.ts_ms < facts.ts_ms]  # tylko zdarzenia sprzed bieżącego
+    p = continuation(past, kind=facts.kind, shock=shock, now_ms=now_ms)
     sc = (
         scenario(
             shock=shock,
@@ -140,6 +176,8 @@ def event_card(  # noqa: PLR0913 (wszystko po nazwie)
         if status == "confirmed"
         else NO_EDGE
     )
+    if invalidated(sc, realized_car):
+        sc = NO_EDGE
     return EventCard(
         event_id=facts.event_id,
         kind=facts.kind,

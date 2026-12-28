@@ -47,6 +47,9 @@ def _rate(k: int, n: int) -> float:
 
 
 MIN_HISTORY = 10
+# Najmniej prognoz w ocenie walk-forward, żeby publikować kierunek (decyzja asystenta, zgoda
+# ogólna właściciela 16.12.2026): przy 10 koszykach ECE to średnio 10 prognoz na koszyk.
+MIN_EVALUATED = 100
 
 
 def continuation(  # noqa: PLR0913 (wszystko po nazwie)
@@ -119,8 +122,14 @@ class Evaluation:
 
     @property
     def publish_direction(self) -> bool:
-        """Kierunek tylko przy przewadze nad punktem odniesienia i ECE ≤ 0,05."""
-        return self.brier_model < self.brier_baseline and self.ece_model <= 0.05  # noqa: PLR2004
+        """Kierunek tylko przy co najmniej `MIN_EVALUATED` prognozach walk-forward, przewadze
+        nad punktem odniesienia i ECE ≤ 0,05 (przy kilku prognozach ECE i Brier nic nie
+        mówią)."""
+        return (
+            self.n >= MIN_EVALUATED
+            and self.brier_model < self.brier_baseline
+            and self.ece_model <= 0.05  # noqa: PLR2004
+        )
 
 
 def evaluate(forecasts: Sequence[Forecast]) -> Evaluation | None:

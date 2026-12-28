@@ -25,6 +25,7 @@ odnośnika, a adres tylko w `href`.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -54,16 +55,19 @@ GENERIC_ORG = "podmiot powiązany"
 MIN_SOURCES = 2
 MAX_URL = 500
 _STEM = 4
-_UNREGISTERED = "\x00niezarejestrowane:"  # właściciel źródła spoza rejestru (nigdy wspólny)
+_UNREGISTERED = "\x00niezarejestrowane:"  # właściciel dementi spoza rejestru (nigdy wspólny)
+_HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 
 
 @dataclass(frozen=True, slots=True)
 class SourceInfo:
-    """Wpis rejestru źródeł: nazwa do wyświetlenia, właściciel (redakcja, firma) i domeny."""
+    """Wpis rejestru źródeł: nazwa do wyświetlenia, właściciel (redakcja, firma), domeny
+    i podmioty, za które źródło wypowiada się oficjalnie (konto fundacji, firmy)."""
 
     name: str
     owner: str
     domains: tuple[str, ...]
+    official_for: tuple[str, ...] = ()  # podmioty, za które źródło mówi oficjalnie
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,10 +111,19 @@ class Caution:
     reason: Literal["unconfirmed", "denied", "no_sources"]
 
 
+# Litery łacińskie, których NFKD nie rozkłada na literę bazową i znak łączący.
+_LATIN_FOLD = str.maketrans(
+    {"ł": "l", "ø": "o", "đ": "d", "ħ": "h", "\u0131": "i", "ŀ": "l", "ŧ": "t", "ð": "d", "ß": "ss",
+     "æ": "ae", "œ": "oe", "þ": "th"}
+)  # fmt: skip
+
+
 def _fold(text: str) -> str:
-    """Do porównań: NFKD bez znaków łączących (diakrytyki), małe litery."""
+    """Do porównań: NFKD bez znaków łączących (diakrytyki), małe litery, litery bez rozkładu
+    zamienione na bazowe („Łasica” = „Lasica”, „Ørsted” = „Orsted”)."""
     decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    return plain.translate(_LATIN_FOLD)
 
 
 def _words(text: str) -> list[str]:
@@ -151,8 +164,8 @@ def organization_name(entity: str | None, person: str, org_names: Mapping[str, s
     """Nazwa podmiotu z rejestru albo `GENERIC_ORG` (podmiot spoza rejestru, nazwa spoza
     pisma łacińskiego albo podobna do imienia lub nazwiska osoby)."""
     name = org_names.get(entity, "") if entity is not None else ""
-    if not name.strip() or not _latin(name):
-        return GENERIC_ORG
+    if not name.strip() or not _latin(name) or not _latin(person):
+        return GENERIC_ORG  # osoba spoza pisma łacińskiego: porównanie niepewne (homoglify)
     person_words = _words(person)
     if any(_same_name(o, p) for o in _words(name) for p in person_words):
         return GENERIC_ORG
@@ -160,30 +173,37 @@ def organization_name(entity: str | None, person: str, org_names: Mapping[str, s
 
 
 def valid_url(url: str, domains: Sequence[str]) -> bool:
-    """Adres odnośnika: `https://`, host w domenie źródła (domena albo jej poddomena), bez
-    danych logowania w adresie, bez białych znaków i znaków sterujących, najwyżej `MAX_URL`."""
-    if len(url) > MAX_URL or any(
-        c.isspace() or unicodedata.category(c).startswith("C") for c in url
+    """Adres odnośnika: `https://`, host w domenie źródła (domena albo jej poddomena), host
+    tylko ze znaków `a-z0-9.-`, bez portu i danych logowania, bez ukośnika wstecznego
+    (przeglądarki czytają go jak `/`), białych znaków i znaków sterujących, najwyżej
+    `MAX_URL` znaków."""
+    if (
+        len(url) > MAX_URL
+        or "\\" in url
+        or any(c.isspace() or unicodedata.category(c).startswith("C") for c in url)
     ):
         return False
     try:
         parts = urlsplit(url)
     except ValueError:
         return False
-    host = (parts.hostname or "").rstrip(".")
-    if parts.scheme != "https" or not host or "@" in parts.netloc:
-        return False
-    return any(host == d or host.endswith("." + d) for d in domains)
+    netloc = parts.netloc.lower().rstrip(".")
+    if parts.scheme != "https" or not _HOST.fullmatch(netloc):
+        return False  # w netloc tylko host: bez portu, danych logowania i innych znaków
+    return any(netloc == d.lower() or netloc.endswith("." + d.lower()) for d in domains)
 
 
 def registered(reports: Sequence[Report], registry: Mapping[str, SourceInfo]) -> list[Report]:
-    """Wiadomości z właścicielem z rejestru; źródło spoza rejestru dostaje własnego,
-    niepowtarzalnego właściciela (nigdy nie łączy się z innym)."""
+    """Wiadomości do weryfikacji: właściciel z rejestru, nie z wiadomości. Źródło spoza
+    rejestru nie potwierdza zdarzenia (jego wiadomość odpada), ale jego dementi zostaje
+    (z własnym, niepowtarzalnym właścicielem): dementi działa tylko w ostrożną stronę."""
     out: list[Report] = []
     for i, r in enumerate(reports):
         info = registry.get(r.source)
-        owner = info.owner if info is not None else f"{_UNREGISTERED}{i}"
-        out.append(replace(r, owner=owner))
+        if info is not None:
+            out.append(replace(r, owner=info.owner))
+        elif r.denial:
+            out.append(replace(r, owner=f"{_UNREGISTERED}{i}"))
     return out
 
 
@@ -194,7 +214,8 @@ def cited_sources(
     registry: Mapping[str, SourceInfo],
 ) -> list[SourceRef]:
     """Źródła karty: z rejestru, wiarygodne, bez oznak przejęcia, nie dementi, z adresem
-    w domenie źródła; jedno na właściciela z rejestru (pierwsze w kolejności wiadomości)."""
+    w domenie źródła; jedno na właściciela z rejestru (pierwsze w kolejności wiadomości).
+    `reports` to oryginalna lista (indeksy jak w `urls`), nie wynik `registered`."""
     out: dict[str, SourceRef] = {}
     for i, r in enumerate(reports):
         info = registry.get(r.source)
@@ -227,11 +248,10 @@ def person_card(  # noqa: PLR0913 (wszystko po nazwie)
     if not _words(event.person):
         raise ValueError("zdarzenie o osobie bez osoby: nie da się sprawdzić karty")
     assets = tuple(a for a in event.assets if a in universe)
-    reports = registered(reports, registry)
-    status = verify(reports, sources, about_person=True)
+    status = verify(registered(reports, registry), sources, about_person=True)
     if status != "confirmed":
         return Caution(event.event_id, assets, status)
-    cited = cited_sources(reports, urls, sources, registry)
+    cited = cited_sources(reports, urls, sources, registry)  # `urls` po indeksach `reports`
     if len(cited) < MIN_SOURCES:
         return Caution(event.event_id, assets, "no_sources")
     org = organization_name(event.entity, event.person, org_names)
