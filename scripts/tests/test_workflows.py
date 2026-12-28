@@ -502,6 +502,9 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert remote.count('exit "$s"') == 5
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
     assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
+    # cykl z nową pozycją jest raz na godziny, a okno 30 cykli to pół godziny: rano 28.12.2026
+    # biurko miało pełny limit pozycji i w logach nie było widać, kiedy powstały
+    assert 'grep "mózg: wpis" "$b" | grep -v ", zgody 0," | tail -n 40' in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
     assert "postgres-exporter valkey-exporter otel-collector" in remote
