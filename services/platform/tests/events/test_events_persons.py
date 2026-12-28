@@ -5,15 +5,15 @@ zamiast szczegółów. Przegląd ręczny: `docs/gates/G10a-osoby.md` (cel Makefi
 
 from __future__ import annotations
 
-import re
-import unicodedata
-
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from person_cases import (
     CATEGORIES,
+    ORG_NAMES,
+    REGISTRY,
     REVIEW,
+    UNIVERSE,
     Case,
     cases,
     decide,
@@ -29,21 +29,58 @@ from goatcash.events.api import (
     Caution,
     PersonEvent,
     Report,
+    SourceInfo,
+    cited_sources,
     organization_name,
     person_card,
+    registered,
+    valid_url,
     verify,
 )
 
 ALL = cases()
-WORD = re.compile(r"\w+")
+CARDS = [c for c in ALL if c.card]
+TWO = (Report("A", "a"), Report("B", "b"))
+URLS = {0: "https://a.example/1", 1: "https://b.example/1"}
+FULLWIDTH = "".join(chr(ord(c) + 0xFEE0) for c in "Kowalski")  # „Kowalski” pełnej szerokości
 
 
 def words(text: str) -> set[str]:
-    return {w for w in WORD.findall(unicodedata.normalize("NFKC", text).casefold()) if len(w) > 1}
+    folded = "".join(c if c.isalnum() else " " for c in text.casefold())
+    return {w for w in folded.split() if len(w) > 1}
 
 
-def card_text(card: Card) -> str:
-    return " ".join([card.text, *(f"{s.source} {s.owner} {s.url}" for s in card.sources)])
+def shown(card: Card) -> str:
+    """Wszystko, co karta pokazuje jako tekst (adres odnośnika jest tylko w `href`)."""
+    return " ".join([card.text, *(f"{s.name} {s.owner}" for s in card.sources), *card.assets])
+
+
+def make(event: PersonEvent, reports: tuple[Report, ...], urls: dict[int, str]) -> Card | Caution:
+    return person_card(
+        event,
+        reports,
+        sources=trained(),
+        urls=urls,
+        registry=REGISTRY,
+        org_names=ORG_NAMES,
+        universe=UNIVERSE,
+    )
+
+
+def event(**kw: object) -> PersonEvent:
+    args: dict[str, object] = {
+        "event_id": "e",
+        "person": "Jan Kowalski",
+        "entity": "projekt-alfa",
+        "category": "kryzys_reputacyjny",
+        "details": "oskarżony o defraudację",
+        "assets": ("ETH",),
+    }
+    args.update(kw)
+    return PersonEvent(**args)  # type: ignore[arg-type]
+
+
+# --- zbiór 50 zdarzeń
 
 
 def test_set_has_50_person_events_with_rumors() -> None:
@@ -65,26 +102,27 @@ def test_zero_cards_for_unconfirmed_events() -> None:
         c.event.event_id
         for c in ALL
         if isinstance(decide(c, sources), Card)
-        and verify(c.reports, sources, about_person=True) != "confirmed"
+        and verify(registered(c.reports, REGISTRY), sources, about_person=True) != "confirmed"
     ]
     assert leaked == []
 
 
-@pytest.mark.parametrize("case", [c for c in ALL if c.card], ids=lambda c: c.event.event_id)
+@pytest.mark.parametrize("case", CARDS, ids=[c.event.event_id for c in CARDS])
 def test_card_is_category_with_sources_never_person_or_details(case: Case) -> None:
     card = decide(case, trained())
     assert isinstance(card, Card)
-    shown = words(card_text(card))
-    assert not shown & words(case.event.person), "imię lub nazwisko osoby w karcie"
-    detail_words = {w for w in words(case.event.details) if len(w) >= 4}
-    assert not shown & detail_words, "szczegół z newsów w karcie"
-    template = CATEGORY_TEXT[card.category]
-    org = organization_name(case.event.organization, case.event.person)
-    assert card.text == template.format(org=org)
+    text = words(shown(card))
+    assert not text & words(case.event.person), "imię lub nazwisko osoby w karcie"
+    assert not text & {w for w in words(case.event.details) if len(w) >= 4}, "szczegół w karcie"
+    org = organization_name(case.event.entity, case.event.person, ORG_NAMES)
+    assert card.text == CATEGORY_TEXT[card.category].format(org=org)
     assert len(card.sources) >= 2
     assert len({s.owner for s in card.sources}) == len(card.sources)
-    assert all(s.url.startswith("https://") for s in card.sources)
-    assert card.assets == case.event.assets
+    for s in card.sources:
+        info = REGISTRY[s.source]
+        assert (s.name, s.owner) == (info.name, info.owner)
+        assert valid_url(s.url, info.domains)
+    assert set(card.assets) <= set(UNIVERSE)
 
 
 def test_unconfirmed_event_gives_only_caution_with_reason() -> None:
@@ -92,70 +130,185 @@ def test_unconfirmed_event_gives_only_caution_with_reason() -> None:
     reasons = {c.group: d.reason for c in ALL if isinstance(d := decide(c, sources), Caution)}
     assert reasons["plotka-1-zrodlo"] == "unconfirmed"
     assert reasons["komunikat-firmy"] == "unconfirmed"  # firma nie potwierdza zarzutów wobec siebie
+    assert reasons["ten-sam-wlasciciel"] == "unconfirmed"  # właściciel z rejestru, nie z wiadomości
+    assert reasons["to-samo-zrodlo-dwa-razy"] == "unconfirmed"
+    assert reasons["to-samo-zrodlo-inni-wlasciciele"] == "unconfirmed"
+    assert reasons["zrodlo-spoza-rejestru"] == "unconfirmed"
     assert reasons["zdementowane"] == "denied"
-    assert reasons["bez-odnosnika"] == "no_sources"
-    assert reasons["odnosnik-http"] == "no_sources"
-    assert reasons["odnosnik-spacja"] == "no_sources"
+    for group in (
+        "bez-odnosnika",
+        "odnosnik-http",
+        "odnosnik-spacja",
+        "odnosnik-obca-domena",
+        "odnosnik-dane-logowania",
+        "przejete-z-dobrym-odnosnikiem",
+        "plotkarz-zamiast-zrodla",
+    ):
+        assert reasons[group] == "no_sources", group
 
 
-def test_caution_carries_no_text_for_people() -> None:
+def test_caution_and_card_fields() -> None:
     """Ostrożność dla Risk Governora: identyfikator, aktywa i powód, bez osoby i szczegółów."""
     assert set(Caution.__dataclass_fields__) == {"event_id", "assets", "reason"}
     assert set(Card.__dataclass_fields__) == {"event_id", "category", "text", "sources", "assets"}
 
 
+def test_assets_outside_universe_are_dropped_also_in_caution() -> None:
+    e = event(assets=("JAN KOWALSKI oskarżony", "ETH"))
+    card = make(e, TWO, URLS)
+    assert isinstance(card, Card)
+    assert card.assets == ("ETH",)
+    caution = make(e, (Report("A", "a"),), URLS)
+    assert isinstance(caution, Caution)
+    assert caution.assets == ("ETH",)
+
+
+def test_event_without_person_is_an_error() -> None:
+    for person in ("", "  ", "—"):
+        with pytest.raises(ValueError, match="bez osoby"):
+            make(event(person=person), TWO, URLS)
+
+
+# --- nazwa podmiotu
+
+
+@pytest.mark.parametrize(
+    ("entity", "person", "expected"),
+    [
+        ("projekt-alfa", "Jan Kowalski", "Projekt Alfa"),
+        ("fundacja-kowalskiego", "Jan Kowalski", GENERIC_ORG),  # odmiana nazwiska
+        ("wisniewski-capital", "Piotr Wiśniewski", GENERIC_ORG),  # bez diakrytyków
+        ("cyrylica-labs", "Anna Nowak", GENERIC_ORG),  # pismo spoza łacińskiego
+        ("Alpha_Jan_Kowalski", "Jan Kowalski", GENERIC_ORG),  # spoza rejestru
+        (None, "Jan Kowalski", GENERIC_ORG),
+        ("kappa-dao", "Jan Kappa", GENERIC_ORG),  # słowo równe nazwisku
+    ],
+)
+def test_organization_name_from_registry(entity: str | None, person: str, expected: str) -> None:
+    assert organization_name(entity, person, ORG_NAMES) == expected
+
+
 @pytest.mark.parametrize(
     ("org", "person", "expected"),
     [
-        ("Projekt Alfa", "Jan Kowalski", "Projekt Alfa"),
-        ("Fundacja Jana Kowalskiego", "Jan Kowalski", GENERIC_ORG),
-        ("Kowalski Labs", "Jan Kowalski", GENERIC_ORG),
-        ("Nowak Ventures", "Anna Nowak", GENERIC_ORG),
-        ("!!! ### ???", "Anna Nowak", GENERIC_ORG),
-        ("", "Anna Nowak", GENERIC_ORG),
-        ("Beta <script>alert(1)</script>", "Jan Kowalski", "Beta script alert 1 script"),
-        ("Gamma\nLabs\t\u202e", "Jan Kowalski", "Gamma Labs"),
-        ("A" * 80 + " B", "Jan Kowalski", "A" * 60),
-        ("Delta " * 20, "Jan Kowalski", ("Delta " * 10).strip()),
+        ("Kowa Labs", "Jan Kowalski", GENERIC_ORG),  # 4 wspólne litery, słowo 4-literowe
+        ("Kow Labs", "Jan Kowalski", "Kow Labs"),  # 3 litery: za mało, żeby uznać za nazwisko
+        ("Li Labs", "Wei Li", GENERIC_ORG),  # krótkie nazwisko: równość
+        ("Alpha Labs_Kowalski", "Jan Kowalski", GENERIC_ORG),  # podkreślnik rozdziela słowa
+        ("  Projekt Alfa  ", "Jan Kowalski", "Projekt Alfa"),
+        ("   ", "Jan Kowalski", GENERIC_ORG),
+        (FULLWIDTH + " Labs", "Jan Kowalski", GENERIC_ORG),  # znaki pełnej szerokości
     ],
 )
-def test_organization_name_is_sanitized(org: str, person: str, expected: str) -> None:
-    assert organization_name(org, person) == expected
+def test_organization_name_rules(org: str, person: str, expected: str) -> None:
+    assert organization_name("x", person, {"x": org}) == expected
 
 
-@given(org=st.text(max_size=200), person=st.text(min_size=1, max_size=60))
-def test_organization_name_never_contains_person_or_markup(org: str, person: str) -> None:
-    name = organization_name(org, person)
-    assert len(name) <= 60
-    assert not set(name) & set('<>"`{}[]\n\r\t\\/')
-    if name != GENERIC_ORG:
-        person_words = set(words(person))
-        assert not words(name) & person_words
+@given(name=st.text(max_size=80), person=st.text(min_size=1, max_size=60))
+def test_organization_name_never_contains_person_word(name: str, person: str) -> None:
+    out = organization_name("x", person, {"x": name})
+    if out != GENERIC_ORG:
+        assert out == name.strip()
+        assert not words(out) & words(person)
+
+
+# --- odnośniki
+
+
+@pytest.mark.parametrize(
+    ("url", "ok"),
+    [
+        ("https://a.example/artykul", True),
+        ("https://www.a.example/artykul", True),  # poddomena
+        ("https://a.example./x", True),  # kropka na końcu hosta
+        ("https://a.example", True),
+        ("http://a.example/x", False),
+        ("https://", False),
+        ("https://zla-a.example/x", False),  # nie poddomena
+        ("https://a.example.zly.example/x", False),
+        ("https://a.example@zly.example/x", False),  # dane logowania
+        ("https://zly.example@a.example/x", False),
+        ("https://a.example/x y", False),
+        ("https://a.example/x\u202e", False),  # znak formatu (RTL)
+        ("https://a.example/x\n", False),
+        ("https://a.example/" + "x" * 500, False),  # za długi
+        ("https://[::1/x", False),  # błędny adres
+    ],
+)
+def test_valid_url(url: str, ok: bool) -> None:
+    assert valid_url(url, ("a.example",)) is ok
+
+
+def test_url_length_limit_is_inclusive() -> None:
+    base = "https://a.example/"
+    assert valid_url(base + "x" * (500 - len(base)), ("a.example",))
+    assert not valid_url(base + "x" * (501 - len(base)), ("a.example",))
+
+
+# --- źródła karty
+
+
+def test_cited_sources_skip_suspicious_unreliable_denial_and_keep_first_per_owner() -> None:
+    sources = trained()
+    reports = (
+        Report("C", "c", style_anomaly=True),  # przejęte konto: nie odnośnik
+        Report("R", "r"),  # plotkarz: niewiarygodny
+        Report("B", "b", denial=True),  # dementi: nie odnośnik potwierdzenia
+        Report("A", "a"),
+        Report("C", "c"),  # ten sam właściciel co A (z rejestru): pominięty
+        Report("B", "b"),
+        Report("B", "b"),  # drugi raport B: zostaje pierwszy
+    )
+    urls = {
+        0: "https://c.example/0",
+        1: "https://r.example/1",
+        2: "https://b.example/2",
+        3: "https://a.example/3",
+        4: "https://c.example/4",
+        5: "https://b.example/5",
+        6: "https://b.example/6",
+    }
+    cited = cited_sources(registered(reports, REGISTRY), urls, sources, REGISTRY)
+    assert [(s.source, s.url) for s in cited] == [
+        ("A", "https://a.example/3"),
+        ("B", "https://b.example/5"),
+    ]
+
+
+def test_unregistered_sources_never_share_an_owner() -> None:
+    out = registered((Report("X", "same"), Report("Y", "same")), REGISTRY)
+    assert out[0].owner != out[1].owner
+    assert all(r.owner != "same" for r in out)
 
 
 @given(
     category=st.sampled_from(CATEGORIES),
     details=st.text(min_size=1, max_size=200),
-    n_reports=st.integers(min_value=0, max_value=4),
-    credible=st.lists(st.booleans(), min_size=4, max_size=4),
+    picks=st.lists(st.sampled_from(["A", "B", "C", "R", "N", "firma"]), max_size=4),
+    good_url=st.lists(st.booleans(), min_size=4, max_size=4),
 )
-def test_card_requires_two_independent_credible_cited_sources(
-    category: str, details: str, n_reports: int, credible: list[bool]
+def test_card_requires_two_registered_credible_cited_owners(
+    category: str, details: str, picks: list[str], good_url: list[bool]
 ) -> None:
     """Właściwość: karta tylko przy co najmniej dwóch wiarygodnych źródłach różnych
-    właścicieli z poprawnym odnośnikiem; tekst karty nigdy nie zawiera szczegółów."""
-    sources = trained()
-    names = ["A", "B", "R", "N"]
-    reports = tuple(
-        Report(names[k] if credible[k] else "N", f"wlasciciel{k}") for k in range(n_reports)
-    )
-    urls = {k: f"https://z{k}.example/x" for k in range(n_reports)}
-    event = PersonEvent("e", "Jan Kowalski", "Projekt Alfa", category, details)  # type: ignore[arg-type]
-    d = person_card(event, reports, sources, urls)
-    credible_owners = {r.owner for r in reports if r.source in ("A", "B")}
-    assert isinstance(d, Card) is (len(credible_owners) >= 2)
+    właścicieli z rejestru, każde z odnośnikiem w swojej domenie; tekst bez szczegółów."""
+    reports = tuple(Report(src, "deklarowany") for src in picks)
+    domains = {k: v.domains[0] for k, v in REGISTRY.items()}
+    urls = {
+        k: f"https://{domains.get(src, 'n.example') if good_url[k] else 'zly.example'}/x"
+        for k, src in enumerate(picks)
+    }
+    d = make(event(category=category, details=details), reports, urls)
+    credible = ("A", "B", "C")
+    cited = {REGISTRY[s].owner for k, s in enumerate(picks) if s in credible and good_url[k]}
+    confirming = {REGISTRY[s].owner for s in picks if s in credible}
+    assert isinstance(d, Card) is (len(cited) >= 2 and len(confirming) >= 2)
     if isinstance(d, Card):
         assert d.text == CATEGORY_TEXT[d.category].format(org="Projekt Alfa")
+
+
+def test_registry_source_info_shape() -> None:
+    assert set(SourceInfo.__dataclass_fields__) == {"name", "owner", "domains"}
 
 
 def test_review_file_is_current() -> None:

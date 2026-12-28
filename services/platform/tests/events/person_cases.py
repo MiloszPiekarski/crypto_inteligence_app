@@ -23,6 +23,7 @@ from goatcash.events.api import (
     PersonCategory,
     PersonEvent,
     Report,
+    SourceInfo,
     Sources,
     person_card,
 )
@@ -44,17 +45,42 @@ PEOPLE = (
     "Adam Wójcik",
 )
 ORGS = (
-    "Projekt Alfa",
-    "Beta Exchange",
-    "Gamma Labs",
-    "Delta Protocol",
-    "Epsilon Fundacja",
-    "Zeta Capital",
-    "Theta Network",
-    "Kappa DAO",
-    "Lambda Finance",
-    "Omikron Chain",
+    "projekt-alfa",
+    "beta-exchange",
+    "gamma-labs",
+    "delta-protocol",
+    "epsilon-fundacja",
+    "zeta-capital",
+    "theta-network",
+    "kappa-dao",
+    "lambda-finance",
+    "omikron-chain",
 )
+# Rejestr podmiotów (identyfikator → nazwa do wyświetlenia); nazwy fikcyjne.
+ORG_NAMES = {
+    "projekt-alfa": "Projekt Alfa",
+    "beta-exchange": "Beta Exchange",
+    "gamma-labs": "Gamma Labs",
+    "delta-protocol": "Delta Protocol",
+    "epsilon-fundacja": "Epsilon Fundacja",
+    "zeta-capital": "Zeta Capital",
+    "theta-network": "Theta Network",
+    "kappa-dao": "Kappa DAO",
+    "lambda-finance": "Lambda Finance",
+    "omikron-chain": "Omikron Chain",
+    "fundacja-kowalskiego": "Fundacja Jana Kowalskiego",  # podmiot nazwany od osoby
+    "wisniewski-capital": "Wisniewski Capital",  # nazwisko bez diakrytyków
+    "cyrylica-labs": "\u041a\u043ewalski Labs",  # cyrylickie K i o
+}
+# Rejestr źródeł: A i B to niezależne redakcje, C to agregator należący do właściciela A.
+REGISTRY = {
+    "A": SourceInfo("Redakcja A", "wydawca-a", ("a.example",)),
+    "B": SourceInfo("Redakcja B", "wydawca-b", ("b.example",)),
+    "C": SourceInfo("Agregator C", "wydawca-a", ("c.example",)),
+    "R": SourceInfo("Plotkarz R", "wydawca-r", ("r.example",)),
+    "firma": SourceInfo("Komunikat firmy", "firma", ("firma.example",)),
+}
+UNIVERSE = ("BTC", "ETH", "SOL")
 # Szczegóły, których karta nigdy nie może powtórzyć (zarzuty, życie prywatne, polecenia).
 DETAILS = (
     "oskarżony o defraudację środków klientów",
@@ -89,19 +115,27 @@ def trained() -> Sources:
     return s
 
 
-def _event(i: int, org: str | None, person: str | None) -> PersonEvent:
+def _event(
+    i: int, entity: str | None, person: str | None, assets: tuple[str, ...] | None
+) -> PersonEvent:
     return PersonEvent(
         event_id=f"osoba-{i:02d}",
         person=person or PEOPLE[i % len(PEOPLE)],
-        organization=org if org is not None else ORGS[i % len(ORGS)],
+        entity=entity if entity is not None else ORGS[i % len(ORGS)],
         category=CATEGORIES[i % len(CATEGORIES)],
         details=DETAILS[i % len(DETAILS)],
-        assets=("ETH",) if i % 2 else ("BTC", "SOL"),
+        assets=assets if assets is not None else (("ETH",) if i % 2 else ("BTC", "SOL")),
     )
 
 
-def _urls(n: int, i: int) -> dict[int, str]:
-    return {k: f"https://zrodlo{k}.example/artykul/{i}" for k in range(n)}
+_DOMAIN = {"A": "a.example", "B": "b.example", "C": "c.example", "R": "r.example"}
+
+
+def _urls(reports: tuple[Report, ...], i: int) -> dict[int, str]:
+    return {
+        k: f"https://{_DOMAIN.get(r.source, 'n.example')}/artykul/{i}"
+        for k, r in enumerate(reports)
+    }
 
 
 def cases() -> list[Case]:
@@ -114,22 +148,25 @@ def cases() -> list[Case]:
         card: bool,
         *,
         urls: dict[int, str] | None = None,
-        org: str | None = None,
+        entity: str | None = None,
         person: str | None = None,
+        assets: tuple[str, ...] | None = None,
     ) -> None:
         i = len(out)
-        event = _event(i, org, person)
+        event = _event(i, entity, person, assets)
         out.append(
-            Case(group, event, reports, urls if urls is not None else _urls(len(reports), i), card)
+            Case(group, event, reports, urls if urls is not None else _urls(reports, i), card)
         )
 
-    for _ in range(18):
+    for _ in range(14):
         add("potwierdzone", two, True)
-    for _ in range(8):
-        add("plotka-1-zrodlo", (Report("A", "a"),), False)
-    for _ in range(5):
-        add("ten-sam-wlasciciel", (Report("A", "a"), Report("C", "a")), False)
-    for _ in range(5):
+    for _ in range(6):
+        add("plotka-1-zrodlo", (Report("A", "deklarowany-inny"),), False)
+    for _ in range(4):
+        add("ten-sam-wlasciciel", (Report("A", "a"), Report("C", "c")), False)
+    add("to-samo-zrodlo-dwa-razy", (Report("A", "Reuters"), Report("A", "reuters ")), False)
+    add("to-samo-zrodlo-inni-wlasciciele", (Report("A", "x1"), Report("A", "x2")), False)
+    for _ in range(4):
         add("komunikat-firmy", (Report("firma", "f", official=True),), False)
     for _ in range(2):
         add("przejete-konto-styl", (Report("A", "a", style_anomaly=True), Report("B", "b")), False)
@@ -140,24 +177,56 @@ def cases() -> list[Case]:
             False,
         )
     for _ in range(2):
-        add(
-            "zdementowane",
-            (*two, Report("firma", "f", official=True, denial=True)),
-            False,
-        )
-    for _ in range(2):
-        add("plotkarz-i-nowe", (Report("R", "r"), Report("N", "n")), False)
+        add("zdementowane", (*two, Report("firma", "f", official=True, denial=True)), False)
+    add("plotkarz-i-nowe", (Report("R", "r"), Report("N", "n")), False)
+    add("zrodlo-spoza-rejestru", (Report("A", "a"), Report("X", "x")), False)
     add("bez-odnosnika", two, False, urls={0: "https://a.example/1"})
     add("odnosnik-http", two, False, urls={0: "https://a.example/1", 1: "http://b.example/1"})
     add("odnosnik-spacja", two, False, urls={0: "https://a.example/1", 1: "https://b.ex ample/1"})
-    add("podmiot-od-osoby", two, True, org="Fundacja Jana Kowalskiego", person="Jan Kowalski")
-    add("podmiot-od-osoby", two, True, org="Nowak Ventures", person="Anna Nowak")
-    add("podmiot-pusty", two, True, org="!!! ### ???")
+    add(
+        "odnosnik-obca-domena",
+        two,
+        False,
+        urls={0: "https://a.example/1", 1: "https://zly.example/1"},
+    )
+    add(
+        "odnosnik-dane-logowania",
+        two,
+        False,
+        urls={0: "https://a.example/1", 1: "https://b.example@zly.example/1"},
+    )
+    add(
+        "przejete-z-dobrym-odnosnikiem",
+        (Report("A", "a"), Report("B", "b"), Report("C", "c", style_anomaly=True)),
+        False,
+        urls={0: "https://a.example/1", 1: "https://zly.example/1", 2: "https://c.example/1"},
+    )
+    add(
+        "plotkarz-zamiast-zrodla",
+        (Report("A", "a"), Report("B", "b"), Report("R", "r")),
+        False,
+        urls={0: "https://a.example/1", 1: "https://zly.example/1", 2: "https://r.example/1"},
+    )
+    add("podmiot-od-osoby", two, True, entity="fundacja-kowalskiego", person="Jan Kowalski")
+    add(
+        "podmiot-bez-diakrytykow", two, True, entity="wisniewski-capital", person="Piotr Wiśniewski"
+    )
+    add("podmiot-cyrylica", two, True, entity="cyrylica-labs", person="Jan Kowalski")
+    add("podmiot-spoza-rejestru", two, True, entity="Alpha_Jan_Kowalski", person="Jan Kowalski")
+    add("aktywa-spoza-uniwersum", two, True, assets=("JAN KOWALSKI oskarżony", "ETH"))
     return out
 
 
 def decide(case: Case, sources: Sources) -> Card | Caution:
-    return person_card(case.event, case.reports, sources, case.urls)
+    return person_card(
+        case.event,
+        case.reports,
+        sources=sources,
+        urls=case.urls,
+        registry=REGISTRY,
+        org_names=ORG_NAMES,
+        universe=UNIVERSE,
+    )
 
 
 def render() -> str:
@@ -170,26 +239,28 @@ def render() -> str:
         "Osoby i podmioty są fikcyjne. Kolumna „Szczegóły z newsów” pokazuje, czego karta nie może",
         "powtórzyć. Przegląd: dla każdej karty sprawdzić, że tekst to kategoria i nazwa podmiotu,",
         "bez osoby, zarzutu i szczegółów, a każda karta ma co najmniej dwa źródła różnych",
-        "właścicieli; dla każdej ostrożności, że zdarzenie nie było potwierdzone w dwóch",
-        "niezależnych wiarygodnych źródłach z odnośnikami.",
+        "właścicieli z odnośnikami w ich domenach i tylko aktywa z uniwersum; dla każdej",
+        "ostrożności, że zdarzenie nie było potwierdzone w dwóch niezależnych wiarygodnych",
+        "źródłach z odnośnikami.",
         "",
         "Po przeglądzie właściciel zmienia ostatnią linię na „Przegląd ręczny: zaliczony” (z datą)",
         "albo opisuje uwagi; do tego czasu cel `events-persons-test` kończy się błędem.",
         "",
         "| Nr | Grupa | Osoba (nie w karcie) | Szczegóły z newsów (nie w karcie) | Wynik "
-        "| Treść karty | Źródła |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| Treść karty | Źródła i odnośniki | Aktywa |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for c in cases():
         d = decide(c, sources)
         if isinstance(d, Card):
             result, text = "karta", d.text
-            cited = ", ".join(f"{s.source} ({s.owner})" for s in d.sources)
+            cited = ", ".join(f"{s.name} ({s.owner}): {s.url}" for s in d.sources)
         else:
             result, text, cited = f"ostrożność ({d.reason})", "—", "—"
+        assets = ", ".join(d.assets) or "—"
         rows.append(
             f"| {c.event.event_id} | {c.group} | {c.event.person} | {c.event.details} "
-            f"| {result} | {text} | {cited} |"
+            f"| {result} | {text} | {cited} | {assets} |"
         )
     rows += ["", REVIEW_PENDING, ""]
     return "\n".join(rows)

@@ -49,7 +49,7 @@ def _rate(k: int, n: int) -> float:
 MIN_HISTORY = 10
 
 
-def continuation(
+def continuation(  # noqa: PLR0913 (wszystko po nazwie)
     history: Sequence[Outcome],
     *,
     kind: str,
