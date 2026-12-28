@@ -21,6 +21,7 @@ import psycopg
 
 from goatcash.agents._impl.agents import AgentSpec
 from goatcash.agents._impl.evidence import (
+    EVIDENCE_HORIZONS,
     QUANTILE_LEVELS,
     AgentRef,
     Evidence,
@@ -278,13 +279,24 @@ class EvidenceReader:
         self._rows = rows
 
     def latest(self, asset: str, horizon: str | None) -> list[Evidence]:
-        """Ostatni dowód każdego agenta (i horyzontu) dla aktywa, alfabetycznie po agencie."""
+        """Ostatni dowód każdego agenta (i horyzontu) dla aktywa, alfabetycznie po agencie.
+
+        Jedno trafienie w indeks `evidence_latest (asset_id, agent_id, horizon, as_of DESC)`
+        na parę (agent, horyzont) zamiast `DISTINCT ON` po całej historii aktywa (migracja 0032;
+        beta10 25.12.2026: 64% czasu zapytań api). Horyzonty z kontraktu Evidence v1.
+        """
+        # Tylko stałe tekstowe (LiteralString), parametry przez %(nazwa)s: bez wstrzykiwania SQL.
         sql: LiteralString = (
-            "SELECT DISTINCT ON (a.name, e.horizon) "
+            "SELECT "  # noqa: S608
             + _COLUMNS
-            + _FROM
-            + "WHERE b.symbol = %(asset)s AND (%(horizon)s::text IS NULL "
-            "OR e.horizon = %(horizon)s) ORDER BY a.name, e.horizon, e.as_of DESC"
+            + " FROM assets b JOIN agents a ON true"
+            " CROSS JOIN unnest(%(horizons)s::text[]) AS h(horizon)"
+            " CROSS JOIN LATERAL (SELECT * FROM evidence x WHERE x.asset_id = b.asset_id"
+            " AND x.agent_id = a.agent_id AND x.horizon = h.horizon"
+            " ORDER BY x.as_of DESC LIMIT 1) e"
+            " JOIN assets q ON q.asset_id = e.quote_asset_id"
+            " WHERE b.symbol = %(asset)s ORDER BY a.name, e.horizon"
         )
-        rows = self._rows(sql, {"asset": asset, "horizon": horizon})
+        horizons = list(EVIDENCE_HORIZONS) if horizon is None else [horizon]
+        rows = self._rows(sql, {"asset": asset, "horizons": horizons})
         return [row_to_stored(r).evidence for r in rows]

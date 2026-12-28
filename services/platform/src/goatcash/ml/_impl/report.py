@@ -262,7 +262,7 @@ def render(result: TrainResult, *, run: str = "lokalnie", commit: str = "", extr
         "wszystkie godziny",
     )
     out: list[str] = [
-        "# Raport walk-forward modelu ML, horyzont 24 h (E8, G8p)",
+        f"# Raport walk-forward modelu ML, horyzont {d.horizon_hours} h (E8)",
         "",
         f"- Przebieg: {run}; commit: `{commit or 'nieznany'}`.",
         f"- Granica danych (`until`): {utc(d.until_ms)}; wszystkie chwile w UTC.",
@@ -290,7 +290,7 @@ def render(result: TrainResult, *, run: str = "lokalnie", commit: str = "", extr
         "",
         f"- Zbiór zamknięty od {utc(pl_.holdout_start_ms)} (ostatnie"
         f" {result.config.split.holdout_days} dni); nie bierze udziału w wyborze.",
-        f"- Purging = horyzont 24 h; przerwa embarga {pl_.embargo_ms // 3_600_000} h"
+        f"- Purging = horyzont {d.horizon_hours} h; przerwa embarga {pl_.embargo_ms // 3_600_000} h"
         f" ({pct(result.config.split.embargo_frac)} długości szeregu) między etykietami"
         " treningu a walidacją i fragmentem kalibracji.",
         f"- Foldy: {len(result.folds)} (walidacja co {result.config.split.val_days} dni,"
