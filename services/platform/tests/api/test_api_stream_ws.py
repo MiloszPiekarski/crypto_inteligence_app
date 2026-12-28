@@ -100,7 +100,7 @@ def test_limits_per_ip_and_total_and_slots_released(tmp_path: Path) -> None:
     write_sample(tmp_path)
     client = _client(tmp_path, per_ip=2, total=3)
     app: Any = client.app
-    slots = cast("stream_ws._Slots", app.state.stream_slots)  # pyright: ignore[reportPrivateUsage]
+    slots = cast("stream_ws._Slots", app.state.stream_slots.local)  # pyright: ignore[reportPrivateUsage]
     with (
         client.websocket_connect("/v1/stream", headers=_ip("203.0.113.9")) as a,
         client.websocket_connect("/v1/stream", headers=_ip("203.0.113.9")) as b,
@@ -239,9 +239,9 @@ def test_slot_released_after_server_error(tmp_path: Path, monkeypatch: pytest.Mo
     with client.websocket_connect("/v1/stream", headers=_ip("198.51.100.8")) as ws:
         assert _closed_with(ws) == stream_ws.CLOSE_UNAVAILABLE
     deadline = time.time() + 5
-    while app.state.stream_slots.total and time.time() < deadline:
+    while app.state.stream_slots.local.total and time.time() < deadline:
         time.sleep(0.05)
-    assert app.state.stream_slots.total == 0
+    assert app.state.stream_slots.local.total == 0
 
 
 def test_shared_message_cache_reads_files_once(

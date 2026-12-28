@@ -224,8 +224,10 @@ def test_pool_size_must_be_positive() -> None:
 
 
 def test_pool_fits_api_role_connection_budget() -> None:
-    """Pula + po jednym połączeniu na każdy inny czytnik z `GOATCASH_DATABASE_URL` w procesie
-    api + zapas 2 (odtwarzanie, ręczna diagnostyka) ≤ CONNECTION LIMIT konta `goatcash_api`."""
+    """Procesy api (`WEB_CONCURRENCY` w compose) × (pula + po jednym połączeniu na każdy inny
+    czytnik z `GOATCASH_DATABASE_URL`) + backtest-worker tym samym kontem (czytnik rynku i dane
+    backtestu po jednym połączeniu) + zapas 2 (odtwarzanie, ręczna diagnostyka) ≤ CONNECTION
+    LIMIT konta `goatcash_api` (E15 N3, 28.12.2026: drugi proces api)."""
     script = (ROOT / "infra/compose/staging/ensure-api-role.sh").read_text()
     limits = re.findall(r"CONNECTION LIMIT (\d+)", script)
     assert limits == [str(API_ROLE_CONNECTION_LIMIT)]
@@ -235,7 +237,13 @@ def test_pool_fits_api_role_connection_budget() -> None:
     )
     assert readers >= 2  # sanity: wzorzec dalej pasuje do kodu
     others = readers - 1  # bez samego czytnika rynku
-    assert POOL_SIZE + others + 2 <= API_ROLE_CONNECTION_LIMIT
+    compose = (ROOT / "infra/compose/staging/compose.yaml").read_text()
+    found = re.findall(r'WEB_CONCURRENCY: "(\d+)"', compose)
+    assert len(found) == 1  # tylko usługa api
+    workers = int(found[0])
+    assert workers >= 2
+    backtest_worker = 2
+    assert workers * (POOL_SIZE + others) + backtest_worker + 2 <= API_ROLE_CONNECTION_LIMIT
 
 
 def test_slow_connect_is_bounded_by_call_limit_and_late_connection_closed(
