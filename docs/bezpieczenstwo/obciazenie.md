@@ -96,6 +96,42 @@ Rozkład CPU przy danych jak na stagingu (GIL, wariant 20 par, 3 sygnały): pars
 8,7%, `get_outlook` 7,4%, routing i middleware 6,6%, `get_assessment` 5,6%, `ReadLimit._decide`
 5,0%, `PostgresReader._rows` 3,8%, pydantic 3,2%, `load_types` 2,7%.
 
+## Trzecia powtórka beta10 28.12.2026 (staging `6bbb4e4`: cache dowodów i świec #547, indeks `evidence_latest` i LATERAL #548)
+
+[52403545857](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/52403545857),
+k6 22:56:38–23:08:58 UTC, statystyki zapytań zresetowane o 22:54:09 (rozmowa 02, przebieg
+`staging-admin` 52403179029). Żadne wdrożenie nie dotknęło serwera w oknie: deploy-staging
+52404577513 (c5f2ab8, Dependabot) ruszył o 23:03, ale do końca okna czekał w runnerze na CI,
+a jego kroki SSH i wdrożenia były jeszcze `pending`.
+
+|                  | 26.12                                   | 28.12                                                    | Próg     |
+| ---------------- | --------------------------------------- | -------------------------------------------------------- | -------- |
+| p95 z cache      | 154 ms                                  | **2,14 s** ❌ (regres)                                   | ≤ 300 ms |
+| p95 bez cache    | 10,27 s                                 | **3,86 s** ❌                                            | ≤ 1 s    |
+| żądania/s        | 116                                     | 170                                                      |          |
+| 5xx / 429        | 0 / 0                                   | 67 (0,05%, próg ≤ 0,1% ✅) / 0                           | 0        |
+| sprawdzenia      | 100% z 86 246                           | 99,95% z 125 672 (✗ przez 5xx)                           | 100%     |
+| CPU średnio/maks | api 59/115%, postgres 85/152%, k6 6/16% | api 81/98,5%, postgres 28/93%, worker 22/68%, k6 6/8%    |          |
+| loadavg          | 0,65 → 4,40                             | 0,34 → 5,29                                              |          |
+
+5xx według sprawdzeń k6 (wszystkie nieudane żądania miały status ≥ 500; przekroczeń czasu po
+stronie k6 nie było, najdłuższe żądanie 36,7 s): przegląd rynku 41, ocena 7, prognoza 7,
+sygnał 7, świece 5, aktywa 0; backtest 50 z 50. W logach api zero wyjątków Pythona (rozmowa 02),
+więc najpewniej obsłużone 503 („Dane rynkowe są chwilowo niedostępne”, `Retry-After`) przy
+kolejce do puli połączeń w nasyconym procesie. Skrypt nie rozbijał 5xx na kody; od tego PR
+liczy osobno 503 z `Retry-After`, 503 bez niego, 500, 502, 504 i inne (`tests/k6/beta10.js`).
+
+**Wniosek:** Postgres przestał być wąskim gardłem (średnio 28% zamiast 85%), zapytania
+z poprzedniej listy zeszły (niżej). Teraz ogranicza jeden proces uvicorn api: średnio 81%,
+w szczycie pełny rdzeń. Przy wyższej przepustowości (170 zamiast 116 żądań/s) także odpowiedzi
+z cache czekają w kolejce pętli zdarzeń, stąd regres p95 z cache; to skutek nasycenia procesu,
+nie błąd cache. Kolejny krok (decyzja rozmowy 01, 28.12.2026): drugi proces api, co wymaga
+przeniesienia limitów WebSocket z pamięci procesu (recenzja N3); czwarta powtórka beta10 i soak
+24 h dopiero po tej poprawce.
+
+Najdroższe zapytania w oknie testu (`staging-admin top-zapytan`, rozmowa 02, przebieg
+52405720263): w toku, dopisane po przebiegu.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
