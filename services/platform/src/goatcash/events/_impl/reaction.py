@@ -46,22 +46,48 @@ def _rate(k: int, n: int) -> float:
     return (k + 1) / (n + 2)
 
 
-def walk_forward(outcomes: Sequence[Outcome], min_history: int = 10) -> list[Forecast]:
+MIN_HISTORY = 10
+
+
+def continuation(
+    history: Sequence[Outcome],
+    *,
+    kind: str,
+    shock: float,
+    now_ms: int,
+    min_history: int = MIN_HISTORY,
+    exclude: Outcome | None = None,
+) -> tuple[float, float] | None:
+    """`(P(kontynuacja) modelu, P(kontynuacja) punktu odniesienia)` dla szoku `shock`
+    zdarzenia typu `kind` w chwili `now_ms` (po oknie szoku), tylko ze zdarzeń
+    rozstrzygniętych do `now_ms`; None przy mniej niż `min_history` takich zdarzeniach."""
+    past = [p for p in history if p.kind == kind and p.resolved_ms <= now_ms and p is not exclude]
+    if len(past) < min_history:
+        return None
+    typical = statistics.median(abs(p.shock) for p in past)
+    big = abs(shock) > typical
+    same = [p for p in past if (abs(p.shock) > typical) == big]
+    p_model = _rate(sum(p.continued for p in same), len(same))
+    p_base = _rate(sum(p.continued for p in past), len(past))
+    return p_model, p_base
+
+
+def walk_forward(outcomes: Sequence[Outcome], min_history: int = MIN_HISTORY) -> list[Forecast]:
     """Prognozy po kolei w czasie; zdarzenie bez `min_history` rozstrzygniętych wcześniej
     zdarzeń tego typu nie dostaje prognozy (agent pokazuje wtedy tylko rozkład)."""
     ordered = sorted(outcomes, key=lambda o: o.ts_ms)
     out: list[Forecast] = []
     for o in ordered:
-        now = o.ts_ms + o.shock_ms
-        past = [p for p in ordered if p.kind == o.kind and p.resolved_ms <= now and p is not o]
-        if len(past) < min_history:
-            continue
-        typical = statistics.median(abs(p.shock) for p in past)
-        big = abs(o.shock) > typical
-        same = [p for p in past if (abs(p.shock) > typical) == big]
-        p_model = _rate(sum(p.continued for p in same), len(same))
-        p_base = _rate(sum(p.continued for p in past), len(past))
-        out.append(Forecast(o.ts_ms, p_model, p_base, o.continued))
+        p = continuation(
+            ordered,
+            kind=o.kind,
+            shock=o.shock,
+            now_ms=o.ts_ms + o.shock_ms,
+            min_history=min_history,
+            exclude=o,
+        )
+        if p is not None:
+            out.append(Forecast(o.ts_ms, p[0], p[1], o.continued))
     return out
 
 
