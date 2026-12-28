@@ -1427,20 +1427,24 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (stan 18.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
-  najmniej 2 tygodnie temu” (`docs/start-nowej-rozmowy.md`; Dependabot ma tylko 7 dni
-  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
-  i filelock 4.3.0 (#237), httpx 0.29.0 (#221), schemathesis 4.34.4 (#214), uvicorn 0.55.0
-  (#216), obraz python (#210, #219), zależności `apps/web` (#211, #213, #215, #217, #220;
-  #212 vitest zamknięty z „ignore this release”), uv 0.13.13 (wydany 04.12.2026) w obu
-  `Dockerfile` (skrót obrazu z ghcr.io), `ml-report.yml` i `llm-eval.yml` w PR
-  `claude/E9-deps-1812` (18.12). uv 0.13.14–0.13.17 (10–16.12) jeszcze nie: Dependabot
-  proponuje 0.13.17 (#326, #324), najwcześniej 31.12. Otwarte (najwcześniejsze scalenie =
-  wydanie + 14 dni): sqlalchemy 2.1.10 (#325) od 18.12; @fontsource-variable/inter 5.3.1
-  (#329) od 20.12; next 16.5.1 (#330) od 21.12; ccxt 4.5.97 (#331), anthropic 2.19.0 (#328),
-  hypothesis 6.170.36 (#322) i fastapi 0.166.0 (#319) od 23.12. Uwaga:
-  `test_report_jobs_pin_uv_version` sprawdza wersję uv tylko w `ml-report.yml`, nie
-  w `llm-eval.yml`. Żadne nie jest łatką bezpieczeństwa.
+- **Dependabot (stan 28.12.2026):** PR-y `dependabot[bot]` scala wyłącznie codzienny
+  przegląd (08:17 UTC; `docs/produkt/koordynacja.md`, „Dependabot”), z regułą „wersja wydana
+  co najmniej 14 dni temu” (daty z PyPI/npm, nie z Dependabota, który czeka tylko 7 dni).
+  Aktualne terminy podaje raport przeglądu; tu ich nie powielamy, bo Dependabot podbija
+  otwarte PR-y do nowszych wydań i lista szybko się starzeje (wpis z 18.12 był po tygodniu
+  nieaktualny). Rozmowa E9 zrobiła do 18.12: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
+  i filelock 4.3.0 (#237), schemathesis 4.34.4 (#214), uvicorn 0.55.0 (#216), obraz python
+  (#210, #219), `apps/web` (#211, #213, #215, #217, #220), uv 0.13.13 (#389).
+  **uv podbija się jednym własnym PR-em, nie PR-ami Dependabota:** wersja jest przypięta
+  w siedmiu miejscach: oba `services/*/Dockerfile` (wersja i skrót obrazu), `ml-report.yml`
+  (2×), `ml-horizons.yml` (2×), `llm-eval.yml` i `marketdata-contract.yml`.
+  `test_uv_pins_agree_everywhere` (`scripts/tests/test_workflows.py`) wymaga wszędzie tej
+  samej wersji i tego samego skrótu obrazu, więc PR Dependabota zmieniający jeden
+  `Dockerfile` (np. #422, #424 z uv 0.14.0) jest czerwony; po własnym PR zamyka się je
+  z komentarzem. Skrót obrazu: token
+  `curl -s "https://ghcr.io/token?scope=repository:astral-sh/uv:pull"`, potem
+  `curl -sI -H "Authorization: Bearer <token>" -H "Accept: application/vnd.oci.image.index.v1+json"
+  https://ghcr.io/v2/astral-sh/uv/manifests/<wersja>` i nagłówek `docker-content-digest`.
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
@@ -1724,7 +1728,8 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
-- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 18.12.2026)”).
+- Dependabot: zasady i uv w sekcji E9 wyżej („Dependabot (stan 28.12.2026)”); terminy w raporcie
+  codziennego przeglądu.
   Wpis historyczny (stan 04.12.2026, drugi audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
   (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
   #150 od 08.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p
