@@ -500,6 +500,13 @@ def test_staging_logs_is_manual_and_readonly() -> None:
         assert event in remote
     assert 'grep "history_month" | tail -n 12' in remote
     assert remote.count('exit "$s"') == 5
+    # 5xx api według kodu i ścieżki oraz przyczyna 503 (beta10, 28.12.2026); tylko z pliku
+    # logów worker i api, przed jego usunięciem
+    five = remote.index("odpowiedzi 5xx (24 h)")
+    assert remote.index('docker compose logs --no-color --since 24h worker api > "$f"') < five
+    assert five < remote.index('rm -f "$f"; g=')
+    assert 'baza niedostępna: " "$f" | tail -n 40' in remote
+    assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
     assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt

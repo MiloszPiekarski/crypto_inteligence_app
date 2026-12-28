@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -343,6 +344,38 @@ def test_database_outage_gives_503_with_retry_after() -> None:
     assert response.headers["retry-after"] == "30"
     assert "zerwane" not in response.text  # szczegóły awarii nie wychodzą na zewnątrz
     assert body["detail"]
+
+
+def test_database_503_logs_cause_and_path_but_not_server_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """beta10 28.12.2026: log 503 odróżnia zajętą pulę (komunikat klienta) od błędu serwera
+    (tylko SQLSTATE, bez tekstu z bazy) i podaje ścieżkę; odpowiedź bez zmian."""
+
+    class Timeout(psycopg.OperationalError):
+        sqlstate = "57014"
+
+    cases = [
+        (
+            psycopg.OperationalError("czytnik danych rynkowych zajęty (limit czasu)\nszczegół"),
+            "(czytnik danych rynkowych zajęty (limit czasu)) /v1/assets",
+        ),
+        (
+            Timeout("canceling statement due to statement timeout tajne"),
+            "(SQLSTATE 57014) /v1/assets",
+        ),
+        (psycopg.OperationalError(""), "(bez komunikatu) /v1/assets"),
+    ]
+    for exc, expected in cases:
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            response = cast(Response, TestClient(create_app(Failing(exc))).get("/v1/assets"))  # pyright: ignore[reportUnknownMemberType]
+        assert_problem(response, 503)
+        lines = [r.getMessage() for r in caplog.records if "baza niedostępna" in r.getMessage()]
+        assert len(lines) == 1, lines
+        assert lines[0].endswith(expected), lines[0]
+        assert "tajne" not in lines[0]
+        assert "szczegół" not in lines[0]
 
 
 def test_unhandled_error_gives_problem_500_without_details() -> None:
