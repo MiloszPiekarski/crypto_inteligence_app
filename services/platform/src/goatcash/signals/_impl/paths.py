@@ -93,7 +93,7 @@ def ewma_sigma(returns: np.ndarray, lam: float = EWMA_LAMBDA) -> float:
     return math.sqrt(v)
 
 
-def _hour_moves(
+def hour_moves(
     arr: np.ndarray,
     ts_ms: Sequence[int] | None,
     highs: Sequence[float] | None,
@@ -146,7 +146,7 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
     arr = np.asarray(closes, dtype=np.float64)
     if not np.all(np.isfinite(arr)) or np.any(arr <= 0):
         raise ValueError("cena nieskończona albo ≤ 0")
-    r_all, u_all, d_all = _hour_moves(arr, ts_ms, highs, lows)
+    r_all, u_all, d_all = hour_moves(arr, ts_ms, highs, lows)
     if r_all.shape[0] < WINDOW_H:
         raise ValueError("za mało świec (30 dni)")
     window = r_all[-WINDOW_H:]
@@ -216,6 +216,38 @@ class FutureCheck:
     up_underestimate_max: float
     rare_predicted: float  # przypadki z przewidzianą szansą < 10%: średnia przewidziana
     rare_realized: float  # … i odsetek, w którym poziom naprawdę został dotknięty
+
+
+@dataclass(frozen=True, slots=True)
+class RegimeCheck:
+    """Wachlarz i szanse dotknięcia w jednym stanie rynku (S27e, etykiety z walk-forward):
+    pokrycie pasma 90% i największy błąd szansy dotknięcia w teście; `reliable` tylko przy
+    pokryciu w ±3 pkt i błędzie ≤ 3 pkt (`ml/sygnaly/s27e_sprawdzenie.py`)."""
+
+    regime: str
+    days: int
+    coverage_90: float
+    touch_max_abs_error: float
+    reliable: bool
+
+
+def load_regime_check(hours: int, regime: str | None) -> RegimeCheck | None:
+    """Wynik testu w stanie `regime` (nazwa z agenta Reżim); None bez stanu albo pomiaru."""
+    if regime is None:
+        return None
+    text = files("goatcash.signals").joinpath("config/future_check.json").read_text("utf-8")
+    doc = cast(dict[str, Any], json.loads(text))
+    by = cast(dict[str, Any], doc["horizons"][str(hours)].get("by_regime", {}))
+    cell = cast(dict[str, Any] | None, by.get(regime))
+    if cell is None:
+        return None
+    return RegimeCheck(
+        regime=regime,
+        days=int(cell["days"]),
+        coverage_90=float(cell["coverage_90"]),
+        touch_max_abs_error=float(cell["touch_max_abs_error"]),
+        reliable=bool(cell["reliable"]),
+    )
 
 
 def load_future_check(hours: int) -> FutureCheck:
