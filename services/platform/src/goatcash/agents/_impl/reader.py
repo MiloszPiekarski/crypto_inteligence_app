@@ -7,6 +7,7 @@ odczytu); w testach: dane w pamięci.
 
 from __future__ import annotations
 
+import socket
 import threading
 from collections.abc import Callable, Sequence
 from typing import Any, LiteralString, Protocol
@@ -55,8 +56,49 @@ class InMemoryAnalysisReader:
         return self._unsettleable.get(agent, 0)
 
 
+STATEMENT_TIMEOUT_MS = 5000
+# Limit po stronie klienta (#464, test degradacji E15-6; ten sam wzorzec co #465 w
+# `marketdata/_impl/read.py`): `statement_timeout` liczy serwer, więc gdy proces bazy albo
+# pośrednik przestaje odpowiadać na otwartym połączeniu (TCP potwierdzane), odczyt czekał bez
+# końca, a z nim każde wywołanie na tym połączeniu. Strażnik zamyka gniazdo po limicie zapytania
+# plus zapas: oczekiwanie kończy się `OperationalError` (503 w API), a czytnik odtwarza
+# połączenie przy następnym wywołaniu.
+CLIENT_MARGIN_S = 1.0
+CALL_LIMIT_S = STATEMENT_TIMEOUT_MS / 1000 + CLIENT_MARGIN_S
+
+
+class _Watchdog:
+    """Zamyka gniazdo połączenia, jeśli praca na nim trwa dłużej niż `seconds`."""
+
+    def __init__(self, conn: psycopg.Connection[Any], seconds: float) -> None:
+        self.fired = False
+        self._conn = conn
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+
+    def _fire(self) -> None:
+        self.fired = True
+        try:
+            fd = self._conn.pgconn.socket
+            dup = socket.fromfd(fd, socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                dup.shutdown(socket.SHUT_RDWR)
+            finally:
+                dup.close()
+        except (OSError, psycopg.Error):
+            pass  # połączenie już zamknięte: nie ma czego przerywać
+
+    def __enter__(self) -> _Watchdog:
+        self._timer.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._timer.cancel()
+
+
 class PostgresAnalysisReader:
-    """Jedno połączenie tylko do odczytu, odtwarzane po zerwaniu (jak `PostgresReader` E6)."""
+    """Jedno połączenie tylko do odczytu, odtwarzane po zerwaniu (jak `PostgresReader` E6);
+    każde zapytanie z limitem po stronie klienta (`CALL_LIMIT_S`, #464)."""
 
     def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
         self._connect = connect
@@ -74,7 +116,8 @@ class PostgresAnalysisReader:
                 dsn,
                 autocommit=True,
                 connect_timeout=5,
-                options="-c default_transaction_read_only=on -c statement_timeout=5000",
+                options="-c default_transaction_read_only=on"
+                f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
 
         return cls(connect)
@@ -84,12 +127,19 @@ class PostgresAnalysisReader:
             if self._conn is None or self._conn.closed or self._conn.broken:
                 self._conn = self._connect()
             conn = self._conn
+        watchdog = _Watchdog(conn, CALL_LIMIT_S)
         try:
-            return conn.execute(sql, params).fetchall()
-        except psycopg.OperationalError:
+            with watchdog:
+                return conn.execute(sql, params).fetchall()
+        except psycopg.OperationalError as err:
             with self._lock:
                 if self._conn is conn:
                     self._conn = None
+                    conn.close()
+            if watchdog.fired:
+                raise psycopg.OperationalError(
+                    f"baza nie odpowiada dłużej niż {CALL_LIMIT_S:.0f} s (limit klienta)"
+                ) from err
             raise
 
     def latest_evidence(self, asset: str, horizon: str | None) -> list[Evidence]:

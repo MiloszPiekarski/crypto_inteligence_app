@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 import { DAWNE_ADRESY_KINA, DAWNY_PRZEGLAD } from "./lib/kino/trasy";
 
 const nextConfig: NextConfig = {
@@ -35,4 +36,5 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// EN (E12-5): next-intl bez segmentu [locale] w adresie, język z ciasteczka (i18n/request.ts)
+export default createNextIntlPlugin("./i18n/request.ts")(nextConfig);

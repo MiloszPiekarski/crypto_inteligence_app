@@ -108,20 +108,32 @@ def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     assert wait_min + 10 <= timeout, (wait_min, timeout)
 
 
-def test_deploy_waits_out_g20a_window_before_restart() -> None:
-    """Tydzień pomiaru G20a (koordynacja.md, 22.12.2026): restart kontenerów poza minutami
-    :55–:09 do 24.12.2026 16:00 UTC; krok tuż przed wdrożeniem, bez wyciszania błędów."""
+def test_deploy_has_no_g20a_window_after_measurement_week() -> None:
+    """Tydzień pomiaru G20a skończył się 24.12.2026 16:00 UTC (dowód G20a, #516); krok okna
+    restartu :10–:54 był od tej chwili pusty i został usunięty (koordynacja.md, „CI
+    i wdrożenie”). Następne okna bez wdrożeń: zamrożenie scaleń i strażnik rozmowy 01."""
     steps = cast(
         list[dict[str, object]], job_by_name(load_wf("deploy-staging.yml"), "deploy")["steps"]
     )
     names = [str(s.get("name", "")) for s in steps]
-    i = next(i for i, n in enumerate(names) if n.startswith("okno tygodnia pomiaru G20a"))
-    assert names[i + 1] == "wdrożenie (migracje, test dymny, automatyczny rollback)"
-    run = str(steps[i]["run"])
-    assert "date -u -d '2026-12-24T16:00:00Z' +%s" in run
-    assert '[ "$m" -ge 10 ] && [ "$m" -lt 55 ]' in run
-    assert "continue-on-error" not in steps[i]
-    assert "||" not in run
+    assert not any("G20a" in n for n in names), names
+    assert "wdrożenie (migracje, test dymny, automatyczny rollback)" in names
+
+
+def test_gate_next_runs_only_on_ubuntu_on_main_push() -> None:
+    """Bramki w toku na `main` tylko na ubuntu (25.12.2026, koordynacja.md, „CI i wdrożenie”):
+    11 jobów `gate-next` na macOS zajmowało 5 runnerów konta przed wymaganą grupą „panel”
+    `gate-macos` i wdrożenie poddawało się po 120 min. Dowód bramki i tak bierze job ubuntu
+    (gate_pass, verify_ci); w PR z etykietą `macos` lista systemów zostaje z `zmiany`."""
+    job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["gate-next"]
+    matrix = cast(dict[str, object], cast(dict[str, object], job["strategy"])["matrix"])
+    os_expr = str(matrix["os"])
+    assert "github.event_name == 'push'" in os_expr, os_expr
+    assert """fromJSON('["ubuntu-latest"]')""" in os_expr, os_expr
+    assert "fromJSON(needs.zmiany.outputs.systemy)" in os_expr, os_expr
+    # Wymagane bramki na macOS (`gate-macos`) bez zmian: na `main` biegną zawsze.
+    macos = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["gate-macos"]
+    assert macos["if"] == "contains(needs.zmiany.outputs.systemy, 'macos-15')"
 
 
 def test_ci_signs_images_by_digest_on_main_only() -> None:
@@ -396,6 +408,63 @@ def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> Non
         assert forbidden not in text
 
 
+def test_ml_horizons_is_manual_and_trains_off_server() -> None:
+    """Dowód G8 (E8-1): tylko ręcznie, sekrety tylko w jobie `dane` (eksport tylko do odczytu
+    w jednorazowym kontenerze), trening 4h i 7d na runnerze bez uprawnień i bez sekretów,
+    horyzont z macierzy przez zmienną środowiska (bez wstawiania wyrażeń w polecenie)."""
+    text = (WF / "ml-horizons.yml").read_text(encoding="utf-8")
+    wf = load_wf("ml-horizons.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    dane = job_by_name(wf, "dane")
+    assert dane["environment"] == "staging"
+    for horizon in ("4h", "7d"):
+        train = job_by_name(wf, f"ml-horizon-{horizon}")
+        assert train["permissions"] == {}
+        assert "environment" not in train
+        assert "secrets." not in str(train)
+        steps = cast(list[dict[str, object]], train["steps"])
+        step = next(s for s in steps if "goatcash.ml train" in str(s.get("run", "")))
+        run = str(step["run"])
+        assert '--horizon "$HORIZON"' in run
+        assert cast(dict[str, str], step["env"])["HORIZON"] == horizon
+        assert "${{" not in run
+        assert "set -o pipefail" in run
+    for forbidden in ("SOPS_AGE_KEY", "psql", "deploy.sh", "docker compose up", "restart"):
+        assert forbidden not in text
+
+
+def test_agents_continuity_is_manual_readonly_one_off() -> None:
+    """Dowód G7 (14 dni bez luk): tylko ręcznie, bez wejść, środowisko staging, raport
+    w jednorazowym kontenerze usługi worker (konto goatcash_worker, sesja tylko do odczytu),
+    kod raportu przez pipefail, bez zmian na serwerze."""
+    text = (WF / "agents-continuity.yml").read_text(encoding="utf-8")
+    wf = load_wf("agents-continuity.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "agents-continuity")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    run = next(
+        str(s["run"]) for s in steps if "goatcash.agents continuity" in str(s.get("run", ""))
+    )
+    assert "set -o pipefail" in run
+    assert "docker compose run --rm --no-deps -T worker python -m goatcash.agents continuity" in run
+    assert "${{" not in run
+    assert "readonly" not in run
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "restart",
+        "exec -T",
+    ):
+        assert forbidden not in text
+
+
 def test_staging_logs_is_manual_and_readonly() -> None:
     """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
     polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
@@ -430,7 +499,9 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     for event in ("derivs_pass", "liq_rest_poll", "news_poll"):
         assert event in remote
     assert 'grep "history_month" | tail -n 12' in remote
-    assert remote.count('exit "$s"') == 4
+    assert remote.count('exit "$s"') == 5
+    # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
+    assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
     assert "postgres-exporter valkey-exporter otel-collector" in remote
@@ -461,7 +532,13 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
         "akcja": {
             "description": "co zrobić na serwerze staging",
             "type": "choice",
-            "options": ["uprawnienia-logow", "nadaj-admina", "odbierz-admina"],
+            "options": [
+                "uprawnienia-logow",
+                "nadaj-admina",
+                "odbierz-admina",
+                "top-zapytan",
+                "reset-statystyk-zapytan",
+            ],
             "default": "uprawnienia-logow",
         }
     }
@@ -499,6 +576,47 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
     assert 'stat -c "%a %u:%g %n"' in logi
     for forbidden in ("cat /c", "head /c", "jq", "grep -r", "SOPS_AGE_KEY", "deploy.sh", "rsync"):
         assert forbidden not in text
+
+
+def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
+    """Statystyki zapytań do powtórki beta10 (E15, decyzja rozmowy 01 z 25.12.2026): akcja tylko
+    z listy, tryb przez stdin i sprawdzony na serwerze, stały SQL bez wejścia workflow; odczyt
+    i reset jako rola bez logowania z `pg_read_all_stats`; tylko DML, literały zamaskowane.
+    SQL na Postgresie: test_staging_admin_db.py."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    step = next(s for s in steps if s.get("name") == "statystyki zapytań (pg_stat_statements)")
+    assert (
+        step["if"] == "inputs.akcja == 'top-zapytan' || inputs.akcja == 'reset-statystyk-zapytan'"
+    )
+    assert step["env"] == {"AKCJA": "${{ inputs.akcja }}"}
+    run = str(step["run"])
+    assert 'top-zapytan) tryb="top" ;;' in run
+    assert 'reset-statystyk-zapytan) tryb="reset" ;;' in run
+    assert "printf '%s\\n' \"$tryb\"" in run  # stdin, nie argument ssh
+    assert 'case "$t" in top|reset) ;;' in run  # serwer też sprawdza tryb
+    assert '-v tryb="$t" -f -' in run
+    assert "CREATE ROLE goatcash_stats NOLOGIN;" in run
+    assert "GRANT pg_read_all_stats TO goatcash_stats;" in run
+    role_at = run.index("SET ROLE goatcash_stats;")
+    assert role_at < run.index("FROM goatcash_stats.pg_stat_statements s")
+    assert role_at < run.index("goatcash_stats.pg_stat_statements_reset()")
+    assert "RESET ROLE" not in run  # po SET ROLE bez powrotu do superużytkownika (D5)
+    # rozszerzenie poza `public`, bez praw PUBLIC (recenzja K1), search_path bez public (D4)
+    assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA goatcash_stats;" in run
+    assert "REVOKE ALL ON SCHEMA goatcash_stats FROM PUBLIC;" in run
+    assert "SET search_path = pg_catalog;" in run
+    assert "| tr '`' \"'\" |" in run  # bez ``` w Summary (D6)
+    assert "LIMIT 20;" in run
+    assert "(select|insert|update|delete|with)" in run
+    assert "'/\\*.*?\\*/|--[^\\n]*'" in run  # komentarze usunięte (D1)
+    assert r"'\m[Ee]''(?:[^''\\]|\\.|'''')*''', '''?'''" in run  # E'…' osobno (N1)
+    assert r"'''(?:[^'']|'''')*''', '''?'''" in run  # '…' bez ucieczek (D2, N1)
+    assert "GRANTED BY %I CASCADE" in run  # nadania od każdego nadającego (N3)
+    assert "zostało członkostwo poza pg_read_all_stats" in run
+    for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
+        assert forbidden not in run
 
 
 def _staging_admin_role_run() -> str:
@@ -856,6 +974,113 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
     assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
 
 
+def test_brain_is_optional_paper_only_and_hardened() -> None:
+    """Mózg AI (E21a, ADR-0014 BA-17): profil `brain`, więc główne `up` go nie startuje; bez
+    sekretów poza hasłem własnego konta bazy; pisze tylko na wolumen metryki."""
+    compose = yaml.safe_load(COMPOSE.read_text("utf-8"))
+    services = cast(dict[str, dict[str, object]], compose["services"])
+    brain = services["brain"]
+    assert brain["read_only"] is True
+    assert brain["cap_drop"] == ["ALL"]
+    assert brain["security_opt"] == ["no-new-privileges:true"]
+    assert brain["pids_limit"] == 64
+    assert brain["cpus"] == 1.0
+    assert "mem_limit" in brain
+    assert "ports" not in brain
+    # jedyny zapis poza bazą: chwila ostatniego cyklu dla brain-exportera
+    # i odczyt minut z procesu `stream` dla agentów (BA6)
+    assert brain["volumes"] == ["brainmetrics:/data/metrics", "streamstatus:/data/status:ro"]
+    command = cast(list[str], brain["command"])
+    assert command[command.index("--stream-status-dir") + 1] == "/data/status"
+    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {"brain"}
+    assert cast(int, brain["cpu_shares"]) < 1024  # aplikacja ma domyślne 1024
+    assert brain["env_file"] == ["./env/brain-db.env"]
+    assert brain["environment"] == {
+        "GOATCASH_DATABASE_URL": "postgresql://goatcash_brain@postgres:5432/postgres"
+    }
+    assert brain["networks"] == ["backend", "brain-egress"]
+    for name, other in services.items():
+        nets = set(cast(list[str], other["networks"]))
+        assert ("brain-egress" in nets) == (name == "brain"), name
+
+
+def test_deploy_keeps_brain_state_files() -> None:
+    """rsync --delete usunąłby pliki stanu mózgu: następna wersja ruszyłaby bez sprawdzenia
+    dziennika przez starą."""
+    text = (WF / "deploy-staging.yml").read_text(encoding="utf-8")
+    assert "--exclude '.brain-*' " in text
+    assert not list((ROOT / "infra/compose/staging").glob(".brain-*"))
+
+
+def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
+    """ADR-0014 BA-17: mózg jest ostatnim krokiem, z własnym limitem; jego błąd to ostrzeżenie."""
+    wf = load_wf("deploy-staging.yml")
+    job = cast(dict[str, dict[str, object]], wf["jobs"])["deploy"]
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = [str(s.get("run", "")) for s in steps]
+    at = [i for i, run in enumerate(runs) if "brain-up.sh" in run]
+    assert at == [len(steps) - 1]
+    step = steps[at[0]]
+    assert "continue-on-error" not in step  # job jest dowodem G3
+    run = "\n".join(ln for ln in runs[at[0]].splitlines() if not ln.strip().startswith("#"))
+    assert run.startswith("if ! ")
+    assert run.rstrip().endswith("fi")
+    assert "::warning" in run
+    limit = re.search(r"\| timeout (\d+) ssh ", run)
+    assert limit
+    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s)
+    worst = 3 * 60 + 840 + 300 + 30
+    assert worst < int(limit[1])
+    wait = re.search(
+        r"\$\{WAIT_MAX_SECONDS:-(\d+)\}",
+        (ROOT / "scripts/ci/wait-for-ci.sh").read_text(encoding="utf-8"),
+    )
+    assert wait
+    assert cast(int, job["timeout-minutes"]) >= int(wait[1]) / 60 + 15 + 15 + int(limit[1]) / 60
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    code = [line for line in deploy.splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in code if "brain-up.sh" in line]
+    assert "db_secret env/brain-db.env brain" in code
+
+
+def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
+    """Trwały wyłącznik mózgu i odczyt obciążenia (ADR-0014 BA-17, W4)."""
+    text = (WF / "brain-switch.yml").read_text(encoding="utf-8")
+    wf = load_wf("brain-switch.yml")
+    on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
+    assert set(on) == {"workflow_dispatch"}
+    akcja = on["workflow_dispatch"]["inputs"]["akcja"]
+    assert akcja["options"] == ["obciazenie", "zatrzymaj", "wlacz"]
+    assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "brain-switch")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    assert all("${{" not in str(s.get("run", "")) for s in steps)
+    remote = {str(s["if"]): str(s["run"]) for s in steps if "goatcash-staging" in str(s.get("run"))}
+    assert set(remote) == {f"inputs.akcja == '{a}'" for a in ("obciazenie", "zatrzymaj", "wlacz")}
+    for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
+        commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
+        assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
+    load = remote["inputs.akcja == 'obciazenie'"]
+    for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
+        assert flag in load
+    assert load.count(" -v ") == 1
+    assert "-v goatcash_streamdata:/data/stream:ro " in load
+    stop = remote["inputs.akcja == 'zatrzymaj'"]
+    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain")
+    assert "flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo" in stop
+    group = str(cast(dict[str, object], wf["concurrency"])["group"])
+    assert group == "brain-switch-${{ inputs.akcja }}"  # stop nie czeka na pomiar ani start
+    start = remote["inputs.akcja == 'wlacz'"]
+    assert "rm -f .brain-off && timeout 1500 ./brain-up.sh" in start
+    assert steps[-1].get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
+    for forbidden in ("SOPS_AGE_KEY", "psql", " exec ", "deploy.sh", "rsync", " rm brain", "down"):
+        assert forbidden not in text
+
+
 def test_api_reads_only_collection_status_read_only() -> None:
     """Mózg AI (M39): api (wystawione do internetu) dostaje tylko wolumen plików stanu
     zbierania i tylko do odczytu; archiwum surowego i tabel Parquet nie montuje żadna usługa
@@ -940,11 +1165,12 @@ def test_login_overlay_is_minimal() -> None:
     # (Valkey, eksportery, kolektor) ani wspólny egress
     assert web["networks"] == ["front", "authdb", "web-egress"]
     assert set(api) == {"env_file", "environment"}  # api bez nowych sieci
-    assert api["env_file"] == ["./env/api-users.env"]
+    assert api["env_file"] == ["./env/api-users.env", "./env/api-desk.env"]
     assert api["environment"] == {
         "GOATCASH_AUTH_JWKS_URL": "http://web:3000/api/auth/jwks",
         "GOATCASH_AUTH_ISSUER": "https://app.goatcash.app",
         "GOATCASH_USERS_DATABASE_URL": "postgresql://goatcash_users@postgres:5432/postgres",
+        "GOATCASH_DESK_DATABASE_URL": "postgresql://goatcash_desk@postgres:5432/postgres",
     }
     for service in o.values():
         for url in cast(dict[str, str], service["environment"]).values():
@@ -993,6 +1219,53 @@ def test_mail_overlay_is_minimal() -> None:
     assert _overlay("compose.mail.yaml") == {"web": {"env_file": ["./env/mail.env"]}}
 
 
+def test_alerts_overlays_are_minimal() -> None:
+    """Alerty E13: worker z kontem goatcash_alerts i własną siecią wyjścia (zdefiniowaną
+    w compose.yaml bez żadnej usługi), api tylko z sekretem wypisania i kluczem VAPID; e-mail
+    alertów osobną nakładką z kluczem Resend tylko dla workera."""
+    assert _overlay("compose.alerts.yaml") == {
+        "worker": {
+            "env_file": ["./env/alerts.env", "./env/worker-alerts.env"],
+            "networks": ["backend", "alerts-egress"],
+        },
+        "api": {"env_file": ["./env/alerts.env"]},
+    }
+    assert _overlay("compose.alerts-mail.yaml") == {"worker": {"env_file": ["./env/mail.env"]}}
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["alerts-egress"] == {}
+    for name, service in _services().items():
+        assert "alerts-egress" not in cast(list[str], service["networks"]), name
+
+
+def test_deploy_enables_alerts_only_with_login_flag_and_secret() -> None:
+    """Bez sekcji `alerts` w SOPS wdrożenie niczego nie zmienia: ani nakładki, ani konta
+    goatcash_alerts i jego hasła (tydzień pomiaru G20a); e-mail alertów tylko z pocztą konta."""
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
+    block = code[code.index("ALERTS_ON=0") : code.index("compose.override.yaml")]
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/alerts.env GOATCASH_ALERTS_ENABLED '^1$' \\\n"
+        "  && has_format env/alerts.env GOATCASH_ALERTS_UNSUBSCRIBE_SECRET "
+        "'^[A-Za-z0-9_-]{32,}$'; then\n"
+        "  ALERTS_ON=1\n"
+        "  FILES+=(-f compose.alerts.yaml)\n"
+        "  db_secret env/alerts-db.env alerts\n"
+    ) in block
+    assert block.index("FILES+=(-f compose.alerts-mail.yaml)") > block.index(
+        '*" compose.mail.yaml "*'
+    )
+    assert code.index("ALERTS_ON=0") > code.index("FILES+=(-f compose.mail.yaml)")
+    assert "db_secret env/alerts-db.env" not in code.replace(block, "")
+    assert '[ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"' in code
+    assert code.index('./ensure-writer-role.sh alerts "$TAG"') > code.index(
+        'compose "$TAG" run --rm --no-deps -T migrate'
+    )
+    # hasło konta w adresie bazy tylko w pliku prywatnym (tryb 600), zmienna usunięta
+    assert "private_env env/worker-alerts.env" in block
+    assert "unset ALERTS_PASS" in block
+
+
 def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
@@ -1025,7 +1298,7 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
         "  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then\n"
         "  FILES+=(-f compose.telegram.yaml)"
     ) in code
-    assert code.count("FILES+=") == 5
+    assert code.count("FILES+=") == 7
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
@@ -1035,8 +1308,8 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     assert first_call < code.index("./ensure-writer-role.sh")
     workflow = (ROOT / ".github/workflows/deploy-staging.yml").read_text(encoding="utf-8")
     assert "--exclude .env" in workflow  # rsync --delete nie usuwa .env serwera
-    # konta users i panel zawsze (także bez logowania), po migracjach
-    for kind in ("users", "panel"):
+    # konta users, panel, learning (E11a) i desk (E21b) zawsze (także bez logowania), po migracjach
+    for kind in ("users", "panel", "learning", "desk"):
         assert f"db_secret env/{kind}-db.env {kind}" in code
         assert code.index(f'./ensure-writer-role.sh {kind} "$TAG"') > code.index("migrate")
     # sekret Better Auth tworzony tylko przy braku albo złym formacie, nigdy wypisywany
@@ -1045,6 +1318,22 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     assert "echo $AUTH_SECRET" not in code
     # pliki z SOPS czytane bez wykonywania (sed), nie przez `.` ani `source`
     assert not re.search(r"(^\s*|[;&|]\s*)(\.|source)\s+\.?/?env/", code, re.MULTILINE)
+
+
+def test_learning_service_is_isolated() -> None:
+    """E11a (rozmowa 06): proces uczenia kontem goatcash_learning, tylko sieć backend,
+    utwardzony kontener, heartbeat w healthchecku."""
+    svc = _services()["learning"]
+    assert svc["command"] == ["python", "-m", "goatcash.learning"]
+    assert svc["env_file"] == ["./env/learning-db.env"]
+    env = cast(dict[str, str], svc["environment"])
+    assert env == {"GOATCASH_DATABASE_URL": "postgresql://goatcash_learning@postgres:5432/postgres"}
+    assert svc["networks"] == ["backend"]
+    assert svc["read_only"] is True
+    assert svc["cap_drop"] == ["ALL"]
+    assert svc["security_opt"] == ["no-new-privileges:true"]
+    assert "ports" not in svc
+    assert "goatcash-learning.heartbeat" in str(svc["healthcheck"])
 
 
 def test_caddy_proxies_panel_and_waits_for_it() -> None:
@@ -1340,7 +1629,7 @@ def test_gate_macos_uses_system_tools_and_timeout() -> None:
     assert job["timeout-minutes"] == "${{ matrix.limit }}"
     # Zapas wobec sumy dawnych jobów (komentarz w ci.yml): panel do 40 min, reszta do 39 min.
     limits = {str(grp["grupa"]): grp["limit"] for grp in _macos_groups()}
-    assert limits == {"g1": 60, "panel": 75, "dane": 60, "modele": 60}, limits
+    assert limits == {"g1": 60, "panel": 85, "dane": 60, "modele": 60}, limits
     strategy = cast(dict[str, object], job["strategy"])
     assert strategy["fail-fast"] is False
     # Czerwona bramka na macOS musi dać czerwone `ci-ok` (wynik joba w `needs`).
@@ -1435,7 +1724,7 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
         job["job_name"]: job
         for job in config["receivers"]["prometheus"]["config"]["scrape_configs"]
     }
-    assert set(jobs) == {"node", "postgres", "valkey"}
+    assert set(jobs) == {"node", "brain", "postgres", "valkey"}
     keep: dict[str, re.Pattern[str]] = {}
     for name, job in jobs.items():
         (rule,) = job["metric_relabel_configs"]
@@ -1455,11 +1744,14 @@ def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_
     assert "goatcash_backup_last_success_timestamp_seconds" in used
     job_of = {"node": "node", "pg": "postgres", "redis": "valkey", "goatcash": "node"}
     for metric in sorted(used):
-        job = job_of[metric.split("_", 1)[0]]
+        job = "brain" if metric.startswith("goatcash_brain_") else job_of[metric.split("_", 1)[0]]
         assert keep[job].fullmatch(metric), f"{metric} odrzucana przez filtr jobu {job}"
     # filtr naprawdę zawęża: typowe metryki spoza pulpitów nie przechodzą
     for job, metric in (
         ("node", "node_scrape_collector_duration_seconds"),
+        # mózg sam pisze swój plik: nie może podać cudzej metryki ani swojej cudzym kanałem
+        ("brain", "goatcash_backup_last_success_timestamp_seconds"),
+        ("node", "goatcash_brain_last_cycle_timestamp_seconds"),
         ("postgres", "pg_settings_max_connections"),
         ("valkey", "redis_commands_duration_seconds_total"),
     ):
@@ -1520,7 +1812,10 @@ def test_lab_report_is_manual_offline_and_writes_only_registry() -> None:
     assert "/data/lab" in dockerfile  # nowy wolumen dziedziczy właściciela goatcash z obrazu
 
 
-@pytest.mark.parametrize("name", ["brain-study.yml", "brain-frozen.yml"])
+@pytest.mark.parametrize(
+    "name",
+    ["brain-study.yml", "brain-study-limit.yml", "brain-frozen.yml"],
+)
 def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     """Badanie M3 (krok M3 c) i jedna próba na zamrożonym okresie (dowód G20c): ten sam
     kontener co lab-report, polecenie brain study, pipefail (błąd ssh nie znika za `tee`)."""
@@ -1546,11 +1841,61 @@ def test_brain_study_is_offline_readonly_and_fails_loudly(name: str) -> None:
     assert "${{" not in runs
     assert steps[-1].get("if") == "always()"
     assert ("--frozen" in runs) == (name == "brain-frozen.yml")
+    assert ("--entry limit" in runs) == (name == "brain-study-limit.yml")  # M61
+    assert "--exits" not in runs  # BA-18: raty tylko po wygranym porównaniu `plans`
     for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
         assert forbidden not in text
 
 
-@pytest.mark.parametrize("name", ["lab-report.yml", "brain-study.yml", "brain-frozen.yml"])
+@pytest.mark.parametrize("command", ["regime", "critic", "plans", "crash"])
+def test_brain_reports_only_read_history(command: str) -> None:
+    """Pomiar detektora (BA2), krytyk (BA5), porównanie planów (BA-18) i krachy (BA3): bez sieci,
+    historia tylko do odczytu, zapis tylko do rejestru prób."""
+    text = (WF / f"brain-{command}.yml").read_text(encoding="utf-8")
+    wf = load_wf(f"brain-{command}.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--cpus 1",
+        "--cpu-shares 128",
+        "--network none",
+        "--read-only",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--pull never",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "set -o pipefail",
+        f"python -m goatcash.brain {command}",
+    ):
+        assert runs.count(flag) >= (2 if command == "crash" else 1)  # `crash` i `crash-live`
+    assert runs.count(" -v ") == (1 if command == "regime" else 2)
+    assert ("-v goatcash_labdata:/data/lab " in runs) == (command in {"critic", "plans"})
+    assert runs.count("-v goatcash_streamdata:/data/stream:ro") == runs.count("docker run")
+    assert "${{" not in runs
+    assert steps[-1].get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
+    upload = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert [s.get("if") for s in upload] == ["always()"]
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync"):
+        assert forbidden not in text
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "lab-report.yml",
+        "brain-study.yml",
+        "brain-study-limit.yml",
+        "brain-frozen.yml",
+    ],
+)
 def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
     """Recenzja G20c (Ś10, P1): jeden przebieg naraz pisze do rejestru prób (wspólna grupa,
     plus `flock` w rejestrze), a raport trafia do artefaktu także przy błędzie."""
@@ -1560,3 +1905,153 @@ def test_labdata_workflows_share_concurrency_and_keep_report(name: str) -> None:
     upload = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
     assert len(upload) == 1
     assert upload[0].get("if") == "always()"
+
+
+def test_load_test_staging_is_manual_main_only_and_bounded() -> None:
+    """E15-5 i E15-2 (rozmowa 09, recenzja docs/recenzje/E15-pr3.md): k6 na serwerze w sieci
+    `goatcash_front` z limitami, ZAP z runnera z ograniczonym tempem; tylko ręcznie i tylko
+    z main, przed startem sprawdzenie, że nie trwa wdrożenie; polecenia zdalne stałe, dane tylko
+    przez plik env; sprzątanie po anulowaniu."""
+    text = (WF / "load-test-staging.yml").read_text(encoding="utf-8")
+    wf = load_wf("load-test-staging.yml")
+    assert wf["permissions"] == {}
+    assert set(cast(dict[str, object], wf["on"])) == {"workflow_dispatch"}
+    assert wf["concurrency"] == {"group": "load-test-staging", "cancel-in-progress": False}
+    k6 = job_by_name(wf, "k6-staging")
+    zap = job_by_name(wf, "zap-full-staging")
+    for job in (k6, zap):
+        assert str(job["if"]).startswith("github.ref == 'refs/heads/main' && ")
+        assert "timeout-minutes" in job
+        # wspólna grupa z deploy-staging anulowałaby czekające wdrożenie (recenzja R4)
+        assert "concurrency" not in job
+    assert k6["environment"] == "staging"
+    assert k6["permissions"] == {"id-token": "write", "actions": "read"}
+    # ZAP bez sekretów i bez środowiska (skan z zewnątrz, jak internet)
+    assert "environment" not in zap
+    assert "secrets." not in yaml.safe_dump(zap)
+    assert zap["permissions"] == {"actions": "read", "contents": "read"}
+    steps = cast(list[dict[str, object]], k6["steps"])
+    assert cast(dict[str, object], steps[0]["with"])["persist-credentials"] is False
+    # żaden blok run nie rozwija wyrażeń GitHuba (wejścia tylko przez env)
+    for job in (k6, zap):
+        for step in cast(list[dict[str, object]], job["steps"]):
+            assert "${{" not in str(step.get("run", ""))
+    remote = [str(s["run"]) for s in steps if "ssh goatcash-staging" in str(s.get("run", ""))]
+    assert len(remote) == 5  # beta10/smoke, soak-start, soak-wynik, soak-stop, sprzątanie
+    for run in remote:
+        if "| tee" in run:
+            assert "set -o pipefail" in run  # kod ssh, nie tee (recenzja R2)
+    cleanup = next(s for s in steps if "sprzątanie po przerwanym k6" in str(s.get("name", "")))
+    assert str(cleanup["if"]).startswith("(cancelled() || failure())")
+    assert "docker rm -f goatcash-k6-run" in str(cleanup["run"])
+    runs = [r for r in remote if "docker run" in r]
+    assert len(runs) == 2
+    for run in runs:
+        for flag in (
+            "--cpus 0.5",
+            "--memory 768m",
+            "--memory-swap 768m",
+            "--pids-limit 256",
+            "--user 10001:10001",
+            "--read-only",
+            "--cap-drop ALL",
+            "--security-opt no-new-privileges",
+            '--env-file "$d/env"',
+        ):
+            assert flag in run
+        assert run.count("--network ") == 1
+        assert "--network goatcash_front" in run
+        for forbidden in ("--privileged", "--pid ", "--pid=", "--ipc", "--cap-add", "docker.sock"):
+            assert forbidden not in run
+        # każde montowanie tylko z katalogu testu
+        mounts = re.findall(r' -v "?([^ ]+)', run)
+        assert len(mounts) == 3
+        assert all(m.startswith("$d/") for m in mounts), mounts
+    # smoke i beta10 nie startują w trakcie soak (recenzja R9); pułapka sprząta po zerwaniu
+    beta = next(r for r in remote if "goatcash-k6-run" in r and "mktemp" in r)
+    assert 'docker container inspect goatcash-k6-soak >/dev/null 2>&1; then echo "FAIL' in beta
+    assert 'trap "exit 129" HUP PIPE TERM' in beta
+    assert '> "$d/k6.log" 2>&1' in beta
+    # identyfikator aktywa: dokładnie jeden i cały w postaci UUID (recenzja R3), przed stałymi
+    assert "if length == 1 then .[0]" in text
+    assert (
+        '[[ "$asset" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]' in text
+    )
+    assert "printf 'ASSET_ID=%s\\nPROFILE=%s" in text
+    assert "sha256sum -c -" in text
+    assert "5ca3433e8201da72a284aaa241a1bb5fb47f4abb4e384d39410ddd8062f49b90" in text
+    # przed ciężkim startem: nie trwa deploy-staging (k6 i ZAP); soak: lista wdrożeń
+    assert text.count("actions/workflows/deploy-staging.yml/runs?per_page=20") == 2
+    assert "deploy-staging.yml/runs?per_page=50&created=>=$od" in text
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "docker compose up",
+        "docker compose run",
+        "docker compose restart",
+        "AllowTcpForwarding yes",
+        "ssh -L",
+        "ssh -W",
+    ):
+        assert forbidden not in text
+
+
+def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
+    """Pełny ZAP (E15-2): tempo w limicie odczytu 300/min per IP, dowód, że skan widział
+    aplikację (blokada Cloudflare nie daje pustego PASS; recenzja E15-pr3, R5),
+    0 alertów wysokich."""
+    text = (WF / "load-test-staging.yml").read_text(encoding="utf-8")
+    # ZAP: tempo w limicie odczytu, dowód zasięgu (recenzja R5) i 0 alertów wysokich
+    assert "scanner.threadPerHost=1" in text
+    assert "scanner.delayInMs=300" in text
+    assert "jq -e '(.paths | length) >= 20'" in text
+    zap = job_by_name(yaml.safe_load(text), "zap-full-staging")
+    steps = cast(list[dict[str, object]], zap["steps"])
+    names = [str(s.get("uses", s.get("name", ""))) for s in steps]
+    checkout = next(i for i, n in enumerate(names) if n.startswith("actions/checkout@"))
+    assert steps[checkout]["with"] == {"persist-credentials": False}
+    scan = next(s for s in steps if "zap-api-scan.py" in str(s.get("run", "")))
+    assert checkout < steps.index(scan)
+    run = str(scan["run"])
+    # ocena w skrypcie z testami (scripts/tests/test_zap_ocena.py), po obu skanach
+    assert (
+        "python3 -I scripts/zap_ocena.py --fp tests/zap/falszywe-alarmy.json \\\n"
+        "  zap/zap-api.log:20:zap/zap-api.json zap/zap-app.log:5:zap/zap-app.json"
+    ) in run
+    assert run.rstrip().endswith("zap/zap-app.log:5:zap/zap-app.json")
+    assert "|| true" not in run.split("zap_ocena.py")[1]
+    # porażka oceny kończy job porażką (recenzja E15-pr4, R8)
+    assert run.startswith("set -euo pipefail\n")
+    assert all("continue-on-error" not in s for s in steps)
+    assert "continue-on-error" not in zap
+
+
+def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
+    """Pomiar cyklu cech na A1 (E5): tylko ręcznie, bez wejść, środowisko staging, jednorazowy
+    kontener usługi worker (sesja tylko do odczytu w kodzie `bench`), kod przez pipefail, bez
+    zmian na serwerze."""
+    text = (WF / "features-bench.yml").read_text(encoding="utf-8")
+    wf = load_wf("features-bench.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "features-bench")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    bench = next(str(s["run"]) for s in steps if "goatcash.features bench" in str(s.get("run", "")))
+    assert "set -o pipefail" in bench
+    assert "docker compose run --rm --no-deps -T worker python -m goatcash.features bench" in bench
+    assert "${{" not in bench
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "restart",
+        "exec -T",
+        "recompute",
+        "readonly",
+    ):
+        assert forbidden not in text

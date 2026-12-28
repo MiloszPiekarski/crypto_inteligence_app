@@ -7,6 +7,11 @@ packages:
 # uruchamiamy; narzędzie działa bez niego.
 allowBuilds:
   "@scarf/scarf": false
+  # next-intl (E12-5, apps/web): @parcel/watcher i @swc/core służą tylko opcjonalnemu
+  # wyciąganiu tekstów z kodu (`experimental.extract`), którego panel nie używa; bez ich
+  # skryptów instalacyjnych (binaria @swc/core przychodzą jako zależności opcjonalne)
+  "@parcel/watcher": false
+  "@swc/core": false
 
 # Reguła projektu: zależności wydane co najmniej 2 tygodnie temu (CLAUDE.md). Pięć zależności
 # pośrednich narzędzi testowych panelu (jsdom, Testing Library; E12b, 05.12.2026) miało

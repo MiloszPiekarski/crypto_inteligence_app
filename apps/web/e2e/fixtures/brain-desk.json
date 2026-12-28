@@ -1,0 +1,667 @@
+{
+  "now_ms": 1796468430000,
+  "status": "working",
+  "text": "Mózg działa i co minutę sprawdza rynek.",
+  "last_cycle_ms": 1796468402000,
+  "stopped": null,
+  "money": {
+    "equity": 10056.0,
+    "peak": 10056.0,
+    "note": "wirtualne, bez dowodu przewagi",
+    "all": {
+      "ends": {
+        "target": 1
+      },
+      "net": 56.0,
+      "net_double_cost": 54.31,
+      "note": null,
+      "trades": 1,
+      "closed_net": 49.79,
+      "open_positions": 1,
+      "open_net": 6.21,
+      "outside_plan": 0,
+      "outside_plan_net": 0.0,
+      "outside_plan_mean_r": null,
+      "plan_trades": 1,
+      "plan_mean_r": 1.992,
+      "plan_mean_r_double_cost": 1.983,
+      "plan_note": null,
+      "warning": "za mało transakcji (poniżej 100), średnia nic nie znaczy"
+    },
+    "strategies": [
+      {
+        "ends": {
+          "target": 1
+        },
+        "net": 56.0,
+        "net_double_cost": 54.31,
+        "note": null,
+        "trades": 1,
+        "closed_net": 49.79,
+        "open_positions": 1,
+        "open_net": 6.21,
+        "outside_plan": 0,
+        "outside_plan_net": 0.0,
+        "outside_plan_mean_r": null,
+        "plan_trades": 1,
+        "plan_mean_r": 1.992,
+        "plan_mean_r_double_cost": 1.983,
+        "plan_note": null,
+        "warning": "za mało transakcji (poniżej 100), średnia nic nie znaczy",
+        "name": "breakout/1h"
+      }
+    ],
+    "positions": [
+      {
+        "symbol": "ETH-USDT",
+        "direction": "long",
+        "family": "breakout",
+        "opened_ms": 1796467170000,
+        "entry": 2040.0,
+        "price": 2051.5,
+        "stop": 1999.2,
+        "target": 2121.6,
+        "value": 1258.1,
+        "result": 6.21
+      },
+      {
+        "symbol": "BTC-USDT",
+        "direction": "short",
+        "family": "carry",
+        "opened_ms": null,
+        "entry": 61200.0,
+        "price": null,
+        "stop": 62424.0,
+        "target": 58752.0,
+        "value": 1000.0,
+        "result": null
+      }
+    ]
+  },
+  "idle": [
+    "ruch BTC > 5.0% w 15 min",
+    "odrzucone wszystkie okazje: 1"
+  ],
+  "chances": [
+    {
+      "id": "812-0",
+      "at_ms": 1796468402000,
+      "symbol": "ETH-USDT",
+      "direction": "long",
+      "family": "breakout",
+      "horizon": "1h",
+      "klass": "Obserwacja",
+      "entry": 2040.0,
+      "stop": 1999.2,
+      "target": 2121.6,
+      "accepted": false,
+      "reasons": [
+        "reżim rynku nieznany"
+      ],
+      "votes": {
+        "schema_version": 1,
+        "team_version": "team-1",
+        "symbol": "ETH-USDT",
+        "direction": "long",
+        "as_of_ms": 1796468402000,
+        "votes": [
+          {
+            "agent": "trend",
+            "lean": "up",
+            "value": 3.1553,
+            "unit": "zwykłych wahań",
+            "strength": 3.1553,
+            "source": "świece OKX",
+            "as_of_ms": 1796468399500,
+            "text": "Cena wzrosła o 2,0% w 4 h; to 3,2 raza tyle co zwykle w takim czasie.",
+            "stance": "supports"
+          },
+          {
+            "agent": "vwap",
+            "lean": "up",
+            "value": 1.44523,
+            "unit": "%",
+            "strength": 4.66686,
+            "source": "transakcje spot OKX i Bybit",
+            "as_of_ms": 1796468399500,
+            "text": "Cena jest 1,45% nad średnią ceną transakcji z ostatniej godziny.",
+            "stance": "supports"
+          },
+          {
+            "agent": "bitcoin",
+            "lean": "down",
+            "value": -1.53938,
+            "unit": "%",
+            "strength": 5.06996,
+            "source": "świece OKX",
+            "as_of_ms": 1796468399500,
+            "text": "Cena Bitcoina spadła o 1,54% w godzinę; to 5,1 raza tyle co zwykle w godzinę.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "regime",
+            "lean": "up",
+            "value": 0.8,
+            "unit": "dopasowanie",
+            "strength": 1.0,
+            "source": "detektor stanu rynku",
+            "as_of_ms": 1796468399500,
+            "text": "Stan rynku: spokojny wzrost.",
+            "stance": "supports"
+          },
+          {
+            "agent": "book",
+            "lean": "up",
+            "value": 20.0,
+            "unit": "%",
+            "strength": 1.33333,
+            "source": "arkusz spot OKX i Bybit",
+            "as_of_ms": 1796468399500,
+            "text": "W arkuszu blisko ceny przeważają zlecenia kupna (o 20% całości, średnio z 15 min).",
+            "stance": "supports"
+          },
+          {
+            "agent": "flow",
+            "lean": "up",
+            "value": 45.4545,
+            "unit": "%",
+            "strength": 4.54545,
+            "source": "transakcje spot OKX i Bybit",
+            "as_of_ms": 1796468399500,
+            "text": "W ostatniej godzinie przeważali kupujący (o 45% obrotu).",
+            "stance": "supports"
+          },
+          {
+            "agent": "spread",
+            "lean": "none",
+            "value": 1.5,
+            "unit": "pb",
+            "strength": 0.15,
+            "source": "arkusz spot OKX i Bybit",
+            "as_of_ms": 1796468399500,
+            "text": "Różnica między ceną kupna i sprzedaży to 0,015%, czyli niewiele.",
+            "stance": "neutral"
+          },
+          {
+            "agent": "funding",
+            "lean": "down",
+            "value": 0.06,
+            "unit": "% za 8 h",
+            "strength": 2.0,
+            "source": "funding OKX",
+            "as_of_ms": 1796453999500,
+            "text": "Na kontraktach kupujący płacą sprzedającym 0,060% co 8 h.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "open_interest",
+            "lean": "up",
+            "value": 5.9,
+            "unit": "%",
+            "strength": 2.95,
+            "source": "kontrakty OKX i Bybit",
+            "as_of_ms": 1796468399900,
+            "text": "Liczba otwartych pozycji wzrosła o 5,9% w godzinę, a cena wzrosła o 1,96%.",
+            "stance": "supports"
+          },
+          {
+            "agent": "basis",
+            "lean": "down",
+            "value": 20.0,
+            "unit": "pb",
+            "strength": 2.0,
+            "source": "kontrakty OKX i Bybit",
+            "as_of_ms": 1796468399900,
+            "text": "Kontrakt jest droższy od zwykłego rynku o 0,200%.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "liquidations",
+            "lean": "down",
+            "value": 2.0,
+            "unit": "% obrotu",
+            "strength": 2.0,
+            "source": "likwidacje Bybit",
+            "as_of_ms": 1796468399900,
+            "text": "W ostatniej godzinie giełda zamknęła siłą więcej pozycji kupujących (różnica to 2,00% godzinowego obrotu).",
+            "stance": "opposes"
+          },
+          {
+            "agent": "macro",
+            "lean": "caution",
+            "value": 1.5,
+            "unit": "h",
+            "strength": 1.33333,
+            "source": "kalendarz Fed i BLS",
+            "as_of_ms": 1796468402000,
+            "text": "Najbliższa publikacja (decyzja Fed) za 1,5 h; wtedy ceny potrafią skoczyć w obie strony.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "news",
+            "lean": "down",
+            "value": -2.0,
+            "unit": "siła newsów",
+            "strength": 1.0,
+            "source": "tytuły newsów z doby, ocena modelu językowego",
+            "as_of_ms": 1796464802000,
+            "text": "Newsy o tej walucie z ostatniej doby: 3, przeważają złe.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "mood",
+            "lean": "none",
+            "value": 24.9,
+            "unit": "od 0 do 100",
+            "strength": 0.0,
+            "source": "indeks strachu i chciwości, alternative.me",
+            "as_of_ms": 1796425199500,
+            "text": "Nastroje na rynku: skrajny strach (25 na 100). To tło, a nie argument.",
+            "stance": "neutral"
+          },
+          {
+            "agent": "stablecoins",
+            "lean": "up",
+            "value": 1.0,
+            "unit": "% w 7 dni",
+            "strength": 1.0,
+            "source": "podaż stablecoinów, DefiLlama",
+            "as_of_ms": 1796425199500,
+            "text": "Podaż stablecoinów wzrosła w 7 dni o 1,00%.",
+            "stance": "supports"
+          }
+        ],
+        "missing": [],
+        "skeptic": {
+          "agent": "bitcoin",
+          "text": "Cena Bitcoina spadła o 1,54% w godzinę; to 5,1 raza tyle co zwykle w godzinę.",
+          "against": 6,
+          "unknown": []
+        }
+      }
+    },
+    {
+      "id": "790-0",
+      "at_ms": 1796467110000,
+      "symbol": "ETH-USDT",
+      "direction": "long",
+      "family": "breakout",
+      "horizon": "1h",
+      "klass": "Obserwacja",
+      "entry": 2040.0,
+      "stop": 1999.2,
+      "target": 2121.6,
+      "accepted": true,
+      "reasons": [],
+      "votes": {
+        "schema_version": 1,
+        "team_version": "team-1",
+        "symbol": "ETH-USDT",
+        "direction": "long",
+        "as_of_ms": 1796468402000,
+        "votes": [
+          {
+            "agent": "trend",
+            "lean": "up",
+            "value": 3.1553,
+            "unit": "zwykłych wahań",
+            "strength": 3.1553,
+            "source": "świece OKX",
+            "as_of_ms": 1796468399500,
+            "text": "Cena wzrosła o 2,0% w 4 h; to 3,2 raza tyle co zwykle w takim czasie.",
+            "stance": "supports"
+          },
+          {
+            "agent": "bitcoin",
+            "lean": "down",
+            "value": -1.53938,
+            "unit": "%",
+            "strength": 5.06996,
+            "source": "świece OKX",
+            "as_of_ms": 1796468399500,
+            "text": "Cena Bitcoina spadła o 1,54% w godzinę; to 5,1 raza tyle co zwykle w godzinę.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "regime",
+            "lean": "up",
+            "value": 0.8,
+            "unit": "dopasowanie",
+            "strength": 1.0,
+            "source": "detektor stanu rynku",
+            "as_of_ms": 1796468399500,
+            "text": "Stan rynku: spokojny wzrost.",
+            "stance": "supports"
+          },
+          {
+            "agent": "funding",
+            "lean": "down",
+            "value": 0.06,
+            "unit": "% za 8 h",
+            "strength": 2.0,
+            "source": "funding OKX",
+            "as_of_ms": 1796453999500,
+            "text": "Na kontraktach kupujący płacą sprzedającym 0,060% co 8 h.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "macro",
+            "lean": "caution",
+            "value": 1.5,
+            "unit": "h",
+            "strength": 1.33333,
+            "source": "kalendarz Fed i BLS",
+            "as_of_ms": 1796468402000,
+            "text": "Najbliższa publikacja (decyzja Fed) za 1,5 h; wtedy ceny potrafią skoczyć w obie strony.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "news",
+            "lean": "down",
+            "value": -2.0,
+            "unit": "siła newsów",
+            "strength": 1.0,
+            "source": "tytuły newsów z doby, ocena modelu językowego",
+            "as_of_ms": 1796464802000,
+            "text": "Newsy o tej walucie z ostatniej doby: 3, przeważają złe.",
+            "stance": "opposes"
+          },
+          {
+            "agent": "mood",
+            "lean": "none",
+            "value": 24.9,
+            "unit": "od 0 do 100",
+            "strength": 0.0,
+            "source": "indeks strachu i chciwości, alternative.me",
+            "as_of_ms": 1796425199500,
+            "text": "Nastroje na rynku: skrajny strach (25 na 100). To tło, a nie argument.",
+            "stance": "neutral"
+          },
+          {
+            "agent": "stablecoins",
+            "lean": "up",
+            "value": 1.0,
+            "unit": "% w 7 dni",
+            "strength": 1.0,
+            "source": "podaż stablecoinów, DefiLlama",
+            "as_of_ms": 1796425199500,
+            "text": "Podaż stablecoinów wzrosła w 7 dni o 1,00%.",
+            "stance": "supports"
+          }
+        ],
+        "missing": [
+          {
+            "agent": "vwap",
+            "reason": "brak pliku ze zbierania danych"
+          },
+          {
+            "agent": "book",
+            "reason": "brak pliku ze zbierania danych"
+          },
+          {
+            "agent": "flow",
+            "reason": "brak pliku ze zbierania danych"
+          },
+          {
+            "agent": "spread",
+            "reason": "brak pliku ze zbierania danych"
+          },
+          {
+            "agent": "open_interest",
+            "reason": "brak pliku ze zbierania danych"
+          },
+          {
+            "agent": "basis",
+            "reason": "brak pliku ze zbierania danych"
+          },
+          {
+            "agent": "liquidations",
+            "reason": "brak pliku ze zbierania danych"
+          }
+        ],
+        "skeptic": {
+          "agent": "bitcoin",
+          "text": "Cena Bitcoina spadła o 1,54% w godzinę; to 5,1 raza tyle co zwykle w godzinę.",
+          "against": 4,
+          "unknown": [
+            "vwap",
+            "book",
+            "flow",
+            "spread",
+            "open_interest",
+            "basis",
+            "liquidations"
+          ]
+        }
+      }
+    },
+    {
+      "id": "655-0",
+      "at_ms": 1796457630000,
+      "symbol": "SOL-USDT",
+      "direction": "short",
+      "family": "mean_reversion",
+      "horizon": "4h",
+      "klass": "Obserwacja",
+      "entry": 142.5,
+      "stop": 146.1,
+      "target": 135.3,
+      "accepted": false,
+      "reasons": [
+        "coin wstrzymany po newsie: awaria sieci",
+        "spread ponad limit",
+        "za mało miejsca do celu po kosztach"
+      ],
+      "votes": null
+    }
+  ],
+  "team": [
+    {
+      "symbol": "ETH-USDT",
+      "as_of_ms": 1796468402000,
+      "readings": [
+        {
+          "agent": "trend",
+          "lean": "up",
+          "value": 3.1553,
+          "unit": "zwykłych wahań",
+          "strength": 3.1553,
+          "source": "świece OKX",
+          "as_of_ms": 1796468399500,
+          "text": "Cena wzrosła o 2,0% w 4 h; to 3,2 raza tyle co zwykle w takim czasie."
+        },
+        {
+          "agent": "vwap",
+          "lean": "up",
+          "value": 1.44523,
+          "unit": "%",
+          "strength": 4.66686,
+          "source": "transakcje spot OKX i Bybit",
+          "as_of_ms": 1796468399500,
+          "text": "Cena jest 1,45% nad średnią ceną transakcji z ostatniej godziny."
+        },
+        {
+          "agent": "bitcoin",
+          "lean": "down",
+          "value": -1.53938,
+          "unit": "%",
+          "strength": 5.06996,
+          "source": "świece OKX",
+          "as_of_ms": 1796468399500,
+          "text": "Cena Bitcoina spadła o 1,54% w godzinę; to 5,1 raza tyle co zwykle w godzinę."
+        },
+        {
+          "agent": "regime",
+          "lean": "up",
+          "value": 0.8,
+          "unit": "dopasowanie",
+          "strength": 1.0,
+          "source": "detektor stanu rynku",
+          "as_of_ms": 1796468399500,
+          "text": "Stan rynku: spokojny wzrost."
+        },
+        {
+          "agent": "book",
+          "lean": "up",
+          "value": 20.0,
+          "unit": "%",
+          "strength": 1.33333,
+          "source": "arkusz spot OKX i Bybit",
+          "as_of_ms": 1796468399500,
+          "text": "W arkuszu blisko ceny przeważają zlecenia kupna (o 20% całości, średnio z 15 min)."
+        },
+        {
+          "agent": "flow",
+          "lean": "up",
+          "value": 45.4545,
+          "unit": "%",
+          "strength": 4.54545,
+          "source": "transakcje spot OKX i Bybit",
+          "as_of_ms": 1796468399500,
+          "text": "W ostatniej godzinie przeważali kupujący (o 45% obrotu)."
+        },
+        {
+          "agent": "spread",
+          "lean": "none",
+          "value": 1.5,
+          "unit": "pb",
+          "strength": 0.15,
+          "source": "arkusz spot OKX i Bybit",
+          "as_of_ms": 1796468399500,
+          "text": "Różnica między ceną kupna i sprzedaży to 0,015%, czyli niewiele."
+        },
+        {
+          "agent": "funding",
+          "lean": "down",
+          "value": 0.06,
+          "unit": "% za 8 h",
+          "strength": 2.0,
+          "source": "funding OKX",
+          "as_of_ms": 1796453999500,
+          "text": "Na kontraktach kupujący płacą sprzedającym 0,060% co 8 h."
+        },
+        {
+          "agent": "open_interest",
+          "lean": "up",
+          "value": 5.9,
+          "unit": "%",
+          "strength": 2.95,
+          "source": "kontrakty OKX i Bybit",
+          "as_of_ms": 1796468399900,
+          "text": "Liczba otwartych pozycji wzrosła o 5,9% w godzinę, a cena wzrosła o 1,96%."
+        },
+        {
+          "agent": "basis",
+          "lean": "down",
+          "value": 20.0,
+          "unit": "pb",
+          "strength": 2.0,
+          "source": "kontrakty OKX i Bybit",
+          "as_of_ms": 1796468399900,
+          "text": "Kontrakt jest droższy od zwykłego rynku o 0,200%."
+        },
+        {
+          "agent": "liquidations",
+          "lean": "down",
+          "value": 2.0,
+          "unit": "% obrotu",
+          "strength": 2.0,
+          "source": "likwidacje Bybit",
+          "as_of_ms": 1796468399900,
+          "text": "W ostatniej godzinie giełda zamknęła siłą więcej pozycji kupujących (różnica to 2,00% godzinowego obrotu)."
+        },
+        {
+          "agent": "macro",
+          "lean": "caution",
+          "value": 1.5,
+          "unit": "h",
+          "strength": 1.33333,
+          "source": "kalendarz Fed i BLS",
+          "as_of_ms": 1796468402000,
+          "text": "Najbliższa publikacja (decyzja Fed) za 1,5 h; wtedy ceny potrafią skoczyć w obie strony."
+        },
+        {
+          "agent": "news",
+          "lean": "down",
+          "value": -2.0,
+          "unit": "siła newsów",
+          "strength": 1.0,
+          "source": "tytuły newsów z doby, ocena modelu językowego",
+          "as_of_ms": 1796464802000,
+          "text": "Newsy o tej walucie z ostatniej doby: 3, przeważają złe."
+        },
+        {
+          "agent": "mood",
+          "lean": "none",
+          "value": 24.9,
+          "unit": "od 0 do 100",
+          "strength": 0.0,
+          "source": "indeks strachu i chciwości, alternative.me",
+          "as_of_ms": 1796425199500,
+          "text": "Nastroje na rynku: skrajny strach (25 na 100). To tło, a nie argument."
+        },
+        {
+          "agent": "stablecoins",
+          "lean": "up",
+          "value": 1.0,
+          "unit": "% w 7 dni",
+          "strength": 1.0,
+          "source": "podaż stablecoinów, DefiLlama",
+          "as_of_ms": 1796425199500,
+          "text": "Podaż stablecoinów wzrosła w 7 dni o 1,00%."
+        }
+      ],
+      "missing": []
+    }
+  ],
+  "limits": [
+    {
+      "name": "daily_loss",
+      "used": 0.0,
+      "cap": 0.02
+    },
+    {
+      "name": "drawdown_stop",
+      "used": 0.0,
+      "cap": 0.15
+    },
+    {
+      "name": "max_positions",
+      "used": 2.0,
+      "cap": 5.0
+    },
+    {
+      "name": "open_risk",
+      "used": 0.0045,
+      "cap": 0.025
+    },
+    {
+      "name": "coin_exposure",
+      "used": 0.1251,
+      "cap": 0.2
+    },
+    {
+      "name": "group_exposure",
+      "used": 0.2246,
+      "cap": 0.4
+    },
+    {
+      "name": "market_exposure",
+      "used": 0.1251,
+      "cap": 1.0
+    },
+    {
+      "name": "leverage",
+      "used": 0.2246,
+      "cap": 2.0
+    }
+  ],
+  "requests": [
+    {
+      "kind": "reduce_risk",
+      "at_ms": 1796374830000,
+      "done_ms": 1796374832900,
+      "outcome": "done"
+    }
+  ]
+}

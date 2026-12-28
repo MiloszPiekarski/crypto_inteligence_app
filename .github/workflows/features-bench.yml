@@ -1,0 +1,60 @@
+# features-bench (roadmapa E5, wydajność cech; pomiar na A1 przy przejściu workera na fs-1, #518):
+# czas cyklu cech na żywo na serwerze staging.
+#   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak agents-report.yml;
+#   2. w jednorazowym kontenerze usługi `worker` (`compose run --rm --no-deps`, ten sam obraz,
+#      konto goatcash_worker, sesja tylko do odczytu w kodzie; działający worker nie jest
+#      zatrzymywany): `python -m goatcash.features bench`, czyli `features_at` dla wszystkich
+#      par w ostatniej pełnej godzinie, osobno `fs-1p` i `fs-1`, 3 powtórzenia, bez zapisu;
+#   3. tabela czasów w logu joba i w zakładce Summary.
+# Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Uruchamiać poza oknami
+# pomiarów i testów obciążeniowych innych rozmów (uzgodnienie z rozmową 01), bo wspólny CPU
+# serwera zafałszowałby wynik. Statyczne wymagania: scripts/tests/test_workflows.py.
+name: features-bench
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: features-bench
+  cancel-in-progress: false
+
+jobs:
+  features-bench:
+    name: features-bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: czas cyklu cech na żywo (fs-1p i fs-1, bez zapisu)
+        run: |
+          # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); pipefail: kod pomiaru.
+          set -o pipefail
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && nproc && uptime && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose run --rm --no-deps -T worker python -m goatcash.features bench' \
+            | tee "$RUNNER_TEMP/pomiar.txt"
+      - name: pomiar w zakładce Summary
+        if: always()
+        run: |
+          {
+            echo "## Czas cyklu cech na żywo na staging (E5)"
+            cat "$RUNNER_TEMP/pomiar.txt" 2>/dev/null || echo "brak wyniku"
+          } >> "$GITHUB_STEP_SUMMARY"

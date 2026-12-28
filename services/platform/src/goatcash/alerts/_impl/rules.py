@@ -48,6 +48,13 @@ REGIMES = ("trend_up", "trend_down", "range", "high_volatility", "crisis")  # ag
 DEFAULT_PRICE_BAND = 0.005  # 0,5% ceny
 DEFAULT_INDEX_BAND = 2.0  # punkty Indeksu Gotowości (0–100)
 DEFAULT_DISAGREEMENT_BAND = 0.2  # ułamek progu
+REGIME_PL = {
+    "trend_up": "trend wzrostowy",
+    "trend_down": "trend spadkowy",
+    "range": "konsolidacja",
+    "high_volatility": "wysoka zmienność",
+    "crisis": "kryzys",
+}
 ANOMALY_REASONS = frozenset({"dq_niedostepne", "dq_obnizona", "panika"})  # risk.yaml
 FLIP_MARGIN = 0.05  # kierunek „wzrost” od p_up ≥ 0,55, „spadek” od p_up ≤ 0,45
 MAX_RULES_PER_USER = 100
@@ -176,7 +183,7 @@ def describe(c: Condition, asset: str | None) -> str:  # noqa: PLR0911 (jeden op
     if c.type == "level":
         return f"{a}: cena przebija {'opór' if c.which == 'resistance' else 'wsparcie'}"
     if c.type == "regime":
-        return f"{a}: zmiana reżimu" + (f" na {c.to}" if c.to else "")
+        return f"{a}: zmiana reżimu" + (f" na {REGIME_PL.get(c.to, c.to)}" if c.to else "")
     if c.type == "flip":
         return f"{a}: odwrócenie kierunku oceny"
     if c.type == "index":

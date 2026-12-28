@@ -394,6 +394,9 @@ class InMemoryAlertUserStore:
             self._require_user(user_id)
             # jak `InMemoryAccountStore`: konto bez zapisanego e-maila ma adres testowy
             email = self.emails.get(user_id, f"{user_id}@example.test")
+            for k, c in list(self._channels.items()):  # stary adres konta (U6)
+                if c.owner == user_id and c.kind == "email" and c.address != email:
+                    del self._channels[k]
             return self._upsert(user_id, "email", email, user_id in self.email_verified, language)
 
     def add_web_push_channel(self, user_id: str, endpoint: str, language: str) -> StoredChannel:
@@ -528,6 +531,10 @@ SELECT {_CHANNEL_COLS} FROM notification_channels WHERE user_id = %(u)s ORDER BY
 """  # noqa: S608 (stałe kolumny)
 _CHANNEL = f"SELECT {_CHANNEL_COLS} FROM notification_channels WHERE public_id = %(p)s"  # noqa: S608
 _DELETE_CHANNEL = "DELETE FROM notification_channels WHERE public_id = %(p)s AND user_id = %(u)s"
+_DELETE_OLD_EMAIL = (
+    "DELETE FROM notification_channels WHERE user_id = %(u)s AND kind = 'email' "
+    "AND address <> %(a)s"
+)
 _COUNT_CHANNELS = "SELECT count(*) FROM notification_channels WHERE user_id = %(u)s"
 _EXISTING_CHANNEL = """
 SELECT 1 FROM notification_channels WHERE user_id = %(u)s AND kind = %(k)s AND address = %(a)s
@@ -797,6 +804,9 @@ class PostgresAlertUserStore:
             row = conn.execute(_EMAIL, {"u": user_id}).fetchone()
             if row is None:
                 raise UnknownUserError
+            # kanał e-mail ma zawsze aktualny adres konta: kanał ze starym adresem (po zmianie
+            # e-maila w „Moje konto”) znika w tej samej transakcji (recenzja PR 2, U6)
+            conn.execute(_DELETE_OLD_EMAIL, {"u": user_id, "a": str(row[0])})
             return self._upsert(conn, user_id, "email", str(row[0]), bool(row[1]), language)
 
         return self._run(work)

@@ -330,7 +330,8 @@ def get_strategy(strategy: Owned) -> SavedStrategy:
 def put_strategy(
     body: SavedStrategyInput, strategy: Owned, user: CurrentUser, accounts: Store
 ) -> SavedStrategy:
-    """Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie)."""
+    """Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie). Kończy jej konto
+    papierowe: to już inna strategia."""
     s = accounts.update_strategy(user.user_id, strategy.public_id, body.name, _definition(body))
     if s is None:  # usunięta równolegle
         raise HTTPException(404)

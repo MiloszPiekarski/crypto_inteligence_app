@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Literal
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from goatcash.bot_core.api import (
@@ -243,6 +243,16 @@ trades = st.lists(
 
 @settings(max_examples=300, deadline=None)
 @given(trades=trades)
+@example(  # kwota równo na pół grosza (znalezione 23.12.2026)
+    trades=[
+        ("buy", 10, 180),
+        ("buy", 14, 473),
+        ("buy", 36, 499),
+        ("buy", 50, 180),
+        ("sell", 1, 358),
+        ("buy", 37, 138),
+    ]
+)
 def test_total_pnl_equals_cash_flow_after_flattening(
     trades: list[tuple[Literal["buy", "sell"], int, int]],
 ) -> None:
@@ -305,3 +315,7 @@ def test_full_closes_are_exact(legs: list[tuple[int, int]], exit_price: int, sho
     proceeds = D(str(total_q)) * D(str(out))
     want = total_cost - proceeds if short else proceeds - total_cost
     assert book.trips[0].gross_pnl == want
+
+
+def test_quantize_quote_handles_huge_amounts() -> None:
+    assert quantize_quote(D("1E16") + D("0.005")) == D("10000000000000000.00")

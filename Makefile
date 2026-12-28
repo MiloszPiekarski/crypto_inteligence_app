@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test events-study-test events-memory-test events-verifier-test events-calibration-test events-extraction-test events-persons-test events-latency-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
+.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test derivatives-alerts-unit-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test features-perf-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test llm-failover-test llm-narrations-500-test llm-news-classifier-test llm-quality-test events-study-test events-memory-test events-verifier-test events-calibration-test events-extraction-test events-persons-test events-latency-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test backtest-dsl-reference-test backtest-dsl-api-test backtest-performance-g11-test backtest-overfit-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -68,11 +68,17 @@ marketdata-normalization-test: ## Normalizacja na nagranych odpowiedziach OKX i 
 marketdata-dq-test: ## DQ: 200 wstrzykniętych błędów, fałszywe alarmy, reguły z wartościami referencyjnymi (G4p)
 	uv run pytest --no-cov -s services/platform/tests/marketdata/test_dq_injection.py services/platform/tests/marketdata/test_dq_rules.py
 
-marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie uzupełniania historii (G4p)
-	uv run pytest --no-cov services/platform/tests/marketdata/test_resilience.py
+marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie, awarie TCP i przerwa 10 min (G4p, G4)
+	uv run pytest --no-cov services/platform/tests/marketdata/test_resilience.py services/platform/tests/marketdata/test_network_faults.py
 
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
+
+marketdata-g4-test: ## Test kontraktowy API, weryfikacja z giełdą, limit zapytań, dane makro (G4)
+	uv run pytest --no-cov services/platform/tests/marketdata/test_contract.py services/platform/tests/marketdata/test_verify.py services/platform/tests/marketdata/test_ratelimit.py services/platform/tests/marketdata/test_macro.py services/platform/tests/marketdata/test_runtime.py
+
+marketdata-universe-g4: ## Uniwersum zgodne z kryterium G4: ≥ 150 par i 4 giełdy (G4)
+	uv run python -c "from goatcash.marketdata.api import SOURCES, load_universe as l; u = l(); n, g = len(set(u.symbols)), set(u.exchanges); print(f'uniwersum: {n} par, giełdy {sorted(g)}'); raise SystemExit(0 if n >= 150 and len(g) >= 4 and g <= set(SOURCES) else 1)"
 
 marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest z jawnymi uprawnieniami (Docker; G4p)
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
@@ -93,6 +99,9 @@ features-determinism-test: ## Dwa pełne przeliczenia historii bit w bit, wersja
 
 features-db-test: ## Cechy w Postgresie z Timescale i Valkey: zapis bit w bit, outbox, konsument (Docker; G5p)
 	uv run pytest --no-cov -m db services/platform/tests/features/test_feature_db.py
+
+features-perf-test: ## Cykl fs-1 dla 150 par <= 60 s, okno zakotwiczone, odczyt z oknem = pełny (Docker; E5-5)
+	uv run pytest --no-cov -m db -s services/platform/tests/features/test_feature_perf_db.py
 
 api-schema-test: ## Schemathesis: API v1 zgodne z OpenAPI, 0 odpowiedzi niezgodnych, 0 błędów 5xx (G6p, F-09)
 	uv run pytest --no-cov services/platform/tests/api/test_api_schemathesis.py
@@ -115,8 +124,38 @@ api-migration-test: ## Migracja 0005 w górę i w dół z danymi, bez utraty dan
 event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_event_schemas.py
 
-agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie) (G7p)
-	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py
+agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie; od G7: OU, poziomy, punkty odniesienia, DQ) (G7p, G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py services/platform/tests/agents/test_agent_properties_e7.py
+
+.PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
+
+.PHONY: fusion-ablation-test fusion-golden-test fusion-g9-condition
+
+fusion-ablation-test: ## Fuzja: ablacje i udział Shapleya agentów (efektywność, wzór ręczny, sygnał vs szum) (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_ablation.py
+
+fusion-golden-test: ## Fuzja: 1000 ocen wzorcowych (golden files), zmiana = przepisanie z uzasadnieniem w PR (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_golden.py
+
+fusion-g9-condition: ## Fuzja: przypięte parametry mają metodę fusion (Brier fuzji ≤ najlepszy agent), warunek G9
+	GOATCASH_G9_CONDITION=1 uv run pytest --no-cov services/platform/tests/fusion/test_fusion_g9_condition.py
+
+.PHONY: ml-horizons-test ml-inference-test
+
+ml-horizons-test: ## ML: horyzonty 4 h i 7 d (etykiety, purging, artefakt, agenci) (G8)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_horizons.py -k "not inference"
+
+ml-inference-test: ## ML: inferencja z SHAP, 150 par × 3 horyzonty ≤ 10 s (G8)
+	uv run pytest --no-cov -s services/platform/tests/ml/test_ml_horizons.py -k inference
+
+agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
+
+agents-derivatives-test: ## Agent Derivatives (funding, OI, przegrzanie) i raport ciągłości 14 dni (G7)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_derivatives.py services/platform/tests/agents/test_agent_continuity.py
+
+agents-performance-test: ## Agenci: wszyscy dla 150 par (2 lata historii) ≤ 60 s od features.ready (G7)
+	GOATCASH_PERF_TEST=1 uv run pytest --no-cov -s services/platform/tests/agents/test_agent_performance.py
 
 agents-contract-test: ## Dowody agentów zgodne z Evidence v1, evidence.published v2, rejestr YAML, tylko MarketView (G7p, F-12)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_contract.py packages/contracts/tests/test_event_schemas.py
@@ -243,6 +282,55 @@ brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewag
 brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
 	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
 
+# Mózg AI, krok M4 (E21a, ADR-0014): część bramki G21a (testy.md 3c). Plik gates/G21a.yaml
+# powstanie z ostatnią częścią M4, żeby niepełna bramka nie dała się zaliczyć.
+.PHONY: brain-guard-test brain-class-test brain-decision-test brain-live-test brain-store-test brain-desk-test brain-critic-test brain-idea-test
+brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i ponad, 1000 losowych ciągów kart i cen, zatrzaski, 24 h) (G21a)
+	uv run pytest --no-cov services/platform/tests/bot_core/test_guard.py services/platform/tests/bot_core/test_guard_sequences.py services/platform/tests/bot_core/test_limits.py
+
+brain-class-test: ## Mózg AI M4: klasa A/B tylko dla rodziny po części ekonomicznej G20c (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_proven.py
+
+brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, kontrakt JSON karty, łańcuch dziennika, detektor reżimu (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_decision_engine.py services/platform/tests/brain/test_ledger.py services/platform/tests/brain/test_regime.py
+
+brain-live-test: ## Mózg AI M4: dane z giełd co minutę, okazje jak w laboratorium, pętla, pomiar detektora na historii (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_feed.py services/platform/tests/brain/test_live.py services/platform/tests/brain/test_service.py services/platform/tests/brain/test_regime_cli.py
+
+brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, koszty ×2 co do grosza, strażnik w sztucznych krachach (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py services/platform/tests/brain/test_crash_live.py services/platform/tests/brain/test_plans.py
+
+brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum, prawdziwa poprawka, granice prób (G21a)
+	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
+
+brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
+
+brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay, konto goatcash_brain (Docker) (G21a)
+	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_brain_role_db.py
+
+.PHONY: brain-owner-test
+brain-owner-test: ## Mózg AI BA8: prośby z panelu, „zatrzymaj” przed cyklem, wznowienie tylko na serwerze, konta bazy (Docker) (G21b)
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_owner_db.py
+
+.PHONY: brain-screen-test
+brain-screen-test: ## Mózg AI BA8: liczby na ekranie jak w dzienniku, tylko administrator, prośby (Docker) (G21b)
+	uv run pytest --no-cov services/platform/tests/api/test_api_brain_desk.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_screen_db.py
+
+.PHONY: web-brain-desk-test
+web-brain-desk-test: ## Mózg AI BA8: ekran biurka w przeglądarce (administrator, prośby, stany, 390 px, axe) i teksty (G21b)
+	rm -rf apps/web/e2e/.out/teksty
+	pnpm --filter @goatcash/web exec vitest run lib/biurko.test.ts
+	$(PLAYWRIGHT) e2e/biurko.spec.ts
+	uv run python scripts/web_text_check.py --biurko
+
+# Mózg AI, krok M5 (E21b, ADR-0014 D3): część bramki G21b.
+.PHONY: brain-team-test
+brain-team-test: ## Mózg AI BA6: agenci liczący dowody, kontrakt głosów, plik minut, dziennik bez zmian (G21b)
+	uv run pytest --no-cov services/platform/tests/brain/test_team.py services/platform/tests/brain/test_service.py services/platform/tests/stream/test_stream_status.py
+
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
 onchain-decode-test: ## Skaner Solana: dekodery kont (krzywa pump.fun, pula PumpSwap, SPL), base58, PDA i krzywa ed25519, publiczny interfejs (G18)
@@ -320,6 +408,34 @@ backtest-db-test: ## Backtest na Postgresie z Timescale: baza = pamięć, plan b
 
 backtest-coverage-test: ## Backtest: pokrycie modułu ≥ 95% (testy.md, definicja ukończenia) (G11p)
 	uv run pytest --cov=goatcash.backtest --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/backtest
+
+backtest-dsl-reference-test: ## Backtest: pełny DSL (RSI, stały SL/TP, rebalans, short, trailing, czas, wielkość, limity) = niezależne przeliczenie (G11, F-22)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_dsl.py
+
+backtest-dsl-api-test: ## API backtestu z pełnym DSL: bloki = silnik, szablony, reżimy, CSV, cache, fuzzing DSL bez 500 (G11)
+	uv run pytest --no-cov services/platform/tests/api/test_api_backtests_dsl.py
+
+backtest-performance-g11-test: ## Backtest: 1 aktywo, 1 h, 5 lat ≤ 10 s, 5 strategii referencyjnych i wszystkie bloki DSL (G11)
+	uv run pytest --no-cov -s services/platform/tests/backtest/test_bt_performance_g11.py
+
+learning-labels-test: ## Learning: etykiety trzech barier tylko z danych po wejściu, cecha-pułapka z przyszłości odrzucona (G11a)
+	uv run pytest --no-cov services/platform/tests/learning/test_learning_labels.py
+
+learning-loop-test: ## Learning: bandyta (≥ 80% najlepszej po 500 rundach), strojenie ±20% powtarzalne, powrót polityki w ≤ 1 cykl z alertem, filtr z przewagą albo wyłączony (G11a, F-24)
+	uv run pytest --no-cov services/platform/tests/learning/test_learning_loop.py
+
+learning-imports-test: ## Learning: kontrakty import-linter (tylko przez api; bez zapisu ryzyka i zleceń, także pośrednio) (G11a, F-24)
+	uv run lint-imports
+
+learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy; proces uczenia kontem z ensure-writer-role.sh (Docker; G11a, F-24)
+	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030_wyniki.py
+	uv run pytest --no-cov -m db services/platform/tests/learning/test_learning_collector_db.py
+
+learning-coverage-test: ## Learning: pokrycie modułu ≥ 95% (G11a)
+	uv run pytest --cov=goatcash.learning --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/learning
+
+backtest-overfit-test: ## Backtest: DSR < 0,95 oznacza 20/20 strategii szumowych i 0/5 referencyjnych, PBO szumu > 0,5, z przewagą < 0,5, kalibracja na 500 ziarnach (F-36; G11)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_overfit.py
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py
@@ -519,7 +635,7 @@ web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2
 # („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
 web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (G12p3, F-44)
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts
+	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts e2e/kino-skaner.spec.ts
 	uv run python scripts/web_text_check.py --kino
 
 web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)
@@ -561,7 +677,7 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts
 
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
-	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots
+	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots=all
 
 web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
 	$(PLAYWRIGHT) e2e/animacje.spec.ts

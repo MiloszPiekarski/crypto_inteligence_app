@@ -18,3 +18,14 @@ vi.mock("next/navigation", () => ({
 // Wykresy ECharts rysują w przeglądarce (sprawdza je Playwright); w jsdom zostaje sam element
 // z opisem i dane obok wykresu.
 vi.mock("@/components/useWykres", () => ({ useWykres: () => ({ current: null }) }));
+// next-intl poza aplikacją (E12-5): tłumaczenia z prawdziwego słownika polskiego (język
+// domyślny), więc testy komponentów sprawdzają te same teksty co strona po polsku.
+vi.mock("next-intl", async () => {
+  const { createTranslator } = await vi.importActual<typeof import("next-intl")>("next-intl");
+  const pl = (await import("@/messages/pl.json")).default;
+  return {
+    useLocale: () => "pl",
+    useTranslations: (namespace?: string) =>
+      createTranslator({ locale: "pl", messages: pl, namespace: namespace as never }),
+  };
+});

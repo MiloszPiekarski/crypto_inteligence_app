@@ -14,8 +14,8 @@
 // Wszystko deterministyczne: te same parametry dają ten sam obraz.
 //
 // Uruchomienie (z katalogu apps/web): node scripts/tla.mjs [nazwa…]
-// Wymaga przeglądarki Playwright (jak testy e2e); obrazy trafiają do repo jak fotografie.
-import { writeFileSync } from "node:fs";
+// Wymaga przeglądarki Playwright (jak testy e2e); wynik trafia do e2e/.out, żeby zachować wnętrza Studio.
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
@@ -255,6 +255,8 @@ function rysuj({ w, h, ziarno, motyw, jakosc }) {
 }
 
 async function main() {
+  const katalog = new URL("../e2e/.out/tla/", import.meta.url);
+  mkdirSync(katalog, { recursive: true });
   const nazwy = process.argv.slice(2);
   const wybrane = nazwy.length > 0 ? nazwy : Object.keys(MIEJSCA);
   // CHROMIUM: ścieżka do przeglądarki, gdy wersja Playwright z projektu nie ma własnej
@@ -264,7 +266,7 @@ async function main() {
     const m = MIEJSCA[nazwa];
     if (!m) throw new Error(`nieznane miejsce: ${nazwa}`);
     const dane = await strona.evaluate(rysuj, { ...m, ...PAS, jakosc: JAKOSC });
-    const plik = new URL(`../public/kino/${nazwa}.webp`, import.meta.url);
+    const plik = new URL(`${nazwa}.webp`, katalog);
     writeFileSync(plik, Buffer.from(dane.split(",")[1], "base64"));
     console.log(fileURLToPath(plik));
   }

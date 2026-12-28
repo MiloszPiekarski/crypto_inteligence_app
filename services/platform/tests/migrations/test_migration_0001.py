@@ -54,7 +54,17 @@ PUBLIC_TABLES = {
     "shadow_models",
     # Dziennik prognoz wahań (0025, S27b)
     "volatility_ledger",
+    # Wspólna tabela wyników transakcji (0030, E11a-1, rozmowa 06)
+    "trade_outcomes",
     "quarterly_ledger",
+    # Dziennik decyzji Mózgu AI (0031, E21a)
+    "brain_ledger",
+    # Głosy agentów i ostatni odczyt par (0032, E21b)
+    "brain_evidence", "brain_team",
+    # Prośby właściciela z panelu (0033, E21b)
+    "brain_requests",
+    # Rekordy newsów (0034, E21b)
+    "brain_news",
     # Nowe źródła danych dla H2 (0017, S17)
     "ext_klines", "ext_daily", "ext_daily_values",
     # Teksty

@@ -68,16 +68,18 @@ def test_validator_uses_shared_e9_dictionary() -> None:
         assert any(p in V.problems(text, facts) for p in e9_problems(text)), text
 
 
-def test_chat_prompt_examples_pass_schema_and_validator() -> None:
+@pytest.mark.parametrize("version", sorted({load_config().role("chat").prompt_version, 8}))
+def test_chat_prompt_examples_pass_schema_and_validator(version: int) -> None:
     """Przykłady czatu: dane = pytanie i wyniki narzędzi; fakty tylko z wyników (jak w
     `ChatTools.facts`), odmowa z `declined: true` i pustym `evidence`. Przykład wiedzy
     ogólnej (`source: general`) na faktach bez liczb (jak `ChatTools.general_facts`), także
-    po walidacji po zdaniach bez usuwania (każde zdanie przykładu przechodzi osobno)."""
+    po walidacji po zdaniach bez usuwania (każde zdanie przykładu przechodzi osobno). Także
+    prompt z pamięcią rozmów (v8, E10-11), zanim zostanie włączony."""
     from llm_chat_data import SYMBOLS  # noqa: PLC0415
 
     from goatcash.llm.api import GENERAL_TERMS, sentences  # noqa: PLC0415
 
-    prompt = load_prompt("chat", load_config().role("chat").prompt_version)
+    prompt = load_prompt("chat", version)
     assert len(prompt.examples) >= 2
     declined = 0
     general = 0

@@ -41,7 +41,7 @@
    nie niosła informacji, gdy „blisko rzutu monetą” miały wszystkie aktywa. Obrót 1,2 s,
    bo animacje wejścia trwają najwyżej 1,5 s (D6; drugi audyt E12b, U5: było 3,2 s). */
 .moneta--rzut .moneta__krazek {
-  animation: rzut 1.2s ease-in-out 1;
+  animation: rzut 1.2s ease-in-out 1 both;
 }
 
 @keyframes rzut {

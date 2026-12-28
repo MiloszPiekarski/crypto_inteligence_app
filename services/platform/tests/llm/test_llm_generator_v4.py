@@ -926,8 +926,9 @@ def test_name_doubt_asks_for_the_plain_name_and_explains_the_block() -> None:
 
 def test_kept_direction_doubt_still_gives_a_preview() -> None:
     """Mutacja n1b: blokada podglądu dotyczy tylko wątpliwości nazwy; szkic zachowany
-    z wątpliwością kierunku progów (fałszywy alarm, #295) daje podgląd."""
-    sentence = "Threshold on ETH: enter at 60% or above and exit at 45% or below"
+    z wątpliwością kierunku progów (fałszywy alarm przy wieloznacznym szyku „and above 45%”;
+    „or above / or below” za liczbą już go nie daje, #295 N10) daje podgląd."""
+    sentence = "Threshold on ETH: enter at 60% and above 45% exit"
     d = draft(
         "assessment_threshold",
         asset="ETH",

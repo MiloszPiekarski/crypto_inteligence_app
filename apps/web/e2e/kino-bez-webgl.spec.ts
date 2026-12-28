@@ -67,3 +67,34 @@ test("bez WebGL: Panorama, aktywo ze stożkiem ECharts, Laboratorium i Metody", 
   await expect(page.locator(".kino")).toHaveAttribute("data-webgl", "0");
   expect(bledy).toEqual([]);
 });
+
+test("bez WebGL: ręczne włączenie wprawia dysk w ruch, wyłączenie zatrzymuje go", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?intro=0");
+  const przycisk = page.getByRole("button", { name: /^Animacje:/ });
+  const iskry = page.locator(".gwiazdy .iskry");
+  await expect(przycisk).toHaveAttribute("aria-pressed", "false");
+  await expect(iskry).toBeVisible();
+  const klatka = () => iskry.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  // „puste” = żaden piksel nie jest narysowany, niezależnie od rozmiaru płótna: porównanie
+  // z zapamiętaną pierwszą klatką było niestabilne (na wolnym runnerze macOS zapamiętywało
+  // płótno 300×150 sprzed pierwszego rysowania, a po zatrzymaniu puste płótno ma już rozmiar
+  // ekranu, więc obrazy nigdy nie były równe)
+  const pusto = () =>
+    iskry.evaluate((el: HTMLCanvasElement) => {
+      const g = el.getContext("2d");
+      if (!g || !el.width || !el.height) return true;
+      const piksele = g.getImageData(0, 0, el.width, el.height).data;
+      for (let i = 3; i < piksele.length; i += 4) if (piksele[i] !== 0) return false;
+      return true;
+    });
+  await expect.poll(pusto).toBe(true);
+  await przycisk.click();
+  await expect.poll(pusto).toBe(false);
+  const ruch = await klatka();
+  await expect.poll(async () => (await klatka()) !== ruch).toBe(true);
+  await przycisk.click();
+  await expect.poll(pusto).toBe(true);
+});

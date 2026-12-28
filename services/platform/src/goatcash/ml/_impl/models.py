@@ -77,6 +77,11 @@ def _train(
 
 
 def _predict(booster: lgb.Booster, x: FloatArray) -> FloatArray:
+    """Predykcja; jeden wiersz (agent na żywo) na jednym wątku: wynik ten sam, a wątki OpenMP
+    przy pojedynczym wierszu tylko rywalizują o CPU z innymi procesami (E8-9: 450 prognoz
+    trwało 43 s zamiast 0,4 s, gdy obok liczył inny proces)."""
+    if x.shape[0] == 1:
+        return np.asarray(booster.predict(x, num_threads=1), dtype=np.float64)  # pyright: ignore[reportUnknownMemberType]
     return np.asarray(booster.predict(x), dtype=np.float64)  # pyright: ignore[reportUnknownMemberType]
 
 

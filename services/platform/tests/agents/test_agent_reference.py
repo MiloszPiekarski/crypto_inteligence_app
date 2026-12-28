@@ -421,7 +421,8 @@ def test_find_analogs_equals_brute_force_over_panel() -> None:
 def test_trend_design_equals_hand_formula() -> None:
     """Audyt E7 (D3): zmienne regresji Trendu liczone ręcznie z cech fs-1p:
     x1 = ema_20_dist / σ24, x2 = ema_50_slope_24h / σ24, x3 = ADX14 / 100 · znak(x2);
-    σ24 ≤ 0 albo NaN → wiersz NaN."""
+    od 1.1.0 (E7 pełne): x4 = odchylenie od filtru Kalmana / σ24, x5 = Donchian − 0,5,
+    x6 = ret_log_168h / (σ24 · √7); σ24 ≤ 0 albo NaN → wiersz NaN."""
     import random  # noqa: PLC0415
 
     from goatcash.agents.api import FEATURE_INDEX, trend_design  # noqa: PLC0415
@@ -434,8 +435,9 @@ def test_trend_design_equals_hand_formula() -> None:
         row[FEATURE_INDEX["adx_14"]] = rng.uniform(5.0, 60.0)
         row[FEATURE_INDEX["vol_realized_24h"]] = rng.uniform(0.001, 0.1) if k % 10 else 0.0
         rows.append(row)
-    got = trend_design(np.asarray(rows))
-    for row, x in zip(rows, got, strict=True):
+    devs = [rng.uniform(-0.05, 0.05) for _ in rows]
+    got = trend_design(np.asarray(rows), np.asarray(devs))
+    for row, dev, x in zip(rows, devs, got, strict=True):
         vol = row[FEATURE_INDEX["vol_realized_24h"]]
         if vol <= 0:
             assert all(math.isnan(float(v)) for v in x)
@@ -444,5 +446,14 @@ def test_trend_design_equals_hand_formula() -> None:
         slope = row[FEATURE_INDEX["ema_50_slope_24h"]]
         adx = row[FEATURE_INDEX["adx_14"]]
         sign = 1.0 if slope > 0 else (-1.0 if slope < 0 else 0.0)
-        hand = [dist / vol, slope / vol, adx / 100.0 * sign]
+        don = row[FEATURE_INDEX["donchian_pos_168h"]]
+        mom = row[FEATURE_INDEX["ret_log_168h"]]
+        hand = [
+            dist / vol,
+            slope / vol,
+            adx / 100.0 * sign,
+            dev / vol,
+            don - 0.5,
+            mom / (vol * math.sqrt(7.0)),
+        ]
         assert [float(v) for v in x] == pytest.approx(hand, rel=1e-15, abs=1e-15)

@@ -1,0 +1,10 @@
+---
+# Zapasowe źródło dla requirements-test.yml (jak infra/ansible/requirements-git.yml).
+collections:
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+    version: 0d98c821a838b721716fb5de47096df11a92534c # tag 5.4.1
+  # zależność community.docker (>=1.0.0)
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f # tag 1.1.5

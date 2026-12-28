@@ -22,7 +22,9 @@ to kanał, którego już nie ma (wyłączenie od razu); inne 4xx to błąd trwa�
 from __future__ import annotations
 
 import base64
+import binascii
 import json
+import logging
 import os
 import time
 import urllib.error
@@ -33,6 +35,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import jwt
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -51,6 +54,8 @@ from goatcash.alerts._impl.userstore import (
     unsubscribe_token,
 )
 
+log = logging.getLogger(__name__)
+
 TIMEOUT_S = 10
 TELEGRAM_TOKEN_ENV = "GOATCASH_TELEGRAM_BOT_TOKEN"  # noqa: S105 (nazwa zmiennej)
 RESEND_KEY_ENV = "RESEND_API_KEY"
@@ -61,6 +66,7 @@ UNSUBSCRIBE_URL_ENV = "GOATCASH_ALERTS_UNSUBSCRIBE_URL"
 # api.goatcash.app prowadzi do procesu api (Caddyfile), app.goatcash.app do panelu bez /v1
 # (recenzja PR 2, W3)
 DEFAULT_UNSUBSCRIBE_URL = "https://api.goatcash.app/v1/alerts/unsubscribe"
+PANEL_UNSUBSCRIBE_URL = "https://app.goatcash.app/alerty?wypisz="  # widok Alerty (PR 3)
 RESEND_URL = "https://api.resend.com/emails"
 RETRY_HTTP = frozenset({429, 500, 502, 503, 504})
 PUSH_HOSTS = frozenset(
@@ -191,6 +197,13 @@ def email_sender(
         }
         link = unsubscribe_url(channel) if unsubscribe_url is not None else None
         if link:
+            # widoczny link w treści dla klientów poczty bez RFC 8058 (recenzja PR 2, U5):
+            # strona panelu z przyciskiem (GET API niczego nie zmienia)
+            _, sep, token = link.partition("token=")
+            if sep and token:
+                payload["text"] = (
+                    f"{message.body}\n\nWypisz się z alertów e-mail: {PANEL_UNSUBSCRIBE_URL}{token}"
+                )
             payload["headers"] = {
                 "List-Unsubscribe": f"<{link}>",
                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -216,12 +229,35 @@ def _b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
-def vapid_public_key(private_pem: str) -> str:
-    """Klucz publiczny VAPID (punkt nieskompresowany P-256, base64url) do `applicationServerKey`
-    w przeglądarce; wyliczony z prywatnego, więc pary nie da się rozjechać."""
-    key = serialization.load_pem_private_key(private_pem.encode(), password=None)
+def load_vapid_key(value: str) -> ec.EllipticCurvePrivateKey:
+    """Prywatny klucz VAPID (EC P-256) z PEM albo z jednej linii base64 kodowania DER (PKCS#8
+    albo SEC1). Wariant jednolinijkowy jest dla plików `.env` ze stagingu: goatcash-render-env
+    odrzuca wartości wielolinijkowe, a PEM ma nowe linie."""
+    text = value.strip()
+    if text.startswith("-----BEGIN"):
+        try:
+            key = serialization.load_pem_private_key(text.encode(), password=None)
+        except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
+            raise ValueError("klucz VAPID: niepoprawny PEM") from exc
+    else:
+        try:
+            der = base64.b64decode(text, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("klucz VAPID: ani PEM, ani base64 DER") from exc
+        try:
+            key = serialization.load_der_private_key(der, password=None)
+        except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
+            raise ValueError("klucz VAPID: niepoprawny DER") from exc
     if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp256r1":
         raise ValueError("klucz VAPID: wymagany klucz EC P-256")
+    return key
+
+
+def vapid_public_key(private_pem: str) -> str:
+    """Klucz publiczny VAPID (punkt nieskompresowany P-256, base64url) do `applicationServerKey`
+    w przeglądarce; wyliczony z prywatnego, więc pary nie da się rozjechać. Klucz prywatny jako
+    PEM albo base64 DER (`load_vapid_key`)."""
+    key = load_vapid_key(private_pem)
     raw = key.public_key().public_bytes(
         serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
     )
@@ -236,7 +272,7 @@ def web_push_sender(
     now_s: Callable[[], float] = time.time,
 ) -> Sender:
     public = vapid_public_key(private_pem)
-    key = serialization.load_pem_private_key(private_pem.encode(), password=None)
+    key = load_vapid_key(private_pem)
     open_ = opener if opener is not None else default_opener
 
     def send(channel: Channel, message: Message, idempotency_key: str) -> None:
@@ -304,6 +340,12 @@ def senders_from_env(environ: Mapping[str, str] | None = None) -> dict[ChannelKi
     if api_key.startswith("re_") and mail_from:
         out["email"] = email_sender(api_key, mail_from, unsubscribe_url=unsubscribe_links(env))
     pem = env.get(VAPID_KEY_ENV, "")
-    if pem:
-        out["web_push"] = web_push_sender(pem, env.get(VAPID_SUBJECT_ENV, "https://goatcash.app"))
+    if pem.strip():
+        try:
+            out["web_push"] = web_push_sender(
+                pem, env.get(VAPID_SUBJECT_ENV, "https://goatcash.app")
+            )
+        except (ValueError, TypeError, UnsupportedAlgorithm):
+            # zły klucz nie zatrzymuje workera: kanał push czeka w kolejce jak bez klucza
+            log.warning("klucz VAPID niepoprawny; Web Push wyłączony")
     return out

@@ -1,4 +1,5 @@
-"""Publiczny interfejs modułu bot_core: księga pozycji i prowizje (Mózg AI, krok M2, M46–M47).
+"""Publiczny interfejs modułu bot_core: księga pozycji i prowizje (Mózg AI, krok M2, M46–M47),
+strażnik ryzyka i limity (krok M4, ADR-0014).
 
 Bez zależności spoza biblioteki standardowej (executor importuje tylko `bot_core.api`)."""
 
@@ -15,19 +16,79 @@ from goatcash.bot_core._impl.book import (
     quantize_quote,
 )
 from goatcash.bot_core._impl.fees import DEFAULT_FEES, FeeRate, FeeTable
+from goatcash.bot_core._impl.guard import (
+    Approval,
+    Reason,
+    approve,
+    halt,
+    on_cash_flow,
+    on_equity,
+    on_market,
+    quarter_kelly,
+    reservation,
+    resume,
+    tighten_stops,
+)
+from goatcash.bot_core._impl.limits import (
+    CEILINGS,
+    HIGHER_IS_SAFER,
+    LOOSEN_DELAY_MS,
+    RISK_FIELDS,
+    LimitBook,
+    LimitError,
+    Limits,
+    Pending,
+)
+from goatcash.bot_core._impl.risk import (
+    CoinQuality,
+    GuardState,
+    Halt,
+    MarketState,
+    OpenPosition,
+    OrderCard,
+    Resume,
+    coin_of,
+)
 
 __all__ = [
+    "CEILINGS",
     "DEFAULT_FEES",
+    "HIGHER_IS_SAFER",
+    "LOOSEN_DELAY_MS",
+    "RISK_FIELDS",
+    "Approval",
     "BookError",
+    "CoinQuality",
     "FeeRate",
     "FeeTable",
     "Fill",
+    "GuardState",
+    "Halt",
     "Instrument",
+    "LimitBook",
+    "LimitError",
+    "Limits",
     "Liquidity",
     "Market",
+    "MarketState",
+    "OpenPosition",
+    "OrderCard",
+    "Pending",
     "Position",
     "PositionBook",
+    "Reason",
+    "Resume",
     "RoundTrip",
     "Side",
+    "approve",
+    "coin_of",
+    "halt",
+    "on_cash_flow",
+    "on_equity",
+    "on_market",
     "quantize_quote",
+    "quarter_kelly",
+    "reservation",
+    "resume",
+    "tighten_stops",
 ]

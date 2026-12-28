@@ -13,7 +13,8 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
-from goatcash.brain.api import Assessment, classify, families_evidence
+from goatcash.brain._impl.classes import classify
+from goatcash.brain.api import Assessment, families_evidence
 
 FloatArray = npt.NDArray[np.float64]
 COST_R = 0.05

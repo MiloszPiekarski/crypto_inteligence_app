@@ -20,6 +20,7 @@ i `GOATCASH_AUTH_ISSUER` (bez nich endpointy konta 503), dane konta kontem
 W testach: `verifier=`, `accounts=`, `ratelimit=`.
 """
 
+import functools
 import os
 import threading
 from collections.abc import AsyncGenerator, Callable
@@ -45,8 +46,10 @@ from goatcash.http_api import (
     admin_dq,
     alerts,
     analysis,
+    backtest_jobs,
     backtests,
     brain,
+    brain_desk,
     cache,
     chat,
     errors,
@@ -54,6 +57,7 @@ from goatcash.http_api import (
     limits,
     market,
     onchain,
+    paper,
     readlimit,
     security,
     signals,
@@ -85,12 +89,16 @@ from goatcash.users.api import (
 )
 
 system = APIRouter(tags=["system"])
+# Wersja zainstalowanego pakietu nie zmienia się w działającym procesie; `importlib.metadata`
+# przegląda przy każdym wywołaniu katalog site-packages (profil 25.12.2026: 71% CPU żądania
+# `/v1/health`, w które uderzają sprawdzenia zdrowia kontenerów i monitoring).
+_version = functools.cache(package_version)
 
 
 @system.get("/health", summary="Stan procesu api", operation_id="getHealth")
 def health() -> Health:
     """Stan procesu i wersja pakietu; nie wymaga uwierzytelnienia ani bazy."""
-    return Health(status="ok", version=package_version())
+    return Health(status="ok", version=_version())
 
 
 def reader_from_env() -> MarketReader | None:
@@ -277,6 +285,8 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     alert_users: AlertUserStore | None = None,
     app_origin: str | None = None,
     dq_reader: admin_dq.DqReader | None = None,
+    desk_source: brain_desk.DeskSource | None = None,
+    backtest_queue: backtest_jobs.JobValkey | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -379,6 +389,13 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         else (brain.status_dir_from_env() if reader is None else None)
     )
     app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)
+    # Kolejka backtestów (E11-7): atrapa w testach, w procesie api ten sam klient Valkey co
+    # cache (krótkie limity czasu, bez ponowień); bez Valkey endpointy kolejki dają 503.
+    app.state.backtest_jobs = (
+        backtest_queue
+        if backtest_queue is not None
+        else (cast(backtest_jobs.JobValkey, valkey) if valkey_from_env_used else None)
+    )
     # Konta: atrapy w testach; w procesie api z env tylko wtedy, gdy dane rynkowe są z bazy.
     _accounts_state(
         app,
@@ -408,7 +425,9 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(market.router)
     v1.include_router(analysis.router)
     v1.include_router(backtests.router)
+    v1.include_router(backtest_jobs.router)
     v1.include_router(account.router)
+    v1.include_router(paper.router)
     v1.include_router(chat.router)
     v1.include_router(generator.router)
     v1.include_router(signals.router)
@@ -416,10 +435,13 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(onchain.router)
     v1.include_router(brain.router)
     v1.include_router(admin.router)
+    v1.include_router(brain_desk.router)
     v1.include_router(alerts.router)
     v1.include_router(stream_ws.router)
     # podgląd DQ w panelu administratora (karta E6 pkt 9; baza rynkowa jak `reader`)
     app.state.dq_reader = dq_reader if dq_reader is not None else admin_dq.dq_from_env()
+    # Ekran Mózgu AI (BA8): osobne konto bazy goatcash_desk, bez adresu ekran jest wyłączony
+    app.state.brain_desk = desk_source if desk_source is not None else brain_desk.desk_from_env()
     stream_ws.install(app.state)
     app.include_router(v1)
     errors.install(app)

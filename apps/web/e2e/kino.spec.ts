@@ -253,7 +253,9 @@ test("kino: Metody (stacja kalibracji): źródło, agent, tabele, przyrząd", as
   await expect(przyrzad.locator(".stacja__tor")).toHaveCount(5);
   await expect(przyrzad.locator(".stacja__wynik--lepszy")).toHaveCount(0);
   await expect(page.getByTestId("tabela-metod").locator("tbody tr")).toHaveCount(7);
+  await page.getByTestId("wykres-kalibracji").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("wykres-kalibracji").locator("svg")).toBeVisible();
+  await page.getByTestId("wykres-briera").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("wykres-briera").locator("svg")).toBeVisible();
   await page.getByText("Pokaż dane (tabela koszyków)").click();
   await expect(page.getByRole("columnheader", { name: "Odsetek wzrostów" })).toBeVisible();

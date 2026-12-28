@@ -1,3 +1,4 @@
+import { Tabela } from "@/components/kino/Tabela";
 import { CECHY, nazwaCechy, podsumowanieShap, punktyProcentowe, wartoscCechy } from "@/lib/cechy";
 import { liczba, szansa } from "@/lib/format";
 import { BEZ_POTWIERDZONEJ_PRZEWAGI, szansaAgentaDoPokazania } from "@/lib/sygnaly";
@@ -64,7 +65,7 @@ function Kierunek({ czesc, p }: { czesc: ShapPart; p: number | null }) {
   return (
     <div className="stos-maly" data-testid="shap-logit">
       <h3 id="shap-kierunek">Co najmocniej wpływa na szansę wzrostu</h3>
-      <table className="shap" aria-labelledby="shap-kierunek">
+      <Tabela className="shap" aria-labelledby="shap-kierunek">
         <thead>
           <tr>
             <th scope="col">Cecha rynku</th>
@@ -97,7 +98,7 @@ function Kierunek({ czesc, p }: { czesc: ShapPart; p: number | null }) {
             );
           })}
         </tbody>
-      </table>
+      </Tabela>
       <p className="drugorzedny">
         Punkty procentowe to przybliżenie: mówią, o ile mniej więcej dana cecha podnosi (▲) albo
         obniża (▼) szansę wzrostu przy obecnej ocenie modelu.
@@ -128,7 +129,7 @@ function TabelaTechniczna({ czesc, id, tytul }: { czesc: ShapPart; id: string; t
       data-testid={czesc.space === "logit" ? "shap-logit-szczegoly" : "shap-log_return"}
     >
       <h4 id={id}>{tytul}</h4>
-      <table className="shap" aria-labelledby={id}>
+      <Tabela className="shap" aria-labelledby={id}>
         <thead>
           <tr>
             <th scope="col">Cecha (wzór)</th>
@@ -155,7 +156,7 @@ function TabelaTechniczna({ czesc, id, tytul }: { czesc: ShapPart; id: string; t
             );
           })}
         </tbody>
-      </table>
+      </Tabela>
       <p className="drugorzedny liczby">
         Wartość bazowa {zapisUdzialu(czesc.base)} + suma udziałów = wynik modelu{" "}
         {zapisUdzialu(czesc.output)} ({jednostka}).

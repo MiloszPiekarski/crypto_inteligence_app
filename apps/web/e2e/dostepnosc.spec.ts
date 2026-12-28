@@ -21,6 +21,12 @@ async function sprawdz(page: Page, opis: string, ladowanie = false): Promise<voi
   // także dla sekcji dosłanych strumieniem po pierwszym nagłówku (w stanie ładowania nie
   // czekamy na koniec strumienia, bo szkielet by zniknął)
   if (!ladowanie) await page.waitForLoadState("networkidle");
+  // Przypięty nagłówek sceny (od #501) zakrywa to, co akurat jest pod nim, a Playwright po
+  // `fill`/`click` zostawia stronę w przypadkowej pozycji: axe zgłaszał wtedy pole formularza
+  // jako zasłonięte (`target-size`, raz tak, raz nie). Sprawdzamy stan od góry strony, gdzie
+  // nagłówek niczego nie zakrywa; fokus z klawiatury pod nagłówkiem sprawdza osobny test
+  // (WCAG 2.4.11, „fokus niezasłonięty”).
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await expect
     .poll(() =>
       page.evaluate(
@@ -122,9 +128,24 @@ test("klawiatura: pominięcie nawigacji, fokus widoczny, wiersz tabeli dostępny
  * `focus()` i myszy). Do nagłówka sceny wstecz: Firefox po końcu strony oddaje fokus
  * interfejsowi przeglądarki i nie wraca na początek (G12, E12-8). */
 async function tabDo(page: Page, cel: Locator, maks = 250, wstecz = false): Promise<void> {
-  for (let i = 0; i < maks; i++) {
-    if (await cel.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press(wstecz ? "Shift+Tab" : "Tab");
+  // Przy każdym Tab kontrolujemy rzeczywisty fokus. Przeszukiwanie całego
+  // drzewa dostępności powtarzamy tylko po wymianie celu przez React.
+  let element = await cel.evaluateHandle((el) => el);
+  try {
+    for (let i = 0; i <= maks; i++) {
+      const stan = await element.evaluate((el) =>
+        el.isConnected ? el === document.activeElement : null,
+      );
+      if (stan) return;
+      if (stan === null) {
+        await element.dispose();
+        element = await cel.evaluateHandle((el) => el);
+        if (await element.evaluate((el) => el === document.activeElement)) return;
+      }
+      if (i < maks) await page.keyboard.press(wstecz ? "Shift+Tab" : "Tab");
+    }
+  } finally {
+    await element.dispose();
   }
   const fokus = await page.evaluate(() => {
     const e = document.activeElement;
@@ -135,7 +156,10 @@ async function tabDo(page: Page, cel: Locator, maks = 250, wstecz = false): Prom
 
 test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) => {
   // drugi audyt E12b, U9: wcześniej klawiatura była sprawdzana tylko na przeglądzie
-  test.setTimeout(120_000);
+  // Limit 240 s (24.12.2026, było 120): ok. 200 naciśnięć Tab na cięższym od #501 panelu.
+  // Bez obciążenia 24–29 s, przy procesorze przeglądarki wolniejszym 4 razy 67 s, a na wolnym
+  // runnerze CI ponad 120 s. Kryterium U9 to liczba kroków (`maks` w tabDo), nie czas.
+  test.setTimeout(240_000);
   await scenariusz("dane");
   await page.goto("/rynek");
   await page.waitForLoadState("networkidle");
@@ -165,11 +189,16 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeVisible();
   // Z4: Laboratorium z nawigacji, strategia strzałką, test klawiszem Enter
   // zakładka w nawigacji sceny: „Laboratorium strategii” (poprawki interfejsu 10.12.2026)
+  const menu = naglowekKina(page).getByRole("button", { name: "Menu", exact: true });
+  if (await menu.isVisible()) {
+    await tabDo(page, menu, 250, true);
+    await page.keyboard.press("Enter");
+  }
   await tabDo(
     page,
     naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }),
     250,
-    true,
+    !(await menu.isVisible()),
   );
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
@@ -183,4 +212,54 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
   expect(zadanie?.cialo).toMatchObject({ strategy: { type: "ema_cross" } });
   await sprawdz(page, "laboratorium po pracy samą klawiaturą");
+});
+
+test("fokus z klawiatury w treści nie chowa się pod przypiętym nagłówkiem (WCAG 2.4.11)", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await otworzLaboratorium(page);
+  await page.getByLabel("Przecięcie EMA").check();
+  // w górę formularza (Shift+Tab): przeglądarka przewija wtedy fokus do górnej krawędzi,
+  // tam, gdzie leży nagłówek; w dół fokus trafia do dolnej krawędzi
+  await page.getByRole("button", { name: "Uruchom test na historii" }).focus();
+  const zasloniete: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press("Shift+Tab");
+    const wynik = await page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      // tylko treść zakładki (elementy samego nagłówka są w nim, nie pod nim)
+      if (!a?.closest("#kino-tresc")) return null;
+      const dol = document.querySelector(".kino-naglowek")?.getBoundingClientRect().bottom ?? 0;
+      const gora = a.getBoundingClientRect().top;
+      // choćby część elementu pod nagłówkiem = zasłonięty fokus
+      return gora < dol
+        ? `${a.tagName.toLowerCase()}#${a.id} „${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim().slice(0, 30)}” (góra ${Math.round(gora)} px, nagłówek do ${Math.round(dol)} px)`
+        : null;
+    });
+    if (wynik) zasloniete.push(wynik);
+  }
+  expect(zasloniete).toEqual([]);
+});
+
+test("odstęp przewijania = wysokość przypiętego nagłówka; na telefonie nagłówek nie jest przypięty", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  const odstep = () =>
+    page.evaluate(() => ({
+      odstep: getComputedStyle(document.documentElement).scrollPaddingTop,
+      naglowek: document.querySelector<HTMLElement>(".kino-naglowek")?.offsetHeight ?? 0,
+      pozycja: getComputedStyle(document.querySelector(".kino-naglowek") as Element).position,
+    }));
+  // najpierw komputer także w projektach telefonów (Pixel 7, iPhone 15 startują wąsko)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/rynek");
+  await expect.poll(async () => (await odstep()).odstep).not.toBe("12px");
+  const komputer = await odstep();
+  expect(komputer.pozycja).toBe("sticky");
+  expect(komputer.odstep).toBe(`${komputer.naglowek + 12}px`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await odstep()).odstep).toBe("12px");
+  expect((await odstep()).pozycja).toBe("relative");
 });

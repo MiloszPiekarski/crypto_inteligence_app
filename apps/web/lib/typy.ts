@@ -7,6 +7,8 @@ export type Assessment = S["Assessment"];
 export type Asset = S["Asset"];
 export type Backtest = S["Backtest"];
 export type SavedStrategyInput = S["SavedStrategyInput"];
+export type PaperAccount = S["PaperAccountOut"];
+export type PaperAccountInput = S["PaperAccountInput"];
 export type BacktestRequest = S["BacktestRequest"];
 export type BacktestRun = S["BacktestRun"];
 export type BrierPoint = S["BrierPoint"];
@@ -56,6 +58,9 @@ export type ShadowHypothesis = S["ShadowHypothesis"];
 export type ShadowWeek = S["ShadowWeek"];
 // Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo
 export type BrainDataStatus = S["BrainDataStatus"];
+// E21b (BA8): biurko Mózgu AI dla administratora
+export type BrainDesk = S["BrainDesk"];
+export type DeskRequestKind = S["BrainRequestInput"]["kind"];
 // pełny E6 (rozmowa 02): profil, zgody i panel administratora
 export type ProfileInput = S["ProfileInput"];
 export type Language = S["Me"]["language"];
@@ -73,3 +78,21 @@ export type AdminDqItem = S["AdminDqItem"];
 export type AuditList = S["AuditList"];
 export type QuarterlyLedger = S["QuarterlyLedger"];
 export type QuarterlyLedgerEntry = S["QuarterlyLedgerEntry"];
+// E13 (rozmowa 08): alerty użytkownika (reguły, kanały, ustawienia, skrzynka, wypisanie)
+export type AlertRule = S["AlertRule"];
+export type AlertRuleList = S["AlertRuleList"];
+export type RuleInput = S["RuleInput"];
+export type RulePatch = S["RulePatch"];
+export type NotificationChannel = S["NotificationChannel"];
+export type ChannelKind = S["NotificationChannel"]["kind"];
+export type ChannelInput = S["ChannelInput"];
+export type TelegramLinkCode = S["TelegramLinkCode"];
+export type PushKey = S["PushKey"];
+export type AlertSettings = S["AlertSettingsBody"];
+export type AlertInbox = S["Inbox"];
+export type AlertInboxEntry = S["InboxEntry"];
+export type UnsubscribeResult = S["UnsubscribeResult"];
+// E18 (rozmowa 11): skaner tokenów Solana
+export type OnchainScan = S["OnchainScan"];
+export type OnchainHolder = S["OnchainHolder"];
+export type OnchainOperator = S["OnchainOperator"];

@@ -67,8 +67,16 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 6. **Przyciski.** Jedna główna czynność na panel (`przycisk--glowny`, złoty); pozostałe
    `przycisk`. Czynność nieodwracalna (`przycisk--niebezpieczny`) oddzielona od zwykłych
    i z potwierdzeniem. Przyciski nie rozciągają się na całą szerokość.
-7. **Stany.** Każdy widok ma stany dane, ładowanie (`loading.tsx` z `LadowanieSceny`), brak
-   danych i błąd (`components/Stany`),
+7. **Stany.** Każdy widok ma stany dane, ładowanie, brak danych i błąd (`components/Stany`).
+   Ładowanie: od 21.12.2026 (E12-10, decyzja asystenta, zgoda ogólna właściciela 16.12.2026)
+   zakładki Strona główna, Przegląd rynku, Aktywo, Laboratorium i Trafność modeli nie mają
+   `loading.tsx`. Szkielet za granicą Suspense opóźniał malowanie treści (React odsłania
+   granice partiami), a Lighthouse liczył do LCP cały JS (telefon 44–72 pkt). Przy wolnym API
+   czeka scena: chowa starą treść, pokazuje „Wczytywanie zakładki…” (ze znakiem zakładki
+   albo bez) i oznacza obszar zakładek `aria-busy` do przyjścia strony (`e2e/stany.spec.ts`).
+   Zakładki innych rozmów (Sygnały, Mózg AI, nowe zakładki) mogą mieć `loading.tsx`
+   z `LadowanieSceny`, z wpisem w `WIDOKI` (stan „wolno”); nowa zakładka tej sceny bez
+   szkieletu sprawdza czekanie sceny jak `e2e/stany.spec.ts`,
    funkcje AI także: niezalogowany, logowanie wyłączone, limit wyczerpany, model językowy
    niedostępny. Stan mówi, co się stało i co działa dalej; bez pustych miejsc.
 8. **Ruch.** Ruch należy do sceny (przejścia, cząstki). Komponent nie dodaje własnych

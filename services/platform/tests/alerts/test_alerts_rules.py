@@ -370,3 +370,9 @@ def test_long_news_id_gives_fixed_length_key() -> None:
         r, Snapshot("BTC", T0, news=(NewsItem(long_id + "y", 5, "t"),)), RuleState()
     )
     assert other[0].dedup_key != t.dedup_key
+
+
+def test_describe_uses_polish_regime_names() -> None:
+    assert describe(parse_condition({"type": "regime", "to": "crisis"}), "BTC") == (
+        "BTC: zmiana reżimu na kryzys"
+    )

@@ -1,0 +1,191 @@
+{
+  "mint": "FCXvQNids5C3NPSChsP8xaLVV78uXoHtsciGmdZ28SiW",
+  "cached": false,
+  "remaining_today": 19,
+  "evidence": {
+    "evidence_id": "d8258e3e-bfa7-45a9-b6cd-479589f8af40",
+    "schema_version": 1,
+    "agent": {
+      "name": "onchain_risk",
+      "version": "1.0.0"
+    },
+    "chain": "solana",
+    "mint": "FCXvQNids5C3NPSChsP8xaLVV78uXoHtsciGmdZ28SiW",
+    "as_of": "2026-12-21T10:00:00+00:00",
+    "risk_score": 58,
+    "band": "niepełny",
+    "complete": false,
+    "calibrated": false,
+    "weights_version": "e18-wagi-jawne-1",
+    "components": {
+      "largest_operator": 0.03,
+      "fresh_wallets": null,
+      "transferred_supply": null,
+      "unsold_snipers": null,
+      "top20_concentration": 0.16
+    },
+    "flags": [],
+    "largest_operator": {
+      "wallets": 1,
+      "share": 0.03,
+      "sell_drop": 0.09297052154195018
+    },
+    "facts": [
+      "Największa grupa powiązanych portfeli (1) trzyma 3,0% podaży; ich sprzedaż naraz obniżyłaby cenę o ok. 9,3%.",
+      "20 największych posiadaczy (bez krzywej, puli i spalenia) trzyma 16,0% podaży.",
+      "Twórca: wcześniejsze premiery w naszym zapisie: 3, ukończone krzywe: 33,3%.",
+      "Wagi oceny są jawne i jeszcze nieskalibrowane na historii."
+    ],
+    "incomplete_reasons": [
+      "pierwsi kupujący: getSignaturesForAddress: brak odpowiedzi po 4 próbach",
+      "portfel EWkFwH7D…: getSignaturesForAddress: brak odpowiedzi po 4 próbach",
+      "brak składowej: fresh_wallets",
+      "brak składowej: transferred_supply",
+      "brak składowej: unsold_snipers"
+    ],
+    "disclaimer": "To nie jest porada inwestycyjna. Skaner jest wyłącznie informacyjny."
+  },
+  "holders": [
+    {
+      "owner": "EWkFwH7DeE5b8jH61xqCuuGXSTLQuVEJzAHjLuNra38B",
+      "share": 0.03,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 0
+    },
+    {
+      "owner": "4Jby8ywvGjL9bRHVsYuS6htJsaPB7UeFjFNTUuqzkyys",
+      "share": 0.025,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 1
+    },
+    {
+      "owner": "7G3n2D21FPgpAWXALL8YQ4QjNKiQMYhNitjEUiuEyeoP",
+      "share": 0.02,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 2
+    },
+    {
+      "owner": "9kZ6poJxy41ViNmcKfeyJLhJoyzcm6uAtTLAiheajPvR",
+      "share": 0.02,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 3
+    },
+    {
+      "owner": "GMSEypo6eViZttGN684X4FpTmipGrfb9YQTKcEaude5G",
+      "share": 0.02,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 4
+    },
+    {
+      "owner": "CZFZPCWQ7ajyfqudfGBD3SC2uHzbHYYoPkpg6zoDrhkn",
+      "share": 0.015,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 5
+    },
+    {
+      "owner": "E6Lv3inbVrr1dSbontUt4PfLnyKkBY4QhPifk52buVAa",
+      "share": 0.015,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 6
+    },
+    {
+      "owner": "2UvEWByCGkrahEuQtuYu1zQUfFYWtFUjukQTDHWgRY6Y",
+      "share": 0.01,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 7
+    },
+    {
+      "owner": "8fYvM6f1F3eGyrSyWQuJY9U1nd6ZxFQtiDBSmYsNaRgi",
+      "share": 0.005,
+      "kind": "wallet",
+      "fresh": null,
+      "acquired": null,
+      "operator": 8
+    }
+  ],
+  "operators": [
+    {
+      "index": 0,
+      "wallets": 1,
+      "share": 0.03,
+      "sell_drop": 0.09297052154195018,
+      "edge_kinds": []
+    },
+    {
+      "index": 1,
+      "wallets": 1,
+      "share": 0.025,
+      "sell_drop": 0.07840000000000003,
+      "edge_kinds": []
+    },
+    {
+      "index": 2,
+      "wallets": 1,
+      "share": 0.02,
+      "sell_drop": 0.06347554630593122,
+      "edge_kinds": []
+    },
+    {
+      "index": 3,
+      "wallets": 1,
+      "share": 0.02,
+      "sell_drop": 0.06347554630593122,
+      "edge_kinds": []
+    },
+    {
+      "index": 4,
+      "wallets": 1,
+      "share": 0.02,
+      "sell_drop": 0.06347554630593122,
+      "edge_kinds": []
+    },
+    {
+      "index": 5,
+      "wallets": 1,
+      "share": 0.015,
+      "sell_drop": 0.04818560380725767,
+      "edge_kinds": []
+    },
+    {
+      "index": 6,
+      "wallets": 1,
+      "share": 0.015,
+      "sell_drop": 0.04818560380725767,
+      "edge_kinds": []
+    },
+    {
+      "index": 7,
+      "wallets": 1,
+      "share": 0.01,
+      "sell_drop": 0.03251814028486966,
+      "edge_kinds": []
+    },
+    {
+      "index": 8,
+      "wallets": 1,
+      "share": 0.005,
+      "sell_drop": 0.016460624274298175,
+      "edge_kinds": []
+    }
+  ],
+  "notes": [
+    "koncentracja z 20 największych kont tokena po wyłączeniu infrastruktury (2 wyłączonych)"
+  ],
+  "disclaimer": "To nie jest porada inwestycyjna. Skaner jest wyłącznie informacyjny."
+}

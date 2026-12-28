@@ -14,6 +14,7 @@ import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { FormularzStrategii } from "@/components/FormularzStrategii";
 import { type DaneSceny, useScena } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
 import { cenaZLiczby, dzienDanych } from "@/lib/format";
 import { naReliefie, ukladReliefu, wygladz } from "@/lib/kino/uklad";
 import { NAZWA_STRATEGII, type Pola } from "@/lib/laboratorium";
@@ -213,29 +214,32 @@ export function StolReliefowy({
       <div className="kino-panel kino-laboratorium" data-kino-panel>
         <FormularzStrategii aktywa={aktywa} poczatkowe={poczatkowe} naStan={naStan} />
         {wynik && konto === "zalogowany" ? (
-          <FormularzKonta
-            // nowy wynik = nowy formularz (bez komunikatu po poprzednim zapisie)
-            key={JSON.stringify([wynik.strategy, wynik.costs])}
-            akcja={zapiszStrategie}
-            etykieta="Zapis strategii na koncie"
-            przycisk="Zapisz strategię na koncie"
-            testId="zapis-strategii"
-          >
-            <Pole
-              formularz="zapis-strategii"
-              nazwa="nazwa"
-              etykieta="Nazwa strategii"
-              autouzupelnianie="off"
-              wartosc={`${wynik.asset.symbol}: ${NAZWA_STRATEGII[wynik.strategy.type]}`}
-              min={1}
-              maks={80}
-            />
-            <input
-              type="hidden"
-              name="konfiguracja"
-              value={JSON.stringify({ strategy: wynik.strategy, costs: wynik.costs })}
-            />
-          </FormularzKonta>
+          <>
+            <FormularzKonta
+              // nowy wynik = nowy formularz (bez komunikatu po poprzednim zapisie)
+              key={JSON.stringify([wynik.strategy, wynik.costs])}
+              akcja={zapiszStrategie}
+              etykieta="Zapis strategii na koncie"
+              przycisk="Zapisz strategię na koncie"
+              testId="zapis-strategii"
+            >
+              <Pole
+                formularz="zapis-strategii"
+                nazwa="nazwa"
+                etykieta="Nazwa strategii"
+                autouzupelnianie="off"
+                wartosc={`${wynik.asset.symbol}: ${NAZWA_STRATEGII[wynik.strategy.type]}`}
+                min={1}
+                maks={80}
+              />
+              <input
+                type="hidden"
+                name="konfiguracja"
+                value={JSON.stringify({ strategy: wynik.strategy, costs: wynik.costs })}
+              />
+            </FormularzKonta>
+            <NaKontoPapierowe wynik={wynik} />
+          </>
         ) : wynik && konto === "niezalogowany" ? (
           <p className="drugorzedny" data-stan="zapis-niezalogowany">
             Zapis strategii na koncie działa po zalogowaniu. <Link href="/konto">Logowanie</Link>

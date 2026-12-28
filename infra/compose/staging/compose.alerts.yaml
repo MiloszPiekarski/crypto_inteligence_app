@@ -1,0 +1,20 @@
+# Nakładka: alerty i powiadomienia użytkowników (E13, rozmowa 08; runbook
+# docs/runbooks/alerty-staging.md). deploy.sh dołącza ją (`-f compose.alerts.yaml`) tylko razem
+# z compose.login.yaml (konta i baza kont są tam) i tylko wtedy, gdy env/alerts.env (z SOPS,
+# sekcja `alerts`) ma GOATCASH_ALERTS_ENABLED=1 i GOATCASH_ALERTS_UNSUBSCRIBE_SECRET (co najmniej
+# 32 znaki [A-Za-z0-9_-]). Bez niej panel pokazuje Alerty, ale API odpowiada 503 dla wypisania,
+# a worker nie ocenia reguł (flaga wyłączona, tydzień pomiaru G20a: domyślnie nic nowego nie rusza).
+#
+# Co zmienia:
+# - worker: zadanie alertów (ocena reguł co 30 s, wysyłka co 5 s, bot Telegrama) kontem
+#   goatcash_alerts (hasło w env/worker-alerts.env, tworzy je deploy.sh; konto workera nie widzi
+#   danych użytkowników, #155) i własna sieć wyjścia alerts-egress (zdefiniowana w compose.yaml,
+#   bez żadnej usługi: Telegram, Resend, usługi push), bez widoczności innych usług; kanał w aplikacji działa bez wyjścia i bez kluczy;
+# - api: sekret linków wypisania i klucz VAPID (klucz publiczny do subskrypcji Web Push liczony
+#   z prywatnego), nazwa bota Telegrama do instrukcji powiązania.
+services:
+  worker:
+    env_file: [./env/alerts.env, ./env/worker-alerts.env]
+    networks: [backend, alerts-egress]
+  api:
+    env_file: [./env/alerts.env]

@@ -40,6 +40,9 @@ class SplitConfig:
     val_days: int = 91
     embargo_frac: float = 0.01
     cal_frac: float = 0.2
+    # E8 pełne: horyzont etykiety (purging: wiersz uczący kończy się przed kalibracją
+    # i walidacją o cały horyzont); `pipeline.run` ustawia go ze zbioru
+    horizon_hours: int = 24
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +87,14 @@ def embargo_ms(first_ms: int, until_ms: int, frac: float) -> int:
 
 
 def train_split(  # noqa: PLR0913 (granice podziału)
-    as_of: IntArray, start_ms: int, end_ms: int, *, end_gap_ms: int, gap_ms: int, cal_frac: float
+    as_of: IntArray,
+    start_ms: int,
+    end_ms: int,
+    *,
+    end_gap_ms: int,
+    gap_ms: int,
+    cal_frac: float,
+    horizon_ms: int = HORIZON_MS,
 ) -> TrainSplit:
     """Wiersze z etykietą kończącą się najpóźniej w `end_ms − end_gap_ms`; uczenie/kalibracja.
 
@@ -92,12 +102,12 @@ def train_split(  # noqa: PLR0913 (granice podziału)
     koniec danych; dla końca danych `end_gap_ms = 0`). Kalibracja: `as_of ≥ c0` (ostatnie
     `cal_frac` czasu), uczenie: `as_of + 24 h + gap ≤ c0` (purging i przerwa embarga).
     """
-    inside = (as_of >= start_ms) & (as_of + HORIZON_MS + end_gap_ms <= end_ms)
+    inside = (as_of >= start_ms) & (as_of + horizon_ms + end_gap_ms <= end_ms)
     last = int(as_of[inside].max()) if inside.any() else start_ms
     span = last - start_ms
     c0 = start_ms + (math.floor((1.0 - cal_frac) * span / HOUR_MS)) * HOUR_MS
     cal = inside & (as_of >= c0)
-    fit = inside & (as_of + HORIZON_MS + gap_ms <= c0)
+    fit = inside & (as_of + horizon_ms + gap_ms <= c0)
     return TrainSplit(fit=fit, cal=cal)
 
 
@@ -108,13 +118,16 @@ def plan(as_of: IntArray, until_ms: int, config: SplitConfig | None = None) -> P
     first = int(as_of.min())
     holdout_start = floor_day(until_ms - config.holdout_days * DAY_MS)
     gap = embargo_ms(first, until_ms, config.embargo_frac)
-    dev = as_of + HORIZON_MS <= holdout_start
+    h = config.horizon_hours * HOUR_MS
+    dev = as_of + h <= holdout_start
     folds: list[Fold] = []
     v0 = floor_day(first + config.min_train_days * DAY_MS) + DAY_MS
     while v0 < holdout_start:
         v1 = min(v0 + config.val_days * DAY_MS, holdout_start)
         val = dev & (as_of >= v0) & (as_of < v1)
-        train = train_split(as_of, first, v0, end_gap_ms=gap, gap_ms=gap, cal_frac=config.cal_frac)
+        train = train_split(
+            as_of, first, v0, end_gap_ms=gap, gap_ms=gap, cal_frac=config.cal_frac, horizon_ms=h
+        )
         # Fold bez wierszy uczących albo kalibracji (np. długa przerwa embarga przy krótkiej
         # historii) jest pomijany: nie ma czego ocenić.
         if val.any() and train.fit.any() and train.cal.any():
@@ -130,10 +143,16 @@ def plan(as_of: IntArray, until_ms: int, config: SplitConfig | None = None) -> P
         dev=dev,
         folds=tuple(folds),
         final_dev=train_split(
-            as_of, first, holdout_start, end_gap_ms=gap, gap_ms=gap, cal_frac=config.cal_frac
+            as_of,
+            first,
+            holdout_start,
+            end_gap_ms=gap,
+            gap_ms=gap,
+            cal_frac=config.cal_frac,
+            horizon_ms=h,
         ),
         holdout=as_of >= holdout_start,
         production=train_split(
-            as_of, first, until_ms, end_gap_ms=0, gap_ms=gap, cal_frac=config.cal_frac
+            as_of, first, until_ms, end_gap_ms=0, gap_ms=gap, cal_frac=config.cal_frac, horizon_ms=h
         ),
     )

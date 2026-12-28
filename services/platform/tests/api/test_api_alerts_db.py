@@ -301,3 +301,14 @@ def test_rule_limit_holds_under_concurrency(users_url: str, db_url: str, pg: ad.
     assert len(errors) == 1
     count = admin(db_url, "SELECT count(*) FROM alert_rules WHERE user_id = %s", (ad.ALICE,))
     assert count[0][0] == MAX_RULES_PER_USER
+
+
+def test_email_channel_follows_account_address_on_postgres(pg: ad.Api, db_url: str) -> None:
+    """Recenzja PR 2, U6 kontem goatcash_users: stary adres znika, zostaje jeden kanał."""
+    first = ta.email_channel(pg, ta.B)
+    admin(db_url, 'UPDATE "user" SET email = %s WHERE id = %s', ("bob-nowy@x.pl", ad.BOB))
+    second = ta.email_channel(pg, ta.B)
+    items = pg.get("/v1/alerts/channels", headers=ta.B).json()["items"]
+    emails = [c for c in items if c["kind"] == "email"]
+    assert [c["id"] for c in emails] == [second["id"]]
+    assert second["id"] != first["id"]

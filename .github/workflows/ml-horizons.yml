@@ -1,0 +1,156 @@
+# ml-horizons (roadmapa E8, pełna bramka G8, E8-1): model ML dla horyzontów 4 h i 7 d na
+# prawdziwych danych staging, tym samym potokiem co ml-report.yml (etykieta = zwrot w horyzoncie,
+# purging równy horyzontowi).
+#   1. job `dane` jak w ml-report.yml (środowisko staging, migawka candles_ref do Parquet
+#      w jednorazowym kontenerze usługi worker, sesja tylko do odczytu);
+#   2. joby `ml-horizon-4h` i `ml-horizon-7d` (bez sekretów, bez uprawnień): `python -m goatcash.ml
+#      train --horizon …` na runnerze GitHuba (nie na serwerze), raport w zakładce Summary,
+#      artefakt modelu jako artefakt przebiegu (przypięcie w `agents/config/ml_forecaster_4h.json`
+#      i `ml_forecaster_7d.json` PR-em po przeglądzie raportu). Kod ≠ 0 przy niekompletnym raporcie.
+# Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Statyczne wymagania:
+# scripts/tests/test_workflows.py.
+name: ml-horizons
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ml-horizons
+  cancel-in-progress: false
+
+jobs:
+  dane:
+    name: dane
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: migawka świec z bazy staging (tylko odczyt)
+        run: |
+          # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); pipefail: kod eksportu.
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/dane"
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose run --rm --no-deps -T worker python -m goatcash.ml export-candles --until today --out -' \
+            > "$RUNNER_TEMP/dane/candles.parquet"
+          sha256sum "$RUNNER_TEMP/dane/candles.parquet"
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ml-candles-horizons
+          path: ${{ runner.temp }}/dane/candles.parquet
+          retention-days: 30
+          if-no-files-found: error
+
+  ml-horizon-4h:
+    name: ml-horizon-4h
+    needs: dane
+    runs-on: ubuntu-latest
+    # Rozpoznanie E8 (tylko strojenie): pełna siatka ok. 40 min na 4 rdzeniach (ok. 1,2 GB RAM)
+    # i walk-forward agentów E7 do porównania (--compare-e7) ok. 11 min (ok. 0,9 GB RAM).
+    timeout-minutes: 120
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # wersja uv przypięta (dowody G8p i G9p nie zależą od najnowszego wydania; audyt E9,
+          # D6); ta sama co w obrazie `services/platform/Dockerfile` w chwili przypięcia
+          version: "0.13.13"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ml-candles-horizons
+          path: ${{ runner.temp }}/dane
+      - run: uv sync --frozen --no-dev --package goatcash-platform
+      - name: trening walk-forward i raport (kryterium G8, horyzont z macierzy)
+        env:
+          RUN_ID: ${{ github.run_id }}
+          HORIZON: 4h
+        run: |
+          set -o pipefail
+          uv run --no-sync python -m goatcash.ml train \
+            --candles "$RUNNER_TEMP/dane/candles.parquet" --until auto \
+            --out "$RUNNER_TEMP/wynik" --run "ml-horizons $RUN_ID $HORIZON" --commit "$GITHUB_SHA" \
+            --horizon "$HORIZON"
+      - name: raport w zakładce Summary
+        if: always()
+        env:
+          HORIZON: 4h
+        run: |
+          { echo "## Raport ML (G8, horyzont $HORIZON)"; cat "$RUNNER_TEMP/wynik/raport.md" 2>/dev/null || echo "brak raportu"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ml-report-4h
+          path: ${{ runner.temp }}/wynik/
+          retention-days: 90
+
+  ml-horizon-7d:
+    name: ml-horizon-7d
+    needs: dane
+    runs-on: ubuntu-latest
+    # Rozpoznanie E8 (tylko strojenie): pełna siatka ok. 40 min na 4 rdzeniach (ok. 1,2 GB RAM)
+    # i walk-forward agentów E7 do porównania (--compare-e7) ok. 11 min (ok. 0,9 GB RAM).
+    timeout-minutes: 120
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # wersja uv przypięta (dowody G8p i G9p nie zależą od najnowszego wydania; audyt E9,
+          # D6); ta sama co w obrazie `services/platform/Dockerfile` w chwili przypięcia
+          version: "0.13.13"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ml-candles-horizons
+          path: ${{ runner.temp }}/dane
+      - run: uv sync --frozen --no-dev --package goatcash-platform
+      - name: trening walk-forward i raport (kryterium G8, horyzont z macierzy)
+        env:
+          RUN_ID: ${{ github.run_id }}
+          HORIZON: 7d
+        run: |
+          set -o pipefail
+          uv run --no-sync python -m goatcash.ml train \
+            --candles "$RUNNER_TEMP/dane/candles.parquet" --until auto \
+            --out "$RUNNER_TEMP/wynik" --run "ml-horizons $RUN_ID $HORIZON" --commit "$GITHUB_SHA" \
+            --horizon "$HORIZON"
+      - name: raport w zakładce Summary
+        if: always()
+        env:
+          HORIZON: 7d
+        run: |
+          { echo "## Raport ML (G8, horyzont $HORIZON)"; cat "$RUNNER_TEMP/wynik/raport.md" 2>/dev/null || echo "brak raportu"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ml-report-7d
+          path: ${{ runner.temp }}/wynik/
+          retention-days: 90

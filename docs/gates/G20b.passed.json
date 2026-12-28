@@ -1,0 +1,17 @@
+{
+  "gate": "G20b",
+  "type": "mixed",
+  "ci": {
+    "run_id": 51133479919,
+    "commit": "d0acdcd687772508d5d3556c0cfe9232f229ced8",
+    "job": "8 bramka G20b (ubuntu-latest)",
+    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/51133479919"
+  },
+  "workflows": {
+    "lab-report": {
+      "run_id": 51150403105
+    }
+  },
+  "local": {},
+  "recorded_at": "2026-12-24T17:53:25Z"
+}

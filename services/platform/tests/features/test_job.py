@@ -232,3 +232,69 @@ def test_pair_without_any_data_writes_nothing() -> None:
     job, store = _job({BTC: gbm_bars(10, seed=1)})
     assert job.on_candle_closed(candle_event(ETH, T0 + 5 * H)) == []
     assert store.values(job.feature_set_id).height == 0
+
+
+def _exo() -> Any:
+    from goatcash.features._impl.exogenous import ExoPoint, InMemoryExoSource  # noqa: PLC0415
+
+    funding = [ExoPoint(T0 + k * 8 * H, 0.0001 * (k % 5 - 2), T0 + k * 8 * H) for k in range(N)]
+    oi = [ExoPoint(T0 + k * H + H, 1e6 + 1e3 * (k % 7), T0 + k * H + H) for k in range(N)]
+    return InMemoryExoSource(funding={ETH: {"okx": funding}}, open_interest={ETH: {"okx": oi}})
+
+
+def test_with_exo_job_also_stores_fs1_without_extra_events() -> None:
+    """E5 (przejście workera na `fs-1`): obok `fs-1p` zapis `fs-1` w tej samej transakcji, bez
+    nowych zdarzeń; godzina po godzinie = pełne przeliczenie `fs-1` bit w bit."""
+    from goatcash.features._impl.exogenous import FS1_NAMES  # noqa: PLC0415
+
+    plain, plain_store = _job()
+    store = InMemoryFeatureStore(ASSETS)
+    clock = iter(range(T0 + 10 * N * H, T0 + 10 * N * H + 10**9, 1000))
+    exo = _exo()
+    job = FeatureJob(
+        store,
+        InMemoryRefSource(_data()),
+        code_version="test",
+        now_ms=lambda: next(clock),
+        exo=exo,
+    )
+    assert job.fs1_set_id is not None
+    assert job.set_ids == [job.feature_set_id, job.fs1_set_id]
+    assert plain.fs1_set_id is None
+    assert plain.set_ids == [plain.feature_set_id]
+    hours = range(150, 170)
+    for h in hours:
+        for pair in (BTC, ETH):
+            a = job.on_candle_closed(candle_event(pair, T0 + h * H))
+            b = plain.on_candle_closed(candle_event(pair, T0 + h * H))
+            assert [e.payload for e in a] == [e.payload for e in b]  # zdarzenia jak bez fs-1
+    assert values_digest(store.values(job.feature_set_id)) == values_digest(
+        plain_store.values(plain.feature_set_id)
+    )
+    fs1 = store.values(job.fs1_set_id)
+    assert set(fs1["feature"].to_list()) == set(FS1_NAMES)
+    until = T0 + (hours[-1] + 1) * H
+    full = recompute_history(InMemoryRefSource(_data()), until_ms=until, exo=exo).filter(
+        pl.col("as_of") > T0 + hours[0] * H
+    )
+    key = ["base", "quote", "feature", "as_of"]
+    assert values_digest(fs1.sort(key)) == values_digest(full.sort(key))
+    assert fs1.filter((pl.col("feature") == "funding_rate") & (pl.col("base") == "ETH"))[
+        "status"
+    ].to_list() == ["ok"] * len(hours)
+
+
+def test_recompute_single_set_and_rejects_foreign_set() -> None:
+    store = InMemoryFeatureStore(ASSETS)
+    job = FeatureJob(store, InMemoryRefSource(_data()), code_version="test", exo=_exo())
+    fs1 = job.fs1_set_id
+    assert fs1 is not None
+    until = T0 + 100 * H
+    assert job.recompute(until, pairs=[ETH], set_id=fs1) > 0
+    assert store.values(job.feature_set_id).is_empty()  # tylko wskazany zbiór
+    assert job.recompute(until, pairs=[ETH], set_id=fs1) == 0  # ponownie: bez zmian
+    assert job.recompute(until, pairs=[ETH]) > 0  # domyślnie fs-1p (start workera)
+    assert set(store.values(job.feature_set_id)["feature"].to_list()) == set(FEATURE_NAMES)
+    assert store.values(fs1).height == store.values(fs1).unique().height
+    with pytest.raises(ValueError, match="spoza zadania"):
+        job.recompute(until, set_id=fs1 + 99)

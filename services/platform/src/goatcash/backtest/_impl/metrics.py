@@ -48,7 +48,10 @@ class Metrics:
 
 
 def period_returns(equity: Sequence[float]) -> list[float]:
-    return [equity[i] / equity[i - 1] - 1.0 for i in range(1, len(equity))]
+    """Zwroty okresowe; po kapitale 0 (likwidacja pozycji krótkiej, potem bez handlu) zwrot 0."""
+    return [
+        equity[i] / equity[i - 1] - 1.0 if equity[i - 1] > 0 else 0.0 for i in range(1, len(equity))
+    ]
 
 
 def _mean(xs: Sequence[float]) -> float:
@@ -62,7 +65,7 @@ def _stdev(xs: Sequence[float]) -> float | None:
     return math.sqrt(math.fsum((x - m) ** 2 for x in xs) / (len(xs) - 1))
 
 
-def total_return(equity: Sequence[float]) -> float:
+def total_return(equity: Sequence[float]) -> float:  # kapitał początkowy > 0 (run_backtest)
     return equity[-1] / equity[0] - 1.0
 
 
@@ -107,7 +110,7 @@ def drawdowns(equity: Sequence[float]) -> list[float]:
     peak = -math.inf
     for e in equity:
         peak = max(peak, e)
-        out.append(e / peak - 1.0)
+        out.append(e / peak - 1.0 if peak > 0 else 0.0)
     return out
 
 

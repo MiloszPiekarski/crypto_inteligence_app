@@ -1,0 +1,545 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://goatcash.app/schemas/decision/decision-card.v1.schema.json",
+  "title": "Karta decyzji Mózgu AI v1",
+  "description": "Element listy `output.cards` wpisu w dzienniku mózgu (schemat wpisu `brain-decision-1`): plan jednej okazji i odpowiedź strażnika ryzyka. Kwoty i ceny są tekstem dziesiętnym, czas to milisekundy od 1970 (UTC). Zlecenie wolno złożyć tylko z karty, której `approval.approved` jest prawdą, w wielkości `approval.qty` i przed `order.valid_until_ms`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exchange",
+    "market",
+    "family",
+    "horizon",
+    "klass",
+    "class_reasons",
+    "order",
+    "order_type",
+    "enter_from_ms",
+    "max_minutes",
+    "regime",
+    "assessment",
+    "model",
+    "rejections",
+    "approval"
+  ],
+  "properties": {
+    "exchange": {
+      "type": "string",
+      "minLength": 1
+    },
+    "market": {
+      "enum": ["spot", "perp"]
+    },
+    "family": {
+      "type": "string",
+      "minLength": 1,
+      "description": "rodzina strategii (skaner)"
+    },
+    "horizon": {
+      "enum": ["1m", "1h"]
+    },
+    "klass": {
+      "$ref": "#/$defs/klass"
+    },
+    "class_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "order": {
+      "$ref": "#/$defs/order"
+    },
+    "order_type": {
+      "const": "limit"
+    },
+    "enter_from_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "pierwsza chwila, w której zlecenie może się wypełnić"
+    },
+    "max_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "najdłuższy czas pozycji, od wypełnienia"
+    },
+    "regime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/regime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "assessment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/assessment"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "model": {
+      "type": ["string", "null"]
+    },
+    "rejections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reason"
+      },
+      "description": "dlaczego odrzucił silnik; wtedy strażnik nie był pytany"
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/approval"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "description": "Albo powody silnika, albo odpowiedź strażnika; nigdy oba i nigdy żadne.",
+      "oneOf": [
+        {
+          "properties": {
+            "approval": {
+              "type": "null"
+            },
+            "rejections": {
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "approval": {
+              "type": "object"
+            },
+            "rejections": {
+              "maxItems": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "description": "Obserwacja działa tylko w trybie cienia, a klasa A i B tylko z oceną modeli.",
+      "if": {
+        "properties": {
+          "klass": {
+            "const": "Obserwacja"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "order": {
+            "properties": {
+              "klass": {
+                "const": "Obserwacja"
+              },
+              "mode": {
+                "const": "shadow"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "order": {
+            "properties": {
+              "klass": {
+                "enum": ["A", "B"]
+              },
+              "mode": {
+                "const": "paper"
+              }
+            }
+          },
+          "assessment": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "klass": {
+            "const": "A"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "order": {
+            "properties": {
+              "klass": {
+                "const": "A"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "klass": {
+            "const": "B"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "order": {
+            "properties": {
+              "klass": {
+                "const": "B"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "Na rynku spot nie ma shorta ze zgodą.",
+      "if": {
+        "properties": {
+          "market": {
+            "const": "spot"
+          },
+          "order": {
+            "properties": {
+              "direction": {
+                "const": "short"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "approval": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "description": "Zgoda tylko na wykonalny plan: dodatnie ceny i stop składany na giełdzie razem z wejściem.",
+      "if": {
+        "properties": {
+          "approval": {
+            "type": "object",
+            "properties": {
+              "approved": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "order": {
+            "properties": {
+              "entry_low": {
+                "$ref": "#/$defs/positive"
+              },
+              "entry_high": {
+                "$ref": "#/$defs/positive"
+              },
+              "stop": {
+                "$ref": "#/$defs/positive"
+              },
+              "targets": {
+                "items": {
+                  "$ref": "#/$defs/positive"
+                }
+              },
+              "exchange_stop": {
+                "const": true
+              }
+            }
+          },
+          "regime": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "number": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]+)?(E[+-]?[0-9]+)?$"
+    },
+    "positive": {
+      "type": "string",
+      "pattern": "^(?=[0-9.]*[1-9])[0-9]+(\\.[0-9]+)?(E[+-]?[0-9]+)?$"
+    },
+    "klass": {
+      "enum": ["A", "B", "Obserwacja"]
+    },
+    "reason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "text"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symbol",
+        "direction",
+        "mode",
+        "klass",
+        "entry_low",
+        "entry_high",
+        "stop",
+        "targets",
+        "risk_fraction",
+        "cost_fraction",
+        "beta_btc",
+        "group",
+        "valid_until_ms",
+        "exchange_stop",
+        "lot_step",
+        "min_notional",
+        "quality"
+      ],
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "enum": ["long", "short"]
+        },
+        "mode": {
+          "enum": ["shadow", "paper"]
+        },
+        "klass": {
+          "$ref": "#/$defs/klass"
+        },
+        "entry_low": {
+          "$ref": "#/$defs/number"
+        },
+        "entry_high": {
+          "$ref": "#/$defs/number"
+        },
+        "stop": {
+          "$ref": "#/$defs/number"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/number"
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "description": "dwa cele: połowa pozycji na pierwszym, reszta na drugim"
+        },
+        "risk_fraction": {
+          "$ref": "#/$defs/number",
+          "description": "proszone ryzyko, ułamek kapitału"
+        },
+        "cost_fraction": {
+          "$ref": "#/$defs/number",
+          "description": "koszt wejścia i wyjścia razem, ułamek ceny"
+        },
+        "beta_btc": {
+          "$ref": "#/$defs/number"
+        },
+        "group": {
+          "type": ["string", "null"]
+        },
+        "valid_until_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exchange_stop": {
+          "type": "boolean"
+        },
+        "lot_step": {
+          "$ref": "#/$defs/number"
+        },
+        "min_notional": {
+          "$ref": "#/$defs/number"
+        },
+        "quality": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["in_universe", "volume_24h_usd", "listed_days", "volume_credible"],
+          "properties": {
+            "in_universe": {
+              "type": "boolean"
+            },
+            "volume_24h_usd": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "listed_days": {
+              "type": ["integer", "null"]
+            },
+            "volume_credible": {
+              "type": ["boolean", "null"]
+            }
+          }
+        }
+      }
+    },
+    "regime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "match", "known_ms", "model"],
+      "properties": {
+        "name": {
+          "enum": ["calm_up", "hot_up", "range", "down", "panic"]
+        },
+        "match": {
+          "$ref": "#/$defs/number"
+        },
+        "known_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lower_r", "agree", "known", "similar", "healthy", "hit_rate"],
+      "properties": {
+        "lower_r": {
+          "type": "number",
+          "description": "dolna granica oczekiwanego wyniku po kosztach, w R"
+        },
+        "agree": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "known": {
+          "type": "boolean"
+        },
+        "similar": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "healthy": {
+          "type": "boolean"
+        },
+        "hit_rate": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "trafność w backteście: fakt historyczny, nie pewność"
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approved", "qty", "notional", "planned_risk", "vetoes", "trims", "state"],
+      "properties": {
+        "approved": {
+          "type": "boolean"
+        },
+        "qty": {
+          "$ref": "#/$defs/number"
+        },
+        "notional": {
+          "$ref": "#/$defs/number"
+        },
+        "planned_risk": {
+          "$ref": "#/$defs/number"
+        },
+        "vetoes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reason"
+          }
+        },
+        "trims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reason"
+          }
+        },
+        "state": {
+          "type": "object",
+          "description": "stan strażnika po decyzji; do odtwarzania dziennika, nie dla bota"
+        }
+      },
+      "if": {
+        "properties": {
+          "approved": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "qty": {
+            "$ref": "#/$defs/positive"
+          },
+          "notional": {
+            "$ref": "#/$defs/positive"
+          },
+          "planned_risk": {
+            "$ref": "#/$defs/positive"
+          },
+          "vetoes": {
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "qty": {
+            "const": "0"
+          },
+          "notional": {
+            "const": "0"
+          },
+          "planned_risk": {
+            "const": "0"
+          },
+          "vetoes": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  }
+}

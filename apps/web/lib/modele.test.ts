@@ -253,6 +253,7 @@ describe("formularz Laboratorium", () => {
       slow: 50,
       stop_loss: 0.05,
       take_profit: 0.125,
+      direction: "long",
     });
     const zle = sprawdz({ ...p, emaSzybka: "50", emaWolna: "20", sl: "100", tp: "-1" }, teraz);
     expect(zle.ok).toBe(false);
@@ -267,6 +268,7 @@ describe("formularz Laboratorium", () => {
       type: "assessment_threshold",
       enter_above: 0.55,
       exit_below: 0.5,
+      direction: "long",
     });
     const zle = sprawdz({ ...p, progStart: "40", progKoniec: "60" }, teraz);
     expect(!zle.ok && zle.bledy.progKoniec).toBeDefined();

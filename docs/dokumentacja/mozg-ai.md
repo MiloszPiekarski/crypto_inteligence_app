@@ -13,6 +13,11 @@
   i **E21**; krok 7 „Bot i mały kapitał” to etap E14), [`testy.md`, sekcja 3c](testy.md)
   (bramki G20a–G20c i G21a–G21c) i wymagania F-48–F-53
   w [`../wymagania.yaml`](../wymagania.yaml).
+- **Uzupełnienie właściciela 23.12.2026** (ta sama specyfikacja i 12 zdjęć: „chcę, żeby to
+  miało taką moc jak na zdjęciach … żeby to właśnie tak działało w efekcie końcowym”): treść
+  specyfikacji bez zmian; zdjęcia rozpisane na funkcje, plan i postęp w
+  [`../mozg-ai/biurko-ai.md`](../mozg-ai/biurko-ai.md), decyzje w
+  [ADR-0014](../adr/0014-biurko-ai.md).
 - **Pierwszeństwo:** gdy ten plik i ADR-0012 mówią co innego, obowiązuje ADR-0012
   (odstępstwa są tam zapisane jawnie, z powodem). Progi z tabel są „wartościami
   startowymi do ustawienia w konfiguracji” (tak mówi sama specyfikacja).

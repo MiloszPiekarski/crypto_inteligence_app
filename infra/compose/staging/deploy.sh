@@ -5,18 +5,20 @@
 #   2. usuwa obrazy bez kontenerów i pobiera nowe; pusty wolumen bazy + kopia w repozytorium
 #      = odtworzenie z kopii;
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
-#   0. tworzy hasła kont api, ingest, worker, users i panel, jeśli ich nie ma (env/api-read.env,
-#      env/ingest-db.env, env/worker-db.env, env/users-db.env, env/panel-db.env) i sekret
+#   0. tworzy hasła kont api, ingest, worker, users, panel i learning, jeśli ich nie ma
+#      (env/api-read.env, env/ingest-db.env, env/worker-db.env, env/users-db.env,
+#      env/panel-db.env, env/learning-db.env) i sekret
 #      Better Auth (env/web-auth.env); dołącza nakładki compose.login.yaml, compose.mail.yaml
 #      i compose.ai.yaml tylko przy kompletnych sekretach z SOPS (env/google.env, env/mail.env,
 #      env/llm.env; rozszerzenie 07.12.2026 i „Moje konto” 08.12.2026, runbook
 #      docs/runbooks/logowanie-i-ai-staging.md);
 #   3. uruchamia migracje z nowego obrazu (alembic upgrade head, usługa migrate z api.env)
-#      i zakłada konta api, ingest, worker, users i panel (ensure-api-role.sh,
+#      i zakłada konta api, ingest, worker, users, panel i learning (ensure-api-role.sh,
 #      ensure-writer-role.sh, po migracjach);
 #   4. podnosi całość i czeka na healthchecki;
 #   5. test dymny: /v1/health i strona główna panelu (E12b) przez Caddy (TLS, nagłówek Host
 #      jak z Cloudflare);
+#      Mózg AI startuje osobno (brain-up.sh, krok deploy-staging.yml; ADR-0014 BA-17);
 #   6. przy błędzie w krokach 4-5: powrót do poprzedniego tagu i kod błędu 1.
 # Migracje muszą być wstecznie zgodne (expand/contract): rollback cofa obraz, nie schemat.
 # Wyjątek jawny (E12b, recenzja wdrożenia web): wdrożenie, które wprowadza usługę web, nie ma
@@ -26,6 +28,9 @@
 # odbiera kontu goatcash_ingest role grupowe przed startem usług; stary obraz (ingest z SET ROLE
 # goatcash_app, brak workera) po rollbacku nie wstanie. Przy porażce tego wdrożenia naprawa do
 # przodu (poprawka i nowe wdrożenie), nie ponowne wdrożenie starszego commitu.
+# Wyjątek jawny (E11a, rozmowa 06, recenzja procesu uczenia, drobne 6): wdrożenie, które
+# wprowadza usługę learning, też nie ma do czego wrócić (stary obraz nie ma
+# `goatcash.learning.__main__`, a compose.yaml już wymaga usługi). Naprawa do przodu.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 TAG="${1:?Użycie: deploy.sh sha-<commit>}"
@@ -65,6 +70,13 @@ db_secret env/worker-db.env worker
 # (nieużywane konto bez uprawnień poza swoją listą), więc włączenie logowania to tylko sekrety.
 db_secret env/users-db.env users
 db_secret env/panel-db.env panel
+# Ekran Mózgu AI (E21b, BA8): API czyta dziennik i dopisuje prośby administratora
+db_secret env/desk-db.env desk
+# E11a (rozmowa 06): proces uczenia (usługa learning), rola goatcash_learning z migracji 0030
+# z logowaniem; konto powstaje przy każdym wdrożeniu, jak users i panel.
+db_secret env/learning-db.env learning
+# Mózg AI (ADR-0014 BA-17): konto zakłada brain-up.sh, plik musi istnieć dla każdego `compose`.
+db_secret env/brain-db.env brain
 
 # Pliki pochodne (tryb 600, zapis atomowy): API czyta hasło goatcash_users ze zmiennej
 # GOATCASH_USERS_DATABASE_PASSWORD (PGPASSWORD w kontenerze api jest hasłem goatcash_api).
@@ -76,6 +88,9 @@ private_env() {
 USERS_PASS="$(sed -n 's/^PGPASSWORD=//p' env/users-db.env | head -n 1)"
 private_env env/api-users.env "GOATCASH_USERS_DATABASE_PASSWORD=$USERS_PASS"
 unset USERS_PASS
+DESK_PASS="$(sed -n 's/^PGPASSWORD=//p' env/desk-db.env | head -n 1)"
+private_env env/api-desk.env "GOATCASH_DESK_DATABASE_PASSWORD=$DESK_PASS"
+unset DESK_PASS
 # Sekret Better Auth (podpis ciasteczek, szyfrowanie tokenów OAuth i klucza JWKS): powstaje na
 # serwerze tylko przy braku pliku (pierwsze wdrożenie, nowy serwer, rotacja: rm pliku) i zostaje.
 # Plik istniejący, ale zły (pusty po awarii, sekcja `web-auth` w SOPS spoza formatu) zatrzymuje
@@ -140,6 +155,29 @@ if has_format env/telegram.env GOATCASH_TELEGRAM_BOT_TOKEN '^[0-9]{5,}:[A-Za-z0-
   echo "powiadomienia Telegram: włączone (compose.telegram.yaml)"
 else
   echo "powiadomienia Telegram: wyłączone (brak GOATCASH_TELEGRAM_BOT_TOKEN i GOATCASH_TELEGRAM_CHAT_ID w env/telegram.env)"
+fi
+# Alerty i powiadomienia użytkowników (E13, runbook docs/runbooks/alerty-staging.md): tylko przy
+# logowaniu (konta i baza kont są w compose.login.yaml) i przy sekcji `alerts` w SOPS z flagą
+# i sekretem linków wypisania. Konto bazy goatcash_alerts i jego hasło powstają tylko wtedy:
+# bez sekcji wdrożenie niczego nie zmienia (tydzień pomiaru G20a, decyzja rozmowy 01).
+ALERTS_ON=0
+if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \
+  && has_format env/alerts.env GOATCASH_ALERTS_ENABLED '^1$' \
+  && has_format env/alerts.env GOATCASH_ALERTS_UNSUBSCRIBE_SECRET '^[A-Za-z0-9_-]{32,}$'; then
+  ALERTS_ON=1
+  FILES+=(-f compose.alerts.yaml)
+  db_secret env/alerts-db.env alerts
+  ALERTS_PASS="$(sed -n 's/^PGPASSWORD=//p' env/alerts-db.env | head -n 1)"
+  private_env env/worker-alerts.env \
+    "GOATCASH_ALERTS_DATABASE_URL=postgresql://goatcash_alerts:$ALERTS_PASS@postgres:5432/postgres"
+  unset ALERTS_PASS
+  echo "alerty użytkowników: włączone (compose.alerts.yaml)"
+  if [[ " ${FILES[*]} " == *" compose.mail.yaml "* ]]; then
+    FILES+=(-f compose.alerts-mail.yaml)
+    echo "alerty e-mailem: włączone (compose.alerts-mail.yaml)"
+  fi
+else
+  echo "alerty użytkowników: wyłączone (wymaga logowania i env/alerts.env z GOATCASH_ALERTS_ENABLED=1 oraz GOATCASH_ALERTS_UNSUBSCRIBE_SECRET)"
 fi
 # Plik lokalny serwera albo testu (G3: repozytorium kopii w teście); na serwerze go nie ma
 # (rsync --delete). Przy jawnym -f Compose sam go nie dołącza (recenzja wdrożenia logowania, R1).
@@ -226,6 +264,9 @@ restore_if_empty() {
   info="$("${pg[@]}" pgbackrest postgres --stanza=goatcash --output=json info 2>/dev/null || true)"
   if grep -q '"backup":\[{' <<<"$info"; then
     echo "== pusty wolumen bazy, kopia w repozytorium: odtwarzam z kopii"
+    # Cofnięty dziennik mózgu trzeba sprawdzić, zanim ktoś do niego dopisze (ADR-0014 BA-17).
+    : > .brain-blocked
+    compose "$1" --profile brain stop brain
     "${pg[@]}" pgbackrest postgres --stanza=goatcash restore
     echo "odtworzenie z kopii: OK"
   else
@@ -251,6 +292,20 @@ wait_primary() {
 }
 
 echo "== wdrożenie $TAG (poprzedni: ${PREV:-brak})"
+# Test wytrzymałości (soak 24 h, `load-test-staging.yml`, rozmowa 09): restart api psuje
+# pomiar, a test dymny niżej biegłby pod obciążeniem (recenzja #517, R4). Główna ochrona to
+# okno bez wdrożeń ogłoszone przez rozmowę 01 (zamrożenie scaleń i strażnik anulujący
+# deploy-staging; koordynacja.md, „Okna bez wdrożeń”). To druga warstwa: gdy kontener testu
+# działa, wdrożenie kończy się wyraźnym błędem, zanim cokolwiek zmieni (bez pobierania obrazów,
+# bez restartu); po teście wdraża następne scalenie albo ponowione wdrożenie.
+soak_guard() {
+  if [ -n "$(docker ps -q --filter 'name=^goatcash-k6-soak$')" ]; then
+    echo "trwa test wytrzymałości (kontener goatcash-k6-soak): wdrożenie przerwane, nic nie zmieniono"
+    echo "okno bez wdrożeń: koordynacja.md, sekcja Okna bez wdrożeń; po teście ponów wdrożenie"
+    return 1
+  fi
+}
+soak_guard
 # GOATCASH_SKIP_PULL=1 tylko w teście (obraz zbudowany lokalnie, nie w GHCR).
 if [ "${GOATCASH_SKIP_PULL:-0}" != 1 ]; then
   # Przed pobraniem: usunięcie obrazów, których nie używa żaden kontener (stare tagi
@@ -296,6 +351,9 @@ compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-writer-role.sh worker "$TAG"
 ./ensure-writer-role.sh users "$TAG"
 ./ensure-writer-role.sh panel "$TAG"
+./ensure-writer-role.sh desk "$TAG"
+./ensure-writer-role.sh learning "$TAG"
+[ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"
 if [ "$NEW_AUTH_SECRET" = 1 ]; then
   compose "$TAG" exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
     -c 'BEGIN; DELETE FROM jwks; DELETE FROM session; DELETE FROM verification; COMMIT;'

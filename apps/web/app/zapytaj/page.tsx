@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Czat } from "@/components/Czat";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
+import { Karta } from "@/components/kino/Wskazniki";
 import { logowanieDostepne } from "@/lib/auth";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { pobierzUzytkownika } from "@/lib/sesja";
@@ -19,18 +21,25 @@ export default async function ZapytajKino() {
     strefaZadania().then((strefa) => czasDanychSceny(strefa)),
   ]);
   return (
-    <div className="kino-tresc kino-tresc--czytanie">
+    <div data-widok="zapytaj" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
+        <Pokoj typ="zapytaj" />
         <p className="kino-kicker">Czat · Pytania o rynek</p>
         <h1 className="kino-h1" id="tytul-czatu">
           Pytania o rynek (czat)
         </h1>
-        <p className="kino-drugorzedny">
-          Czat odpowiada na pytania o rynek i ceny aktywów, o to, jak działa platforma, oraz o
-          pojęcia ze świata kryptowalut. Odpowiedź z danych platformy pokazuje, z których danych
-          korzystał i do których dowodów prowadzi; odpowiedź z wiedzy ogólnej ma etykietę „Wiedza
-          ogólna” i nie zawiera liczb z danych platformy. Porad finansowych czat nie daje.
-        </p>
+        <div className="wynik-siatka">
+          <Karta ikona="zapytaj" tytul="Zakres pytań">
+            Czat odpowiada na pytania o rynek i ceny aktywów, o to, jak działa platforma, oraz o
+            pojęcia ze świata kryptowalut.
+          </Karta>
+          <Karta ikona="mozg" tytul="Źródła odpowiedzi">
+            Odpowiedź z danych platformy pokazuje, z których danych korzystał i do których dowodów
+            prowadzi; odpowiedź z wiedzy ogólnej ma etykietę „Wiedza ogólna” i nie zawiera liczb z
+            danych platformy.
+          </Karta>
+        </div>
+        <p className="kino-drugorzedny">Porad finansowych czat nie daje.</p>
       </header>
       <section
         className="kino-panel kino-panel--czytanie stos"

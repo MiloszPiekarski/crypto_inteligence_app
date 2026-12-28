@@ -11,6 +11,7 @@ from goatcash.llm._impl.chat import (
     FEATURE_LABELS,
     GENERAL_TERMS,
     MAX_QUESTION,
+    MEMORY_PROMPT,
     NO_NEWS_TEXT,
     PLATFORM_INFO,
     TOOL_LABELS,
@@ -29,6 +30,7 @@ from goatcash.llm._impl.chat import (
     declined_text,
     is_disclaimer,
     market_stats,
+    memory_supported,
     price_stats,
     prune,
     sentences,
@@ -108,6 +110,13 @@ from goatcash.llm._impl.job import (
     due,
     narrated,
 )
+from goatcash.llm._impl.memory import (
+    MEMORY_TOKEN_MAX,
+    NUMBER_MASK,
+    MemorySeal,
+    Turn,
+    key_from_text,
+)
 from goatcash.llm._impl.narrator import (
     AGENT_LABELS,
     BASELINES,
@@ -176,6 +185,14 @@ API_KEY_ENV = "ANTHROPIC_API_KEY"
 # pomijane, a bramka działa jak przed E10-3.
 BACKUP_URL_ENV = "LLM_BACKUP_BASE_URL"
 BACKUP_KEY_ENV = "LLM_BACKUP_API_KEY"
+# Klucz podpisu tokenu pamięci rozmów (E10-11; sekret w SOPS, opcjonalny): bez zmiennej klucz
+# jest losowy przy starcie procesu (API działa w jednym procesie).
+MEMORY_KEY_ENV = "GOATCASH_CHAT_MEMORY_KEY"
+
+
+def memory_seal_from_env(env: Mapping[str, str] | None = None) -> MemorySeal:
+    """Pieczęć tokenu pamięci rozmów; zły klucz w zmiennej to błąd startu (`ValueError`)."""
+    return MemorySeal(key_from_text((os.environ if env is None else env).get(MEMORY_KEY_ENV)))
 
 
 def provider_from_env(env: Mapping[str, str] | None = None) -> Provider | None:
@@ -235,9 +252,13 @@ __all__ = [
     "MAX_QUESTION",
     "MAX_SENTENCE",
     "MAX_TOOL_STEPS",
+    "MEMORY_KEY_ENV",
+    "MEMORY_PROMPT",
+    "MEMORY_TOKEN_MAX",
     "MICRO",
     "NAME_UNCLEAR_TEXT",
     "NO_NEWS_TEXT",
+    "NUMBER_MASK",
     "OPEN_S",
     "PERIOD_DAYS",
     "PLATFORM_INFO",
@@ -281,6 +302,7 @@ __all__ = [
     "InMemoryNarrativeStore",
     "MarketRow",
     "MemoryGuard",
+    "MemorySeal",
     "ModelPrice",
     "Narrated",
     "NarrationInput",
@@ -306,6 +328,7 @@ __all__ = [
     "StrategyDraft",
     "ToolRunner",
     "Transport",
+    "Turn",
     "Validator",
     "Valkey",
     "ValkeyGuard",
@@ -332,6 +355,8 @@ __all__ = [
     "load_config",
     "load_prompt",
     "market_stats",
+    "memory_seal_from_env",
+    "memory_supported",
     "named_strategies",
     "names_in",
     "narrated",

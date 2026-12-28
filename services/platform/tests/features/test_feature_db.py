@@ -17,7 +17,7 @@ import json
 import math
 import os
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -27,6 +27,7 @@ import redis
 from alembic import command
 from alembic.config import Config
 from fs_helpers import BTC, ETH, H, real_series_refs
+from psycopg import sql
 from staging_db_account import writer_account
 from test_job import ASSETS, candle_event, contract
 from testcontainers.community.postgres import PostgresContainer
@@ -297,6 +298,123 @@ def test_readonly_role_reads_but_cannot_write(loaded: str) -> None:
         conn.execute("SELECT * FROM feature_values LIMIT 1")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("DELETE FROM feature_values")
+
+
+def test_bench_reads_with_worker_account_and_writes_nothing(
+    loaded: str, refs: list[RefCandle], monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    """E5 (pomiar na A1): `python -m goatcash.features bench` na koncie workera (bez SET ROLE,
+    sesja tylko do odczytu) mierzy oba zbiory wszystkich par i nic nie zapisuje."""
+    from goatcash.features.__main__ import main  # noqa: PLC0415
+
+    monkeypatch.setenv(
+        "GOATCASH_DATABASE_URL",
+        ACCOUNT[loaded].replace("postgresql://", "postgresql+psycopg://"),
+    )
+    until = datetime.fromtimestamp(_until(refs) / 1000, tz=UTC).isoformat()
+    assert main(["bench", "--as-of", until, "--repeats", "1"]) == 0
+    out = capsys.readouterr().out
+    pairs = len({(r.base, r.quote) for r in refs})
+    assert f"par: {pairs}," in out
+    assert "| fs-1p |" in out
+    assert "| fs-1 |" in out
+    with psycopg.connect(loaded, autocommit=True) as admin:
+        assert admin.execute("SELECT count(*) FROM feature_values").fetchone() == (0,)
+        assert admin.execute("SELECT count(*) FROM feature_sets").fetchone() == (0,)
+
+
+def test_exo_source_in_database_matches_memory(loaded: str) -> None:
+    """E5-1: `PostgresExoSource` kontem worker (wersje wartości dziennych z chwilą zobaczenia,
+    funding i OI kontraktów wieczystych) = te same punkty co źródło w pamięci."""
+    from goatcash.features._impl.exogenous import DAY_MS  # noqa: PLC0415
+    from goatcash.features.api import Pair, PostgresExoSource  # noqa: PLC0415
+
+    with psycopg.connect(loaded, autocommit=True) as admin, admin.transaction():
+        admin.execute("DELETE FROM ext_daily WHERE source = 'alternative'")
+        admin.execute(
+            "INSERT INTO ext_daily (source, series, asset, day, value, first_value) VALUES "
+            "('alternative', 'fng', '', DATE '2024-03-01', 40, 40), "
+            "('alternative', 'fng', '', DATE '2024-03-02', 55, 55)"
+        )
+        admin.execute(
+            "UPDATE ext_daily SET value = 41 WHERE source = 'alternative' AND day = '2024-03-01'"
+        )  # poprawka: druga wersja tego samego dnia
+        admin.execute(
+            "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id, "
+            "active) SELECT 'okx', 'ETH-USDT-SWAP', 'perp', b.asset_id, q.asset_id, true "
+            "FROM assets b, assets q WHERE b.symbol = 'ETH' AND q.symbol = 'USDT' "
+            "ON CONFLICT DO NOTHING"
+        )
+        for table, column, value in (
+            ("funding_rates", "rate", 0.0001),
+            ("open_interest", "open_interest", 5e6),
+        ):
+            admin.execute(
+                sql.SQL(
+                    "INSERT INTO {} (instrument_id, ts, {}, source) "
+                    "SELECT i.instrument_id, TIMESTAMPTZ '2024-03-01 08:00+00', %s, 'okx' "
+                    "FROM instruments i WHERE i.symbol = 'ETH-USDT-SWAP'"
+                ).format(sql.Identifier(table), sql.Identifier(column)),
+                (value,),
+            )
+    src = PostgresExoSource(_app(loaded))
+    fng = src.daily("fng")
+    day = int(datetime(2024, 3, 1, 1, tzinfo=UTC).timestamp() * 1000)  # F&G: dzień D, 01:00 UTC
+    assert [(p.available_ms, p.value) for p in fng] == [
+        (day, 40.0),
+        (day, 41.0),
+        (day + DAY_MS, 55.0),
+    ]
+    assert fng[0].seen_ms <= fng[1].seen_ms
+    eth = Pair("ETH", "USDT")
+    ts = int(datetime(2024, 3, 1, 8, tzinfo=UTC).timestamp() * 1000)
+    assert [(p.available_ms, p.value) for p in src.funding(eth)["okx"]] == [(ts, 0.0001)]
+    assert [(p.available_ms, p.value) for p in src.open_interest(eth)["okx"]] == [(ts + H, 5e6)]
+
+
+def test_exo_source_lower_bound_matches_memory(loaded: str) -> None:
+    """E5-4: dolna granica w zapytaniu funding i OI (na żywo tylko potrzebny zakres) daje te
+    same punkty co ta sama granica w pamięci: funding od ostatniego rozliczenia przed granicą,
+    OI od pomiaru dostępnego w chwili granicy (pomiar + 1 h)."""
+    from goatcash.features._impl.exogenous import InMemoryExoSource  # noqa: PLC0415
+    from goatcash.features.api import Pair, PostgresExoSource  # noqa: PLC0415
+
+    base = datetime(2024, 4, 1, tzinfo=UTC)
+    funding_h = [0, 8, 16, 88, 89, 90, 98]  # przerwa 72 h, potem 1 h i 8 h
+    oi_h = [0, 1, 2, 5, 6, 30]
+    with psycopg.connect(loaded, autocommit=True) as admin, admin.transaction():
+        admin.execute(
+            "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id, "
+            "active) SELECT 'bybit', 'ETHUSDT', 'perp', b.asset_id, q.asset_id, true "
+            "FROM assets b, assets q WHERE b.symbol = 'ETH' AND q.symbol = 'USDT' "
+            "ON CONFLICT DO NOTHING"
+        )
+        for table, column, hours in (
+            ("funding_rates", "rate", funding_h),
+            ("open_interest", "open_interest", oi_h),
+        ):
+            for k, h in enumerate(hours):
+                admin.execute(
+                    sql.SQL(
+                        "INSERT INTO {} (instrument_id, ts, {}, source) "
+                        "SELECT i.instrument_id, %s, %s, 'bybit' "
+                        "FROM instruments i WHERE i.symbol = 'ETHUSDT'"
+                    ).format(sql.Identifier(table), sql.Identifier(column)),
+                    (base + timedelta(hours=h), 0.0001 * (k + 1)),
+                )
+    src = PostgresExoSource(_app(loaded))
+    sol = Pair("ETH", "USDT")
+    mem = InMemoryExoSource(
+        funding={sol: src.funding(sol)}, open_interest={sol: src.open_interest(sol)}
+    )
+    b0 = round(base.timestamp() * 1000)
+    assert [p.available_ms for p in src.funding(sol)["bybit"]] == [b0 + h * H for h in funding_h]
+    for h in (-5, 0, 3, 8, 50, 89, 95, 200):
+        since = b0 + h * H
+        assert src.funding(sol, since) == mem.funding(sol, since), h
+        assert src.open_interest(sol, since) == mem.open_interest(sol, since), h
+    got = src.funding(sol, b0 + 50 * H)["bybit"]
+    assert [p.available_ms for p in got][:2] == [b0 + 16 * H, b0 + 88 * H]
 
 
 def test_monthly_export_matches_database(

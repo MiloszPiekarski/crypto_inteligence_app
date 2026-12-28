@@ -5,7 +5,8 @@ wynik (zwrot 24 h) był znany w T: `as_of + 24 h ≤ T` (zwroty w panelu obcięt
 dalej). Kalibracja walk-forward wywołuje je dla kolejnych T, a parametry produkcyjne powstają
 z całej historii do granicy danych.
 
-- Trend: regresja logistyczna wzrostu w 24 h na zmiennych `trend_design`, wszystkie godziny
+- Trend: regresja logistyczna wzrostu w 24 h na zmiennych `trend_design` (od wersji 1.1.0
+  sześć zmiennych, z odchyleniem od filtru Kalmana, Donchianem i momentum), wszystkie godziny
   i pary (prognozy nakładają się, co nie obciąża oszacowania współczynników).
 - Ryzyko: mnożniki kwantyli c_p = kwantyl empiryczny z = r_24h / σ_24h prognoz rozliczonych
   przed T (σ z `risk_forecast`), c_es = średnia z poniżej c_q05; przy < 200 prognozach
@@ -26,6 +27,7 @@ import numpy as np
 from goatcash.agents._impl.agents import (
     NORMAL_RISK,
     AgentSpec,
+    kalman_deviation,
     label_states,
     regime_observations,
     trend_design,
@@ -46,7 +48,8 @@ def fit_trend(panel: Panel, spec: AgentSpec) -> TrendParams:
         hist = panel.histories[pair]
         if hist.n == 0:
             continue
-        x = trend_design(hist.features)
+        dev, _ = kalman_deviation(hist, float(spec.hp("kalman_q_over_r")))
+        x = trend_design(hist.features, dev)
         fwd = hist.forward_log_returns()
         ok = np.all(np.isfinite(x), axis=1) & np.isfinite(fwd)
         xs.append(x[ok])

@@ -1,0 +1,63 @@
+# Pełna bramka G7 (E7: agenci analityczni rdzenia, tablica dowodów i Forecast Ledger). Ścieżka
+# produktu, rozmowa 04 (docs/produkt/stan/04.md, ADR-0013). Kryteria: docs/dokumentacja/testy.md,
+# sekcja 3 (wiersz G7), tabela „Testy” karty E7 w roadmapie; wymagania F-12 i F-13
+# (docs/wymagania.yaml). Uruchomienie: make gate G=7.
+#
+# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). Dowód typu mixed:
+# `checks` w CI na main i raport ciągłości 14 dni dowodów na stagingu (`agents-continuity.yml`,
+# blok `evidence`; uruchamiany po 14 dniach pracy wszystkich agentów, po tygodniu pomiaru
+# G20a). Do tego czasu bramka jest czerwona (brak raportu docs/gates/G7.md).
+gate: G7
+stage: E7
+criteria: >-
+  Każdy agent ma testy właściwości na danych syntetycznych (Trend z filtrem Kalmana, Donchianem
+  i momentum, Ryzyko, Reżim, Historyczny, Mean Reversion z procesem Ornsteina-Uhlenbecka, Levels,
+  punkty odniesienia, Data Quality); Kalman i OU: κ w przedziale ±10% od prawdziwego, filtr
+  zbiega do uczciwej wartości; 100% dowodów zgodnych z Evidence v1; replay na danych obciętych
+  do t = dowód z pełnych danych; Ledger = ręczne przeliczenie 200 prognoz do 1e-12; wszyscy
+  agenci dla 150 par ≤ 60 s; 14 dni dowodów na stagingu bez luk
+checks:
+  - id: properties
+    name: "właściwości na danych syntetycznych: Trend, Ryzyko, Reżim, Historyczny (G7p) oraz Mean Reversion (OU: kierunek powrotu, błądzenie losowe bez sygnału), Levels (wsparcie i opór, punkty tylko potwierdzone), baseline_persistence i baseline_vol (przeliczenie ręczne), Data Quality (luki, martwy rynek, skok jako flaga)"
+    run: make -s agents-properties-test
+  - id: derivatives
+    name: "agent Derivatives: wyrównanie fundingu i OI bez zaglądania w przyszłość, odczyt przyrostowy, z-score = przeliczenie ręczne, wysoki funding → p_up < 0,5 i przegrzanie, replay = pełne dane; raport ciągłości 14 dni (luki liczone wprost)"
+    run: make -s agents-derivatives-test
+  - id: kalman-ou
+    name: "Kalman i Ornstein-Uhlenbeck na szeregach syntetycznych: κ ±10% (Hypothesis), test DF na błądzeniu losowym, filtr zbiega do uczciwej wartości, błąd = teoria, filtr = statsmodels do 1e-12"
+    run: make -s agents-kalman-ou-test
+  - id: contract
+    name: "100% dowodów zgodnych z Evidence v1, evidence.published v2, rejestr YAML ze skrótami hiperparametrów, dostęp tylko przez MarketView (F-12)"
+    run: make -s agents-contract-test
+  - id: point-in-time
+    name: "replay na danych obciętych do t = dowód z pełnych danych: 10 agentów, 200 chwil, mutacje wykryte"
+    run: make -s agents-pit-test
+  - id: reference
+    name: "wartości referencyjne: GARCH i EWMA vs arch, HMM vs statsmodels, regresja vs Logit, kNN vs sklearn, zmienne Trendu = wzór ręczny"
+    run: make -s agents-reference-test
+  - id: ledger
+    name: "Ledger = ręczne przeliczenie 200 prognoz do 1e-12 (Brier, log-loss, pinball, pokrycie, ECE) i sklearn; zapis przed faktem (F-13)"
+    run: make -s ledger-reference-test
+  - id: walk-forward
+    name: "kalibracja walk-forward i raport Brier/ECE wszystkich agentów vs baseline_50 i baseline_freq na cenie z kaset E4"
+    run: make -s agents-walkforward-test
+  - id: performance
+    name: "wszyscy agenci i Data Quality dla 150 par z 2 latami historii ≤ 60 s od features.ready"
+    run: make -s agents-performance-test
+  - id: database
+    name: "Postgres z Timescale, konto goatcash_worker: dowody 10 agentów = pamięć bit w bit, outbox w tej samej transakcji, idempotencja, Evaluator = Ledger w pamięci"
+    run: make -s agents-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+reports:
+  - docs/gates/G7.md
+evidence:
+  # Przebieg workflow na main (ten plik, jedno z tych zdarzeń, sukces przebiegu i joba `job`,
+  # commit nie starszy niż commit części `ci` dowodu; pull_request niedozwolony). Job pada
+  # przy choć jednej luce albo wyłączonym agencie, więc zielony przebieg = 14 dni bez luk.
+  workflows:
+    agents-continuity:
+      workflow: .github/workflows/agents-continuity.yml
+      job: agents-continuity
+      events: [workflow_dispatch]
+      what: "staging, 14 pełnych dni UTC: dowód każdego aktywnego agenta dla każdej pary uniwersum w każdej godzinie (derivatives tylko dla par z kontraktem wieczystym), 0 luk"

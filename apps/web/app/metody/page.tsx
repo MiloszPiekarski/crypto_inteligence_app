@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { DaneSceny } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { Pokoj } from "@/components/kino/Pokoj";
 import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
+import { Spis } from "@/components/kino/Spis";
+import { Tabela } from "@/components/kino/Tabela";
+import { Pierscien } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
@@ -53,6 +57,7 @@ function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: n
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
+      <Pokoj typ="metody" />
       <p className="kino-kicker">Jak często modele mają rację</p>
       <h1 className="kino-h1">Trafność modeli</h1>
       {children}
@@ -69,7 +74,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania());
   if (!agenci.ok) {
     return (
-      <div className="kino-tresc">
+      <div data-widok="metody" className="kino-tresc">
         <Naglowek />
         <div className="kino-panel" data-kino-panel>
           <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
@@ -102,10 +107,17 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
   };
 
   return (
-    <div className="kino-tresc">
+    <div data-widok="metody" className="kino-tresc">
       <Naglowek>
         {bezRozliczen(wiersze) ? null : (
           <p className="kino-lead" data-testid="zdanie-odpowiedz">
+            <span className="miara-modeli">
+              <Pierscien ile={p.lepsi} razem={p.oceniani} />
+              <strong>
+                {p.lepsi} / {p.oceniani}
+              </strong>{" "}
+              Modele z przewagą w prognozie kierunku
+            </span>
             Każdą prognozę na 24 h sprawdzamy potem z tym, co naprawdę stało się z ceną. Lepiej niż
             zwykłe zgadywanie przewidywało kierunek {p.lepsi} z {p.oceniani} modeli (źródło:{" "}
             {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi nie ma, bo na 24 h jest ona
@@ -150,6 +162,14 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
         </div>
       ) : (
         <>
+          <Spis
+            sekcje={[
+              ["porownanie-tytul", "Porównanie"],
+              ["kalibracja-tytul", "Kalibracja"],
+              ["brier-tytul", "Brier"],
+              ["metody-tytul", "Metody"],
+            ]}
+          />
           <div className="kino-panel kino-stacja" data-kino-panel data-kino-wyscig>
             <PrzyrzadStacji wiersze={wiersze} />
           </div>
@@ -161,21 +181,24 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
             <h2 id="porownanie-tytul" className="kino-h3">
               Jak wypadają poszczególne modele?
             </h2>
-            <ul className="lista drugorzedny" data-testid="objasnienie-kolumn">
-              <li>
-                Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom
-                rzutu monetą.
-              </li>
-              <li>
-                Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model ma
-                tu blisko 90%.
-              </li>
-              <li>
-                „Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo częstość
-                wzrostów z historii).
-              </li>
-            </ul>
-            <table data-testid="tabela-metod">
+            <details className="objasnienia">
+              <summary>Jak czytać kolumny tabeli?</summary>
+              <ul className="lista drugorzedny" data-testid="objasnienie-kolumn">
+                <li>
+                  Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom
+                  rzutu monetą.
+                </li>
+                <li>
+                  Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model
+                  ma tu blisko 90%.
+                </li>
+                <li>
+                  „Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo
+                  częstość wzrostów z historii).
+                </li>
+              </ul>
+            </details>
+            <Tabela data-testid="tabela-metod">
               <thead>
                 <tr>
                   <th scope="col">Agent</th>
@@ -244,7 +267,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Tabela>
             <details className="szczegoly-zaawansowane">
               <summary>Szczegóły dla zaawansowanych</summary>
               <p className="drugorzedny">
@@ -290,7 +313,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               {blok && blok.by_regime.length > 0 ? (
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
                 <section className="przewijanie" tabIndex={0} aria-label="Stany rynku, przewijane">
-                  <table data-testid="tabela-rezimow">
+                  <Tabela data-testid="tabela-rezimow">
                     <caption>
                       Jak wypada model {wybrany ? agent(wybrany.nazwa) : ""} w różnych stanach
                       rynku. Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE:
@@ -325,7 +348,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Tabela>
                 </section>
               ) : null}
             </section>

@@ -1,0 +1,17 @@
+{
+  "gate": "G20a",
+  "type": "mixed",
+  "ci": {
+    "run_id": 51625586564,
+    "commit": "a5110c1d27be6b049fa37de3857ce748f2d85380",
+    "job": "8 bramka G20a (ubuntu-latest)",
+    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/51625586564"
+  },
+  "workflows": {
+    "stream-report": {
+      "run_id": 51636111806
+    }
+  },
+  "local": {},
+  "recorded_at": "2026-12-24T17:53:17Z"
+}

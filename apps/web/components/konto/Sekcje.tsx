@@ -13,6 +13,7 @@ import {
 import { usunStrategie } from "@/app/konto/strategie-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { NowyPasskey, WlaczenieTotp } from "@/components/konto/DrugiSkladnik";
+import { KontoPapierowe } from "@/components/konto/KontoPapierowe";
 import { UstawieniaProfilu, WierszeProfilu } from "@/components/konto/Ustawienia";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { UsunKonto } from "@/components/UsunKonto";
@@ -451,6 +452,9 @@ export async function SekcjaDane({
                   {data(s.created_at, strefa)})
                 </span>
               </p>
+              {s.paper ? (
+                <KontoPapierowe id={s.id} nazwa={s.name} od={s.paper.started_at} strefa={strefa} />
+              ) : null}
               {zablokowane ? null : (
                 <FormularzKonta
                   akcja={usunStrategie}

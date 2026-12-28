@@ -45,6 +45,7 @@ MIN_TEMPLATE_TEXT = 12  # najmniej znaków stałego tekstu w f-napisie API użyt
 BTC = "2aa59170-4043-1bce-2e3f-7dec46717990"
 ETH = "5748fec5-6da9-cc4a-d82b-e5065796569c"
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
+ONCHAIN_MINT = "FCXvQNids5C3NPSChsP8xaLVV78uXoHtsciGmdZ28SiW"
 OK = 200
 FIRST_ERROR = 400
 SCENARIOS = (
@@ -71,6 +72,13 @@ SCENARIOS = (
     "konto-zablokowane",
     # zgoda na prywatność udzielona na poprzednią wersję tekstu (recenzja panelu, R4)
     "zgoda-stara",
+    # E18 (rozmowa 11): skaner Solana bez klucza RPC (503) i skan niepełny
+    "skaner-brak-klucza",
+    "skaner-niepelny",
+    # E21b (BA8): mózg jeszcze nie zaczął, przestał działać, baza nie odpowiada (503)
+    "biurko-puste",
+    "biurko-nie-dziala",
+    "biurko-awaria",
 )
 # Kody getMe, deleteMe, getMe: token przyjęty, konto usunięte, potem odrzucony; przy
 # nieświeżej sesji usunięcie odrzucone, a konto zostaje.
@@ -121,6 +129,12 @@ def calls() -> list[Call]:
         ("getQuarterlyLedger", "GET", "/v1/signals/quarterly-ledger", None),
         # Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo (karta „Mózg AI”)
         ("getBrainDataStatus", "GET", "/v1/brain/data-status", None),
+        # E13 (rozmowa 08): wypisanie z e-maili bez logowania (token z linku; panel `/alerty`)
+        ("checkUnsubscribe", "GET", f"{UNSUBSCRIBE}?token=atrapa-wypisz", None),
+        ("unsubscribe", "POST", f"{UNSUBSCRIBE}?token=atrapa-wypisz", None),
+        ("checkUnsubscribe", "GET", f"{UNSUBSCRIBE}?token=atrapa-wypisz", None),
+        ("checkUnsubscribe", "GET", f"{UNSUBSCRIBE}?token=atrapa-podrobiony", None),
+        ("unsubscribe", "POST", f"{UNSUBSCRIBE}?token=zly", None),
     ]
     for asset in (BTC, ETH):
         out += [
@@ -181,9 +195,19 @@ def account_calls() -> list[Call]:
         ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_GONE}/block", {"blocked": True}),
         ("adminAudit", "GET", "/v1/admin/audit?limit=20", None),
         ("adminDq", "GET", "/v1/admin/dq", None),
+        # E21b (BA8): biurko Mózgu AI, prośba, druga taka sama (409) i nieznana (422)
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "stop"}),
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "stop"}),
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "restart"}),
+        ("adminBrainDesk", "GET", "/v1/admin/brain/desk", None),
         ("adminAudit", "GET", "/v1/admin/audit?limit=2&before=1000", None),
         ("getWatchlist", "GET", "/v1/me/watchlist", None),
+        # E18 (rozmowa 11): skan tokenu Solana (tylko z tokenem)
+        ("getOnchainToken", "GET", f"/v1/onchain/tokens/{ONCHAIN_MINT}", None),
         ("listStrategies", "GET", "/v1/me/strategies", None),
+        *paper_calls(),
+        ("listStrategies", "GET", "/v1/me/strategies", None),
+        *alert_calls(),
         ("askMarket", "POST", "/v1/chat", {"question": "Jak wygląda ocena BTC?"}),
         ("askMarket", "POST", "/v1/chat", {"question": "Czy kupić BTC?"}),
         ("draftStrategy", "POST", "/v1/strategy-drafts", {"sentence": "EMA 20 i 50 na ETH"}),
@@ -191,6 +215,87 @@ def account_calls() -> list[Call]:
         ("draftStrategy", "POST", "/v1/strategy-drafts", {"sentence": "Czy kupić BTC?"}),
         ("deleteMe", "DELETE", "/v1/me", None),
         ("getMe", "GET", "/v1/me", None),
+    ]
+
+
+PAPER = "7b2d3c4e-5f60-4a71-8b82-c3d4e5f60718"  # `ID_WIRTUALNEGO` w atrapie
+
+
+def paper_calls() -> list[Call]:
+    """Konto papierowe (Mózg AI BA7): włączenie, odmowa po stracie w backteście i stan."""
+
+    def account(strategy: dict[str, Any]) -> dict[str, Any]:
+        period = {"start": "2026-01-01T00:00:00Z", "end": "2026-02-01T00:00:00Z"}
+        return {"name": "Mój pomysł", "request": {"asset_id": BTC, **period, "strategy": strategy}}
+
+    ema = {"type": "ema_cross", "fast": 20, "slow": 50}
+    return [
+        ("createPaperAccount", "POST", "/v1/me/paper-accounts", account(ema)),
+        ("createPaperAccount", "POST", "/v1/me/paper-accounts", account({"type": "buy_and_hold"})),
+        ("getPaperAccount", "GET", f"/v1/me/strategies/{PAPER}/paper", None),
+        ("getPaperAccount", "GET", f"/v1/me/strategies/{UNKNOWN}/paper", None),
+    ]
+
+
+UNSUBSCRIBE = "/v1/alerts/unsubscribe"
+ALERT_RULE = "c0000000-0000-4000-8000-000000000001"
+ALERT_RULE_2 = "c0000000-0000-4000-8000-000000000002"
+ALERT_CHANNEL = "d0000000-0000-4000-8000-000000000002"
+ALERT_PUSH = "d0000000-0000-4000-8000-000000000003"
+
+
+def alert_calls() -> list[Call]:
+    """Widok Alerty (E13, rozmowa 08) z tokenem: reguły, kanały, kod Telegrama, klucz Web Push,
+    ustawienia i skrzynka; cudzy albo nieistniejący zasób: 404 (atrapa jak API)."""
+    rules = "/v1/alerts/rules"
+    channels = "/v1/alerts/channels"
+    price = {"type": "price", "op": "above", "value": 100000}
+    return [
+        ("listAlertRules", "GET", rules, None),
+        ("createAlertRule", "POST", rules, {"asset": "BTC", "condition": price, "cooldown_s": 900}),
+        ("createAlertRule", "POST", rules, {"asset": None, "condition": price}),
+        ("createAlertRule", "POST", rules, {"asset": "XYZ", "condition": price}),
+        ("patchAlertRule", "PATCH", f"{rules}/{ALERT_RULE}", {"active": False}),
+        ("patchAlertRule", "PATCH", f"{rules}/{UNKNOWN}", {"active": False}),
+        ("deleteAlertRule", "DELETE", f"{rules}/{ALERT_RULE_2}", None),
+        ("deleteAlertRule", "DELETE", f"{rules}/{UNKNOWN}", None),
+        ("listAlertChannels", "GET", channels, None),
+        ("createAlertChannel", "POST", channels, {"kind": "email", "language": "pl"}),
+        (
+            "createAlertChannel",
+            "POST",
+            channels,
+            {"kind": "web_push", "endpoint": "https://fcm.googleapis.com/fcm/send/x"},
+        ),
+        (
+            "createAlertChannel",
+            "POST",
+            channels,
+            {"kind": "web_push", "endpoint": "https://push.example.com/x"},
+        ),
+        ("enableAlertChannel", "POST", f"{channels}/{ALERT_CHANNEL}/enable", None),
+        ("enableAlertChannel", "POST", f"{channels}/{UNKNOWN}/enable", None),
+        ("deleteAlertChannel", "DELETE", f"{channels}/{ALERT_PUSH}", None),
+        ("deleteAlertChannel", "DELETE", f"{channels}/{UNKNOWN}", None),
+        ("createTelegramLinkCode", "POST", "/v1/alerts/telegram/link-code", None),
+        ("getAlertPushKey", "GET", "/v1/alerts/push-key", None),
+        ("getAlertSettings", "GET", "/v1/alerts/settings", None),
+        (
+            "putAlertSettings",
+            "PUT",
+            "/v1/alerts/settings",
+            {
+                "timezone": "Europe/Warsaw",
+                "quiet_from": None,
+                "quiet_to": None,
+                "hourly_limit": 5,
+                "digest": True,
+                "digest_hour": 8,
+            },
+        ),
+        ("getAlertInbox", "GET", "/v1/alerts/inbox?limit=20", None),
+        ("getAlertInbox", "GET", "/v1/alerts/inbox?limit=20&before=104", None),
+        ("markAlertsRead", "POST", "/v1/alerts/inbox/read", {"all": True}),
     ]
 
 

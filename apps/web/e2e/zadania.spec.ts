@@ -27,9 +27,13 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   expect(spadajace).toBeGreaterThan(10);
   expect(wysokie).toBeGreaterThanOrEqual(5);
   expect(podwyzszone).toBeGreaterThan(0);
-  await expect(page.getByTestId("zdanie-odpowiedz")).toHaveText(
-    `W ostatnich 24 h większość par spada: ${spadajace} z 20. Wysokie ryzyko mają ${wysokie} par. Stan rynku BTC: wysoka zmienność.`,
-  );
+  const karty = page.getByTestId("zdanie-odpowiedz").locator(".wynik-karta");
+  await expect(karty.locator("strong")).toHaveText(["Kierunek · 24 h", "Ryzyko", "Bitcoin"]);
+  await expect(karty.locator(":scope > div")).toHaveText([
+    `W ostatnich 24 h większość par spada: ${spadajace} z 20.`,
+    `Wysokie ryzyko mają ${wysokie} par.`,
+    "Stan rynku BTC: wysoka zmienność.",
+  ]);
   await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
   // kolumna werdyktu (ADR-0010 „Zmiany” 09.12.2026): znak i słowo, szansa w nawiasie
   await expect(page.getByRole("columnheader", { name: /Kierunek 24 h/ })).toBeVisible();
@@ -48,7 +52,11 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   const gran = page.getByTestId("gran-zmian");
   await expect(gran.locator("a.kgran__para")).toHaveCount(20);
   await expect(page.getByTestId("gran-szczegoly")).toContainText("XLM");
-  await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).hover();
+  const btc = gran.getByRole("link", { name: /^BTC, Bitcoin/ });
+  // na telefonie nie ma najechania, a dolny pasek zakładek zasłania słupki (hover czekał do
+  // limitu czasu albo trafiał w inny słupek): szczegóły pokazuje też fokus, jak z klawiatury
+  if (await page.evaluate(() => matchMedia("(hover: none)").matches)) await btc.focus();
+  else await btc.hover();
   await expect(page.getByTestId("gran-szczegoly")).toContainText("44 119,60 USDT");
   // sortowanie i filtr
   const cena = page.getByRole("columnheader", { name: /Cena/ });
@@ -127,6 +135,7 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(page.getByTestId("lina-agentow")).not.toContainText("52%");
   await expect(page.getByTestId("lina-agentow")).not.toContainText("71%");
   // wykres ceny: narysowany, przełącznik interwału, wskaźniki, dane w tabeli
+  await page.getByTestId("wykres-ceny").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("wykres-ceny").locator("canvas").first()).toBeVisible();
   await page.getByRole("link", { name: "4h" }).click();
   await expect(page).toHaveURL(/interwal=4h$/);
@@ -174,7 +183,12 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
   await expect(page.getByTestId("stozek-opis")).toHaveText(
     "Jak czytać wykres: każda kropka to jeden możliwy scenariusz ceny za 24 h; im gęściej, tym bardziej prawdopodobny. Według modelu w 9 na 10 przypadków cena mieściłaby się między 39 815,99 a 49 002,54 USDT, a w połowie przypadków między 42 570,68 a 45 577,15 USDT. To rozkład możliwości, a nie pewna prognoza.",
   );
-  await expect(page.getByTestId("stozek")).toContainText("górna granica: 49 002,54");
+  // zapas ECharts rysuje się tylko widoczny (bez WebGL); w scenie z WebGL zostaje ukryty
+  // i nienarysowany (components/useBlisko.ts), granice podaje wtedy opis wyżej
+  if (!zWebgl) {
+    await page.getByTestId("stozek").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("stozek")).toContainText("górna granica: 49 002,54");
+  }
   // ryzyko jest też w przeglądzie (Z3 częściowo na widoku przeglądu)
   await page.goto("/rynek");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("podwyższone8");
@@ -200,6 +214,7 @@ test("Z4 i backtest: jak wypadłaby moja strategia na historii", async ({ page }
   await expect(kafle.nth(0)).toContainText("−56,8%");
   await expect(kafle.nth(0)).toContainText("samo posiadanie aktywa: −54,0%");
   await expect(kafle.nth(7)).toContainText("168");
+  await page.getByTestId("krzywa-kapitalu").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("krzywa-kapitalu").locator("svg")).toBeVisible();
   await expect(page.getByTestId("tabela-transakcji").locator("tbody tr")).toHaveCount(168);
   await expect(wyniki).toContainText("Koszty w wyniku: prowizja 0,1% i poślizg 0,05%");
@@ -288,7 +303,9 @@ test("Trafność modeli: porównanie z punktami odniesienia, kalibracja, Brier w
   await expect(tabela.getByRole("row", { name: /^Historyczny/ })).toContainText("eksperymentalny");
   // E12d: przyrząd stacji kalibracji zamiast wyścigu (te same tory agentów)
   await expect(page.getByTestId("przyrzad-stacji").getByRole("listitem")).toHaveCount(5);
+  await page.getByTestId("wykres-kalibracji").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("wykres-kalibracji").locator("svg")).toBeVisible();
+  await page.getByTestId("wykres-briera").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("wykres-briera").locator("svg")).toBeVisible();
   await page.getByText("Pokaż dane (tabela koszyków)").click();
   await expect(page.getByRole("columnheader", { name: "Odsetek wzrostów" })).toBeVisible();

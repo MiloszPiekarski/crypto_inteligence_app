@@ -142,14 +142,14 @@ include_external_packages = false
 name = "marketdata: tylko przez goatcash.marketdata.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor", "goatcash.learning"]
 forbidden_modules = ["goatcash.marketdata._impl"]
 
 [[tool.importlinter.contracts]]
 name = "features: tylko przez goatcash.features.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor", "goatcash.learning"]
 forbidden_modules = ["goatcash.features._impl"]
 
 [[tool.importlinter.contracts]]
@@ -191,7 +191,7 @@ forbidden_modules = ["goatcash.llm._impl"]
 name = "backtest: tylko przez goatcash.backtest.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash_executor", "goatcash.learning"]
 forbidden_modules = ["goatcash.backtest._impl"]
 
 [[tool.importlinter.contracts]]
@@ -223,10 +223,17 @@ source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata",
 forbidden_modules = ["goatcash.bot_core._impl"]
 
 [[tool.importlinter.contracts]]
+name = "strażnik ryzyka bez modeli AI: bot_core nie importuje żadnego modułu domenowego (M4, ADR-0012 M2)"
+type = "forbidden"
+allow_indirect_imports = false
+source_modules = ["goatcash.bot_core"]
+forbidden_modules = ["goatcash.brain", "goatcash.ml", "goatcash.signals", "goatcash.llm", "goatcash.events", "goatcash.agents", "goatcash.fusion", "goatcash.features", "goatcash.backtest", "goatcash.stream", "goatcash.marketdata", "goatcash.onchain", "goatcash.ledger", "goatcash.alerts", "goatcash.users", "goatcash.http_api"]
+
+[[tool.importlinter.contracts]]
 name = "common: tylko przez goatcash.common.api"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.signals", "goatcash.brain", "goatcash_executor"]
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.signals", "goatcash.brain", "goatcash_executor", "goatcash.learning"]
 forbidden_modules = ["goatcash.common._impl"]
 
 [[tool.importlinter.contracts]]
@@ -280,3 +287,44 @@ type = "forbidden"
 allow_indirect_imports = true
 source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash_executor"]
 forbidden_modules = ["goatcash.events._impl"]
+
+[[tool.importlinter.contracts]]
+name = "learning: tylko przez goatcash.learning.api"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.marketdata", "goatcash.features", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.backtest", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.common", "goatcash.signals", "goatcash.brain", "goatcash.events", "goatcash.onchain", "goatcash_executor"]
+forbidden_modules = ["goatcash.learning._impl"]
+
+[[tool.importlinter.contracts]]
+# E11a-6 (F-24, rozmowa 06): pętla uczenia tylko czyta konfigurację ryzyka. Lista dozwolonych:
+# learning importuje z platformy tylko backtest, features, marketdata i common; zakazane są
+# wszystkie pozostałe pakiety goatcash (także pośrednio). Nowy pakiet platformy dopisuje się
+# tu do zakazanych (test test_learning_contract_covers_every_package).
+name = "learning: bez zapisu ryzyka i zleceń"
+type = "forbidden"
+allow_indirect_imports = false
+source_modules = ["goatcash.learning"]
+forbidden_modules = ["goatcash.stream", "goatcash.http_api", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.alerts", "goatcash.users", "goatcash.bot_core", "goatcash.signals", "goatcash.migrations", "goatcash.brain", "goatcash.events", "goatcash.onchain", "goatcash_executor"]
+# Wyjątki tylko na pięć krawędzi do dwóch pakietów (`bot_core.api`, `stream.api`) z laboratorium
+# Mózgu AI w backteście (#459, M2), przez które
+# learning sięga pośrednio przez `goatcash.backtest.api`: typy instrumentu z `bot_core.api`
+# (księga i prowizje, sama biblioteka standardowa, bez zleceń i zapisu) i `Kline` ze
+# `stream.api` (odczyt archiwum). Bezpośredni import tych pakietów z learning nadal jest
+# zakazany; zapis ryzyka blokuje też rola bazy `goatcash_learning` (warstwa 3, migracja 0030).
+ignore_imports = [
+    "goatcash.backtest._impl.baselines -> goatcash.bot_core.api",
+    "goatcash.backtest._impl.lab -> goatcash.bot_core.api",
+    "goatcash.backtest._impl.minute_engine -> goatcash.bot_core.api",
+    "goatcash.backtest._impl.sources -> goatcash.bot_core.api",
+    "goatcash.backtest._impl.sources -> goatcash.stream.api",
+]
+
+[[tool.importlinter.contracts]]
+# Recenzja docs/recenzje/produkt-06-learning-kontrakt-recenzja.md, U1: krawędzie z ignore_imports
+# powyżej wyłączają `stream` i `bot_core` z grafu kontraktu learning, więc ten kontrakt pilnuje,
+# żeby za nimi nie pojawił się kod zapisu (te same zakazy co dla learning, także pośrednio).
+name = "zaplecze learning (stream, bot_core) bez zapisu"
+type = "forbidden"
+allow_indirect_imports = false
+source_modules = ["goatcash.stream", "goatcash.bot_core"]
+forbidden_modules = ["goatcash.http_api", "goatcash.agents", "goatcash.fusion", "goatcash.ledger", "goatcash.ml", "goatcash.llm", "goatcash.alerts", "goatcash.users", "goatcash.signals", "goatcash.migrations", "goatcash.brain", "goatcash.events", "goatcash.onchain", "goatcash.learning", "goatcash_executor"]

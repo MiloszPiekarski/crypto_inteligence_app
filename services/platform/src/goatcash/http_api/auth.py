@@ -101,6 +101,14 @@ LIMITS: dict[Action, tuple[Rule, ...]] = {
         Rule("backtest", "ip", 60, HOUR),
         Rule("backtest", "net", 240, HOUR),
     ),
+    # Kolejka backtestów (E11-7, rozmowa 06): 10 zleceń dziennie na konto (inwentaryzacja
+    # E11-7, karta E11), IP i sieć z zapasem jak przy generatorze; bez FAIL_OPEN, bo każde
+    # zlecenie zajmuje worker na minuty (przy awarii licznika 503, nie zlecenia bez limitu).
+    "backtest_job": (
+        Rule("backtest_job", "user", 10, DAY),
+        Rule("backtest_job", "ip", 20, DAY),
+        Rule("backtest_job", "net", 80, DAY),
+    ),
     "account": (
         Rule("account", "user", 300, HOUR),
         Rule("account", "ip", 600, HOUR),

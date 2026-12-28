@@ -159,10 +159,19 @@ def test_cors_preflight_rejects_writes(method: str) -> None:
 # Ścieżki z zapisem tylko dla zalogowanych (G6p2, G10p): wymagają nagłówka `Authorization`,
 # którego CORS nie przepuszcza (allow_headers tylko Content-Type), więc panel woła je z serwera
 # `web`, nie z przeglądarki; bez tokena 401 (test_api_account, test_api_chat, test_api_generator).
-AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/admin", "/v1/alerts")
+# `/v1/backtests/jobs`: kolejka backtestów tylko dla zalogowanych (E11-7, rozmowa 06)
+AUTH_ONLY_WRITES = (
+    "/v1/me",
+    "/v1/chat",
+    "/v1/strategy-drafts",
+    "/v1/admin",
+    "/v1/alerts",
+    "/v1/backtests/jobs",
+)
 # Zapis bez logowania poza backtestem: wypisanie z e-maili jednym kliknięciem (E13, RFC 8058;
 # klient poczty wysyła POST z serwera, bez CORS; token z linku, test_api_alerts.py).
-ANONYMOUS_WRITES = ["/v1/alerts/unsubscribe", "/v1/backtests"]
+# `/v1/backtests/csv` (rozmowa 06): to samo obliczenie co `/v1/backtests`, bez zapisu
+ANONYMOUS_WRITES = ["/v1/alerts/unsubscribe", "/v1/backtests", "/v1/backtests/csv"]
 
 
 def test_cors_post_allowed_but_only_backtests_has_post() -> None:
@@ -181,6 +190,7 @@ def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     anonymous = [p for p in posts if not p.startswith(AUTH_ONLY_WRITES) or p in ANONYMOUS_WRITES]
     assert anonymous == ANONYMOUS_WRITES
     assert set(spec["paths"]["/v1/backtests"]) == {"post"}
+    assert set(spec["paths"]["/v1/backtests/csv"]) == {"post"}
     assert request("POST", "/v1/assets").status_code == 405
     # Authorization nie przechodzi przez CORS, więc przeglądarka nie wyśle tokena do tych ścieżek
     response = request(

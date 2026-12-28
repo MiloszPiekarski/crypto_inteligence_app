@@ -63,7 +63,7 @@ def facts(result: ScanResult) -> list[str]:
         h = result.creator_history
         share = h.graduated_share
         tail = f", ukończone krzywe: {_pct(share)}" if share is not None else ""
-        out.append(f"Twórca: {h.launches} wcześniejszych premier w naszym zapisie{tail}.")
+        out.append(f"Twórca: wcześniejsze premiery w naszym zapisie: {h.launches}{tail}.")
     for flag in s.flags if s is not None else ():
         out.append(FLAG_TEXT[flag][0].upper() + FLAG_TEXT[flag][1:] + ".")
     if s is not None and not s.calibrated:

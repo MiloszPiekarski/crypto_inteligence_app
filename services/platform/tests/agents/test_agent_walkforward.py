@@ -70,14 +70,26 @@ def test_report_complete_and_all_evidence_validated() -> None:
     result = _run()
     md, doc = report(result)
     names = {row["agent"] for row in doc["agents"]}
-    assert names == {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
+    assert names == {
+        "trend",
+        "risk",
+        "regime",
+        "historical",
+        "baseline_50",
+        "baseline_freq",
+        # E7 pełne
+        "mean_reversion",
+        "levels",
+        "baseline_persistence",
+        "baseline_vol",
+    }
     assert doc["evidence"] > 0
     assert doc["validated"] == doc["evidence"]  # 100% dowodów zgodnych z Evidence v1
     assert doc["fit_failures"] == []
     for row in doc["agents"]:
         m = row["metrics"]
         assert m["n"] > 0
-        if row["agent"] == "risk":
+        if row["agent"] in {"risk", "baseline_vol"}:  # same kwantyle, bez p_up
             assert m["brier"] is None
             assert m["pinball"] is not None
             assert 0 <= m["coverage_90"] <= 1
@@ -229,7 +241,18 @@ def test_committed_calibration_is_consistent() -> None:
     raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
     assert hashlib.sha256(raw).hexdigest() == doc["report_hash"]
     rows = {r["agent"]: r for r in doc["agents"]}
-    assert set(rows) == {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
+    assert set(rows) == {
+        "trend",
+        "risk",
+        "regime",
+        "historical",
+        "mean_reversion",
+        "levels",
+        "baseline_50",
+        "baseline_freq",
+        "baseline_persistence",
+        "baseline_vol",
+    }
     assert doc["validated"] == doc["evidence"] > 0
     assert doc["fit_failures"] == []
     for name, flag in params.experimental.items():
