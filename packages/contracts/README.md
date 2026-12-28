@@ -24,6 +24,24 @@ Kontrakty: OpenAPI, JSON Schema zdarzeń, wygenerowany klient TS (etap E2).
   `data_cutoff <= as_of` pilnuje już CHECK z migracji 0001.
 - Test: `make evidence-test` (bramka G2). Kolumna `evidence.regime_view` (migracja 0002).
 
+## Karta decyzji v1 (`decision/`)
+
+- `decision-card.v1.schema.json`: karta decyzji Mózgu AI w JSON dla przyszłego bota (E14), czyli
+  jeden element listy `output.cards` z dziennika mózgu. Kwoty i ceny są tekstem dziesiętnym.
+- Bot może działać tylko na karcie z `approval.approved: true`, w wielkości `approval.qty`.
+- Reguł, których JSON Schema nie wyraża (stop po właściwej stronie wejścia, limity portfela),
+  pilnują silnik i strażnik ryzyka.
+- Test: `make brain-decision-test` (bramka G21a): wzorzec 400 cykli i losowe cykle zgodne
+  w 100%, zepsute karty odrzucone, pola takie same jak w kodzie.
+
+## Głosy agentów v1 (`decision/`)
+
+- `desk-evidence.v1.schema.json`: co mówią liczby o jednej okazji (za, przeciw, czego nie wiadomo),
+  treść kolumny `brain_evidence.body`. Opis danych, a nie prognoza; nie wpływa na decyzję.
+- Reguły, której JSON Schema nie wyraża (żadna liczba nie jest późniejsza niż decyzja, każdy agent
+  dokładnie raz), pilnuje test.
+- Test: `make brain-team-test` (bramka G21b).
+
 ## API (`openapi/`, `src/`)
 
 - `openapi/openapi.json`: specyfikacja OpenAPI 3.1 generowana z aplikacji FastAPI

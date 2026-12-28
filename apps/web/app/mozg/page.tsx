@@ -5,6 +5,7 @@ import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
 import { Porownanie } from "@/components/kino/Wskazniki";
+import { Biurko } from "@/components/mozg/Biurko";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzDaneMozgu } from "@/lib/api";
 import { cenaZLiczby, czas, liczba } from "@/lib/format";
@@ -211,7 +212,10 @@ function Newsy({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
   );
 }
 
-export default async function MozgAI() {
+type Parametry = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function MozgAI({ searchParams }: Parametry) {
+  const parametry = await searchParams;
   const wynik = await pobierzDaneMozgu();
   const strefa = await strefaZadania();
   const czasDanych = wynik.ok && wynik.data.updated_at ? czas(wynik.data.updated_at, strefa) : null;
@@ -221,6 +225,7 @@ export default async function MozgAI() {
       <>
         <div data-widok="mozg" className="kino-tresc">
           <Naglowek />
+          <Biurko strefa={strefa} parametry={parametry} />
           <div className="kino-panel" data-kino-panel>
             <StanBledu blad={wynik.blad} sekcja="Dane Mózgu AI" />
           </div>
@@ -262,6 +267,8 @@ export default async function MozgAI() {
             {dziala ? `; proces zbierania działa od ${dziala}` : ""}. {s.note}
           </p>
         </Naglowek>
+
+        <Biurko strefa={strefa} parametry={parametry} />
 
         {s.available ? (
           <>

@@ -24,6 +24,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/brain/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dziennik decyzji Mózgu AI (administrator)
+         * @description Wpisy z okresu do 25 h, od najnowszych. Minuty bez okazji z tym samym powodem są jednym wierszem.
+         */
+        get: operations["adminBrainDecisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/brain/decisions/{seq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jedna decyzja Mózgu AI policzona od nowa (administrator)
+         * @description Dane wejściowe, karty i wynik odtworzenia z zapisanego wejścia. Nic nie zapisuje.
+         */
+        get: operations["adminBrainDecision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/brain/desk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ekran Mózgu AI (administrator)
+         * @description Co robi mózg, wirtualny kapitał, okazje z głosami agentów, limity i prośby. Okazje z trybu cienia nie są sygnałami.
+         */
+        get: operations["adminBrainDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/brain/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prośba do Mózgu AI: zatrzymaj albo zmniejsz ryzyko (administrator)
+         * @description Zapisuje prośbę; wykonuje ją mózg. Wznowienia i podniesienia limitu API nie ma.
+         */
+        post: operations["adminBrainRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/dq": {
         parameters: {
             query?: never;
@@ -2101,6 +2181,89 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /** BrainDecision */
+        BrainDecision: {
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /** Btc Move 15M */
+            btc_move_15m: number | null;
+            /** Cards */
+            cards: components["schemas"]["DeskCard"][];
+            /** Data Age Ms */
+            data_age_ms: number | null;
+            /** Digest */
+            digest: string;
+            /** Equity */
+            equity: number;
+            /** Exchange Ok */
+            exchange_ok: boolean | null;
+            /** Open Positions */
+            open_positions: number;
+            /** Opportunities */
+            opportunities: number;
+            /** Reasons */
+            reasons: string[];
+            /** Regime */
+            regime: ("calm_up" | "hot_up" | "range" | "down" | "panic") | null;
+            /**
+             * Replay
+             * @description wynik policzenia od nowa; other_version = wpis z innej wersji silnika
+             * @enum {string}
+             */
+            replay: "same" | "other_version" | "different";
+            /** Seq */
+            seq: number;
+            /** Stablecoin Price */
+            stablecoin_price: number | null;
+        };
+        /** BrainDecisions */
+        BrainDecisions: {
+            /** Entries */
+            entries: components["schemas"]["DeskEntry"][];
+            /**
+             * Next
+             * @description `before` następnej strony; puste = to już wszystko
+             */
+            next: number | null;
+        };
+        /** BrainDesk */
+        BrainDesk: {
+            /** Chances */
+            chances: components["schemas"]["DeskChance"][];
+            /**
+             * Idle
+             * @description dlaczego ostatni cykl nie otworzył pozycji
+             */
+            idle: string[];
+            /** Last Cycle Ms */
+            last_cycle_ms: number | null;
+            /** Lights */
+            lights: components["schemas"]["DeskLight"][];
+            /** Limits */
+            limits: components["schemas"]["DeskLimit"][];
+            money: components["schemas"]["DeskMoney"] | null;
+            /**
+             * Now Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            now_ms: number;
+            /** Requests */
+            requests: components["schemas"]["DeskRequest"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "empty" | "down" | "stopped" | "guarded" | "working";
+            stopped: components["schemas"]["DeskStopped"] | null;
+            /** Team */
+            team: components["schemas"]["DeskTeam"][];
+            /** Text */
+            text: string;
+            weather: components["schemas"]["DeskWeather"];
+        };
         /** BrainLiquidation */
         BrainLiquidation: {
             /**
@@ -2202,6 +2365,23 @@ export interface components {
             last_ok_at: string | null;
             /** Source */
             source: string;
+        };
+        /** BrainRequestInput */
+        BrainRequestInput: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stop" | "stop_flatten" | "reduce_risk";
+        };
+        /** BrainRequestSaved */
+        BrainRequestSaved: {
+            /**
+             * Saved
+             * @default true
+             * @constant
+             */
+            saved: true;
         };
         /**
          * BrierPoint
@@ -2496,7 +2676,7 @@ export interface components {
         };
         /**
          * Chance
-         * @description Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.
+         * @description Szansa: liczba albo tylko granica tam, gdzie test nie potwierdził liczby.
          */
         Chance: {
             /**
@@ -2935,6 +3115,495 @@ export interface components {
              */
             evidence: string[];
         };
+        /** DeskAllowed */
+        DeskAllowed: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Family */
+            family: string;
+        };
+        /** DeskCard */
+        DeskCard: {
+            chance: components["schemas"]["DeskChance"];
+            /**
+             * Text
+             * @description pełny opis karty; tylko z odtworzonej decyzji
+             */
+            text: string | null;
+        };
+        /** DeskChance */
+        DeskChance: {
+            /** Accepted */
+            accepted: boolean;
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Entry */
+            entry: number;
+            /** Family */
+            family: string;
+            /** Horizon */
+            horizon: string;
+            /** Id */
+            id: string;
+            /**
+             * Klass
+             * @enum {string}
+             */
+            klass: "A" | "B" | "Obserwacja";
+            /** Reasons */
+            reasons: string[];
+            /** Stop */
+            stop: number;
+            /** Symbol */
+            symbol: string;
+            /** Target */
+            target: number;
+            /** @description puste = agenci nie zdążyli albo zawiedli */
+            votes: components["schemas"]["DeskVotes"] | null;
+        };
+        /** DeskClosed */
+        DeskClosed: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /**
+             * End
+             * @enum {string}
+             */
+            end: "target" | "stop" | "time" | "expired" | "cancelled" | "flatten" | "gap";
+            /** Family */
+            family: string;
+            /**
+             * Net
+             * @description wynik po kosztach w USD wirtualnych
+             */
+            net: number;
+            /** Net R */
+            net_r: number;
+            /** Price */
+            price: number | null;
+            /** Symbol */
+            symbol: string;
+        };
+        /** DeskEntry */
+        DeskEntry: {
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /** Chances */
+            chances: components["schemas"]["DeskChance"][];
+            /** Closed */
+            closed: components["schemas"]["DeskClosed"][];
+            event: components["schemas"]["DeskEvent"] | null;
+            /**
+             * From Ms
+             * @description początek, gdy wiersz obejmuje kilka minut
+             */
+            from_ms: number;
+            /**
+             * Kind
+             * @description unreadable = wpis zepsuty albo z wersji o innym zapisie
+             * @enum {string}
+             */
+            kind: "cycle" | "prices" | "start" | "cash" | "stop" | "restart" | "limit" | "reduce_risk" | "unreadable";
+            /** Minutes */
+            minutes: number;
+            /** Reasons */
+            reasons: string[];
+            /** Seq */
+            seq: number;
+        };
+        /**
+         * DeskEvent
+         * @description Zdarzenie poza decyzją: zatrzymanie, wznowienie, limit, wpłata albo opłata po czasie.
+         */
+        DeskEvent: {
+            /** Close Positions */
+            close_positions?: boolean | null;
+            /**
+             * Late
+             * @description opłata finansowania poznana po zamknięciu
+             */
+            late?: number | null;
+            /** Limit */
+            limit?: string | null;
+            /** Source */
+            source?: ("panel" | "server") | null;
+            /** Value */
+            value?: number | null;
+        };
+        /** DeskLight */
+        DeskLight: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "data" | "regime" | "exchange" | "risk";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "warn" | "bad" | "unknown";
+            /** Text */
+            text: string;
+        };
+        /** DeskLimit */
+        DeskLimit: {
+            /** Cap */
+            cap: number;
+            /** Name */
+            name: string;
+            /** Used */
+            used: number;
+        };
+        /** DeskMissing */
+        DeskMissing: {
+            /** Agent */
+            agent: string;
+            /** Reason */
+            reason: string;
+        };
+        /** DeskMoney */
+        DeskMoney: {
+            /** @description puste = wpisu z wynikiem nie da się odczytać; sumy z reszty nie podajemy */
+            all: components["schemas"]["DeskResult"] | null;
+            /** Equity */
+            equity: number;
+            /** Note */
+            note: string;
+            /** Peak */
+            peak: number;
+            /** Positions */
+            positions: components["schemas"]["DeskPosition"][];
+            /** Strategies */
+            strategies: components["schemas"]["DeskStrategy"][];
+        };
+        /** DeskPosition */
+        DeskPosition: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Entry */
+            entry: number;
+            /** Family */
+            family: string;
+            /**
+             * Opened Ms
+             * @description puste = zlecenie czeka na cenę wejścia
+             */
+            opened_ms: number | null;
+            /** Price */
+            price: number | null;
+            /**
+             * Result
+             * @description wynik, gdyby zamknąć teraz, po kosztach
+             */
+            result: number | null;
+            /** Stop */
+            stop: number;
+            /** Symbol */
+            symbol: string;
+            /** Target */
+            target: number;
+            /** Value */
+            value: number;
+        };
+        /** DeskReading */
+        DeskReading: {
+            /** Agent */
+            agent: string;
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /**
+             * Lean
+             * @enum {string}
+             */
+            lean: "up" | "down" | "none" | "caution";
+            /** Source */
+            source: string;
+            /**
+             * Strength
+             * @description ile razy przekroczony próg uwagi; to nie szansa
+             */
+            strength: number;
+            /** Text */
+            text: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** DeskRequest */
+        DeskRequest: {
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /** Done Ms */
+            done_ms: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stop" | "stop_flatten" | "reduce_risk";
+            /** Outcome */
+            outcome: ("done" | "expired" | "superseded") | null;
+        };
+        /**
+         * DeskResult
+         * @description Wynik po kosztach w USD wirtualnych; `*_double_cost` = przy dwa razy wyższych kosztach.
+         */
+        DeskResult: {
+            /** Closed Net */
+            closed_net: number;
+            /** Ends */
+            ends: {
+                [key: string]: number;
+            };
+            /** Net */
+            net: number;
+            /** Net Double Cost */
+            net_double_cost: number;
+            /** Note */
+            note: string | null;
+            /** Open Net */
+            open_net: number;
+            /** Open Positions */
+            open_positions: number;
+            /** Outside Plan */
+            outside_plan: number;
+            /** Outside Plan Mean R */
+            outside_plan_mean_r: number | null;
+            /** Outside Plan Net */
+            outside_plan_net: number;
+            /** Plan Mean R */
+            plan_mean_r: number | null;
+            /** Plan Mean R Double Cost */
+            plan_mean_r_double_cost: number | null;
+            /** Plan Note */
+            plan_note: string | null;
+            /** Plan Trades */
+            plan_trades: number;
+            /** Trades */
+            trades: number;
+            /** Warning */
+            warning: string | null;
+        };
+        /** DeskSkeptic */
+        DeskSkeptic: {
+            /** Against */
+            against: number;
+            /** Agent */
+            agent: string | null;
+            /** Text */
+            text: string;
+            /** Unknown */
+            unknown: string[];
+        };
+        /** DeskStopped */
+        DeskStopped: {
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /** Close Positions */
+            close_positions: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "panel" | "server";
+        };
+        /** DeskStrategy */
+        DeskStrategy: {
+            /** Closed Net */
+            closed_net: number;
+            /** Ends */
+            ends: {
+                [key: string]: number;
+            };
+            /**
+             * Name
+             * @description rodzina i horyzont, np. breakout/1h
+             */
+            name: string;
+            /** Net */
+            net: number;
+            /** Net Double Cost */
+            net_double_cost: number;
+            /** Note */
+            note: string | null;
+            /** Open Net */
+            open_net: number;
+            /** Open Positions */
+            open_positions: number;
+            /** Outside Plan */
+            outside_plan: number;
+            /** Outside Plan Mean R */
+            outside_plan_mean_r: number | null;
+            /** Outside Plan Net */
+            outside_plan_net: number;
+            /** Plan Mean R */
+            plan_mean_r: number | null;
+            /** Plan Mean R Double Cost */
+            plan_mean_r_double_cost: number | null;
+            /** Plan Note */
+            plan_note: string | null;
+            /** Plan Trades */
+            plan_trades: number;
+            /** Trades */
+            trades: number;
+            /** Warning */
+            warning: string | null;
+        };
+        /** DeskTeam */
+        DeskTeam: {
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /** Missing */
+            missing: components["schemas"]["DeskMissing"][];
+            /** Readings */
+            readings: components["schemas"]["DeskReading"][];
+            /** Symbol */
+            symbol: string;
+        };
+        /** DeskVote */
+        DeskVote: {
+            /** Agent */
+            agent: string;
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /**
+             * Lean
+             * @enum {string}
+             */
+            lean: "up" | "down" | "none" | "caution";
+            /** Source */
+            source: string;
+            /**
+             * Stance
+             * @enum {string}
+             */
+            stance: "supports" | "opposes" | "neutral";
+            /**
+             * Strength
+             * @description ile razy przekroczony próg uwagi; to nie szansa
+             */
+            strength: number;
+            /** Text */
+            text: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number;
+        };
+        /** DeskVotes */
+        DeskVotes: {
+            /**
+             * As Of Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            as_of_ms: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /** Missing */
+            missing: components["schemas"]["DeskMissing"][];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            skeptic: components["schemas"]["DeskSkeptic"];
+            /** Symbol */
+            symbol: string;
+            /** Team Version */
+            team_version: string;
+            /** Votes */
+            votes: components["schemas"]["DeskVote"][];
+        };
+        /** DeskWeather */
+        DeskWeather: {
+            /**
+             * History
+             * @description ostatnie 7 dni, od najstarszych
+             */
+            history: components["schemas"]["DeskWeatherPart"][];
+            now: components["schemas"]["DeskWeatherNow"] | null;
+        };
+        /** DeskWeatherNow */
+        DeskWeatherNow: {
+            /** Allowed */
+            allowed: components["schemas"]["DeskAllowed"][];
+            /**
+             * From Start
+             * @description trwa od początku pokazywanych 7 dni albo dłużej
+             */
+            from_start: boolean;
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "calm_up" | "hot_up" | "range" | "down" | "panic";
+            /**
+             * Since Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            since_ms: number;
+            /**
+             * Steady
+             * @description fałsz = nazwa chwiejna, mózg ryzykuje o połowę mniej
+             */
+            steady: boolean;
+        };
+        /** DeskWeatherPart */
+        DeskWeatherPart: {
+            /**
+             * From Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            from_ms: number;
+            /**
+             * Name
+             * @description off = brak decyzji
+             */
+            name: ("calm_up" | "hot_up" | "range" | "down" | "panic") | ("unknown" | "off");
+            /**
+             * To Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            to_ms: number;
+        };
         /** Disagreement */
         Disagreement: {
             /**
@@ -3338,6 +4007,8 @@ export interface components {
              * @description pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej
              */
             recalibrated: boolean;
+            /** @description wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim) */
+            regime_check?: components["schemas"]["FutureRegimeCheck"] | null;
             /**
              * Sigma 1H
              * @description bieżąca zmienność godzinowa (EWMA)
@@ -3419,6 +4090,37 @@ export interface components {
              * @description cena kwantyla w każdym kroku
              */
             prices: number[];
+        };
+        /**
+         * FutureRegimeCheck
+         * @description Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).
+         */
+        FutureRegimeCheck: {
+            /**
+             * Coverage 90
+             * @description pokrycie pasma 90% w tym stanie
+             */
+            coverage_90?: number | null;
+            /**
+             * Days
+             * @description dni testu w tym stanie
+             */
+            days?: number | null;
+            /**
+             * Regime
+             * @description stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: wtedy strona nie podaje szans dotknięcia)
+             */
+            regime: ("trend_up" | "trend_down" | "range" | "high_volatility" | "crisis") | null;
+            /**
+             * Reliable
+             * @description pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%
+             */
+            reliable: boolean;
+            /**
+             * Touch Max Abs Error
+             * @description największy błąd szansy dotknięcia
+             */
+            touch_max_abs_error?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3896,6 +4598,13 @@ export interface components {
              */
             asset: string;
             /**
+             * Chances Hidden
+             * @description dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy, a zakres obejmował ok. 75% przypadków, więc bez zakresu i szans); no_range: bez zakresu
+             */
+            chances_hidden?: ("macro" | "no_range") | null;
+            /** @description wynik testu na prawdziwych cenach (null bez zakresu) */
+            checked?: components["schemas"]["OutlookCheck"] | null;
+            /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
@@ -3917,12 +4626,57 @@ export interface components {
              * @description jak powstały liczby i ich ograniczenia
              */
             note: string;
-            /** @description zakres 80% (null bez kwantyli) */
+            /** @description zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań i w dni FOMC/CPI) */
             range_80: components["schemas"]["PriceRange"] | null;
             /** @description szansa wzrostu ceny o więcej niż próg */
             rise: components["schemas"]["Chance"] | null;
             /** @description wahania na tle normy (null bez prognozy Ryzyka albo historii) */
             volatility: components["schemas"]["VolatilityVsNorm"] | null;
+        };
+        /**
+         * OutlookCheck
+         * @description Wynik testu panelu na prawdziwych cenach (S27d; `docs/praca/raport-sygnaly-s27d.md`).
+         */
+        OutlookCheck: {
+            /**
+             * Cases
+             * @description prognozy w teście (para × godzina decyzji × dzień)
+             */
+            cases: number;
+            /**
+             * Chance Max Abs Error
+             * @description największy błąd podanej liczby szansy ruchu (przedziały co 2,5 pkt w każdym koszyku wahań i każdej grupie 4 godzin, ≥ 100 przypadków)
+             */
+            chance_max_abs_error: number;
+            /** Days */
+            days: number;
+            /** Pairs */
+            pairs: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Range 80 Bucket Max
+             * @description najwyższe pokrycie w komórce godzina decyzji × koszyk wahań
+             */
+            range_80_bucket_max: number;
+            /**
+             * Range 80 Bucket Min
+             * @description najniższe pokrycie w komórce godzina decyzji × koszyk wahań
+             */
+            range_80_bucket_min: number;
+            /**
+             * Range 80 Coverage
+             * @description odsetek przypadków w zakresie 80%
+             */
+            range_80_coverage: number;
         };
         /**
          * OverviewAssessment
@@ -4205,7 +4959,7 @@ export interface components {
         };
         /**
          * PriceRange
-         * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).
+         * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne.
          */
         PriceRange: {
             /**
@@ -4220,7 +4974,7 @@ export interface components {
             low: number;
             /**
              * Mid
-             * @description mediana zwrotu logarytmicznego (q50)
+             * @description mediana zwrotu logarytmicznego
              */
             mid: number;
             /**
@@ -5634,6 +6388,314 @@ export interface operations {
             };
             /** @description Brak dostępu */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBrainDecisions: {
+        parameters: {
+            query: {
+                from_ms: number;
+                to_ms: number;
+                show?: "chances" | "accepted" | "events" | "all";
+                symbol?: string | null;
+                before?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainDecisions"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBrainDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seq: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainDecision"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBrainDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainDesk"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBrainRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrainRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainRequestSaved"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

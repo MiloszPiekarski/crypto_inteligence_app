@@ -58,10 +58,10 @@ curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg -o "$WORK/
 docker cp "$WORK/tailscale.gpg" "$NAME:$TS_KEYRING" >/dev/null
 
 export ANSIBLE_COLLECTIONS_PATH="$WORK/collections" ANSIBLE_NOCOLOR=1
-uv run --frozen ansible-galaxy collection install -r infra/ansible/requirements.yml \
-  -p "$WORK/collections" >/dev/null
-uv run --frozen ansible-galaxy collection install \
-  -r scripts/tests/fixtures/ansible-host/requirements-test.yml -p "$WORK/collections" >/dev/null
+uv run --frozen scripts/ci/ansible-collections.sh infra/ansible/requirements.yml \
+  "$WORK/collections" >/dev/null
+uv run --frozen scripts/ci/ansible-collections.sh \
+  scripts/tests/fixtures/ansible-host/requirements-test.yml "$WORK/collections" >/dev/null
 cat > "$WORK/inventory.yml" <<EOF
 all:
   vars:

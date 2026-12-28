@@ -56,6 +56,13 @@ compose-staging-test: ## Compose staging: wdrożenie, test dymny, kopia, rollbac
 backup-restore-test: ## pgBackRest: pełna+przyrostowa+WAL, odtworzenie i PITR, sumy wszystkich tabel (Docker; G3, F-02)
 	./scripts/backup_restore_test.sh
 
+.PHONY: production-config-test production-readiness-check
+production-config-test: ## Produkcja: render z plików stagingu, adresy testu dymnego, deploy-production.yml (bez sieci i sekretów; G16)
+	uv run pytest --no-cov scripts/tests/test_production.py scripts/tests/test_check_readiness.py
+
+production-readiness-check: ## Lista gotowości G16 odhaczona w 100% z dowodami (docs/produkcja/gotowosc.md; G16)
+	uv run --frozen python scripts/check_readiness.py
+
 ansible-test: ## Ansible site.yml na kontenerze Ubuntu 24.04 z systemd: 2 przebiegi, stan serwera (Docker; G3)
 	./scripts/ansible_test.sh
 
@@ -128,6 +135,17 @@ agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py services/platform/tests/agents/test_agent_properties_e7.py
 
 .PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
+
+.PHONY: fusion-ablation-test fusion-golden-test fusion-g9-condition
+
+fusion-ablation-test: ## Fuzja: ablacje i udział Shapleya agentów (efektywność, wzór ręczny, sygnał vs szum) (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_ablation.py
+
+fusion-golden-test: ## Fuzja: 1000 ocen wzorcowych (golden files), zmiana = przepisanie z uzasadnieniem w PR (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_golden.py
+
+fusion-g9-condition: ## Fuzja: przypięte parametry mają metodę fusion (Brier fuzji ≤ najlepszy agent), warunek G9
+	GOATCASH_G9_CONDITION=1 uv run pytest --no-cov services/platform/tests/fusion/test_fusion_g9_condition.py
 
 .PHONY: ml-horizons-test ml-inference-test
 
@@ -280,14 +298,14 @@ brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i
 brain-class-test: ## Mózg AI M4: klasa A/B tylko dla rodziny po części ekonomicznej G20c (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_proven.py
 
-brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, łańcuch dziennika, detektor reżimu (G21a)
+brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, kontrakt JSON karty, łańcuch dziennika, detektor reżimu (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_decision_engine.py services/platform/tests/brain/test_ledger.py services/platform/tests/brain/test_regime.py
 
 brain-live-test: ## Mózg AI M4: dane z giełd co minutę, okazje jak w laboratorium, pętla, pomiar detektora na historii (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_feed.py services/platform/tests/brain/test_live.py services/platform/tests/brain/test_service.py services/platform/tests/brain/test_regime_cli.py
 
 brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, koszty ×2 co do grosza, strażnik w sztucznych krachach (G21a)
-	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py
+	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py services/platform/tests/brain/test_crash_live.py services/platform/tests/brain/test_plans.py
 
 brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum, prawdziwa poprawka, granice prób (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
@@ -295,8 +313,30 @@ brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum,
 brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
 
-brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
+brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay, konto goatcash_brain (Docker) (G21a)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_brain_role_db.py
+
+.PHONY: brain-owner-test
+brain-owner-test: ## Mózg AI BA8: prośby z panelu, „zatrzymaj” przed cyklem, wznowienie tylko na serwerze, konta bazy (Docker) (G21b)
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_owner_db.py
+
+.PHONY: brain-screen-test
+brain-screen-test: ## Mózg AI BA8: liczby na ekranie jak w dzienniku, tylko administrator, prośby (Docker) (G21b)
+	uv run pytest --no-cov services/platform/tests/api/test_api_brain_desk.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_screen_db.py
+
+.PHONY: web-brain-desk-test
+web-brain-desk-test: ## Mózg AI BA8: ekran biurka w przeglądarce (administrator, prośby, stany, 390 px, axe) i teksty (G21b)
+	rm -rf apps/web/e2e/.out/teksty
+	pnpm --filter @goatcash/web exec vitest run lib/biurko.test.ts
+	$(PLAYWRIGHT) e2e/biurko.spec.ts
+	uv run python scripts/web_text_check.py --biurko
+
+# Mózg AI, krok M5 (E21b, ADR-0014 D3): część bramki G21b.
+.PHONY: brain-team-test
+brain-team-test: ## Mózg AI BA6: agenci liczący dowody, kontrakt głosów, plik minut, dziennik bez zmian (G21b)
+	uv run pytest --no-cov services/platform/tests/brain/test_team.py services/platform/tests/brain/test_service.py services/platform/tests/stream/test_stream_status.py
 
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 

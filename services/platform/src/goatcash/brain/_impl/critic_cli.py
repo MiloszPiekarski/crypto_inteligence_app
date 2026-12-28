@@ -23,6 +23,7 @@ from goatcash.brain._impl.critic import (
     Split,
     attempt,
     current_version,
+    only_repeats,
     past_tries,
     propose,
 )
@@ -47,7 +48,11 @@ def review(  # noqa: PLR0913
         try:
             found = propose(registry, strategy, ep, split)
             if found is None:
-                lines.append("- brak przyczyny: straty rozkładają się jak przypadek")
+                lines.append(
+                    "- koniec: pozostałe przyczyny to te same transakcje co w sprawdzonych regułach"
+                    if only_repeats(registry, strategy, ep, split)
+                    else "- brak przyczyny: straty rozkładają się jak przypadek"
+                )
                 break
             new, cause = found
             lines.append(f"- przyczyna: {cause.describe()}")

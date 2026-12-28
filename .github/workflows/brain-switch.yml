@@ -1,0 +1,71 @@
+# brain-switch: obciążenie serwera i trwały wyłącznik Mózgu AI (ADR-0014 BA-17, W4).
+#   - `obciazenie` (domyślnie): CPU serwera w kolejnych dobach z archiwum procesu `stream`
+#     (mediana, p95, minuty ≥ 70%); tylko odczyt, bez sieci, z niskim priorytetem;
+#   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usługi `brain`; następne wdrożenia jej nie ruszą;
+#   - `wlacz`: usunięcie pliku i zwykły start przez brain-up.sh (po zmianie obrazu z dziennikiem
+#     sprawdzonym przez stary obraz).
+# Mózg to portfel wirtualny: zatrzymanie nie zmienia żadnych prawdziwych pieniędzy, a po starcie
+# biurko dolicza przerwę świeca po świecy. Tylko ręcznie; polecenia zdalne są stałe.
+# Statyczne wymagania: scripts/tests/test_workflows.py; wyłącznik: scripts/tests/test_brain_up.py.
+name: brain-switch
+
+on:
+  workflow_dispatch:
+    inputs:
+      akcja:
+        description: co zrobić z Mózgiem AI na serwerze staging
+        type: choice
+        options: [obciazenie, zatrzymaj, wlacz]
+        default: obciazenie
+
+permissions: {}
+
+concurrency:
+  # osobno na akcję: zatrzymanie nie czeka na trwający pomiar albo start
+  group: brain-switch-${{ inputs.akcja }}
+  cancel-in-progress: false
+
+jobs:
+  brain-switch:
+    name: brain-switch
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: obciążenie serwera (tylko odczyt)
+        if: inputs.akcja == 'obciazenie'
+        run: |
+          ssh goatcash-staging \
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --pull never --memory 256m --cpus 0.5 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" timeout 600 python -m goatcash.stream load --root /data/stream --days 7'
+      - name: zatrzymanie mózgu na stałe
+        if: inputs.akcja == 'zatrzymaj'
+        run: |
+          # Najpierw plik i stop od razu, potem drugi stop pod blokadą brain-up.sh: gdy trwa wdrożenie
+          # i zerwie się jego ssh, start mógłby wejść już po pierwszym zatrzymaniu (recenzja).
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && : > .brain-off && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain stop brain && flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo "mózg: wyłączony (.brain-off)"'
+      - name: włączenie mózgu
+        if: inputs.akcja == 'wlacz'
+        run: |
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && rm -f .brain-off && timeout 1500 ./brain-up.sh "$(cat .image-tag)"'
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

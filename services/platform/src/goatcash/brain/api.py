@@ -10,6 +10,7 @@ from goatcash.brain._impl.classes import (
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
 from goatcash.brain._impl.crash import crash_from_args
+from goatcash.brain._impl.crash_live import crash_live_from_args
 from goatcash.brain._impl.critic_cli import critic_from_args
 from goatcash.brain._impl.decision import (
     ALLOWED_REGIMES,
@@ -18,6 +19,7 @@ from goatcash.brain._impl.decision import (
     DecisionCard,
     Opportunity,
     Regime,
+    RegimeName,
     decide_cycle,
     describe,
 )
@@ -74,6 +76,8 @@ from goatcash.brain._impl.ledger import (
     verify,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
+from goatcash.brain._impl.owner import owner_from_args
+from goatcash.brain._impl.plans import plans_from_args
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
 from goatcash.brain._impl.regime import (
     Observations,
@@ -81,7 +85,7 @@ from goatcash.brain._impl.regime import (
     observations,
 )
 from goatcash.brain._impl.regime_cli import regime_from_args
-from goatcash.brain._impl.replay_cli import replay_from_args
+from goatcash.brain._impl.replay_cli import detector_from_args, engine_from_args, replay_from_args
 from goatcash.brain._impl.results import closed_trades, report
 from goatcash.brain._impl.scanners import (
     FAMILIES,
@@ -93,6 +97,14 @@ from goatcash.brain._impl.scanners import (
     scan,
     scan_all,
 )
+from goatcash.brain._impl.screen import (
+    AlreadyWaitingError,
+    DeskScreen,
+    RequestKind,
+    SearchBusyError,
+    TooOftenError,
+)
+from goatcash.brain._impl.search import MAX_SPAN_MS, Show, UnreadableEntryError, unreadable
 from goatcash.brain._impl.service import live_from_args
 from goatcash.brain._impl.store import Brain, BrainLedger, StaleStateError
 from goatcash.brain._impl.study import (
@@ -131,11 +143,13 @@ __all__ = [
     "KERNEL_DAYS",
     "KNOWN_AFTER_MS",
     "LEVELS",
+    "MAX_SPAN_MS",
     "MIN_BLOCKS",
     "MIN_ESTIMATION_DAYS",
     "MIN_N",
     "PROVEN_FAMILIES",
     "AdaptiveConformal",
+    "AlreadyWaitingError",
     "Assessment",
     "Brain",
     "BrainLedger",
@@ -150,6 +164,7 @@ __all__ = [
     "DecisionCard",
     "Dependence",
     "DependenceModel",
+    "DeskScreen",
     "EnsembleConfig",
     "EnsemblePrediction",
     "Entry",
@@ -169,14 +184,20 @@ __all__ = [
     "RLabel",
     "ReduceRisk",
     "Regime",
+    "RegimeName",
+    "RequestKind",
     "Row",
     "ScanParams",
+    "SearchBusyError",
+    "Show",
     "StaleStateError",
     "Start",
     "State",
     "Stop",
     "StudyConfig",
     "SubsetStat",
+    "TooOftenError",
+    "UnreadableEntryError",
     "VennAbersCalibrator",
     "Verdict",
     "Verified",
@@ -188,14 +209,17 @@ __all__ = [
     "chosen_periods",
     "closed_trades",
     "crash_from_args",
+    "crash_live_from_args",
     "critic_from_args",
     "current_regime",
     "decide_class",
     "decide_cycle",
     "dependence_floors",
     "describe",
+    "detector_from_args",
     "difference_lower_bound",
     "difference_stat",
+    "engine_from_args",
     "episodes",
     "evaluate_episodes",
     "families_evidence",
@@ -212,6 +236,8 @@ __all__ = [
     "measure_dependence",
     "measure_model",
     "observations",
+    "owner_from_args",
+    "plans_from_args",
     "pool_episodes",
     "proof_stats",
     "record",
@@ -230,6 +256,7 @@ __all__ = [
     "study_from_args",
     "subset_stat",
     "three_windows",
+    "unreadable",
     "variance_ratio",
     "verify",
     "with_dependence",

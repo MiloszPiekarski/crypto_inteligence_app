@@ -175,7 +175,8 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     zmienić); recenzje R2, U2 i W1–W3 pokazały, że przepuszcza fałszerstwa i odrzuca prawdziwe
     wpisy, więc ją usunęliśmy. Zmiana formatu wpisu (nowe albo usunięte pola) tak nie przejdzie: przed nią
     pozycje się zamyka, a nowa wersja zaczyna nowy portfel od zera, dopóki nie powstanie
-    przenoszenie stanu;
+    przenoszenie stanu. Doprecyzowanie (26.12.2026, próba recenzenta): dotyczy to pól strażnika, limitów
+    i biurka; nowe pole samego wejścia cyklu, jak lista wstrzymanych coinów, starych wpisów nie psuje;
   - czas płynie tylko naprzód: wpis nie może być wcześniejszy niż poprzedni, a w jednej minucie
     jest najwyżej jeden cykl. Chwilę polecenia właściciela podaje zegar bazy, nie
     wywołujący: data wsteczna omijała 24 h czekania na poluzowanie limitu, a data z przyszłości
@@ -232,9 +233,7 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     kończy się transakcja na coinie bez świec przez 24 h, o ile proces pyta o nie co najmniej
     godzinę, a świece BTC przychodzą; do tego czasu strażnik nie zgadza się na
     nowe pozycje, bo nie zna wartości portfela;
-  - **odłożone jawnie:** cele częściowe i przesuwany stop. Wejdą razem z etykietą w laboratorium
-    (BA-9), bo dziś biurko mierzyłoby transakcje, których nikt nie zbadał. Do tego czasu BA4 nie
-    jest ukończone.
+  - cele częściowe i przesuwany stop: BA-18.
 - **BA-14 (koszty ×2 i krachy, BA3; `brain/_impl/results.py`, `crash.py`):**
   - każdy wynik biurka jest podany dwa razy: zwykłe koszty i te same transakcje z podwojoną
     prowizją i poślizgiem (funding bez zmian). Zysk, który znika przy kosztach ×2, ma dopisek „nie
@@ -250,9 +249,21 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     otwartych pozycji (szeroki stop) to warunek, obsunięcie jest tylko raportowane (M21). Sumy
     ryzyka i dźwigni nie da się złamać, dopóki działają pozostałe limity, więc sprawdzają je
     tylko testy strażnika;
-  - to część G21a „strażnik z wymuszonym strumieniem kart”. Cały potok (skanery i detektor
-    w krachach) oraz koszty ×2 w raporcie `brain-study` to osobne, jeszcze nie zrobione kroki.
-    Historia nie ma cen USDC, więc depeg sprawdzają tylko testy strażnika.
+  - to część G21a „strażnik z wymuszonym strumieniem kart”. Cały potok to `python -m
+    goatcash.brain crash-live` (24.12.2026): te same okna minuta po minucie przez
+    `LiveBrain.decide`, czyli kod z serwera, z historią zamiast giełdy i pamięcią zamiast bazy.
+    Warunek: zero naruszeń u tego samego kontrolera. Okno się liczy, gdy BTC i co najmniej 80%
+    par (nie mniej niż pięć) mają 95% minut, a detektor choć raz coś odczytał. Transakcje i
+    wynik są tylko opisem, bo w krachu brak kart jest dobrą odpowiedzią; bez żadnej zgody raport
+    nazywa takie okno. Historia OKX nie ma fundingu przed 31.08.2021: w krachach z 2020 i maja
+    2021 detektor nie nazwie wzrostu, a carry nie działa, więc te okna sprawdzają mało.
+    Założenia, których historia nie sprawdzi (podane w raporcie): obrót i wiek coina, kurs USDC
+    (depeg sprawdzają testy strażnika), krok ceny, opóźnienia i awarie giełdy; poślizg wyjścia
+    jest ×10, jak każe G21a. Detektor działa tu także przed zaliczonym pomiarem, na żywo dalej
+    jest wtedy zablokowany. Oba polecenia uruchamia workflow `brain-crash`. Decyzja asystenta,
+    zgoda ogólna właściciela 16.12.2026;
+  - raport `brain-study` podaje średnią R tych samych transakcji także przy kosztach ×2 (24.12.2026).
+    To opis: nie wpływa na decyzję o przewadze ani na liczbę prób.
 - **BA-15 (krytyk, BA5; `brain/_impl/critic.py`):**
   - **przyczyna:** z 20% najgorszych strat bierze te, które skupiają się po jednej stronie jednej
     z cech znanych w chwili decyzji i razem tracą. Szansę na przypadek liczy przez przesuwanie
@@ -273,6 +284,10 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     niż przyjąć przypadek;
   - bada transakcje z wejściem z limitem (M61), bo taki plan wystawiają karty. Wersja z #509 brała
     wejście po rynku; poprawiona, zanim zużyła pierwszą próbę;
+  - **ten sam pomysł to jedna próba** (dopisane 25.12.2026 po pierwszym przebiegu,
+    `docs/mozg-ai/brain-critic-2026-12-25.md`): reguły, która odrzuca w większości te same transakcje co
+    już sprawdzona (ponad ⅔ mniejszej z obu grup), krytyk nie próbuje. Dwie strategie zużyły wcześniej pięć prób na pięć miar
+    zmienności; tych prób nie przywracamy;
   - przyjęta reguła niczego nie włącza. Mniejsza strata to nadal strata, a karty A i B wymagają
     dowodu z G20c. Podłączenie reguł do silnika decyzji to osobna zmiana z niezależnym recenzentem.
     Horyzont, podział i progi: decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
@@ -296,6 +311,71 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     strategia. Pozycje krótkie bez fundingu, jak w panelu;
   - rebalans jest odrzucany: silnik nie podaje listy zmian wielkości w trakcie pozycji.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
+- **BA-17 (mózg na serwerze, BA2; `compose.yaml`, `brain-up.sh`):**
+  - jedna usługa `brain` w profilu `brain`: pętla co minutę, portfel wirtualny, bez kluczy giełd,
+    wyjście do internetu tylko po publiczne ceny;
+  - **mózg nie może zepsuć aplikacji.** Startuje go osobny krok wdrożenia (`brain-up.sh`)
+    dopiero po testach dymnych aplikacji. Gdy mózg nie wstanie, wdrożenie i tak jest udane, a w przebiegu
+    zostaje ostrzeżenie. Wycofanie aplikacji nie rusza mózgu;
+  - osobne konto bazy `goatcash_brain`: odczyt i dopisywanie `brain_ledger`, nic więcej, najwyżej
+    3 połączenia. Hasło powstaje na serwerze, właściciel nic nie dodaje;
+  - **dziennik sprawdzany przy każdym wdrożeniu:** stary obraz liczy od nowa wpisy od ostatniej
+    sprawdzonej sumy (`replay --seconds 480`), a nową sumę zapisuje w `.brain-checked` na
+    serwerze. Niezgodny dziennik zatrzymuje mózg i blokuje każdą wersję, dopóki sprawdzenie nie
+    przejdzie;
+  - **zmiana reguł silnika** (`python -m goatcash.brain engine` daje inną wersję): mózg stoi, aż
+    stary obraz sprawdzi wszystko do końca. Policzenie wpisu od nowa trwa ok. 45 ms, więc bez
+    sprawdzania na bieżąco po paru tygodniach nie starczyłoby na to czasu wdrożenia. To samo,
+    gdy nie wiadomo, jaki obraz pracował wcześniej (nowy serwer);
+  - **znany dług:** jedno sprawdzenie liczy ok. 5 dni wpisów, a samo przejście łańcucha (ok. 0,7 ms
+    na wpis) po ok. 9 miesiącach przekroczy limit czasu. Przedtem odczyt ma zaczynać się od
+    ostatniej sumy. Reguła alarmu o zatrzymanym
+    mózgu jest w kodzie (24.12.2026), działa dopiero po `terraform apply` właściciela;
+  - **zmierzone lokalnie na sztucznych cenach 20 par:** cykl 0,4 s procesora na minutę, pamięć
+    ok. 320 MB. Wpis przy 60 okazjach ma
+    54 KB (ok. 3 KB po kompresji), czyli do ok. 2 GB rocznie. Odczyt włączonego detektora dokłada
+    0,09 s (26.12.2026). Razem to ok. 0,4% dwóch rdzeni. **Zmiana kolejności
+    (26.12.2026, decyzja asystenta, zgoda ogólna właściciela 16.12.2026):** W4 kazało zmierzyć koszt
+    przed włączeniem. Koszt lokalny jest mały wobec zapasu 3,8 pkt, a na serwerze nie da się go
+    zmierzyć bez uruchomienia, więc mierzymy po starcie. 24 godziny po starcie rozmowa Mózg AI uruchamia workflow
+    `brain-switch` (akcja `obciazenie`) i porównuje dobę przed startem z dobą po nim. Gdy p95 po
+    starcie przekracza 70%, uruchamia akcję `zatrzymaj` i wraca do W4. Wyłącznik jest trwały:
+    plik `.brain-off` pomija start także przy następnych wdrożeniach;
+  - **warunek pierwszego startu, pilnowany w kodzie (zmiana 25.12.2026):** detektor spełnia warunki
+    z BA-19 na prawdziwej historii i jego wersja jest w `MEASURED`. Wcześniej był to warunek
+    scalenia kodu. Teraz kod może wejść na `main`, a `brain-up.sh` pyta obraz
+    (`python -m goatcash.brain detector`) i bez zaliczonego pomiaru nie zaczyna pustego dziennika.
+    Mózg, który już pracuje, nie staje po zmianie progów: pilnuje pozycji i odmawia nowych kart.
+    Powód: termin pomiaru na serwerze zależy od innych rozmów, a duża zmiana czekająca obok `main`
+    zbiera konflikty. Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
+- **BA-18 (cele częściowe i przesuwany stop, BA4; `labels.py`, `desk.py`):**
+  - drugi sposób wyjścia, `scaled`: w połowie drogi do celu zamyka się połowa pozycji (limit, prowizja
+    maker), a od następnej minuty stop reszty idzie za ceną w odległości pierwotnego ryzyka (1 R)
+    od zamknięcia minuty. Stop nigdy się nie cofa. Cel końcowy i limit czasu bez zmian;
+  - liczby (połowa, pół drogi, 1 R) są jedne dla wszystkich rodzin i ustalone przed pomiarem.
+    Strojenie ich do historii byłoby kolejną próbą do policzenia w rejestrze;
+  - etykieta w laboratorium i biurko liczą to samo, minuta po minucie: w minucie wypełnienia działa tylko
+    stop, a stop ma pierwszeństwo przed celami;
+  - **na żywo wszystkie rodziny mają nadal jeden cel** (`SCALED_FAMILIES` puste). Rodzina dostaje
+    ten plan dopiero, gdy badanie pokaże, że jest lepszy: częściowe zamykanie zmniejsza rozrzut
+    wyniku, ale też ucina największe zyski, więc nie musi pomagać;
+  - **zasada wyboru, ustalona przed pomiarem** (`python -m goatcash.brain plans`, workflow
+    `brain-plans`): te same transakcje dostają wynik obu planów, a liczy się różnica w R. Strategia
+    (rodzina i horyzont osobno, wejście z limitem, bez ML) przechodzi na raty tylko wtedy, gdy na
+    obu giełdach różnica jest dodatnia przy p ≤ 0,00625 (5% podzielone przez 8 strategii),
+    z niepewnością liczoną jak u krytyka (BA-15). Za mało danych albo wynik nierozstrzygnięty to
+    jeden cel;
+  - porównanie bierze tylko transakcje rozliczone przed oknem dowodu (pierwsze 80% historii sprzed
+    zamrożonego okresu), więc nie psuje późniejszego dowodu. Jest jedno na strategię i giełdę
+    i zostaje w rejestrze. To wybór planu, a nie dowód przewagi: ten nadal daje tylko G20c;
+  - **zamrożony okres:** raty nie dają drugiej próby. Gdy strategia użyła go z jednym planem,
+    drugi dostaje odmowę. Horyzont (M60) i wejście (M61) mają nadal osobne próby, jak przed tą
+    zmianą. `brain-frozen` mierzy dziś wejście po rynku i jeden cel, a karty wystawiają limit: przed
+    próbą G20c trzeba to uzgodnić;
+  - nowe pola transakcji zmieniają format dziennika. Dziennika starszego silnika nowy kod nie odczyta,
+    więc obowiązuje zwykła zmiana reguł (BA-17);
+  - ilość zamykana przy pierwszym celu jest zaokrąglana w dół do kroku giełdy. Gdy wychodzi zero, zamyka się
+    nic, a stop i tak zaczyna iść za ceną. Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 - **BA-19 (detektor z jawnych reguł, BA2; `brain/_impl/regime.py`; zastępuje BA-10):**
   - **powód:** pomiar na prawdziwej historii (`docs/mozg-ai/regime-2026-12-24.md`). Model ukrytych stanów
     odmówił uczenia 24 razy na 28, a odczyt był przez 10% godzin. BA-10 zapowiadało na ten przypadek
@@ -335,8 +415,8 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
       najwyżej 2%;
   - to sprawdzenie, czy nazwa znaczy to, co mówi, a nie czy da się na niej zarobić;
   - **pilnuje tego kod:** pętla na żywo używa detektora tylko wtedy, gdy jego wersja (skrót progów) jest
-    wpisana w `MEASURED`. Dziś pole jest puste, więc stan rynku jest nieznany i mózg odmawia każdej
-    transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
+    wpisana w `MEASURED`. Gdy pole nie pasuje do wersji, stan rynku jest nieznany i mózg odmawia
+    każdej transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
     progi, a zmianę samych wzorów łapie test ze stałą serią cen (`test_golden_readings_need_a_new_version`);
   - zmiana progów po pomiarze wymaga nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
   - **zmiana warunku rocznego po drugim pomiarze (25.12.2026):**
@@ -362,6 +442,10 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
       To ostatnia zmiana warunków na tej historii. Pierwsza wersja poprawki usuwała 2020 r.
       z warunku; odrzucił ją recenzent (`docs/recenzje/mozg-ai-ba2-warunek-roczny.md`). Decyzja
       asystenta, zgoda ogólna właściciela 16.12.2026;
+  - **trzeci pomiar (26.12.2026, przebieg 51945354287): wszystkie warunki spełnione**, wersja wpisana
+    w `MEASURED`. Rok 2021 (78,0%) i przerwa w stawkach od 1.10.2021 do 16.01.2022 wyjaśnione
+    w `docs/mozg-ai/regime-2026-12-24.md`. Kolejność: najpierw PR zespołu agentów, potem ten wpis,
+    żeby dziennik od pierwszej minuty miał te same reguły silnika i głosy agentów;
   - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 

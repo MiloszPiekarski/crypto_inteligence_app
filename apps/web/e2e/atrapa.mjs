@@ -52,6 +52,19 @@ export const SCENARIUSZE = [
   // E18 (rozmowa 11): skaner Solana bez klucza RPC (503) i skan niepełny
   "skaner-brak-klucza",
   "skaner-niepelny",
+  // E21b (BA8): administrator, a mózg jeszcze nie zaczął pracy, przestał działać, wpisu z decyzją
+  // i z wynikiem nie da się odczytać albo baza nie odpowiada (503)
+  "biurko-puste",
+  "biurko-nie-dziala",
+  "biurko-nieczytelne",
+  "biurko-awaria",
+];
+const ADMINISTRATOR = [
+  "konto-admin",
+  "biurko-puste",
+  "biurko-nie-dziala",
+  "biurko-nieczytelne",
+  "biurko-awaria",
 ];
 
 let scenariusz = "dane";
@@ -698,7 +711,7 @@ function profil(sub) {
     ...plik("me"),
     id: publicznyId(sub),
     ...(profileKont.get(sub) ?? {}),
-    role: scenariusz === "konto-admin" ? "admin" : "user",
+    role: ADMINISTRATOR.includes(scenariusz) ? "admin" : "user",
     blocked: scenariusz === "konto-zablokowane",
   };
 }
@@ -816,11 +829,60 @@ function zmienKonto(sub, id, zmiana, akcja, szczegoly) {
   return { status: 200, cialo: kontaAdmina(sub).find((k) => k.id === id) };
 }
 
+/** Teksty stanów jak w `status_of` (brain/_impl/screen.py). */
+function biurko(dane) {
+  const swiatla = dane.lights.map((l) => ({
+    ...l,
+    state: "unknown",
+    text: "Nie wiadomo: mózg nie działa.",
+  }));
+  if (scenariusz === "biurko-puste")
+    return {
+      ...dane,
+      lights: swiatla,
+      weather: { now: null, history: [] },
+      status: "empty",
+      text: "Mózg jeszcze nie zaczął pracy.",
+      last_cycle_ms: null,
+      money: null,
+      idle: [],
+      chances: [],
+      team: [],
+      limits: [],
+      requests: [],
+    };
+  if (scenariusz === "biurko-nie-dziala")
+    return {
+      ...dane,
+      status: "down",
+      text: "Mózg nie działa: od ponad 5 minut nie zapisał żadnej decyzji.",
+      last_cycle_ms: dane.now_ms - 3_600_000,
+      idle: [],
+      lights: swiatla,
+      weather: { ...dane.weather, now: null },
+    };
+  if (scenariusz === "biurko-nieczytelne")
+    return {
+      ...dane,
+      money: { ...dane.money, all: null, strategies: [] },
+      idle: [],
+      lights: swiatla.map((s) => ({
+        ...s,
+        text: "Nie wiadomo: ostatniej decyzji nie da się odczytać.",
+      })),
+      weather: { ...dane.weather, now: null },
+    };
+  return dane;
+}
+
+/** oczekujące prośby do Mózgu AI per konto administratora */
+const prosby = new Map();
+
 function trasaAdmina(metoda, url, cialo, sub, amr) {
   const s = url.pathname;
   if (scenariusz === "konto-awaria") return LOGOWANIE_NIEDOSTEPNE;
   if (scenariusz === "konto-zablokowane") return ZABLOKOWANE;
-  if (scenariusz !== "konto-admin") return BEZ_ROLI;
+  if (!ADMINISTRATOR.includes(scenariusz)) return BEZ_ROLI;
   if (!SILNE_AMR.has(amr)) return SILNE_LOGOWANIE;
   const limit = limitStrony(url);
   if (s === "/v1/admin/users" && metoda === "GET") {
@@ -857,6 +919,65 @@ function trasaAdmina(metoda, url, cialo, sub, amr) {
       status: 200,
       cialo: { items, counts: { down: 1, stale: 1, degraded: 1, ok: 1 } },
     };
+  }
+  // Biurko Mózgu AI (E21b): prośba zostaje „czeka”, dopóki nie wykona jej mózg, jak w API
+  if (s === "/v1/admin/brain/desk" && metoda === "GET") {
+    if (scenariusz === "biurko-awaria")
+      return problem(503, "Ekran Mózgu AI jest chwilowo niedostępny.");
+    const dane = biurko(plik("brain-desk"));
+    return {
+      status: 200,
+      cialo: { ...dane, requests: [...(prosby.get(sub) ?? []), ...dane.requests].slice(0, 5) },
+    };
+  }
+  // Dziennik decyzji (część 4): wpisy z prawdziwego silnika, strona po 6 wierszy
+  if (s === "/v1/admin/brain/decisions" && metoda === "GET") {
+    const q = Object.fromEntries(url.searchParams);
+    const od = Number(q.from_ms);
+    const koniec = Number(q.to_ms);
+    if (!(koniec > od && koniec - od <= 25 * 3_600_000))
+      return problem(400, "Dziennik pokazuje najwyżej jedną dobę naraz.");
+    const rodzaj = q.show ?? "chances";
+    const pasuje = (x) => !q.symbol || x.symbol === q.symbol;
+    const wiersze = plik("brain-decisions")
+      .entries.filter((w) => w.at_ms >= od && w.at_ms < koniec)
+      .filter((w) => !q.before || w.seq < Number(q.before))
+      .map((w) => ({
+        ...w,
+        chances: w.chances.filter((c) => pasuje(c) && (rodzaj !== "accepted" || c.accepted)),
+        closed: w.closed.filter(pasuje),
+      }))
+      .filter((w) => {
+        if (w.kind !== "cycle")
+          return ["events", "all"].includes(rodzaj) && (!q.symbol || w.closed.length > 0);
+        return w.chances.length > 0 ? rodzaj !== "events" : rodzaj === "all" && !q.symbol;
+      });
+    const strona = wiersze.slice(0, 6);
+    return {
+      status: 200,
+      cialo: { entries: strona, next: wiersze.length > 6 ? strona[5].seq : null },
+    };
+  }
+  const decyzja = s.match(/^\/v1\/admin\/brain\/decisions\/(\d+)$/);
+  if (decyzja && metoda === "GET") {
+    const wpis = plik("brain-decision");
+    if (Number(decyzja[1]) !== wpis.seq) return problem(404, "Nie ma decyzji z tym numerem.");
+    return { status: 200, cialo: wpis };
+  }
+  if (s === "/v1/admin/brain/requests" && metoda === "POST") {
+    if (!["stop", "stop_flatten", "reduce_risk"].includes(cialo?.kind))
+      return problem(
+        422,
+        "body.kind: dozwolone wartości: 'stop', 'stop_flatten' albo 'reduce_risk'",
+      );
+    const moje = prosby.get(sub) ?? [];
+    if (moje.some((p) => p.kind === cialo.kind))
+      return problem(409, "Taka prośba już czeka na wykonanie.");
+    prosby.set(sub, [
+      { kind: cialo.kind, at_ms: plik("brain-desk").now_ms, done_ms: null, outcome: null },
+      ...moje,
+    ]);
+    return { status: 202, cialo: { saved: true } };
   }
   if (s === "/v1/admin/audit" && metoda === "GET") {
     if (typeof limit === "string") return problem(422, limit);

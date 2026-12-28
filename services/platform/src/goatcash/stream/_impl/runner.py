@@ -31,6 +31,7 @@ import contextlib
 import json
 import logging
 import signal
+import time
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -39,7 +40,7 @@ from typing import cast
 from goatcash.stream._impl.archive import ArchiveWriteError, RawArchive
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.parse import BYBIT_LINEAR_URL, BYBIT_SPOT_URL, OKX_PUBLIC_URL
-from goatcash.stream._impl.replay import Pipeline
+from goatcash.stream._impl.replay import Output, Pipeline
 from goatcash.stream._impl.status import (
     STATUS_DIR,
     STREAM_FILE,
@@ -48,6 +49,7 @@ from goatcash.stream._impl.status import (
     write_json_atomic,
 )
 from goatcash.stream._impl.sysmeter import SysMeter
+from goatcash.stream._impl.tape import TAPE_FILE, MinuteTape
 from goatcash.stream._impl.transport import Connector, run_connection, wall_clock_ms
 
 LOG = logging.getLogger("goatcash.stream")
@@ -102,6 +104,7 @@ class Collector:
         self.clock_ms = clock_ms
         self.pipeline = Pipeline(feed, start_ms=clock_ms())
         self.outboxes: dict[str, asyncio.Queue[str]] = {}
+        self.loop_lag_ms_max = 0.0  # najdłuższe spóźnienie taktu od ostatnich statystyk
         self.messages: Counter[str] = Counter()
         self.started_ms = clock_ms()
         self.last_message_ms: dict[str, int] = {}
@@ -109,6 +112,7 @@ class Collector:
         self.meter = SysMeter()
         self._last_book_ms = 0
         self.live = LiveStatus()  # podgląd dla panelu (decyzja M39)
+        self.tape = MinuteTape()  # ostatnia godzina dla agentów Mózgu AI (BA6)
 
     def on_message(self, url: str) -> Callable[[str, int], None]:
         exchange = exchange_of(url)
@@ -232,9 +236,25 @@ class Collector:
             return
         write_json_atomic(self.status_dir / STREAM_FILE, status)
 
+    def write_tape(self, now_ms: int) -> None:
+        """Minuty dla agentów; jak plik stanu, żaden błąd nie zatrzymuje zbierania."""
+        try:
+            document = self.tape.document(now_ms, self.started_ms)
+        except Exception:
+            LOG.exception("agenci: budowa pliku minut nieudana")
+            return
+        write_json_atomic(self.status_dir / TAPE_FILE, document)
+
+    def _update_tape(self, out: Output, now_ms: int) -> None:
+        try:
+            self.tape.update(out, self.pipeline.derivative_snapshots(), now_ms)
+        except Exception:
+            LOG.exception("agenci: minuta niedopisana")
+
     def minute_stats(self, now_ms: int) -> dict[str, object]:
         out = self.pipeline.drain()
         self.live.update(out, self.messages)
+        self._update_tape(out, now_ms)
         stats: dict[str, object] = {
             "event": "stream_stats",
             "ts_ms": now_ms,
@@ -259,9 +279,13 @@ class Collector:
             "archive_write_errors": self.archive.stats.write_errors,
             "archive_buffered_bytes": self.archive.stats.buffered_bytes,
             "disk_free": round(self.archive.stats.free_fraction, 4),
+            "archive_flush_ms_max": round(self.archive.stats.flush_ms_max, 1),
+            "loop_lag_ms_max": round(self.loop_lag_ms_max, 1),
             **self.meter.sample(),
         }
         self.messages.clear()
+        self.archive.stats.flush_ms_max = 0.0
+        self.loop_lag_ms_max = 0.0
         # do archiwum: raport tygodnia czyta CPU, pamięć i opóźnienia bez dostępu do logów
         self.archive.add("stats", STATS_URL, now_ms, json.dumps(stats, default=str))
         return stats
@@ -279,7 +303,8 @@ async def _ticker(
         collector.snapshot_books(now)
         collector.pipeline.flush(now)
         try:
-            collector.archive.flush(now)
+            # kompresja i fsync w wątku: wolny dysk nie wstrzymuje odbioru (uwaga przy #543)
+            await collector.archive.flush_async(now)
             flush_failures = 0
         except ArchiveWriteError as exc:
             flush_failures += 1
@@ -295,10 +320,16 @@ async def _ticker(
             stats = collector.minute_stats(now)
             LOG.info(json.dumps(stats, default=str, ensure_ascii=False))
             collector.write_status(now, stats)
+            collector.write_tape(now)
             if collector.archive.stats.free_fraction < collector.archive.book_min_free:
                 LOG.error("stream: mało miejsca na dysku (%.1f%% wolnego)", stats["disk_free"])
+        waited = time.monotonic()
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=tick_s)
+        if not stop.is_set():
+            # spóźnienie budzenia = jak długo pętla zdarzeń była zajęta czymś innym
+            lag_ms = (time.monotonic() - waited - tick_s) * 1000
+            collector.loop_lag_ms_max = max(collector.loop_lag_ms_max, lag_ms)
 
 
 async def run(  # noqa: PLR0913

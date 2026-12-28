@@ -29,7 +29,8 @@ mkdir -p "$WORK/tls" "$WORK/metrics" "$WORK/compose/env" "$WORK/repo" \
   "$WORK/models/ml_forecaster" "$WORK/models/signals"
 chmod 0777 "$WORK/metrics" "$WORK/repo"
 # Repozytorium kopii poza wolumenem bazy (na serwerze: R2), żeby przeżyło usunięcie wolumenu.
-printf 'services:\n  postgres:\n    volumes:\n      - %s:/test-repo\n' "$WORK/repo" > "$WORK/compose/compose.override.yaml"
+# Mózg AI bez wyjścia do internetu: „giełda milczy”, więc cykle powstają bez zapytań do giełd z CI.
+printf 'services:\n  postgres:\n    volumes:\n      - %s:/test-repo\n  brain:\n    networks: !override [backend]\n' "$WORK/repo" > "$WORK/compose/compose.override.yaml"
 export COMPOSE_PROJECT_NAME="$PROJECT" GOATCASH_HTTPS_PORT="$PORT" GOATCASH_TLS_DIR="$WORK/tls" \
   GOATCASH_METRICS_DIR="$WORK/metrics" GOATCASH_SKIP_PULL=1 GOATCASH_INGEST_PAUSED=1 \
   GOATCASH_MODELS_DIR="$WORK/models"
@@ -38,7 +39,7 @@ dc() { (cd "$WORK/compose" && GOATCASH_IMAGE_TAG="${TAG:-$GOOD}" docker compose 
 # kontenera (uid 1000): na Linuksie runner ich nie usunie, więc usuwa je kontener.
 cleanup() {
   dc run --rm --no-deps -T --entrypoint sh postgres -c 'rm -rf /test-repo/*' >/dev/null 2>&1 || true
-  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  dc --profile brain down -v --remove-orphans >/dev/null 2>&1 || true
   docker image rm "$REPO_IMAGE:$GOOD" "$REPO_IMAGE:$BAD" "$REPO_IMAGE:$PINNED_IMG" \
     "$REPO_IMAGE:$BAD_WEB" "$WEB_IMAGE:$GOOD" "$WEB_IMAGE:$BAD" "$WEB_IMAGE:$PINNED_IMG" \
     "$WEB_IMAGE:$BAD_WEB" >/dev/null 2>&1 || true
@@ -106,6 +107,35 @@ for s in postgres valkey api web ingest worker caddy otel-collector; do
   [ "$state" = healthy ] || fail "usługa $s: $state"
 done
 ok "healthchecki: postgres, valkey, api, web, ingest, worker, caddy, otel-collector"
+# Mózg AI (E21a, ADR-0014 BA-17): osobny krok po wdrożeniu aplikacji, pisze do dziennika własnym
+# kontem. Giełda w teście nie odpowiada, więc bez zgód.
+brain_up() { "$WORK/compose/brain-up.sh" "$1" > "$WORK/brain.log" 2>&1 || { tail -40 "$WORK/brain.log" >&2; fail "brain-up.sh $1"; }; }
+brain_up "$GOOD"
+if grep -q "^bez zaliczonego pomiaru " "$WORK/brain.log"; then
+  [ -z "$(dc --profile brain ps -q brain)" ] && [ ! -e "$WORK/compose/.brain-tag" ] || fail "mózg ruszył bez zaliczonego pomiaru detektora"
+  ok "mózg: bez zaliczonego pomiaru detektora nie rusza"
+  echo "$GOOD" > "$WORK/compose/.brain-tag" # dalej test pracy mózgu, jakby pomiar był zaliczony
+  brain_up "$GOOD"
+else
+  grep -q "^dziennik pusty" "$WORK/brain.log" || fail "pierwszy start mózgu bez sprawdzenia dziennika"
+fi
+BR="$WORK/compose/env/brain-db.env"
+[ -f "$BR" ] && [ "$(stat -c %a "$BR")" = 600 ] || fail "deploy.sh nie utworzył env/brain-db.env (600)"
+if grep -qF "$(sed -n 's/^PGPASSWORD=//p' "$BR")" "$WORK/deploy1.log" "$WORK/brain.log"; then fail "hasło konta brain w logu wdrożenia"; fi
+bdc() { dc --profile brain "$@"; }
+state="$(docker inspect -f '{{.State.Health.Status}}' "$(bdc ps -q brain)")"
+[ "$state" = healthy ] || fail "usługa brain: $state"
+REPLAY="$(bdc exec -T brain python -m goatcash.brain replay)" || fail "mózg: dziennik niezgodny ($REPLAY)"
+grep -q "^ZGODNY: " <<<"$REPLAY" || fail "mózg: replay: $REPLAY"
+ok "mózg: działa po wdrożeniu, dziennik zgodny"
+# Trwały wyłącznik (workflow brain-switch): następne wdrożenie nie rusza mózgu, po włączeniu wraca.
+touch "$WORK/compose/.brain-off"
+brain_up "$GOOD"
+[ -z "$(bdc ps -q --status running brain)" ] || fail "mózg działa mimo .brain-off"
+rm "$WORK/compose/.brain-off"
+brain_up "$GOOD"
+[ -n "$(bdc ps -q --status running brain)" ] || fail "mózg nie wrócił po usunięciu .brain-off"
+ok "mózg: wyłącznik zatrzymuje na stałe, włączenie przywraca pracę"
 # E12b: panel przez Caddy (TLS): strona główna z informacją o braku porady, CSP z nonce
 # i HSTS; kontener bez uprawnień roota, z systemem plików tylko do odczytu, bez dostępu do
 # bazy i Valkey (nie jest w sieci backend) i bez wyjścia do internetu; z api rozmawia przez
@@ -233,7 +263,7 @@ for s in ingest worker; do
 done
 writer_db_check() {
   local OUT
-  OUT="$(dc exec -T -e GOATCASH_CHECK_TABLE="$2" "$1" python - <<'PY' 2>&1 || true
+  OUT="$(dc --profile brain exec -T -e GOATCASH_CHECK_TABLE="$2" "$1" python - <<'PY' 2>&1 || true
 import os
 import psycopg
 conn = psycopg.connect(os.environ["GOATCASH_DATABASE_URL"], autocommit=True)
@@ -259,7 +289,9 @@ PY
 }
 writer_db_check ingest candles_ref
 writer_db_check worker evidence
-ok "ingest i worker: konta goatcash_ingest i goatcash_worker (jawne uprawnienia, bez ról grupowych i superużytkownika)"
+writer_db_check brain brain_ledger
+writer_db_check brain brain_team
+ok "ingest, worker i brain: konta goatcash_ingest, goatcash_worker i goatcash_brain (jawne uprawnienia, bez ról grupowych i superużytkownika)"
 
 # E6: api łączy się kontem goatcash_api (tylko odczyt), nie kontem postgres; nawet po
 # RESET ROLE i wyłączeniu trybu tylko do odczytu nie zapisuje i nie przełącza się na postgres.
@@ -441,7 +473,7 @@ env_of() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(dc p
 [ "$(api_code /v1/me)" = 503 ] || fail "bez logowania /v1/me powinno dać 503"
 grep -q "logowanie Google: wyłączone" "$WORK/deploy1d.log" || fail "deploy.sh: brak komunikatu o wyłączonym logowaniu"
 grep -q "funkcje AI na modelu: wyłączone" "$WORK/deploy1d.log" || fail "deploy.sh: brak komunikatu o wyłączonym AI"
-for f in users-db panel-db; do
+for f in users-db panel-db desk-db; do
   F="$WORK/compose/env/$f.env"
   [ -f "$F" ] && [ "$(stat -c %a "$F")" = 600 ] || fail "deploy.sh nie utworzył env/$f.env (600)"
   grep -Eq '^PGPASSWORD=[0-9a-f]{48}$' "$F" || fail "env/$f.env: niepoprawny format"
@@ -454,6 +486,10 @@ F="$WORK/compose/env/api-users.env"
 [ "$(stat -c %a "$F")" = 600 ] || fail "env/api-users.env nie ma trybu 600"
 [ "$(sed -n 's/^GOATCASH_USERS_DATABASE_PASSWORD=//p' "$F")" = "$(sed -n 's/^PGPASSWORD=//p' "$WORK/compose/env/users-db.env")" ] \
   || fail "env/api-users.env: inne hasło niż env/users-db.env"
+F="$WORK/compose/env/api-desk.env"
+[ "$(stat -c %a "$F")" = 600 ] || fail "env/api-desk.env nie ma trybu 600"
+[ "$(sed -n 's/^GOATCASH_DESK_DATABASE_PASSWORD=//p' "$F")" = "$(sed -n 's/^PGPASSWORD=//p' "$WORK/compose/env/desk-db.env")" ] \
+  || fail "env/api-desk.env: inne hasło niż env/desk-db.env"
 grep -qx "COMPOSE_FILE=compose.yaml:compose.override.yaml" "$WORK/compose/.env" || fail "deploy.sh: .env bez COMPOSE_FILE"
 # R7: sama połowa sekretów albo zły format = wyłączone
 GID=123456789012-g3atrapa0123456789.apps.googleusercontent.com
@@ -510,6 +546,8 @@ dc exec -T api python -c "import urllib.request,sys; sys.exit(0 if urllib.reques
   || fail "api nie pobiera JWKS z panelu (http://web:3000/api/auth/jwks)"
 dc exec -T api python -c "import os,psycopg; psycopg.connect(os.environ['GOATCASH_USERS_DATABASE_URL'], password=os.environ['GOATCASH_USERS_DATABASE_PASSWORD']).close()" \
   || fail "api nie łączy się kontem goatcash_users"
+dc exec -T api python -c "import os; from goatcash.brain.api import DeskScreen; print(DeskScreen.from_url(os.environ['GOATCASH_DESK_DATABASE_URL'], os.environ['GOATCASH_DESK_DATABASE_PASSWORD']).read()['status'])" \
+  || fail "api nie czyta ekranu Mózgu AI kontem goatcash_desk"
 KEYS="$(dc exec -T postgres psql -U postgres -tAc 'SELECT count(*) FROM jwks')"
 [ "$KEYS" -ge 1 ] || fail "panel nie zapisał klucza JWKS w bazie (konto goatcash_panel)"
 [ "$(api_code /v1/me)" = 401 ] || fail "z logowaniem /v1/me bez tokena powinno dać 401"
@@ -543,6 +581,8 @@ grep -q "ROLLBACK do $GOOD" "$WORK/deploy2.log" || { tail -30 "$WORK/deploy2.log
 [ "$(cat "$WORK/compose/.image-tag")" = "$GOOD" ] || fail ".image-tag po rollbacku"
 running="$(docker inspect -f '{{.Config.Image}}' "$(dc ps -q api)")"
 [ "$running" = "$REPO_IMAGE:$GOOD" ] || fail "po rollbacku działa $running"
+running="$(docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$(bdc ps -q brain)")"
+[ "$running" = "$REPO_IMAGE:$GOOD running" ] || fail "wycofanie aplikacji ruszyło mózg ($running)"
 HEALTH="$(curl -fsS -k --resolve "api.goatcash.app:$PORT:127.0.0.1" "https://api.goatcash.app:$PORT/v1/health")" || fail "/v1/health po rollbacku"
 grep -q '"status":"ok"' <<<"$HEALTH" || fail "/v1/health po rollbacku: $HEALTH"
 ok "zepsuty obraz: deploy.sh kod błędu, automatyczny powrót do $GOOD, /v1/health ok"
@@ -556,17 +596,27 @@ running="$(docker inspect -f '{{.Config.Image}}' "$(dc ps -q web)")"
 PAGE="$(app_get "https://app.goatcash.app:$PORT/")" || fail "panel po rollbacku"
 grep -q "To nie jest porada inwestycyjna" <<<"$PAGE" || fail "panel po rollbacku: brak strony"
 ok "zepsuty panel: deploy.sh kod błędu, automatyczny powrót do $GOOD, panel odpowiada"
+# Pod BAD_WEB jest ta sama dobra platforma, więc to zwykła aktualizacja mózgu do nowego obrazu.
+brain_up "$BAD_WEB"
+grep -Eq "^[0-9TZ:-]+ suma [0-9a-f]{64} dalej $BAD_WEB$" "$WORK/compose/.brain-sums" || fail "mózg: brak sumy po aktualizacji"
+running="$(docker inspect -f '{{.Config.Image}} {{.State.Health.Status}}' "$(bdc ps -q brain)")"
+[ "$running" = "$REPO_IMAGE:$BAD_WEB healthy" ] || fail "po aktualizacji mózg: $running"
+bdc run --rm --no-deps -T brain python -m goatcash.brain replay --checked-to "$(cat "$WORK/compose/.brain-checked")" > "$WORK/replay.log" 2>&1 \
+  || { cat "$WORK/replay.log" >&2; fail "mózg: dziennik po aktualizacji"; }
+ok "aktualizacja mózgu: stary obraz sprawdził dziennik, nowy pisze dalej"
 [ "$(sha256sum "$AR")" = "$AR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta api"
 [ "$(sha256sum "$IR")" = "$IR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta ingest"
 [ "$(sha256sum "$WR")" = "$WR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta worker"
 
 echo "== nowy serwer: pusty wolumen bazy, odtworzenie z kopii w deploy.sh"
-dc down >/dev/null 2>&1
+dc --profile brain down >/dev/null 2>&1
 docker volume rm "${PROJECT}_pgdata" >/dev/null || fail "usunięcie wolumenu bazy"
 # Nowy serwer to też brak env/api-read.env: rola z kopii ma stare hasło, deploy.sh tworzy nowe
 # i ensure-api-role.sh ustawia je kontu (recenzja E6, D7).
 rm -f "$AR" "$IR" "$WR"
 "$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy3.log" 2>&1 || { tail -40 "$WORK/deploy3.log" >&2; fail "deploy.sh na pustym wolumenie"; }
+[ -e "$WORK/compose/.brain-blocked" ] || fail "odtworzenie z kopii nie zablokowało mózgu do sprawdzenia dziennika"
+[ -z "$(bdc ps -q brain)" ] || fail "mózg pracuje na odtworzonej bazie przed sprawdzeniem dziennika"
 grep -q "odtworzenie z kopii: OK" "$WORK/deploy3.log" || { tail -30 "$WORK/deploy3.log" >&2; fail "deploy.sh nie odtworzył bazy z kopii"; }
 [ "$(sha256sum "$AR")" != "$AR_SUM" ] || fail "nowy serwer: hasło konta api się nie zmieniło"
 [ "$(sha256sum "$IR")" != "$IR_SUM" ] || fail "nowy serwer: hasło konta ingest się nie zmieniło"

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal, localcontext
 from types import MappingProxyType
@@ -52,17 +52,29 @@ from goatcash.brain._impl.proven import Horizon, decide_class, is_proven, setup_
 
 Direction = Literal["long", "short"]
 RegimeName = Literal["calm_up", "hot_up", "range", "down", "panic"]
+HoldEvent = Literal["hack", "outage", "delisting", "depeg"]
 MINUTE_MS = 60_000
 
 ENTRY_VALID_MS = 60 * MINUTE_MS  # okno limitu jak w etykiecie (M61)
 LATENCY_MS = 500  # opóźnienie zlecenia jak w etykiecie (`label_r`)
+# Rodziny z wyjściem na raty (BA-18): puste, dopóki badanie nie pokaże, że taki plan jest lepszy.
+SCALED_FAMILIES: frozenset[str] = frozenset()
 MAX_SIGNAL_AGE_MS = 3 * MINUTE_MS
 MAX_REGIME_AGE_MS = 120 * MINUTE_MS  # reżim liczy się co godzinę; dwa braki z rzędu = nieznany
+MAX_HOLD_MS, MAX_HOLDS = 360 * MINUTE_MS, 5  # wstrzymanie coina po newsie (część 3 BA6)
 MAX_PLAN_CHANGE = Decimal("0.05")  # ile krok ceny może zmienić ryzyko i zysk w R
 _SMALLEST, _LARGEST = Decimal("1e-15"), Decimal("1e15")  # ceny poza tym zakresem to błąd danych
 SURE_REGIME = Decimal("0.90")  # poniżej tego dopasowania stan rynku jest niepewny: połowa ryzyka
 HALF = Decimal("0.5")
 
+EVENT_NAMES: Mapping[HoldEvent, str] = MappingProxyType(
+    {
+        "hack": "włamanie",
+        "outage": "awaria sieci",
+        "delisting": "wycofanie z giełdy",
+        "depeg": "utrata kursu przez stablecoina",
+    }
+)
 REGIME_NAMES: Mapping[str, str] = MappingProxyType(
     {
         "calm_up": "spokojny wzrost",
@@ -195,6 +207,22 @@ def _bad_assessment(a: Assessment) -> list[str]:
 
 
 @dataclass(frozen=True, slots=True)
+class NewsHold:
+    """Zakaz nowych pozycji na jednym coinie po groźnym newsie. Umie tylko odjąć zgodę.
+
+    Granice pilnuje typ, a nie autor wstrzymania, bo tytuł newsa może być fałszywy."""
+
+    symbol: str
+    event: HoldEvent
+    from_ms: int
+    until_ms: int
+
+    def __post_init__(self) -> None:
+        if not 0 < self.until_ms - self.from_ms <= MAX_HOLD_MS:
+            raise ValueError(f"wstrzymanie {self.symbol}: od 1 ms do 6 h")
+
+
+@dataclass(frozen=True, slots=True)
 class CycleInput:
     """Wszystko, od czego zależą decyzje jednego cyklu; nic poza tym nie wpływa na wynik."""
 
@@ -205,6 +233,11 @@ class CycleInput:
     book: LimitBook
     positions: tuple[OpenPosition, ...]  # razem ze zleceniami czekającymi na wypełnienie
     opportunities: tuple[Opportunity, ...]
+    holds: tuple[NewsHold, ...] = ()
+
+    def __post_init__(self) -> None:
+        if len(self.holds) > MAX_HOLDS or len({h.symbol for h in self.holds}) != len(self.holds):
+            raise ValueError(f"wstrzymania: najwyżej {MAX_HOLDS} coinów, każdy raz")
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +288,49 @@ def decide_cycle(cycle: CycleInput) -> CycleOutput:
     """Karty dla wszystkich okazji cyklu, od najlepszej, i stan strażnika po cyklu."""
     with localcontext(Context(prec=28)):  # wynik nie zależy od ustawień wywołującego
         return _decide(cycle)
+
+
+def guard_refusals(
+    positions: Sequence[OpenPosition],
+    market: MarketState,
+    state: GuardState,
+    book: LimitBook,
+    now_ms: int,
+) -> dict[str, str]:
+    """Kod i tekst każdej odmowy, którą strażnik dałby teraz okazji bez żadnej wady (światła na
+    ekranie). Oddaje same powody: zgoda na próbną okazję nigdy stąd nie wychodzi.
+
+    Limit, który przyciął tę maleńką okazję (0,5% kapitału), też jest odmową: strażnik zaokrągla
+    pozycje w dół, więc limit zapełnia się do 99,9%, a w taką resztkę żadne zlecenie się nie mieści.
+    """
+    out: dict[str, str] = {}
+    sides: tuple[tuple[Direction, int, int], ...] = (("long", 99, 102), ("short", 101, 98))
+    for direction, stop, target in sides:
+        probe = OrderCard(
+            symbol="PROBE-USDT",
+            direction=direction,
+            mode="shadow",
+            klass="Obserwacja",
+            entry_low=Decimal(100),
+            entry_high=Decimal(100),
+            stop=Decimal(stop),
+            targets=(Decimal(target),),
+            risk_fraction=Decimal("0.0001"),
+            cost_fraction=Decimal(0),
+            beta_btc=Decimal(1),
+            group="probe",
+            valid_until_ms=now_ms + ENTRY_VALID_MS,
+            exchange_stop=True,
+            lot_step=Decimal("1e-9"),
+            min_notional=Decimal(0),
+            quality=CoinQuality(True, Decimal("1e15"), 100_000, volume_credible=True),
+        )
+        answer = approve(
+            probe, positions=positions, market=market, state=state, book=book, now_ms=now_ms
+        )
+        short = [r for r in answer.trims if r.code not in {"class_half", "drawdown_half"}]
+        out |= {reason.code: reason.text for reason in (*answer.vetoes, *short)}
+    return out
 
 
 def _decide(cycle: CycleInput) -> CycleOutput:
@@ -327,6 +403,9 @@ def _order(opp: Opportunity, verdict: Verdict, cycle: CycleInput) -> OrderCard:
     long = opp.direction == "long"
     distance = opp.reference - opp.stop if long else opp.stop - opp.reference
     target = opp.reference + opp.target_r * distance * (1 if long else -1)
+    aims = [target]
+    if opp.family in SCALED_FAMILIES:
+        aims = [(opp.reference + target) / 2, target]
     entry = _to_step(opp.reference, opp.price_step, up=not long)
     return OrderCard(
         symbol=opp.symbol,
@@ -336,7 +415,7 @@ def _order(opp: Opportunity, verdict: Verdict, cycle: CycleInput) -> OrderCard:
         entry_low=entry,
         entry_high=entry,
         stop=_to_step(opp.stop, opp.price_step, up=not long),
-        targets=(_to_step(target, opp.price_step, up=long),),
+        targets=tuple(_to_step(aim, opp.price_step, up=long) for aim in aims),
         risk_fraction=_risk(opp, verdict, cycle),
         cost_fraction=opp.cost_fraction,
         beta_btc=opp.beta_btc,
@@ -384,6 +463,11 @@ def _engine_rejections(opp: Opportunity, order: OrderCard, cycle: CycleInput) ->
         out.append(Reason("regime_age", "reżim rynku policzony zbyt dawno albo z przyszłości"))
     if opp.market == "spot" and (opp.direction == "short" or opp.family == "carry"):
         out.append(Reason("market", "tej transakcji nie da się zrobić na rynku spot"))
+    out += [
+        Reason("news_hold", f"coin wstrzymany po newsie: {EVENT_NAMES[h.event]}")
+        for h in cycle.holds
+        if h.symbol == opp.symbol and h.from_ms <= cycle.now_ms < h.until_ms
+    ]
     out += _level_problems(opp, order)
     return tuple(out)
 
@@ -394,7 +478,7 @@ def _level_problems(opp: Opportunity, order: OrderCard) -> list[Reason]:
     planned = (opp.reference - opp.stop) * sign
     if risk <= 0 or planned <= 0:
         return [Reason("levels", "stop po złej stronie wejścia")]
-    reward = (order.targets[0] - order.entry_low) * sign / risk
+    reward = (order.targets[-1] - order.entry_low) * sign / risk
     if (
         abs(risk / planned - 1) > MAX_PLAN_CHANGE
         or abs(reward / opp.target_r - 1) > MAX_PLAN_CHANGE
@@ -464,6 +548,11 @@ def _lines(card: DecisionCard) -> list[str]:
         f"stop {_num(o.stop)}, cel {', '.join(_num(t) for t in o.targets)}, najdłużej "
         f"{card.max_minutes // 60} h {card.max_minutes % 60} min",
     ]
+    if len(o.targets) > 1:
+        lines.append(
+            "Przy pierwszym celu zamyka się połowa (w dół do kroku ilości giełdy), "
+            "a stop reszty idzie za ceną"
+        )
     if card.approval is not None and card.approval.approved:
         a = card.approval
         loss = f"{a.planned_risk:.2f}".replace(".", ",")

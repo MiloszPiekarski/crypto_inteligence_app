@@ -1,0 +1,288 @@
+{
+  "entries": [
+    {
+      "seq": 59,
+      "at_ms": 1796468402000,
+      "from_ms": 1796468402000,
+      "minutes": 1,
+      "kind": "reduce_risk",
+      "reasons": [],
+      "chances": [],
+      "closed": [],
+      "event": {
+        "source": "server",
+        "close_positions": null,
+        "limit": null,
+        "value": null,
+        "late": null
+      }
+    },
+    {
+      "seq": 58,
+      "at_ms": 1796468342000,
+      "from_ms": 1796468342000,
+      "minutes": 1,
+      "kind": "stop",
+      "reasons": [],
+      "chances": [],
+      "closed": [],
+      "event": {
+        "source": "panel",
+        "close_positions": false,
+        "limit": null,
+        "value": null,
+        "late": null
+      }
+    },
+    {
+      "seq": 57,
+      "at_ms": 1796468282000,
+      "from_ms": 1796466602000,
+      "minutes": 22,
+      "kind": "cycle",
+      "reasons": [
+        "skanery nie zgłosiły żadnej okazji"
+      ],
+      "chances": [],
+      "closed": [],
+      "event": null
+    },
+    {
+      "seq": 27,
+      "at_ms": 1796466482000,
+      "from_ms": 1796465762000,
+      "minutes": 10,
+      "kind": "cycle",
+      "reasons": [
+        "ruch BTC > 5.0% w 15 min",
+        "skanery nie zgłosiły żadnej okazji"
+      ],
+      "chances": [],
+      "closed": [],
+      "event": null
+    },
+    {
+      "seq": 14,
+      "at_ms": 1796465702000,
+      "from_ms": 1796465402000,
+      "minutes": 5,
+      "kind": "cycle",
+      "reasons": [
+        "tylko powtórki okazji sprzed kilku minut: BTC-USDT"
+      ],
+      "chances": [],
+      "closed": [],
+      "event": null
+    },
+    {
+      "seq": 8,
+      "at_ms": 1796465342000,
+      "from_ms": 1796465342000,
+      "minutes": 1,
+      "kind": "prices",
+      "reasons": [],
+      "chances": [],
+      "closed": [
+        {
+          "symbol": "ETH-USDT",
+          "direction": "long",
+          "family": "breakout",
+          "end": "target",
+          "price": 110.0,
+          "net": 49.79,
+          "net_r": 1.9916
+        }
+      ],
+      "event": {
+        "source": null,
+        "close_positions": null,
+        "limit": null,
+        "value": null,
+        "late": 0.0
+      }
+    },
+    {
+      "seq": 7,
+      "at_ms": 1796465282000,
+      "from_ms": 1796465282000,
+      "minutes": 1,
+      "kind": "cycle",
+      "reasons": [],
+      "chances": [
+        {
+          "id": "7-0",
+          "at_ms": 1796465282000,
+          "symbol": "BTC-USDT",
+          "direction": "short",
+          "family": "breakout",
+          "horizon": "1h",
+          "klass": "Obserwacja",
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0,
+          "accepted": false,
+          "reasons": [
+            "reżim rynku nieznany"
+          ],
+          "votes": null
+        },
+        {
+          "id": "7-1",
+          "at_ms": 1796465282000,
+          "symbol": "ETH-USDT",
+          "direction": "long",
+          "family": "breakout",
+          "horizon": "1h",
+          "klass": "Obserwacja",
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0,
+          "accepted": false,
+          "reasons": [
+            "reżim rynku nieznany"
+          ],
+          "votes": null
+        }
+      ],
+      "closed": [],
+      "event": null
+    },
+    {
+      "seq": 5,
+      "at_ms": 1796465162000,
+      "from_ms": 1796465162000,
+      "minutes": 1,
+      "kind": "cycle",
+      "reasons": [],
+      "chances": [
+        {
+          "id": "5-0",
+          "at_ms": 1796465162000,
+          "symbol": "BTC-USDT",
+          "direction": "short",
+          "family": "breakout",
+          "horizon": "1h",
+          "klass": "Obserwacja",
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0,
+          "accepted": false,
+          "reasons": [
+            "reżim rynku nieznany"
+          ],
+          "votes": null
+        },
+        {
+          "id": "5-1",
+          "at_ms": 1796465162000,
+          "symbol": "ETH-USDT",
+          "direction": "long",
+          "family": "breakout",
+          "horizon": "1h",
+          "klass": "Obserwacja",
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0,
+          "accepted": false,
+          "reasons": [
+            "reżim rynku nieznany"
+          ],
+          "votes": null
+        }
+      ],
+      "closed": [],
+      "event": null
+    },
+    {
+      "seq": 3,
+      "at_ms": 1796465042000,
+      "from_ms": 1796465042000,
+      "minutes": 1,
+      "kind": "cycle",
+      "reasons": [],
+      "chances": [
+        {
+          "id": "3-0",
+          "at_ms": 1796465042000,
+          "symbol": "BTC-USDT",
+          "direction": "short",
+          "family": "breakout",
+          "horizon": "1h",
+          "klass": "Obserwacja",
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0,
+          "accepted": false,
+          "reasons": [
+            "reżim rynku nieznany"
+          ],
+          "votes": null
+        },
+        {
+          "id": "3-1",
+          "at_ms": 1796465042000,
+          "symbol": "ETH-USDT",
+          "direction": "long",
+          "family": "breakout",
+          "horizon": "1h",
+          "klass": "Obserwacja",
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0,
+          "accepted": false,
+          "reasons": [
+            "reżim rynku nieznany"
+          ],
+          "votes": null
+        }
+      ],
+      "closed": [],
+      "event": null
+    },
+    {
+      "seq": 2,
+      "at_ms": 1796464982000,
+      "from_ms": 1796464982000,
+      "minutes": 1,
+      "kind": "cycle",
+      "reasons": [],
+      "chances": [
+        {
+          "id": "2-0",
+          "at_ms": 1796464982000,
+          "symbol": "ETH-USDT",
+          "direction": "long",
+          "family": "breakout",
+          "horizon": "1h",
+          "klass": "Obserwacja",
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0,
+          "accepted": true,
+          "reasons": [],
+          "votes": null
+        }
+      ],
+      "closed": [],
+      "event": null
+    },
+    {
+      "seq": 1,
+      "at_ms": 1796464922000,
+      "from_ms": 1796464922000,
+      "minutes": 1,
+      "kind": "start",
+      "reasons": [],
+      "chances": [],
+      "closed": [],
+      "event": {
+        "source": null,
+        "close_positions": null,
+        "limit": null,
+        "value": 10000.0,
+        "late": null
+      }
+    }
+  ],
+  "next": null
+}
