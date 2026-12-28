@@ -20,6 +20,17 @@ from goatcash.events._impl.memory import (
     distribution,
     priced_in,
 )
+from goatcash.events._impl.person import (
+    CATEGORY_TEXT,
+    GENERIC_ORG,
+    Card,
+    Caution,
+    PersonCategory,
+    PersonEvent,
+    SourceRef,
+    organization_name,
+    person_card,
+)
 from goatcash.events._impl.reaction import (
     Evaluation,
     Forecast,
@@ -59,8 +70,10 @@ def universe_exposure() -> ExposureMap:
 
 
 __all__ = [
+    "CATEGORY_TEXT",
     "CREDIBLE_LOWER",
     "FLAT_MEDIAN",
+    "GENERIC_ORG",
     "MIN_ANALOGS",
     "MIN_ESTIMATION",
     "MIN_SIMILARITY",
@@ -68,6 +81,8 @@ __all__ = [
     "REGIME_BONUS",
     "Analog",
     "Bar",
+    "Card",
+    "Caution",
     "Credibility",
     "Distribution",
     "Evaluation",
@@ -77,7 +92,10 @@ __all__ = [
     "MarketModel",
     "Outcome",
     "PastEvent",
+    "PersonCategory",
+    "PersonEvent",
     "Report",
+    "SourceRef",
     "Sources",
     "Status",
     "Study",
@@ -91,7 +109,9 @@ __all__ = [
     "fit_market_model",
     "load_exposure",
     "log_returns",
+    "organization_name",
     "parse_exposure",
+    "person_card",
     "priced_in",
     "suspicious",
     "universe_exposure",
