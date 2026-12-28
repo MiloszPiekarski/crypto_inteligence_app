@@ -112,6 +112,11 @@ class LiveBrain:
     async def refresh(self, clock: Callable[[], int], stop: asyncio.Event, pause: Pause) -> None:
         deadline = clock() + DEADLINE_MS
         await self._feed.refresh()
+        if clock() >= deadline:
+            # Długie pobranie (start albo powrót sieci: całe okna to ok. minuty): pary z początku
+            # nie mają już ostatniej świecy. Bez ponowienia wyglądało to na awarię giełdy i każdy
+            # start wyciszał mózg na godzinę (pierwszy start na stagingu, 28.12.2026).
+            deadline = clock() + DEADLINE_MS
         while not self._feed.ready() and clock() < deadline:
             if await pause(stop, RETRY_S):
                 return

@@ -1,0 +1,35 @@
+{
+  "seq": 2,
+  "at_ms": 1796464982000,
+  "digest": "d34d7ca81b0f889bddbf03e555c652e1cedf285b75fa4882b8a8d4105b457617",
+  "replay": "same",
+  "data_age_ms": 1000,
+  "btc_move_15m": 0.001,
+  "stablecoin_price": 1.0002,
+  "exchange_ok": true,
+  "regime": "calm_up",
+  "equity": 10000.0,
+  "open_positions": 0,
+  "opportunities": 1,
+  "reasons": [],
+  "cards": [
+    {
+      "chance": {
+        "id": "2-0",
+        "at_ms": 1796464982000,
+        "symbol": "ETH-USDT",
+        "direction": "long",
+        "family": "breakout",
+        "horizon": "1h",
+        "klass": "Obserwacja",
+        "entry": 100.0,
+        "stop": 95.0,
+        "target": 110.0,
+        "accepted": true,
+        "reasons": [],
+        "votes": null
+      },
+      "text": "ETH-USDT: ruch w górę · wirtualne, bez dowodu przewagi\nPowód zgłoszenia: wybicie z zakresu, rynek: spokojny wzrost\nPlan: wejście 100 (limit ważny 60 min), stop 95, cel 110, najdłużej 12 h 30 min\nStrażnik: zgoda, ilość 5, strata przy stopie 25,00\nZmniejszone: bez klasy A: połowa pozycji\nKlasa: brak oceny modelu"
+    }
+  ]
+}
