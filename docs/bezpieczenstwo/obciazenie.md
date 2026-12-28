@@ -104,15 +104,15 @@ k6 22:56:38–23:08:58 UTC, statystyki zapytań zresetowane o 22:54:09 (rozmowa 
 52404577513 (c5f2ab8, Dependabot) ruszył o 23:03, ale do końca okna czekał w runnerze na CI,
 a jego kroki SSH i wdrożenia były jeszcze `pending`.
 
-|                  | 26.12                                   | 28.12                                                    | Próg     |
-| ---------------- | --------------------------------------- | -------------------------------------------------------- | -------- |
-| p95 z cache      | 154 ms                                  | **2,14 s** ❌ (regres)                                   | ≤ 300 ms |
-| p95 bez cache    | 10,27 s                                 | **3,86 s** ❌                                            | ≤ 1 s    |
-| żądania/s        | 116                                     | 170                                                      |          |
-| 5xx / 429        | 0 / 0                                   | 67 (0,05%, próg ≤ 0,1% ✅) / 0                           | 0        |
-| sprawdzenia      | 100% z 86 246                           | 99,95% z 125 672 (✗ przez 5xx)                           | 100%     |
-| CPU średnio/maks | api 59/115%, postgres 85/152%, k6 6/16% | api 81/98,5%, postgres 28/93%, worker 22/68%, k6 6/8%    |          |
-| loadavg          | 0,65 → 4,40                             | 0,34 → 5,29                                              |          |
+|                  | 26.12                                   | 28.12                                                 | Próg     |
+| ---------------- | --------------------------------------- | ----------------------------------------------------- | -------- |
+| p95 z cache      | 154 ms                                  | **2,14 s** ❌ (regres)                                | ≤ 300 ms |
+| p95 bez cache    | 10,27 s                                 | **3,86 s** ❌                                         | ≤ 1 s    |
+| żądania/s        | 116                                     | 170                                                   |          |
+| 5xx / 429        | 0 / 0                                   | 67 (0,05%, próg ≤ 0,1% ✅) / 0                        | 0        |
+| sprawdzenia      | 100% z 86 246                           | 99,95% z 125 672 (✗ przez 5xx)                        | 100%     |
+| CPU średnio/maks | api 59/115%, postgres 85/152%, k6 6/16% | api 81/98,5%, postgres 28/93%, worker 22/68%, k6 6/8% |          |
+| loadavg          | 0,65 → 4,40                             | 0,34 → 5,29                                           |          |
 
 5xx według sprawdzeń k6 (wszystkie nieudane żądania miały status ≥ 500; przekroczeń czasu po
 stronie k6 nie było, najdłuższe żądanie 36,7 s): przegląd rynku 41, ocena 7, prognoza 7,
