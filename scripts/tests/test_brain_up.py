@@ -33,6 +33,7 @@ case "$*" in
 esac
 f="$FAKE/$GOATCASH_IMAGE_TAG.$name"
 [ ! -f "$f" ] || cat "$f"
+[ ! -f "$f.wylacz" ] || : > .brain-off
 [ ! -f "$f.kod" ] || exit "$(cat "$f.kod")"
 """
 
@@ -400,3 +401,46 @@ def test_two_runs_do_not_overlap(server: Server) -> None:
     assert done.returncode == 1
     assert "już działa" in done.stdout
     assert not server.log
+
+
+def test_switched_off_brain_stays_off_after_every_deploy(server: Server) -> None:
+    """Zwykłe `stop` działa tylko do następnego wdrożenia (recenzja startu mózgu, uwaga 1)."""
+    server.up(OLD)
+    (server.dir / ".brain-off").touch()
+    for tag in (OLD, NEW):
+        done = server.up(tag)
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert "::notice title=Mózg AI wyłączony::" in done.stdout
+        assert server.log == [f"{tag} compose --profile brain stop brain"]
+    assert server.state(".brain-tag") == OLD  # nowy obraz niczego nie zapisał
+    (server.dir / ".brain-off").unlink()
+    server.says(OLD, "replay", f"ZGODNY\nostatnia suma {SUM}\n")
+    assert server.up().returncode == 0
+    assert server.did("replay")[0].startswith(OLD)
+    assert server.did(" up ")
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_switch_off_during_the_start_still_stops(server: Server, code: int) -> None:
+    server.says(NEW, "up", "", code)
+    (server.fake / f"{NEW}.up.wylacz").touch()
+    assert server.up().returncode == 0
+    assert "stop brain" in server.log[-1]
+
+
+def test_switch_off_during_the_check_prevents_the_start(server: Server) -> None:
+    (server.fake / f"{NEW}.replay.wylacz").touch()
+    assert server.up().returncode == 0
+    assert not server.did(" up ")
+    assert server.state(".brain-tag") is None
+
+
+def test_failed_stop_of_a_switched_off_brain_is_an_error(server: Server) -> None:
+    (server.dir / ".brain-off").touch()
+    server.says(NEW, "stop", "", 1)
+    assert server.up().returncode != 0
+
+
+def test_failed_start_is_an_error(server: Server) -> None:
+    server.says(NEW, "up", "", 1)
+    assert server.up().returncode == 1

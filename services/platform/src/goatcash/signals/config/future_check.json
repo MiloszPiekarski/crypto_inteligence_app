@@ -14,6 +14,38 @@
       "period": {
         "from": "2024-01-01",
         "to": "2026-12-17"
+      },
+      "by_regime": {
+        "trend_up": {
+          "days": 916,
+          "coverage_90": 0.831,
+          "touch_max_abs_error": 0.0629,
+          "reliable": false
+        },
+        "trend_down": {
+          "days": 1015,
+          "coverage_90": 0.9051,
+          "touch_max_abs_error": 0.0244,
+          "reliable": true
+        },
+        "range": {
+          "days": 1020,
+          "coverage_90": 0.8784,
+          "touch_max_abs_error": 0.0536,
+          "reliable": false
+        },
+        "high_volatility": {
+          "days": 133,
+          "coverage_90": 0.9386,
+          "touch_max_abs_error": 0.0712,
+          "reliable": false
+        },
+        "crisis": {
+          "days": 614,
+          "coverage_90": 0.9222,
+          "touch_max_abs_error": 0.0301,
+          "reliable": false
+        }
       }
     },
     "168": {
@@ -29,7 +61,40 @@
       "period": {
         "from": "2024-01-01",
         "to": "2026-12-17"
+      },
+      "by_regime": {
+        "trend_up": {
+          "days": 910,
+          "coverage_90": 0.8122,
+          "touch_max_abs_error": 0.0898,
+          "reliable": false
+        },
+        "trend_down": {
+          "days": 1009,
+          "coverage_90": 0.9089,
+          "touch_max_abs_error": 0.0209,
+          "reliable": true
+        },
+        "range": {
+          "days": 1014,
+          "coverage_90": 0.8717,
+          "touch_max_abs_error": 0.0389,
+          "reliable": false
+        },
+        "high_volatility": {
+          "days": 133,
+          "coverage_90": 0.9642,
+          "touch_max_abs_error": 0.1681,
+          "reliable": false
+        },
+        "crisis": {
+          "days": 612,
+          "coverage_90": 0.9551,
+          "touch_max_abs_error": 0.0459,
+          "reliable": false
+        }
       }
     }
-  }
+  },
+  "by_regime_source": "ml/sygnaly/s27e_sprawdzenie.py (stany z walk-forward i z produkcyjnego HMM, gorszy z dwóch; test 2024-01-01 – 2026-12-17)"
 }

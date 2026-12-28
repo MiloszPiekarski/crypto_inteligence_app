@@ -1595,3 +1595,10 @@ rozmowa dopisuje na końcu pliku).
   `make web-kino-assets-test`.
 - **Pomiar, który zależy od podziału plików, potrafi zmienić wynik bez zmiany rozmiaru (#549).** Zanim
   zmniejszymy kod albo podniesiemy limit, porównujemy z `main` listę plików, a nie samą sumę.
+- **„Jak będzie źle, zatrzymamy” to nie plan, dopóki nie ma miernika i trwałego wyłącznika (start mózgu,
+  26.12.2026).** Zwykłe `docker compose stop` działało do następnego wdrożenia, a tych jest kilkanaście dziennie.
+  Przed włączeniem czegoś na serwerze zapisujemy: czym mierzymy, w jakim oknie, kto patrzy i co przeżyje
+  następne wdrożenie.
+- **Atrapa giełdy odpowiadała natychmiast, więc nikt nie zobaczył minuty pobierania po starcie (28.12.2026).**
+  Pierwsze pobranie na prawdziwej giełdzie trwało dłużej niż świeca, a strażnik wziął stare dane za awarię.
+  W testach pętli czasowych dajemy też atrapę wolniejszą niż okres pętli i czytamy pierwszy cykl po wdrożeniu.

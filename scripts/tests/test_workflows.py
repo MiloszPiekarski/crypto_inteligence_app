@@ -1043,6 +1043,44 @@ def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
     assert "db_secret env/brain-db.env brain" in code
 
 
+def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
+    """Trwały wyłącznik mózgu i odczyt obciążenia (ADR-0014 BA-17, W4)."""
+    text = (WF / "brain-switch.yml").read_text(encoding="utf-8")
+    wf = load_wf("brain-switch.yml")
+    on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
+    assert set(on) == {"workflow_dispatch"}
+    akcja = on["workflow_dispatch"]["inputs"]["akcja"]
+    assert akcja["options"] == ["obciazenie", "zatrzymaj", "wlacz"]
+    assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "brain-switch")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    assert all("${{" not in str(s.get("run", "")) for s in steps)
+    remote = {str(s["if"]): str(s["run"]) for s in steps if "goatcash-staging" in str(s.get("run"))}
+    assert set(remote) == {f"inputs.akcja == '{a}'" for a in ("obciazenie", "zatrzymaj", "wlacz")}
+    for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
+        commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
+        assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
+    load = remote["inputs.akcja == 'obciazenie'"]
+    for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
+        assert flag in load
+    assert load.count(" -v ") == 1
+    assert "-v goatcash_streamdata:/data/stream:ro " in load
+    stop = remote["inputs.akcja == 'zatrzymaj'"]
+    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain")
+    assert "flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo" in stop
+    group = str(cast(dict[str, object], wf["concurrency"])["group"])
+    assert group == "brain-switch-${{ inputs.akcja }}"  # stop nie czeka na pomiar ani start
+    start = remote["inputs.akcja == 'wlacz'"]
+    assert "rm -f .brain-off && timeout 1500 ./brain-up.sh" in start
+    assert steps[-1].get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
+    for forbidden in ("SOPS_AGE_KEY", "psql", " exec ", "deploy.sh", "rsync", " rm brain", "down"):
+        assert forbidden not in text
+
+
 def test_api_reads_only_collection_status_read_only() -> None:
     """Mózg AI (M39): api (wystawione do internetu) dostaje tylko wolumen plików stanu
     zbierania i tylko do odczytu; archiwum surowego i tabel Parquet nie montuje żadna usługa
@@ -1463,7 +1501,8 @@ def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     assert "smoke() { smoke_api && smoke_web; }" in deploy
     web_smoke = deploy.split("smoke_web() {", 1)[1].split("\n}\n", 1)[0]
-    assert "https://app.goatcash.app:${PORT}/" in web_smoke
+    # Adres z deploy-hosts.env (E16, ADR-0015; test_production.py).
+    assert "https://${WEB_HOST}:${PORT}/" in web_smoke
     assert "grep -q 'To nie jest porada inwestycyjna' <<<\"$body\"" in web_smoke
     assert web_smoke.rstrip().endswith("return 1")
     assert web_smoke.count("return 0") == 1

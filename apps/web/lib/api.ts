@@ -1,4 +1,5 @@
 import "server-only";
+import type { paths } from "@goatcash/contracts";
 import { createApiClient } from "@goatcash/contracts";
 import { cache } from "react";
 import type {
@@ -278,7 +279,7 @@ export async function usunStrategieApi(id: string, konto: { token: string; ip: s
   }
 }
 
-type DaneKonta = { token: string; ip: string | null };
+export type DaneKonta = { token: string; ip: string | null };
 
 // Pełny E6 (rozmowa 02): profil, zgody i panel administratora. Uprawnienia sprawdza zawsze
 // API (rola z bazy przy każdym zapytaniu); panel tylko ukrywa sekcję administratora.
@@ -352,6 +353,30 @@ export function pobierzDqAdmin(konto: DaneKonta) {
 export function pobierzBiurko(konto: DaneKonta) {
   return wywolaj(() =>
     klient().GET("/v1/admin/brain/desk", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+export type PytanieDziennika = paths["/v1/admin/brain/decisions"]["get"]["parameters"]["query"];
+
+/** Dziennik decyzji mózgu z jednej doby (administrator). */
+export function pobierzDziennik(p: PytanieDziennika, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/brain/decisions", {
+      ...odczyt(),
+      headers: naglowkiKonta(konto),
+      params: { query: p },
+    }),
+  );
+}
+
+/** Jedna decyzja mózgu policzona od nowa z zapisanego wejścia. */
+export function pobierzDecyzje(seq: number, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/brain/decisions/{seq}", {
+      ...odczyt(),
+      headers: naglowkiKonta(konto),
+      params: { path: { seq } },
+    }),
   );
 }
 

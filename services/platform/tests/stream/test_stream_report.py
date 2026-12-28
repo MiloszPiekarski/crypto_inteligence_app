@@ -22,7 +22,7 @@ from goatcash.stream._impl.parse import (
     OKX_BUSINESS_URL,
     OKX_PUBLIC_URL,
 )
-from goatcash.stream._impl.report import build_report, render_markdown
+from goatcash.stream._impl.report import build_report, host_load, render_markdown
 from goatcash.stream._impl.runner import STATS_URL, Collector
 from goatcash.stream._impl.sysmeter import SysMeter, read_proc_stat
 from goatcash.stream.api import Feed, iter_archive
@@ -78,6 +78,9 @@ def build_archive(root: Path, okx_minutes: list[int], bybit_minutes: list[int]) 
             "rss_mb": 100.0 + i,
             "latency_p99_ms": 400,
         }
+        if i >= 30:  # minuty z pomiarem pętli zdarzeń (starsze go nie mają)
+            stats["loop_lag_ms_max"] = float(i - 29)
+            stats["archive_flush_ms_max"] = 5.0
         archive.add("stats", STATS_URL, T0 + (i + 3) * MIN, json.dumps(stats))
     archive.flush(T0, force=True)
 
@@ -133,6 +136,8 @@ def test_report_counts_gaps_over_whole_window_rest_fill_mismatch_cpu_and_space(
     assert report["latency_p99_ms"] == 400
     assert report["process_cpu_p95"] == 58.0
     assert report["rss_max_mb"] == 159.0
+    assert (report["loop_lag_max_ms"], report["archive_flush_max_ms"]) == (30.0, 5.0)
+    assert report["loop_lag_p99_ms"] == 30.0
     assert report["history"]["pairs_by_year"] == {"okx:spot:2026": 1}
     assert report["full_days"] == []  # 60 minut statystyk to nie pełny dzień
     verdict = report["verdict"]
@@ -549,3 +554,26 @@ def test_gap_ranges_merge_consecutive_minutes_longest_first() -> None:
     ]
     assert gap_ranges(gaps, limit=1) == [[T0 + 5 * MIN, T0 + 7 * MIN]]
     assert gap_ranges([]) == []
+
+
+def test_host_load_splits_days_back_from_now(tmp_path: Path) -> None:
+    now = T0 + 2 * DAY
+    archive = RawArchive(tmp_path, disk_usage=plenty)
+    for i in range(100):  # starsza doba: 0…99
+        archive.add("stats", STATS_URL, T0 + i * MIN, json.dumps({"host_cpu_pct": float(i)}))
+    for ts, host in [(now - DAY, 10.0), (now - 1, 70.0), (now, 99.0), (now - 2, None)]:
+        archive.add("stats", STATS_URL, ts, json.dumps({"host_cpu_pct": host}))
+    for bad in ("{zepsuta", "[]", "null"):
+        archive.add("stats", STATS_URL, now - 3, bad)
+    archive.flush(now, force=True)
+    newest, older = host_load(tmp_path, now, 2)
+    assert (newest["minutes"], newest["p95"], newest["over"]) == (2, 70.0, 1)
+    assert newest["from_ms"] == now - DAY
+    assert (older["minutes"], older["median"], older["p95"], older["over"]) == (100, 50.0, 95.0, 30)
+
+
+def test_host_load_without_data_says_so(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from goatcash.stream.__main__ import main  # noqa: PLC0415
+
+    assert main(["load", "--root", str(tmp_path), "--days", "1"]) == 0
+    assert "| 0 | None | None | 0 |" in capsys.readouterr().out

@@ -175,7 +175,8 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     zmienić); recenzje R2, U2 i W1–W3 pokazały, że przepuszcza fałszerstwa i odrzuca prawdziwe
     wpisy, więc ją usunęliśmy. Zmiana formatu wpisu (nowe albo usunięte pola) tak nie przejdzie: przed nią
     pozycje się zamyka, a nowa wersja zaczyna nowy portfel od zera, dopóki nie powstanie
-    przenoszenie stanu;
+    przenoszenie stanu. Doprecyzowanie (26.12.2026, próba recenzenta): dotyczy to pól strażnika, limitów
+    i biurka; nowe pole samego wejścia cyklu, jak lista wstrzymanych coinów, starych wpisów nie psuje;
   - czas płynie tylko naprzód: wpis nie może być wcześniejszy niż poprzedni, a w jednej minucie
     jest najwyżej jeden cykl. Chwilę polecenia właściciela podaje zegar bazy, nie
     wywołujący: data wsteczna omijała 24 h czekania na poluzowanie limitu, a data z przyszłości
@@ -332,7 +333,14 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     mózgu jest w kodzie (24.12.2026), działa dopiero po `terraform apply` właściciela;
   - **zmierzone lokalnie na sztucznych cenach 20 par:** cykl 0,4 s procesora na minutę, pamięć
     ok. 320 MB. Wpis przy 60 okazjach ma
-    54 KB (ok. 3 KB po kompresji), czyli do ok. 2 GB rocznie. Na serwerze jeszcze niezmierzone;
+    54 KB (ok. 3 KB po kompresji), czyli do ok. 2 GB rocznie. Odczyt włączonego detektora dokłada
+    0,09 s (26.12.2026). Razem to ok. 0,4% dwóch rdzeni. **Zmiana kolejności
+    (26.12.2026, decyzja asystenta, zgoda ogólna właściciela 16.12.2026):** W4 kazało zmierzyć koszt
+    przed włączeniem. Koszt lokalny jest mały wobec zapasu 3,8 pkt, a na serwerze nie da się go
+    zmierzyć bez uruchomienia, więc mierzymy po starcie. 24 godziny po starcie rozmowa Mózg AI uruchamia workflow
+    `brain-switch` (akcja `obciazenie`) i porównuje dobę przed startem z dobą po nim. Gdy p95 po
+    starcie przekracza 70%, uruchamia akcję `zatrzymaj` i wraca do W4. Wyłącznik jest trwały:
+    plik `.brain-off` pomija start także przy następnych wdrożeniach;
   - **warunek pierwszego startu, pilnowany w kodzie (zmiana 25.12.2026):** detektor spełnia warunki
     z BA-19 na prawdziwej historii i jego wersja jest w `MEASURED`. Wcześniej był to warunek
     scalenia kodu. Teraz kod może wejść na `main`, a `brain-up.sh` pyta obraz
@@ -407,8 +415,8 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
       najwyżej 2%;
   - to sprawdzenie, czy nazwa znaczy to, co mówi, a nie czy da się na niej zarobić;
   - **pilnuje tego kod:** pętla na żywo używa detektora tylko wtedy, gdy jego wersja (skrót progów) jest
-    wpisana w `MEASURED`. Dziś pole jest puste, więc stan rynku jest nieznany i mózg odmawia każdej
-    transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
+    wpisana w `MEASURED`. Gdy pole nie pasuje do wersji, stan rynku jest nieznany i mózg odmawia
+    każdej transakcji. Wpis robi się po udanym pomiarze, osobnym PR z linkiem do przebiegu. Skrót obejmuje
     progi, a zmianę samych wzorów łapie test ze stałą serią cen (`test_golden_readings_need_a_new_version`);
   - zmiana progów po pomiarze wymaga nowego wpisu tutaj, z powodem i wynikiem poprzedniego pomiaru;
   - **zmiana warunku rocznego po drugim pomiarze (25.12.2026):**
@@ -434,6 +442,10 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
       To ostatnia zmiana warunków na tej historii. Pierwsza wersja poprawki usuwała 2020 r.
       z warunku; odrzucił ją recenzent (`docs/recenzje/mozg-ai-ba2-warunek-roczny.md`). Decyzja
       asystenta, zgoda ogólna właściciela 16.12.2026;
+  - **trzeci pomiar (26.12.2026, przebieg 51945354287): wszystkie warunki spełnione**, wersja wpisana
+    w `MEASURED`. Rok 2021 (78,0%) i przerwa w stawkach od 1.10.2021 do 16.01.2022 wyjaśnione
+    w `docs/mozg-ai/regime-2026-12-24.md`. Kolejność: najpierw PR zespołu agentów, potem ten wpis,
+    żeby dziennik od pierwszej minuty miał te same reguły silnika i głosy agentów;
   - nie ma już osobnego procesu uczenia, pliku modelu ani uczenia na zamrożonym okresie.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 

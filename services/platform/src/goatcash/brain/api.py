@@ -19,6 +19,7 @@ from goatcash.brain._impl.decision import (
     DecisionCard,
     Opportunity,
     Regime,
+    RegimeName,
     decide_cycle,
     describe,
 )
@@ -100,8 +101,10 @@ from goatcash.brain._impl.screen import (
     AlreadyWaitingError,
     DeskScreen,
     RequestKind,
+    SearchBusyError,
     TooOftenError,
 )
+from goatcash.brain._impl.search import MAX_SPAN_MS, Show, UnreadableEntryError, unreadable
 from goatcash.brain._impl.service import live_from_args
 from goatcash.brain._impl.store import Brain, BrainLedger, StaleStateError
 from goatcash.brain._impl.study import (
@@ -140,6 +143,7 @@ __all__ = [
     "KERNEL_DAYS",
     "KNOWN_AFTER_MS",
     "LEVELS",
+    "MAX_SPAN_MS",
     "MIN_BLOCKS",
     "MIN_ESTIMATION_DAYS",
     "MIN_N",
@@ -180,9 +184,12 @@ __all__ = [
     "RLabel",
     "ReduceRisk",
     "Regime",
+    "RegimeName",
     "RequestKind",
     "Row",
     "ScanParams",
+    "SearchBusyError",
+    "Show",
     "StaleStateError",
     "Start",
     "State",
@@ -190,6 +197,7 @@ __all__ = [
     "StudyConfig",
     "SubsetStat",
     "TooOftenError",
+    "UnreadableEntryError",
     "VennAbersCalibrator",
     "Verdict",
     "Verified",
@@ -248,6 +256,7 @@ __all__ = [
     "study_from_args",
     "subset_stat",
     "three_windows",
+    "unreadable",
     "variance_ratio",
     "verify",
     "with_dependence",

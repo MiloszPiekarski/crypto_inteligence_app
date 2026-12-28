@@ -69,7 +69,8 @@ VERSION = (
 )
 # Wersja, która spełniła warunki podłączenia na prawdziwej historii. Pętla na żywo używa tylko
 # takiej, więc zmiana progów sama wyłącza detektor do następnego pomiaru.
-MEASURED = ""
+# 26.12.2026: przebieg brain-regime 51945354287, docs/mozg-ai/regime-2026-12-24.md, „Trzeci pomiar”.
+MEASURED = "rg-3-c0805f883589"
 
 
 @dataclass(frozen=True, slots=True)

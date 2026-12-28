@@ -602,6 +602,32 @@ def test_our_own_outage_is_not_an_anomaly(world: World) -> None:
     assert state.desk.trades[0].stop == 95
 
 
+@pytest.mark.parametrize("no_network_at_start", [False, True])
+def test_long_load_is_not_an_outage(world: World, no_network_at_start: bool) -> None:
+    """Start na stagingu 28.12.2026: całe okna pobierały się ponad minutę, pary z początku nie
+    miały już ostatniej świecy i mózg wziął to za awarię giełdy (godzina ciszy po wdrożeniu).
+    Tak samo, gdy sieć wraca dopiero w drugiej minucie (recenzja poprawki, uwaga 1)."""
+    slow = [65_000]
+    back = NOW + 2 * MINUTE_MS if no_network_at_start else 0
+
+    async def fetch(url: str, params: dict[str, str]) -> dict[str, Any]:
+        if world.ex.now < back:
+            raise ConnectionError
+        if url == OKX_FUNDING and slow:  # pierwsze zapytanie po świecach
+            world.ex.now += slow.pop()
+        return await world.ex.fetch(url, params)
+
+    world.live = LiveBrain(LiveFeed(fetch, SYMBOLS, world.ex.clock))
+    assert world.run(NOW + 5 * MINUTE_MS) >= 1 + no_network_at_start
+    assert not slow
+    seen = [c["market"]["exchange_ok"] for c in cycles(world)]
+    assert seen[: 1 + no_network_at_start] == [None, True][not no_network_at_start :]
+    assert False not in seen
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert state.guard.anomaly_until_ms == 0
+
+
 @pytest.mark.parametrize("symbols", [SYMBOLS, ("BTC-USDT",)])
 def test_long_break_is_replayed_also_for_a_pair_off_the_list(
     world: World, symbols: tuple[str, ...]

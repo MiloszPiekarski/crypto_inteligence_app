@@ -122,7 +122,8 @@ próśb i oznaczenie wykonania.
 
 - **Wstrzymuje silnik decyzji, nie strażnik.** Strażnik zostaje bez zmian (D3). Wstrzymanie jest
   polem `CycleInput`, więc widać je w dzienniku i da się odtworzyć. To pole wchodzi do formatu
-  wpisu, zanim mózg ruszy na serwerze: późniejsza zmiana formatu wymaga nowego portfela (BA-11).
+  wpisu, zanim mózg ruszy na serwerze. Stare wpisy bez niego też da się odczytać; nowy portfel jest
+  potrzebny dopiero po zmianie pól strażnika, limitów albo biurka (BA-11).
 - **Działa tylko w stronę ostrożności:** zakaz nowych pozycji na coinie. Niczego nie otwiera, nie
   zamyka i nie zmienia limitów.
 - **Ograniczenia, bo news może być fałszywy:** coin musi być z naszych 20 par, wstrzymanie trwa
@@ -182,6 +183,58 @@ Odczyt jest tylko dla administratora: właściciel jest dziś jedynym użytkowni
 cienia nie mogą wyglądać na sygnały. Gość widzi dzisiejszą treść zakładki. Wygląd według
 [`spojnosc.md`](../frontend-kinowy/spojnosc.md), bez nowych kolorów i animacji.
 
+## Stan systemu, pogoda rynkowa i dziennik (część 4)
+
+Trzy panele specyfikacji („Ekrany panelu”), wszystkie z dziennika decyzji, bez nowych danych
+i bez nowych uprawnień konta `goatcash_desk`.
+
+**Stan systemu.** Cztery światła z wejścia ostatniej decyzji: dane, stan rynku (detektor), giełda
+i ryzyko. Kolor zawsze razem ze słowem i jednym zdaniem.
+
+| Światło    | W porządku                                | Uwaga                                                                                               | Stoi                                                                            |
+| ---------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Dane       | świeża cena BTC, ruch 15 min i USDC znane | —                                                                                                   | czegoś brakuje albo jest starsze niż limit strażnika                            |
+| Stan rynku | nazwa znana                               | nazwa chwiejna: połowa ryzyka                                                                       | nieznany: każda okazja odrzucona                                                |
+| Giełda     | odpowiada                                 | —                                                                                                   | nie odpowiada albo nie wiadomo                                                  |
+| Ryzyko     | strażnik wpuszcza pozycje                 | limit zajęty w co najmniej 99%, limity inne niż domyślne albo spadek, od którego jest połowa ryzyka | zatrzymanie właściciela, dzienny limit, za duży spadek, wstrzymanie po anomalii |
+
+Gdy mózg nie działa, wszystkie cztery mówią „nie wiadomo”: ostatnia decyzja opisuje przeszłość.
+Światła używają granic strażnika i silnika. O ryzyko ekran pyta samego
+strażnika: pokazuje mu próbną okazję bez wad (`guard_refusals` w silniku decyzji: oddaje same powody odmowy, nigdy zgodę) i podaje
+prawdziwe powody odmowy. Dzięki temu nowa reguła strażnika nie może zostać za zielonym światłem.
+Jedyny własny próg to 99%: strażnik zaokrągla pozycje w dół, więc pełny limit kończy na 99,9%.
+Limitu jednego coina to nie dotyczy: pełna pozycja na jednym nie zatrzymuje okazji na innych.
+
+Zepsuty wpis zabiera tylko to, czego przez niego nie wiadomo: światła mówią „nie wiadomo”, a wynik
+zamkniętych transakcji znika (bez niepełnej sumy). Kapitał, pozycje i „Zatrzymaj” zostają.
+
+**Pogoda rynkowa.** Jedno zdanie o stanie rynku teraz, od kiedy trwa i które strategie wolno w nim
+uruchomić (z tabeli silnika), a pod nim historia z 7 dni: odcinki ze stanem i godzinami. Liczy się
+ostatnia decyzja każdej godziny. Godzina bez decyzji to „mózg nie działał”, a nie ostatni znany
+stan; wyjątkiem jest godzina, która dopiero się zaczęła, gdy mózg działa. Dopasowania nie pokazujemy jako procentu, bo wyglądałoby jak pewność (zasada W1).
+
+**Dziennik decyzji.** Szukanie w jednym dniu (strefa użytkownika) po walucie i rodzaju: okazje, tylko
+przyjęte, zdarzenia (zamknięte pozycje, zatrzymania, limity) albo wszystko. Minuty bez okazji z tym
+samym powodem są jednym wierszem z liczbą decyzji. Zapytanie rusza dopiero po wysłaniu formularza,
+czyta najwyżej dobę i 300 wpisów na stronę, więc odświeżanie ekranu nic nie kosztuje. Szukanie
+działa pojedynczo, żeby nie zająć połączeń przycisku „Zatrzymaj”. Zepsuty wpis jest jednym wierszem
+„nieczytelny wpis”, a nie błędem całego dnia.
+
+Każdy wpis ma „Odtwórz”: serwer liczy decyzję od nowa z zapisanego wejścia (`replay`, ten sam kod co
+w mózgu) i mówi jedno z trzech: wynik jest ten sam; wpis powstał w innej wersji silnika i odtwarza go
+tamta wersja; wyniku nie da się potwierdzić (alarm). Najpierw sprawdza sumę wpisu w łańcuchu
+dziennika, więc zmiana czegokolwiek we wpisie to alarm. Kto podrobi także sumy, tego wykryje dopiero
+sprawdzenie całego łańcucha poleceniem `replay` na serwerze. Pokazuje też dane wejściowe i pełny opis każdej karty.
+Odtworzenie niczego nie zapisuje.
+
+| Co          | Kryterium                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| Światła     | każdy powód odmowy strażnika z powyższych grup zapala swoje światło; mózg nie działa = „nie wiadomo”      |
+| Pogoda      | odcinki = niezależne przeliczenie z wpisów; przerwa nie jest wypełniana; pamięć podręczna nic nie zmienia |
+| Dziennik    | suma decyzji na wszystkich stronach = liczba wpisów z dnia, każdy raz; filtry = niezależne przeliczenie   |
+| Odtworzenie | ten sam wynik, inna wersja i wpis zmieniony po zapisie rozróżnione                                        |
+| Dostęp      | jak reszta ekranu: administrator po silnym logowaniu, `no-store`, 503 bez szczegółów                      |
+
 ## Podział na PR-y
 
 1. **Agenci z liczb:** `agents.json`, zespół i sceptyk w kodzie, kontrakt, migracja, zapis dowodów.
@@ -190,15 +243,17 @@ cienia nie mogą wyglądać na sygnały. Gość widzi dzisiejszą treść zakła
 3. **Część językowa na atrapie:** rekord zdarzenia z newsa (5 przebiegów), wstrzymanie coina, opis
    karty zwykłym językiem, agenci drugiej kolei. Niezależny recenzent obowiązkowo.
 
-**Zostaje do G21b poza tymi trzema PR-ami:** pogoda rynkowa (historia stanów rynku), światła
-modułów, kalibracja z Brier, log loss i pokryciem przedziałów, dziennik z wyszukiwaniem, katalog
-zdarzeń z reakcją cen, czat na dzienniku, alerty Telegram i raport tygodniowy.
+4. **Stan systemu, pogoda rynkowa i dziennik** (wyżej; decyzja asystenta, zgoda D3, 25.12.2026).
+
+**Zostaje do G21b:** kalibracja z Brier, log loss i pokryciem przedziałów, katalog zdarzeń
+z reakcją cen, czat na dzienniku, alerty Telegram i raport tygodniowy.
 
 Prawdziwy model wymaga budżetu W3. Asystent poda kwotę z policzonej liczby wywołań, gdy część 3
 przejdzie testy na atrapie. Dopóki mózg nie działa na serwerze (czeka na zaliczony detektor), ekran
 pokazuje „mózg nie działa”, a testy biegną na nagranych danych.
 
-**Obciążenie serwera:** przed włączeniem mierzymy procesor (p95 to dziś ok. 64–67% przy progu 70%).
+**Obciążenie serwera:** p95 to dziś ok. 64–67% przy progu 70%. Mierzymy je w dobę po starcie, z trwałym
+wyłącznikiem (ADR-0014 BA-17, workflow `brain-switch`).
 Dowodów nie kasujemy; ich rozmiar sprawdzamy po pierwszym miesiącu.
 
 ## Testy
