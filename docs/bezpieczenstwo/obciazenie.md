@@ -130,7 +130,19 @@ przeniesienia limitów WebSocket z pamięci procesu (recenzja N3); czwarta powt�
 24 h dopiero po tej poprawce.
 
 Najdroższe zapytania w oknie testu (`staging-admin top-zapytan`, rozmowa 02, przebieg
-52405720263): w toku, dopisane po przebiegu.
+52407941790; okno statystyk 22:54:09–ok. 23:27, czyli test i ok. 18 min po nim):
+
+1. Zapytania z poprzedniej listy wypadły z czołówki: najnowsze dowody agentów (`DISTINCT ON … FROM
+evidence`, poprzednio 537 s) nie ma w top 20, a agregacja świec 1 d dla prognozy spadła
+   z 14 367 wywołań i 246 s do 12 wywołań i 0,55 s.
+2. Rola `goatcash_api` ma w top 20 łącznie ok. 49 s na ok. 12 min testu (poprzednio ok. 812 s).
+   Najdroższe jest ostatnie `ts` świecy (`ORDER BY r.ts DESC LIMIT`, 10 866 × 1,8 ms = 19,7 s),
+   reszta to tanie odczyty (0,04–0,2 ms) wołane 20–63 tys. razy. Baza nie ogranicza już api.
+3. Najwięcej czasu bazy zabiera teraz worker: zakres `candles_ref` z łączeniem `assets`
+   (426 × 242 ms = 103 s, 9,8 mln wierszy), `funding_rates` przez LATERAL (8,7 s)
+   i `DISTINCT` par świec (2 × 804 ms). Na 2 rdzeniach worker konkuruje z api o CPU;
+   szczyt Postgresa 93% może pochodzić od niego. To obszar rozmów 03 i 04; kandydat do
+   poprawki, jeśli po drugim procesie api CPU dalej będzie nasycone.
 
 ## Dalej
 
