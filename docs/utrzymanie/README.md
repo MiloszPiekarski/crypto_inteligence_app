@@ -6,7 +6,7 @@ funkcja przechodzi ADR → implementacja → testy → mini-bramka. Raporty mies
 `docs/utrzymanie/raporty/RRRR-MM.md` według [szablonu](raport-miesieczny-szablon.md).
 
 Stan na 21.12.2026 (rozmowa 10). Legenda: ✅ działa automatycznie z dowodem w repo, ⏳ częściowo,
-⬜ brak. Produkcji jeszcze nie ma (ADR-0014 czeka na decyzję), więc wszystko poniżej dotyczy
+⬜ brak. Produkcji jeszcze nie ma (ADR-0015 czeka na decyzję), więc wszystko poniżej dotyczy
 stagingu; produkcja dostaje te same mechanizmy w PR-ach E16.
 
 ## Codziennie (automatycznie)
