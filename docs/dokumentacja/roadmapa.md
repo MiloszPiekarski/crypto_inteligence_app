@@ -2208,7 +2208,7 @@ Etap kończy się, gdy platforma przechodzi audyt według OWASP ASVS poziom 2, w
 
 ## E16. Wdrożenie produkcyjne i publiczne uruchomienie
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ w toku od 20.12.2026 (rozmowa 10 ścieżki produktu, `docs/produkt/stan/10.md`; reguła przyspieszenia, ADR-0013 „Zmiany”). Hosting: ADR-0015, kierunek przyjęty 28.12.2026 (wariant B, Hetzner CAX31 w UE, szacunek ok. 22–30 USD/mies.); zakup i `terraform apply` tylko po osobnym „tak” właściciela z kwotą. Bramka: `gates/G16.yaml`, lista gotowości `docs/produkcja/gotowosc.md`
 
 Etap kończy się publicznym startem (GA) po zamkniętej i otwartej becie, gdy przez 30 dni bety dostępność wynosi ≥ 99,5%, a lista kontrolna gotowości jest w całości odhaczona.
 
