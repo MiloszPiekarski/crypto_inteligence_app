@@ -465,6 +465,14 @@ def test_agents_continuity_is_manual_readonly_one_off() -> None:
         assert forbidden not in text
 
 
+def test_tool_downloads_outlast_a_short_outage() -> None:
+    """28.12.2026: trzy ponowienia co 3 s dwa razy nie przeczekały awarii GitHuba (przebiegi
+    52274568424 i 52313578863). Stały odstęp wyłącza rosnące przerwy curl."""
+    text = (ROOT / "scripts/ci/install-tools.sh").read_text(encoding="utf-8")
+    assert "curl -sSfL --retry 6 --retry-all-errors -o" in text
+    assert "--retry-delay " not in text
+
+
 def test_staging_logs_is_manual_and_readonly() -> None:
     """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
     polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
