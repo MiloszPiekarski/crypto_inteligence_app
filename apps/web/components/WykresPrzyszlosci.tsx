@@ -3,12 +3,12 @@ import { useId, useMemo, useState } from "react";
 import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
+import { stanNiepotwierdzony } from "@/lib/stanTestu";
 import {
   pewneNaMiesiac,
   pewnePrognozy,
   prognozaFundingu,
   sprawdzenieSlowami,
-  stanNiepotwierdzony,
   szansaDotkniecia,
   szansaSlowami,
   zastrzezenieStopu,

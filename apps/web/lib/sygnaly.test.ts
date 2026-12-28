@@ -8,6 +8,7 @@ import sygnal from "@/e2e/fixtures/signal-BTC.json";
 import sygnalyTeraz from "@/e2e/fixtures/signals.json";
 import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
 import { procent } from "@/lib/format";
+import { stanNiepotwierdzony } from "@/lib/stanTestu";
 import {
   BADANIA,
   BEZ_POTWIERDZENIA,
@@ -42,7 +43,6 @@ import {
   publikacjaMakro,
   STAN_CIENIA,
   sprawdzenieSlowami,
-  stanNiepotwierdzony,
   stawkaFundingu,
   szansaDotkniecia,
   szansaSlowami,
