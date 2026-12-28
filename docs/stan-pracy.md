@@ -43,11 +43,11 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
-  **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg jeszcze nie rusza:** konto `goatcash_brain`, usługa `brain`,
+  **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg działa na stagingu od 28.12.2026 01:13 UTC (PR #553):** konto `goatcash_brain`, usługa `brain`,
   `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. **Trzeci pomiar detektora
   (26.12.2026, przebieg 51945354287) spełnił wszystkie warunki podłączenia** (jawne reguły BA-19,
-  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: scalenie PR z wpisem `MEASURED` (PR #553),
-  start mózgu przy wdrożeniu, pomiar obciążenia serwera, `terraform apply` alarmu (właściciel).
+  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: pomiar obciążenia serwera po dobie
+  (przed startem p95 CPU 63–67%, próg zatrzymania 70%), `terraform apply` alarmu (właściciel).
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
@@ -55,6 +55,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
   model czeka na kwotę właściciela (W3).
+  **W następnym PR (część 4 ekranu):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
+  od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
   całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo

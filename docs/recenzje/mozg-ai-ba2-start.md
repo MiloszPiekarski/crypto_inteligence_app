@@ -33,3 +33,19 @@ a `wlacz` po zmianie silnika sprawdził dziennik starym obrazem. p95 z `stream l
 | 4   | NISKA         | Testy nie pilnowały, że błąd daje czerwony przebieg                               | zakaz `\|\|` i `;` w poleceniach zdalnych    |
 | 5   | NISKA         | Nieścisłe zdania o panice, stawkach, formacie wpisu, W4 i `wlacz`                 | poprawione                                   |
 | 6   | DROBNA        | `stream load` kończył się wyjątkiem na wpisie, który nie jest obiektem JSON       | taki wpis jest pomijany, test                |
+
+## Dopisek 28.12.2026: fałszywa awaria giełdy w pierwszym cyklu
+
+Niezależny recenzent, tylko odczyt i próby na kopii. **Wniosek: można scalić.** Pierwszy start na
+stagingu (28.12.2026, 01:13 UTC) dał w pierwszym cyklu odmowę `exchange` i godzinę wyciszenia: całe
+okna 20 par to 500 zapytań, przy 8 na sekundę ok. 62 s, a termin ponowień to 20 s.
+
+| Uwaga                                                                                                      | Waga                   | Co zrobiono                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Sieci nie ma przy starcie: długie pobranie wypada w drugiej minucie i fałszywa awaria wraca                | średnia/niska          | poprawione jak w propozycji: nowy termin po każdym pobraniu dłuższym niż 20 s, raz na minutę; test w obu wariantach pada bez poprawki |
+| Restart w ciągu godziny po dużym ruchu BTC liczy ten ruch jeszcze raz i przedłuża wyciszenie (`_btc_move`) | niska, sprzed poprawki | dług: działa w stronę ostrożności                                                                                                     |
+| Zatrzymanie nie przerywa trwającego pobrania; Docker kończy proces po 30 s                                 | niska, sprzed poprawki | dług: wpis nie powstaje, dziennik bezpieczny                                                                                          |
+
+Recenzent sprawdził na atrapie, że prawdziwa awaria połowy par i krach w trakcie pobierania nadal
+włączają wyciszenie, a format dziennika i wersja silnika się nie zmieniają. Nie sprawdzał prawdziwej
+giełdy ani serwera. Ostatecznej wersji testu już nie oglądał.

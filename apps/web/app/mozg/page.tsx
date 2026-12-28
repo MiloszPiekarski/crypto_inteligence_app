@@ -212,7 +212,10 @@ function Newsy({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
   );
 }
 
-export default async function MozgAI() {
+type Parametry = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function MozgAI({ searchParams }: Parametry) {
+  const parametry = await searchParams;
   const wynik = await pobierzDaneMozgu();
   const strefa = await strefaZadania();
   const czasDanych = wynik.ok && wynik.data.updated_at ? czas(wynik.data.updated_at, strefa) : null;
@@ -222,7 +225,7 @@ export default async function MozgAI() {
       <>
         <div data-widok="mozg" className="kino-tresc">
           <Naglowek />
-          <Biurko strefa={strefa} />
+          <Biurko strefa={strefa} parametry={parametry} />
           <div className="kino-panel" data-kino-panel>
             <StanBledu blad={wynik.blad} sekcja="Dane Mózgu AI" />
           </div>
@@ -265,7 +268,7 @@ export default async function MozgAI() {
           </p>
         </Naglowek>
 
-        <Biurko strefa={strefa} />
+        <Biurko strefa={strefa} parametry={parametry} />
 
         {s.available ? (
           <>
