@@ -129,6 +129,25 @@ agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend
 
 .PHONY: agents-kalman-ou-test agents-performance-test agents-derivatives-test
 
+.PHONY: fusion-ablation-test fusion-golden-test fusion-g9-condition
+
+fusion-ablation-test: ## Fuzja: ablacje i udział Shapleya agentów (efektywność, wzór ręczny, sygnał vs szum) (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_ablation.py
+
+fusion-golden-test: ## Fuzja: 1000 ocen wzorcowych (golden files), zmiana = przepisanie z uzasadnieniem w PR (G9)
+	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_golden.py
+
+fusion-g9-condition: ## Fuzja: przypięte parametry mają metodę fusion (Brier fuzji ≤ najlepszy agent), warunek G9
+	GOATCASH_G9_CONDITION=1 uv run pytest --no-cov services/platform/tests/fusion/test_fusion_g9_condition.py
+
+.PHONY: ml-horizons-test ml-inference-test
+
+ml-horizons-test: ## ML: horyzonty 4 h i 7 d (etykiety, purging, artefakt, agenci) (G8)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_horizons.py -k "not inference"
+
+ml-inference-test: ## ML: inferencja z SHAP, 150 par × 3 horyzonty ≤ 10 s (G8)
+	uv run pytest --no-cov -s services/platform/tests/ml/test_ml_horizons.py -k inference
+
 agents-kalman-ou-test: ## Agenci: filtr Kalmana i Ornstein-Uhlenbeck na szeregach syntetycznych (κ ±10%, zbieżność, statsmodels) (G7)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_kalman_ou.py
 
@@ -272,14 +291,14 @@ brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i
 brain-class-test: ## Mózg AI M4: klasa A/B tylko dla rodziny po części ekonomicznej G20c (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_proven.py
 
-brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, łańcuch dziennika, detektor reżimu (G21a)
+brain-decision-test: ## Mózg AI M4: silnik decyzji, wzorzec 400 cykli, kontrakt JSON karty, łańcuch dziennika, detektor reżimu (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_decision_engine.py services/platform/tests/brain/test_ledger.py services/platform/tests/brain/test_regime.py
 
 brain-live-test: ## Mózg AI M4: dane z giełd co minutę, okazje jak w laboratorium, pętla, pomiar detektora na historii (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_feed.py services/platform/tests/brain/test_live.py services/platform/tests/brain/test_service.py services/platform/tests/brain/test_regime_cli.py
 
 brain-desk-test: ## Mózg AI BA4: biurko papierowe w cieniu jak w laboratorium, koszty ×2 co do grosza, strażnik w sztucznych krachach (G21a)
-	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py
+	uv run pytest --no-cov services/platform/tests/brain/test_desk.py services/platform/tests/brain/test_results.py services/platform/tests/brain/test_crash.py services/platform/tests/brain/test_crash_live.py services/platform/tests/brain/test_plans.py
 
 brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum, prawdziwa poprawka, granice prób (G21a)
 	uv run pytest --no-cov services/platform/tests/brain/test_critic.py
@@ -287,8 +306,30 @@ brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum,
 brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
 
-brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay (Docker) (G21a)
+brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay, konto goatcash_brain (Docker) (G21a)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_brain_role_db.py
+
+.PHONY: brain-owner-test
+brain-owner-test: ## Mózg AI BA8: prośby z panelu, „zatrzymaj” przed cyklem, wznowienie tylko na serwerze, konta bazy (Docker) (G21b)
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_owner_db.py
+
+.PHONY: brain-screen-test
+brain-screen-test: ## Mózg AI BA8: liczby na ekranie jak w dzienniku, tylko administrator, prośby (Docker) (G21b)
+	uv run pytest --no-cov services/platform/tests/api/test_api_brain_desk.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_screen_db.py
+
+.PHONY: web-brain-desk-test
+web-brain-desk-test: ## Mózg AI BA8: ekran biurka w przeglądarce (administrator, prośby, stany, 390 px, axe) i teksty (G21b)
+	rm -rf apps/web/e2e/.out/teksty
+	pnpm --filter @goatcash/web exec vitest run lib/biurko.test.ts
+	$(PLAYWRIGHT) e2e/biurko.spec.ts
+	uv run python scripts/web_text_check.py --biurko
+
+# Mózg AI, krok M5 (E21b, ADR-0014 D3): część bramki G21b.
+.PHONY: brain-team-test
+brain-team-test: ## Mózg AI BA6: agenci liczący dowody, kontrakt głosów, plik minut, dziennik bez zmian (G21b)
+	uv run pytest --no-cov services/platform/tests/brain/test_team.py services/platform/tests/brain/test_service.py services/platform/tests/stream/test_stream_status.py
 
 .PHONY: onchain-decode-test onchain-operators-test onchain-impact-test onchain-score-test onchain-scan-test onchain-api-test
 
@@ -386,14 +427,15 @@ learning-loop-test: ## Learning: bandyta (≥ 80% najlepszej po 500 rundach), st
 learning-imports-test: ## Learning: kontrakty import-linter (tylko przez api; bez zapisu ryzyka i zleceń, także pośrednio) (G11a, F-24)
 	uv run lint-imports
 
-learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy (Docker; G11a, F-24)
+learning-db-test: ## Learning: trade_outcomes tylko do dopisywania; rola uczenia pisze wyłącznie do niej, zapis limitu ryzyka = odmowa bazy; proces uczenia kontem z ensure-writer-role.sh (Docker; G11a, F-24)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0030_wyniki.py
+	uv run pytest --no-cov -m db services/platform/tests/learning/test_learning_collector_db.py
 
 learning-coverage-test: ## Learning: pokrycie modułu ≥ 95% (G11a)
 	uv run pytest --cov=goatcash.learning --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/learning
 
-backtest-overfit-test: ## Backtest: DSR i PBO (F-36) — przejęte przez krok M3 Mózgu AI; do tego czasu bramka G11 niezaliczona (G11)
-	@echo "F-36 (DSR, PBO): przejęte przez M3 Mózgu AI (docs/produkt/inwentaryzacja.md, E11-5); brak implementacji, G11 niezaliczona"; exit 1
+backtest-overfit-test: ## Backtest: DSR < 0,95 oznacza 20/20 strategii szumowych i 0/5 referencyjnych, PBO szumu > 0,5, z przewagą < 0,5, kalibracja na 500 ziarnach (F-36; G11)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_overfit.py
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py

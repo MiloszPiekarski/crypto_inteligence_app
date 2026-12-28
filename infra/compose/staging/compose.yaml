@@ -54,6 +54,13 @@ services:
       # WAL wysyłany co najmniej co 5 min także przy małym ruchu (RPO ≪ 24 h).
       - -c
       - archive_timeout=300
+      # Statystyki zapytań do testów obciążenia (E15, akcje staging-admin `top-zapytan`
+      # i `reset-statystyk-zapytan`; obraz ładuje tylko timescaledb i pg_textsearch); bez poleceń
+      # narzędziowych (mogą nieść hasła ról). Test: test_staging_admin_db.py (te same argumenty).
+      - -c
+      - shared_preload_libraries=timescaledb,pg_textsearch,pg_stat_statements
+      - -c
+      - pg_stat_statements.track_utility=off
     shm_size: 256mb
     volumes:
       - pgdata:/home/postgres/pgdata
@@ -438,6 +445,137 @@ services:
       start_period: 60s
     logging: *logging
 
+  learning:
+    # E11a (rozmowa 06 ścieżki produktu): proces uczenia, krok 1: rozliczone sygnały E19 jako
+    # zbiór uczący (`trade_outcomes`, tylko dopisywanie) co 10 minut. Konto bazy
+    # goatcash_learning (rola z migracji 0030 z logowaniem, ensure-writer-role.sh learning):
+    # odczyt sygnałów, symboli i cen referencyjnych, INSERT wyników; bez tabel ryzyka i zleceń
+    # (G11a, F-24). Hasło: PGPASSWORD z learning-db.env (tworzy je deploy.sh). Tylko sieć
+    # backend, system plików tylko do odczytu, 1 połączenie z bazą, krótkie zapytania co 10 min.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.learning"]
+    env_file: [./env/learning-db.env]
+    environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_learning@postgres:5432/postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+    networks: [backend]
+    healthcheck:
+      # Heartbeat tylko po udanym obiegu (co 10 min); 3 nieudane z rzędu = wyjście procesu
+      # i restart; brak heartbeatu > 30 min = unhealthy (recenzja W1).
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-learning.heartbeat') < 1800 else 1)",
+        ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    logging: *logging
+
+  backtest-worker:
+    # E11-7 (rozmowa 06 ścieżki produktu): kolejka backtestów zalogowanych użytkowników
+    # (`POST /v1/backtests/jobs`, `GET /v1/backtests/{id}`), strumień Valkey `bt:jobs`, po jednym
+    # zleceniu, limit 120 s na zlecenie. Konto bazy jak api: goatcash_api tylko do odczytu
+    # (SELECT na tabelach rynkowych, ensure-api-role.sh), bez zapisu do bazy; wynik w Valkey
+    # przez dobę. Tylko sieć backend. Limity: 0,5 CPU i 512 MB, żeby backtest 5 lat nie zajął
+    # serwera (zgoda 01 z 25.12.2026, wpływ na CPU stagingu w opisie PR).
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.http_api.backtest_worker"]
+    env_file: [./env/api-read.env]
+    environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_api@postgres:5432/postgres
+      GOATCASH_VALKEY_URL: redis://valkey:6379/0
+    mem_limit: 512m
+    cpus: 0.5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks: [backend]
+    healthcheck:
+      # Heartbeat w każdym obiegu pętli (co najwyżej 5 s czekania na zlecenie) i po każdym
+      # zleceniu (najwyżej 120 s); brak dłużej niż 5 min = unhealthy.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-backtest-worker.heartbeat') < 300 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  brain:
+    # Mózg AI, biurko papierowe (E21a, BA2; ADR-0014 BA-17): co minutę publiczne ceny z OKX,
+    # decyzje i wpis w dzienniku `brain_ledger`. Portfel wirtualny: proces nie zna kluczy giełd
+    # i nie umie wysłać zlecenia. Konto bazy goatcash_brain widzi tylko dziennik i głosy agentów. Profil `brain`:
+    # główne `up` w deploy.sh go pomija, startuje go brain-up.sh po testach dymnych, więc awaria
+    # mózgu nie cofa wdrożenia aplikacji.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    profiles: [brain]
+    restart: unless-stopped
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.brain",
+        "live",
+        "--metrics-dir",
+        "/data/metrics",
+        "--stream-status-dir",
+        "/data/status",
+      ]
+    env_file: [./env/brain-db.env]
+    environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_brain@postgres:5432/postgres
+    volumes:
+      - brainmetrics:/data/metrics # chwila ostatniego cyklu dla brain-exportera
+      - streamstatus:/data/status:ro # ostatnia godzina minut dla agentów (BA6)
+    networks: [backend, brain-egress]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 1.0
+    # niżej niż aplikacja, wyżej niż badania: `replay` przy wdrożeniu liczy kilka minut
+    cpu_shares: 512
+    pids_limit: 64
+    stop_grace_period: 30s
+    healthcheck:
+      # Plik odświeża się dopiero po zapisanym cyklu: 5 minut bez wpisu = unhealthy.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/brain-heartbeat') < 300 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+    logging: *logging
+
   caddy:
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     restart: unless-stopped
@@ -508,6 +646,25 @@ services:
     networks: [backend]
     logging: *logging
 
+  # Metryka mózgu osobno (recenzja BA6, uwaga 1): mózg sam pisze ten plik, a czyta dane z internetu.
+  # We wspólnym eksporterze mógłby dopisać cudzą metrykę, np. „kopia zrobiona”, i uciszyć jej
+  # alarm. Kolektor bierze stąd wyłącznie jedną nazwę (otel/collector.yaml, zadanie `brain`).
+  brain-exporter:
+    image: prom/node-exporter:v1.12.1@sha256:1b4e4438faca4dd7e001dd445d161a4a2091b0fededa84093b3a8dfeae1f1be0
+    restart: unless-stopped
+    command:
+      - --collector.disable-defaults
+      - --collector.textfile
+      - --collector.textfile.directory=/textfile
+    volumes:
+      - brainmetrics:/textfile:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    networks: [backend]
+    logging: *logging
+
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.20.1@sha256:ac5ec343104fae0e2d84a27bb8d69b38430a11910c5382cad85d478d2bab713e
     restart: unless-stopped
@@ -553,6 +710,8 @@ networks:
   # E20a (decyzja M38): kompaktacja archiwum bez żadnego wyjścia i bez innych usług w sieci
   stream-offline:
     internal: true
+  # E21a (ADR-0014 BA-17): wyjście mózgu do publicznego API OKX, bez innych usług w sieci
+  brain-egress: {}
 
 volumes:
   pgdata: {}
@@ -561,3 +720,4 @@ volumes:
   streamdata: {}
   streamparquet: {}
   streamstatus: {}
+  brainmetrics: {}

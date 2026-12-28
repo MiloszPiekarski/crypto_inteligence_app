@@ -122,7 +122,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
     from goatcash.agents._impl.pgstore import PostgresEvidenceStore  # noqa: PLC0415
     from goatcash.agents._impl.registry import (  # noqa: PLC0415
         build_agents,
-        load_ml_artifact,
+        load_ml_artifacts,
         load_params,
         load_registry,
     )
@@ -154,10 +154,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
     specs = load_registry()
     params = load_params()
     universe = _universe()
-    ml_artifact, ml_missing = load_ml_artifact()
-    agent_set = build_agents(
-        specs, params, universe, ml_artifact=ml_artifact, ml_missing=ml_missing
-    )
+    agent_set = build_agents(specs, params, universe, ml_artifacts=load_ml_artifacts(specs))
     for name, reason in sorted(agent_set.disabled.items()):
         print(f"worker: agent {name} wyłączony: {reason}")
     evidence_conn = _connect(url)
@@ -1097,7 +1094,7 @@ def continuity_main(until: str | None, days: int) -> int:
     from goatcash.agents._impl.continuity import continuity, markdown  # noqa: PLC0415
     from goatcash.agents._impl.registry import (  # noqa: PLC0415
         build_agents,
-        load_ml_artifact,
+        load_ml_artifacts,
         load_params,
         load_registry,
     )
@@ -1107,10 +1104,8 @@ def continuity_main(until: str | None, days: int) -> int:
     end_ms = round(end.timestamp() * 1000)
     start_ms = end_ms - days * 24 * HOUR_MS
     universe = _universe()
-    ml_artifact, ml_missing = load_ml_artifact()
-    agent_set = build_agents(
-        load_registry(), load_params(), universe, ml_artifact=ml_artifact, ml_missing=ml_missing
-    )
+    specs = load_registry()
+    agent_set = build_agents(specs, load_params(), universe, ml_artifacts=load_ml_artifacts(specs))
     for name, reason in sorted(agent_set.disabled.items()):
         print(f"agent {name} wyłączony przy starcie workera: {reason} (poza raportem)")
     quote = universe[0].quote if universe else "USDT"
@@ -1124,7 +1119,7 @@ def continuity_main(until: str | None, days: int) -> int:
     bases = [p.base for p in universe]
     result = continuity(
         rows,
-        [a.name for a in agent_set.agents],
+        [a.name for a in agent_set.agents if a.horizon == "1d"],
         bases,
         start_ms=start_ms,
         end_ms=end_ms,

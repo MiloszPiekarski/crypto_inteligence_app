@@ -56,7 +56,11 @@ def _no_bool(value: object) -> object:
     return value
 
 
-BIGINT_MAX = 2**63 - 1  # identyfikatory zdarzeń (bigint w Postgresie)
+# Górna granica identyfikatorów zdarzeń (bigint w Postgresie). 2**53 - 1, a nie 2**63 - 1:
+# granica musi mieć dokładną reprezentację w liczbie zmiennoprzecinkowej (generatory
+# schematów, np. Schemathesis, porównują ją jako float i uznawały 2**63 za poprawne) i być
+# dokładnie czytelna dla klienta w JavaScripcie (Number.MAX_SAFE_INTEGER).
+BIGINT_MAX = 2**53 - 1
 
 
 class RuleInput(Model):

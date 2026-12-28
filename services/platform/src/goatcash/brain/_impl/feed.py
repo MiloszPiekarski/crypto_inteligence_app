@@ -235,6 +235,7 @@ class LiveFeed:
         self._instruments: tuple[LiveInstrument, ...] = ()
         self._done = _Times()
         self.errors = 0
+        self._failed: list[str] = []
 
     def follow(self, symbols: Iterable[str]) -> None:
         """Dociągaj też minuty i funding par z otwartą transakcją, choć nie ma ich już na liście:
@@ -248,6 +249,7 @@ class LiveFeed:
         now = self._clock()
         self._gate = asyncio.Semaphore(PARALLEL)
         self._refreshed = now
+        self._failed.clear()
         for symbol in (*self._symbols, *self._followed):
             self._asked.setdefault(symbol, now)
         # najpierw to, bez czego nie ma decyzji; reszta ma krótki, osobny budżet czasu
@@ -263,6 +265,8 @@ class LiveFeed:
         except TimeoutError:
             self.errors += 1
             LOG.warning("mózg: funding, obrót albo instrumenty nie zdążyły w %s s", SLOW_BUDGET_S)
+        if self._failed:  # jedna linia: przy awarii giełdy pada naraz kilkadziesiąt zapytań
+            LOG.warning("mózg: nieudane zapytania: %d, np. %s", len(self._failed), self._failed[0])
 
     def _slow_jobs(self, now: int) -> list[Awaitable[None]]:
         jobs: list[Awaitable[None]] = []
@@ -329,7 +333,7 @@ class LiveFeed:
                 await job(*args)
             except Exception as exc:
                 self.errors += 1
-                LOG.warning("mózg: %s bez zmian (%s: %s)", what, type(exc).__name__, exc)
+                self._failed.append(f"{what} ({type(exc).__name__}: {exc})")
 
     def _missing(self, symbol: str, bar: Bar, now: int) -> int:
         """Ile zamkniętych świec brakuje na końcu."""

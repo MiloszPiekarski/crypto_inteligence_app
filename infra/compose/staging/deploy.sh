@@ -5,18 +5,20 @@
 #   2. usuwa obrazy bez kontenerów i pobiera nowe; pusty wolumen bazy + kopia w repozytorium
 #      = odtworzenie z kopii;
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
-#   0. tworzy hasła kont api, ingest, worker, users i panel, jeśli ich nie ma (env/api-read.env,
-#      env/ingest-db.env, env/worker-db.env, env/users-db.env, env/panel-db.env) i sekret
+#   0. tworzy hasła kont api, ingest, worker, users, panel i learning, jeśli ich nie ma
+#      (env/api-read.env, env/ingest-db.env, env/worker-db.env, env/users-db.env,
+#      env/panel-db.env, env/learning-db.env) i sekret
 #      Better Auth (env/web-auth.env); dołącza nakładki compose.login.yaml, compose.mail.yaml
 #      i compose.ai.yaml tylko przy kompletnych sekretach z SOPS (env/google.env, env/mail.env,
 #      env/llm.env; rozszerzenie 07.12.2026 i „Moje konto” 08.12.2026, runbook
 #      docs/runbooks/logowanie-i-ai-staging.md);
 #   3. uruchamia migracje z nowego obrazu (alembic upgrade head, usługa migrate z api.env)
-#      i zakłada konta api, ingest, worker, users i panel (ensure-api-role.sh,
+#      i zakłada konta api, ingest, worker, users, panel i learning (ensure-api-role.sh,
 #      ensure-writer-role.sh, po migracjach);
 #   4. podnosi całość i czeka na healthchecki;
 #   5. test dymny: /v1/health i strona główna panelu (E12b) przez Caddy (TLS, nagłówek Host
 #      jak z Cloudflare);
+#      Mózg AI startuje osobno (brain-up.sh, krok deploy-staging.yml; ADR-0014 BA-17);
 #   6. przy błędzie w krokach 4-5: powrót do poprzedniego tagu i kod błędu 1.
 # Migracje muszą być wstecznie zgodne (expand/contract): rollback cofa obraz, nie schemat.
 # Wyjątek jawny (E12b, recenzja wdrożenia web): wdrożenie, które wprowadza usługę web, nie ma
@@ -26,6 +28,9 @@
 # odbiera kontu goatcash_ingest role grupowe przed startem usług; stary obraz (ingest z SET ROLE
 # goatcash_app, brak workera) po rollbacku nie wstanie. Przy porażce tego wdrożenia naprawa do
 # przodu (poprawka i nowe wdrożenie), nie ponowne wdrożenie starszego commitu.
+# Wyjątek jawny (E11a, rozmowa 06, recenzja procesu uczenia, drobne 6): wdrożenie, które
+# wprowadza usługę learning, też nie ma do czego wrócić (stary obraz nie ma
+# `goatcash.learning.__main__`, a compose.yaml już wymaga usługi). Naprawa do przodu.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 TAG="${1:?Użycie: deploy.sh sha-<commit>}"
@@ -65,6 +70,13 @@ db_secret env/worker-db.env worker
 # (nieużywane konto bez uprawnień poza swoją listą), więc włączenie logowania to tylko sekrety.
 db_secret env/users-db.env users
 db_secret env/panel-db.env panel
+# Ekran Mózgu AI (E21b, BA8): API czyta dziennik i dopisuje prośby administratora
+db_secret env/desk-db.env desk
+# E11a (rozmowa 06): proces uczenia (usługa learning), rola goatcash_learning z migracji 0030
+# z logowaniem; konto powstaje przy każdym wdrożeniu, jak users i panel.
+db_secret env/learning-db.env learning
+# Mózg AI (ADR-0014 BA-17): konto zakłada brain-up.sh, plik musi istnieć dla każdego `compose`.
+db_secret env/brain-db.env brain
 
 # Pliki pochodne (tryb 600, zapis atomowy): API czyta hasło goatcash_users ze zmiennej
 # GOATCASH_USERS_DATABASE_PASSWORD (PGPASSWORD w kontenerze api jest hasłem goatcash_api).
@@ -76,6 +88,9 @@ private_env() {
 USERS_PASS="$(sed -n 's/^PGPASSWORD=//p' env/users-db.env | head -n 1)"
 private_env env/api-users.env "GOATCASH_USERS_DATABASE_PASSWORD=$USERS_PASS"
 unset USERS_PASS
+DESK_PASS="$(sed -n 's/^PGPASSWORD=//p' env/desk-db.env | head -n 1)"
+private_env env/api-desk.env "GOATCASH_DESK_DATABASE_PASSWORD=$DESK_PASS"
+unset DESK_PASS
 # Sekret Better Auth (podpis ciasteczek, szyfrowanie tokenów OAuth i klucza JWKS): powstaje na
 # serwerze tylko przy braku pliku (pierwsze wdrożenie, nowy serwer, rotacja: rm pliku) i zostaje.
 # Plik istniejący, ale zły (pusty po awarii, sekcja `web-auth` w SOPS spoza formatu) zatrzymuje
@@ -249,6 +264,9 @@ restore_if_empty() {
   info="$("${pg[@]}" pgbackrest postgres --stanza=goatcash --output=json info 2>/dev/null || true)"
   if grep -q '"backup":\[{' <<<"$info"; then
     echo "== pusty wolumen bazy, kopia w repozytorium: odtwarzam z kopii"
+    # Cofnięty dziennik mózgu trzeba sprawdzić, zanim ktoś do niego dopisze (ADR-0014 BA-17).
+    : > .brain-blocked
+    compose "$1" --profile brain stop brain
     "${pg[@]}" pgbackrest postgres --stanza=goatcash restore
     echo "odtworzenie z kopii: OK"
   else
@@ -333,6 +351,8 @@ compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-writer-role.sh worker "$TAG"
 ./ensure-writer-role.sh users "$TAG"
 ./ensure-writer-role.sh panel "$TAG"
+./ensure-writer-role.sh desk "$TAG"
+./ensure-writer-role.sh learning "$TAG"
 [ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"
 if [ "$NEW_AUTH_SECRET" = 1 ]; then
   compose "$TAG" exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \

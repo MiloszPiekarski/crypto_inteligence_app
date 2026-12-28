@@ -1519,3 +1519,17 @@ class ShadowMode(Model):
     hypotheses: list[ShadowHypothesis]
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class BacktestJob(Model):
+    """Zlecenie backtestu w kolejce (E11-7): stan i, po zakończeniu, wynik albo błąd."""
+
+    id: str = Field(description="identyfikator zlecenia (losowy, 32 znaki szesnastkowe)")
+    status: Literal["queued", "running", "done", "failed"] = Field(
+        description="queued: czeka w kolejce; running: liczy się; done: wynik w `result`; "
+        "failed: błąd w `error`"
+    )
+    created_at: Timestamp
+    finished_at: Timestamp | None = None
+    result: Backtest | None = Field(default=None, description="wynik przy status=done")
+    error: str | None = Field(default=None, description="opis błędu przy status=failed")

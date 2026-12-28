@@ -233,3 +233,83 @@ agents:
       lookback_days: 365
       min_bucket: 30
     hyperparameters_hash: cc63ed4cecca3987
+  - name: ml_forecaster_4h
+    version: 0.1.0
+    kind: ml
+    calibrated: false
+    description: >-
+      Model ML (E8 pełne, horyzont 4 h): ten sam pipeline co ml_forecaster (LightGBM na
+      19 cechach fs-1p, walk-forward z purgingiem równym horyzontowi, kalibracja izotoniczna,
+      kwantyle z korektą conformal), etykieta: zwrot w 4 h. Model z artefaktu przypiętego
+      w config/ml_forecaster_4h.json; bez artefaktu agent wyłączony. Fuzja go nie czyta (tylko 24 h).
+    horizons: ["4h"]
+    required_features:
+      [
+        ret_log_1h,
+        ret_log_4h,
+        ret_log_24h,
+        ret_log_168h,
+        vol_realized_24h,
+        vol_parkinson_24h,
+        atr_14_rel,
+        rsi_14,
+        macd_rel,
+        macd_hist_rel,
+        adx_14,
+        ema_20_dist,
+        ema_50_slope_24h,
+        bb_pctb_20,
+        bb_width_20,
+        zscore_close_168h,
+        donchian_pos_168h,
+        volume_rel_168h,
+        corr_btc_168h,
+      ]
+    hyperparameters:
+      grid_size: 8
+      num_boost_round: 300
+      seed: 20261201
+      holdout_days: 182
+      min_train_days: 365
+      val_days: 91
+    hyperparameters_hash: 8e11d74825d3b119
+  - name: ml_forecaster_7d
+    version: 0.1.0
+    kind: ml
+    calibrated: false
+    description: >-
+      Model ML (E8 pełne, horyzont 7 dni): ten sam pipeline co ml_forecaster (LightGBM na
+      19 cechach fs-1p, walk-forward z purgingiem równym horyzontowi, kalibracja izotoniczna,
+      kwantyle z korektą conformal), etykieta: zwrot w 7 dni. Model z artefaktu przypiętego
+      w config/ml_forecaster_7d.json; bez artefaktu agent wyłączony. Fuzja go nie czyta (tylko 24 h).
+    horizons: ["7d"]
+    required_features:
+      [
+        ret_log_1h,
+        ret_log_4h,
+        ret_log_24h,
+        ret_log_168h,
+        vol_realized_24h,
+        vol_parkinson_24h,
+        atr_14_rel,
+        rsi_14,
+        macd_rel,
+        macd_hist_rel,
+        adx_14,
+        ema_20_dist,
+        ema_50_slope_24h,
+        bb_pctb_20,
+        bb_width_20,
+        zscore_close_168h,
+        donchian_pos_168h,
+        volume_rel_168h,
+        corr_btc_168h,
+      ]
+    hyperparameters:
+      grid_size: 8
+      num_boost_round: 300
+      seed: 20261201
+      holdout_days: 182
+      min_train_days: 365
+      val_days: 91
+    hyperparameters_hash: 2cd46722fa6cb072

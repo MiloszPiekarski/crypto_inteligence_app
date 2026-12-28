@@ -206,7 +206,9 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   (`pytest -n auto`, tylko w `make test` i w kroku „pytest + pokrycie” `ci.yml`): na `main`
   job „3 testy” ok. 18 min (było ok. 46), G1 ok. 29 min (było ok. 49), pokrycie bez zmian.
   Najdłuższy jest job macOS „panel” (G6, G6p2, G12p, G12p2, G12p3): 56–73 min, limit 85 min od
-  #513 (wdrożenie czeka na CI 120 min, a panel startuje ok. 25 min po scaleniu). Od #520
+  #513. Wdrożenie czeka na `ci-ok` swojego commitu do 210 min (od 25.12.2026; było 120): przebiegi
+  na `main` idą jeden po drugim, więc przebieg commitu potrafi ruszyć dopiero po skończeniu
+  poprzedniego (7d103b1: scalenie 14:51, start 15:50). Od #520
   bramki w toku (`gate-next`) biegną na `main` tylko na ubuntu, żeby nie zajmowały 5 runnerów
   macOS przed wymaganymi grupami (`testy.md`, sekcja 4). `ci.yml` anuluje zastąpione przebiegi w PR
   (`cancel-in-progress` dla `pull_request`), na `main` każdy commit ma pełny przebieg.
@@ -271,7 +273,7 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   włączenie kolejki zatrzymałoby wszystkie scalenia (recenzja przyspieszenia, runda 2, N2).
 - Kolejka macOS: konto ma 5 równoległych runnerów macOS, a `main` puszcza 4 joby macOS na
   przebieg (`gate-macos`), przebiegi na `main` idą jeden po drugim. Wdrożenie staging czeka
-  na `ci-ok` swojego commitu najwyżej 120 min (`scripts/ci/wait-for-ci.sh`); gdy kilka
+  na `ci-ok` swojego commitu najwyżej 210 min (`scripts/ci/wait-for-ci.sh`; do 25.12.2026 120 min); gdy kilka
   scaleń przyjdzie naraz, wdrożenie starszego commitu może się poddać, a następne wdroży
   już nowszy stan (tak było 16.12.2026 po #345). Sprawdź, czy staging ma commit, którego
   oczekujesz, zanim uznasz wdrożenie za zrobione.

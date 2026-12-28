@@ -97,6 +97,7 @@ def train_main(args: argparse.Namespace) -> int:
     from goatcash.ml._impl.compare import SECTION as COMPARE  # noqa: PLC0415
     from goatcash.ml._impl.dataset import build_dataset  # noqa: PLC0415
     from goatcash.ml._impl.export import auto_until, parquet_source  # noqa: PLC0415
+    from goatcash.ml._impl.labels import HORIZON_HOURS_BY_NAME  # noqa: PLC0415
     from goatcash.ml._impl.pipeline import GRID, TrainConfig, run  # noqa: PLC0415
     from goatcash.ml._impl.report import (  # noqa: PLC0415
         SECTIONS,
@@ -121,19 +122,24 @@ def train_main(args: argparse.Namespace) -> int:
         rounds=args.rounds,
     )
     until = auto_until(source) if args.until == "auto" else _ms(args.until)
-    data = build_dataset(source, until, seed=config.seed)
+    hours = HORIZON_HOURS_BY_NAME[args.horizon]
+    if args.compare_e7 and args.horizon != "1d":
+        print("porównanie z agentami E7 tylko dla horyzontu 1d", file=sys.stderr)
+        return 2
+    agent = "ml_forecaster" if args.horizon == "1d" else f"ml_forecaster_{args.horizon}"
+    data = build_dataset(source, until, seed=config.seed, horizon_hours=hours)
     print(f"zbiór: {data.n} wierszy, {len(data.pairs)} par", file=sys.stderr, flush=True)
     result = run(data, config, log=lambda m: print(m, file=sys.stderr, flush=True))
     artifact = save(result, out / "artifact", commit=args.commit)
     extra = compare_e7(source, result, args.commit) if args.compare_e7 else ""
     text = render(result, run=args.run, commit=args.commit, extra=extra)
     experimental = out_of_sample_calibration(result).experimental
-    # Pełny SHA-256 manifestu: przypięcie wymaga go w `agents/config/ml_forecaster.json`
+    # Pełny SHA-256 manifestu: przypięcie wymaga go w `agents/config/<agent>.json`
     # (lekcja E8: z sesji nie da się pobrać artefaktu przebiegu, więc musi być w raporcie).
     text += (
-        f"\nArtefakt `ml_forecaster`: `{artifact.artifact_id}`, SHA-256 manifestu"
-        f" `{artifact.manifest_sha256}`.\n\n"
-        "Przypięcie (`agents/config/ml_forecaster.json`, tylko po przeglądzie raportu):\n\n"
+        f"\nArtefakt `{agent}` (horyzont {args.horizon}): `{artifact.artifact_id}`, SHA-256"
+        f" manifestu `{artifact.manifest_sha256}`.\n\n"
+        f"Przypięcie (`agents/config/{agent}.json`, tylko po przeglądzie raportu):\n\n"
         "```json\n"
         f'{{"artifact_id": "{artifact.artifact_id}",'
         f' "manifest_sha256": "{artifact.manifest_sha256}",'
@@ -171,6 +177,12 @@ def main(argv: list[str] | None = None) -> int:
     tr.add_argument("--val-days", type=int, default=defaults.val_days)
     tr.add_argument("--grid", type=int, default=len(GRID), help="liczba kombinacji siatki")
     tr.add_argument("--rounds", type=int, default=NUM_BOOST_ROUND)
+    tr.add_argument(
+        "--horizon",
+        choices=("4h", "1d", "7d"),
+        default="1d",
+        help="horyzont etykiety (E8 pełne: także 4h i 7d)",
+    )
     tr.add_argument(
         "--compare-e7",
         action="store_true",

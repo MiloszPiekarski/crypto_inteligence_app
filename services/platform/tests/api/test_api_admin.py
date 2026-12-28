@@ -70,6 +70,8 @@ def call(client: ad.Api, method: str, path: str, who: dict[str, str], target: UU
         body = {"role": "pro_tester"}
     elif url.endswith("/block"):
         body = {"blocked": True}
+    elif url.endswith("/brain/requests"):
+        body = {"kind": "stop"}
     return client.request(method, url, headers=who, json=body).status_code
 
 
@@ -128,7 +130,8 @@ def test_admin_can_use_every_admin_operation(env: Env) -> None:
     for amr in ("totp", "passkey", "google"):
         who = ad.bearer(ad.token(KEYS, ad.ADMIN, amr=amr))
         for method, path in admin_operations(env.client):
-            assert call(env.client, method, path, who, target) == 200, (amr, method, path)
+            want = 202 if path.endswith("/brain/requests") else 200  # prośbę wykonuje mózg
+            assert call(env.client, method, path, who, target) == want, (amr, method, path)
 
 
 def test_weak_admin_session_gets_strong_login_message(env: Env) -> None:

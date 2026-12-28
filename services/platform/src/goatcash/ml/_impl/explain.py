@@ -70,13 +70,19 @@ class Explanation:
 
 def shap_matrix(booster: lgb.Booster, x: FloatArray) -> FloatArray:
     """Udziały SHAP (n × (liczba cech + 1)); ostatnia kolumna = wartość bazowa."""
-    out = booster.predict(x, pred_contrib=True)  # pyright: ignore[reportUnknownMemberType]
+    if x.shape[0] == 1:  # jeden wiersz na jednym wątku, jak `models._predict`
+        out = booster.predict(x, pred_contrib=True, num_threads=1)  # pyright: ignore[reportUnknownMemberType]
+    else:
+        out = booster.predict(x, pred_contrib=True)  # pyright: ignore[reportUnknownMemberType]
     return np.asarray(out, dtype=np.float64)
 
 
 def raw_output(booster: lgb.Booster, x: FloatArray) -> FloatArray:
     """Surowy wynik modelu (logit dla celu binarnego, wartość dla kwantyla)."""
-    out = booster.predict(x, raw_score=True)  # pyright: ignore[reportUnknownMemberType]
+    if x.shape[0] == 1:
+        out = booster.predict(x, raw_score=True, num_threads=1)  # pyright: ignore[reportUnknownMemberType]
+    else:
+        out = booster.predict(x, raw_score=True)  # pyright: ignore[reportUnknownMemberType]
     return np.asarray(out, dtype=np.float64)
 
 

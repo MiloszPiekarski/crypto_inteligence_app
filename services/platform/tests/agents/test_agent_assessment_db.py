@@ -664,6 +664,9 @@ ROLE_LIMITS = {
     "users": 10,
     "panel": 10,
     "alerts": 10,  # E13 (rozmowa 08): zadanie alertów w workerze, konto goatcash_alerts
+    "learning": 3,  # E11a (rozmowa 06): proces uczenia, konto goatcash_learning
+    "brain": 4,  # E21a i E21b: pętla mózgu, prośby właściciela, `replay` i polecenie `owner`
+    "desk": 4,  # E21b (BA8): ekran Mózgu AI w API
 }
 
 

@@ -300,6 +300,29 @@ def test_readonly_role_reads_but_cannot_write(loaded: str) -> None:
             conn.execute("DELETE FROM feature_values")
 
 
+def test_bench_reads_with_worker_account_and_writes_nothing(
+    loaded: str, refs: list[RefCandle], monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    """E5 (pomiar na A1): `python -m goatcash.features bench` na koncie workera (bez SET ROLE,
+    sesja tylko do odczytu) mierzy oba zbiory wszystkich par i nic nie zapisuje."""
+    from goatcash.features.__main__ import main  # noqa: PLC0415
+
+    monkeypatch.setenv(
+        "GOATCASH_DATABASE_URL",
+        ACCOUNT[loaded].replace("postgresql://", "postgresql+psycopg://"),
+    )
+    until = datetime.fromtimestamp(_until(refs) / 1000, tz=UTC).isoformat()
+    assert main(["bench", "--as-of", until, "--repeats", "1"]) == 0
+    out = capsys.readouterr().out
+    pairs = len({(r.base, r.quote) for r in refs})
+    assert f"par: {pairs}," in out
+    assert "| fs-1p |" in out
+    assert "| fs-1 |" in out
+    with psycopg.connect(loaded, autocommit=True) as admin:
+        assert admin.execute("SELECT count(*) FROM feature_values").fetchone() == (0,)
+        assert admin.execute("SELECT count(*) FROM feature_sets").fetchone() == (0,)
+
+
 def test_exo_source_in_database_matches_memory(loaded: str) -> None:
     """E5-1: `PostgresExoSource` kontem worker (wersje wartości dziennych z chwilą zobaczenia,
     funding i OI kontraktów wieczystych) = te same punkty co źródło w pamięci."""

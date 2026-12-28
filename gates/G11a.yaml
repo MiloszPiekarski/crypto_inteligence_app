@@ -4,8 +4,9 @@
 # Uruchomienie: make gate G=11a.
 #
 # Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). Konto logowania procesu
-# uczenia (z rolą goatcash_learning z migracji 0030) powstaje razem z procesem po tygodniu
-# pomiaru G20a; sprawdzenie `db` dotyczy roli. Meta-model (L4) i mistrz/pretendent z 14 dniami cienia należą do kroków M3 i M6
+# uczenia to rola goatcash_learning z migracji 0030 z logowaniem z `ensure-writer-role.sh
+# learning` (proces `python -m goatcash.learning`, usługa `learning`); sprawdzenie `db` dotyczy
+# roli z migracji i konta ze skryptu wdrożenia. Meta-model (L4) i mistrz/pretendent z 14 dniami cienia należą do kroków M3 i M6
 # Mózgu AI: tu jest procedura włączania filtra decyzji (z przewagą albo wyłączony) i monitor
 # z automatycznym powrotem, na których te kroki się opierają.
 gate: G11a
@@ -30,7 +31,7 @@ checks:
     name: "import-linter: learning tylko przez api; learning bez bot_core, wykonawcy, kont, API, alertów i sygnałów, także pośrednio (F-24)"
     run: make -s learning-imports-test
   - id: db
-    name: "trade_outcomes: kontrola pól, tylko do dopisywania; rola goatcash_learning pisze wyłącznie do trade_outcomes, zapis tabeli limitów ryzyka (także utworzonej później) = odmowa bazy; odmowa w kodzie z wpisem w audycie w sprawdzeniu loop (F-24)"
+    name: "trade_outcomes: kontrola pól, tylko do dopisywania; rola goatcash_learning pisze wyłącznie do trade_outcomes, zapis tabeli limitów ryzyka (także utworzonej później) = odmowa bazy; odmowa w kodzie z wpisem w audycie w sprawdzeniu loop (F-24); proces uczenia kontem ze skryptu wdrożenia: rozliczone sygnały → trade_outcomes raz, bez UPDATE i DELETE wyników, bez zapisu sygnałów, tabel bota i danych kont"
     run: make -s learning-db-test
     skip_on_ci_os: [macOS]
     reason: "runnery macOS w GitHub Actions nie mają Dockera; sprawdzenie działa na ubuntu-latest"

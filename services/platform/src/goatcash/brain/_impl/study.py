@@ -391,15 +391,37 @@ def features_at(
 @dataclass(frozen=True, slots=True)
 class FamilyEpisodes:
     """Epizody jednej rodziny gotowe do oceny: cechy archiwalne w chwili decyzji, wynik
-    w R po kosztach, chwile decyzji i poznania etykiety (rosnąco po decyzji)."""
+    w R po kosztach, sam koszt w R (prowizja i poślizg, bez fundingu), chwile decyzji
+    i poznania etykiety (rosnąco po decyzji)."""
 
     x: FloatArray
     y: FloatArray
+    cost: FloatArray
     decided: IntArray
     known: IntArray
     candidates_raw: int
     candidates: int
     pairs: int = 1
+
+
+def minute_bars(frame: pl.DataFrame) -> MinuteBars:
+    """Świece 1 min (posortowane po `ts_ms`) dla etykiet."""
+    return MinuteBars(
+        frame["ts_ms"].to_numpy().astype(np.int64),
+        frame["open"].to_numpy().astype(np.float64),
+        frame["high"].to_numpy().astype(np.float64),
+        frame["low"].to_numpy().astype(np.float64),
+        frame["close"].to_numpy().astype(np.float64),
+    )
+
+
+def funding_rates(funding: pl.DataFrame | None) -> FundingRates | None:
+    if funding is None or not funding.height:
+        return None
+    return FundingRates(
+        funding["ts_ms"].to_numpy().astype(np.int64),
+        funding["value"].to_numpy().astype(np.float64),
+    )
 
 
 def family_episodes(
@@ -413,13 +435,7 @@ def family_episodes(
     z etykietami i cechy archiwalne w chwili decyzji (`fm-1`, z `context` także `fc-1`
     za nimi, decyzja M64)."""
     frame = candles.sort("ts_ms")
-    bars = MinuteBars(
-        frame["ts_ms"].to_numpy().astype(np.int64),
-        frame["open"].to_numpy().astype(np.float64),
-        frame["high"].to_numpy().astype(np.float64),
-        frame["low"].to_numpy().astype(np.float64),
-        frame["close"].to_numpy().astype(np.float64),
-    )
+    bars = minute_bars(frame)
     found = (
         candidates
         if candidates is not None
@@ -427,21 +443,21 @@ def family_episodes(
     )
     raw = [c for c in found if c.family == cfg.family]
     cands = [c for c in raw if affordable(c, cfg.scan_params)]
-    rates = (
-        FundingRates(
-            funding["ts_ms"].to_numpy().astype(np.int64),
-            funding["value"].to_numpy().astype(np.float64),
-        )
-        if cfg.perp and funding is not None and funding.height
-        else None
-    )
+    rates = funding_rates(funding) if cfg.perp else None
     eps = label_episodes(
-        bars, cands, cfg.costs, rates, entry_mode=cfg.entry_mode, fill_minutes=cfg.fill_minutes
+        bars,
+        cands,
+        cfg.costs,
+        rates,
+        entry_mode=cfg.entry_mode,
+        fill_minutes=cfg.fill_minutes,
+        exits=cfg.scan_params.exits,
     )
     if not eps:
         empty = np.zeros(0, dtype=np.int64)
         return FamilyEpisodes(
             np.zeros((0, len(ARCHIVAL) + (len(CONTEXT) if context is not None else 0))),
+            np.zeros(0),
             np.zeros(0),
             empty,
             empty.copy(),
@@ -455,6 +471,7 @@ def family_episodes(
     return FamilyEpisodes(
         x,
         np.array([lab.r_net for _, lab in eps], dtype=np.float64),
+        np.array([lab.cost_r for _, lab in eps], dtype=np.float64),
         np.array([c.decided_ms for c, _ in eps], dtype=np.int64),
         np.array([lab.known_ms for _, lab in eps], dtype=np.int64),
         len(raw),
@@ -475,6 +492,7 @@ def pool_episodes(parts: Sequence[FamilyEpisodes]) -> FamilyEpisodes:
     return FamilyEpisodes(
         x[order],
         np.concatenate([p.y for p in parts])[order],
+        np.concatenate([p.cost for p in parts])[order],
         decided[order],
         np.concatenate([p.known for p in parts])[order],
         sum(p.candidates_raw for p in parts),
@@ -634,6 +652,12 @@ def evaluate_episodes(ep: FamilyEpisodes, cfg: StudyConfig) -> dict[str, Any]:
         },
         "years_ok": years_ok,
         **({"ml_periods": ml_periods} if ml_periods is not None else {}),
+        # BA-14: te same transakcje z podwojoną prowizją i poślizgiem; nie wpływa na decyzję
+        "costs_x2": {
+            key: round(float(np.mean((base - ep.cost[w.proof])[mask])), 4)
+            for key, mask in (("bez ML", np.ones(len(base), dtype=bool)), ("z ML", chosen))
+            if mask.any()
+        },
         "coverage_80": round(float(np.mean(hits)), 4),
         # podzbiory z decyzją Holma w obrębie tej rodziny i pary; `cli` liczy jeden Holm
         # krokowy na wszystkie podzbiory przebiegu i nadpisuje `decision`

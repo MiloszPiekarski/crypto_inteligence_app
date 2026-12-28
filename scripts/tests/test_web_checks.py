@@ -222,6 +222,9 @@ NOT_YET_IN_PANEL = {
     "deleteStrategy",
     # pełny DSL E11 (rozmowa 06): eksport CSV i szablony; ekrany w Laboratorium robi rozmowa 07
     "exportBacktestCsv",
+    # kolejka backtestów (E11-7, rozmowa 06); widok w Laboratorium robi rozmowa 07
+    "submitBacktestJob",
+    "getBacktestJob",
     "listStrategyTemplates",
 }
 

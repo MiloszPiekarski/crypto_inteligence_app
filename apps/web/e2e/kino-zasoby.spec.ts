@@ -8,8 +8,11 @@ import { BTC, expect, naglowekKina, naMiejscu, scenariusz, test } from "./pomoc"
 
 const OBRAZY_LIMIT = 1024 * 1024;
 /** Budżet JS pierwszego wczytania (bajty po dekompresji): pomiar 07.12.2026 526 428 B
- * + zapas ok. 10% (raport G12p3). Podniesienie budżetu = jawna zmiana w raporcie. */
-const JS_BUDZET = 580_000;
+ * + zapas ok. 10% (raport G12p3). Podniesienie budżetu = jawna zmiana w raporcie.
+ * Od 26.12.2026 liczą się wszystkie pliki `.js`. Wcześniej test brał tylko `script`, a jeden plik
+ * startowy Next.js wczytuje przez `link` (preload); który to plik, zależy od podziału kodu.
+ * 580 000 B + pominięte 17 855 B na `main` = ten sam zapas co przed zmianą pomiaru. */
+const JS_BUDZET = 597_855;
 
 test.beforeEach(async () => scenariusz("dane"));
 
@@ -37,7 +40,7 @@ test("JS pierwszego wczytania w budżecie; zasoby tylko z tego samego źródła"
   const js = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")
-      .filter((e) => (e as PerformanceResourceTiming).initiatorType === "script")
+      .filter((e) => new URL(e.name).pathname.endsWith(".js"))
       .reduce((s, e) => s + (e as PerformanceResourceTiming).decodedBodySize, 0),
   );
   console.log(`JS pierwszego wczytania: ${js} B`);

@@ -3,10 +3,10 @@
 # G11), tabela „Testy” karty E11 w roadmapie; wymagania F-22, F-23, F-36 (docs/wymagania.yaml).
 # Uruchomienie: make gate G=11.
 #
-# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). F-36 (DSR i PBO) przejął
-# krok M3 Mózgu AI (docs/produkt/inwentaryzacja.md, E11-5; ADR-0012, decyzja M8): sprawdzenie
-# `overfit` celowo pada, dopóki M3 nie dostarczy implementacji, więc G11 nie da się zaliczyć
-# bez F-36 (kryterium nie jest osłabione). Tryb wektorowy (E11-6) nie jest częścią bramki:
+# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). F-36 (DSR i PBO): funkcje
+# dostarczył krok M2 Mózgu AI (`backtest.api`: dsr, pbo_cscv), scenariusz bramki i progi
+# (DSR < 0,95, PBO > 0,5; zasada W1) uzgodnione z Mózgiem AI 25.12.2026, test w rozmowie 06
+# (`tests/backtest/test_bt_overfit.py`, wartości referencyjne liczone niezależnie). Tryb wektorowy (E11-6) nie jest częścią bramki:
 # decyzja z pomiarem w docs/produkt/stan/06.md (silnik zdarzeniowy: 5 lat w ≤ 1 s).
 gate: G11
 stage: E11
@@ -54,7 +54,7 @@ checks:
     name: "pokrycie modułu backtest ≥ 95% (testy.md, definicja ukończenia: moduły obliczeniowe)"
     run: make -s backtest-coverage-test
   - id: overfit
-    name: "DSR i PBO: ≥ 20 strategii szumowych oznaczonych jako przeuczone w 100%, 0 z 5 referencyjnych (F-36; przejęte przez M3 Mózgu AI)"
+    name: "DSR i PBO: ≥ 20 strategii szumowych oznaczonych jako przeuczone w 100%, 0 z 5 referencyjnych (F-36)"
     run: make -s backtest-overfit-test
 reports:
   - docs/gates/G11.md

@@ -153,10 +153,10 @@ def _hour_as_minutes(frame: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns(pl.col("ts_ms") + (HOUR_MS - MINUTE_MS))
 
 
-def after_hole(hours: pl.DataFrame) -> pl.DataFrame:
-    """Godziny od ostatniej dziury: skaner liczy okna po wierszach."""
-    breaks = hours.with_row_index().filter(pl.col("ts_ms").diff() != HOUR_MS)
-    return hours[int(breaks["index"][-1]) :] if breaks.height else hours
+def after_hole(candles: pl.DataFrame, width_ms: int = HOUR_MS) -> pl.DataFrame:
+    """Świece od ostatniej dziury: skaner liczy okna po wierszach."""
+    breaks = candles.with_row_index().filter(pl.col("ts_ms").diff() != width_ms)
+    return candles[int(breaks["index"][-1]) :] if breaks.height else candles
 
 
 def _candidates(snap: Snapshot, inst: LiveInstrument) -> Iterable[tuple[Horizon, Candidate]]:
@@ -180,6 +180,7 @@ def _candidates(snap: Snapshot, inst: LiveInstrument) -> Iterable[tuple[Horizon,
             perp=inst.market == "perp",
             funding=_known_funding(snap, inst.symbol),
             params=params,
+            last_only=True,
         )
         for c in found:
             if c.decided_ms == end:
@@ -380,9 +381,15 @@ def per_eight_hours(
 
 
 def regime_now(snap: Snapshot) -> Regime | None:
-    """Reżim z ostatniej zamkniętej godziny wszystkich par; `None` = nieznany, czyli odmowa.
-    Detektor bez zaliczonego pomiaru (`MEASURED`) nie mówi nic."""
-    if not snap.instruments or VERSION != MEASURED:
+    """Reżim na żywo; `None` = nieznany, czyli odmowa. Detektor bez zaliczonego pomiaru
+    (`MEASURED`) nie mówi nic."""
+    return read_regime(snap) if VERSION == MEASURED else None
+
+
+def read_regime(snap: Snapshot) -> Regime | None:
+    """Odczyt z ostatniej zamkniętej godziny wszystkich par, bez pytania o zaliczony pomiar:
+    dla `regime_now` i dla symulacji na historii."""
+    if not snap.instruments:
         return None
     last = last_closed(snap.now_ms, HOUR_MS)
     grid = np.arange(last - (REGIME_HOURS - 1) * HOUR_MS, last + 1, HOUR_MS)

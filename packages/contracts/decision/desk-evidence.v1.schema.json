@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://goatcash.app/schemas/decision/desk-evidence.v1.schema.json",
+  "title": "Głosy agentów przy okazji v1 (Mózg AI, BA6)",
+  "description": "Co mówią liczby o jednej okazji: za, przeciw i czego nie wiadomo. Opis danych, a nie prognoza ani sygnał; powstaje po decyzji i na nią nie wpływa.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "team_version",
+    "symbol",
+    "direction",
+    "as_of_ms",
+    "votes",
+    "missing",
+    "skeptic"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "team_version": {
+      "type": "string",
+      "pattern": "^team-[0-9]+$",
+      "description": "wersja progów i wzorów zespołu"
+    },
+    "symbol": {
+      "type": "string",
+      "pattern": "^[A-Z0-9]{2,15}-USDT$"
+    },
+    "direction": {
+      "enum": ["long", "short"]
+    },
+    "as_of_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "chwila decyzji; żadna liczba nie jest późniejsza"
+    },
+    "votes": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "$ref": "#/$defs/vote"
+      }
+    },
+    "missing": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "$ref": "#/$defs/missing"
+      }
+    },
+    "skeptic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "text", "against", "unknown"],
+      "properties": {
+        "agent": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/agent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "czyj argument przeciw jest najmocniejszy; null = nikt nie jest przeciw"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "argument albo zdanie, że go nie ma"
+        },
+        "against": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "unknown": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/agent"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "agent": {
+      "enum": [
+        "trend",
+        "vwap",
+        "bitcoin",
+        "regime",
+        "book",
+        "flow",
+        "spread",
+        "funding",
+        "open_interest",
+        "basis",
+        "liquidations",
+        "macro",
+        "news",
+        "mood",
+        "stablecoins"
+      ]
+    },
+    "vote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent",
+        "stance",
+        "lean",
+        "value",
+        "unit",
+        "strength",
+        "source",
+        "as_of_ms",
+        "text"
+      ],
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/agent"
+        },
+        "stance": {
+          "enum": ["supports", "opposes", "neutral"],
+          "description": "wobec kierunku okazji"
+        },
+        "lean": {
+          "enum": ["up", "down", "none", "caution"],
+          "description": "wobec ceny; caution = przeczy każdej okazji"
+        },
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "jednostka liczby"
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "description": "ile razy przekroczony próg uwagi; to nie jest szansa ani pewność"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "skąd jest liczba"
+        },
+        "as_of_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "zdanie z gotowego szablonu"
+        }
+      }
+    },
+    "missing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "reason"],
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/agent"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "dlaczego nie ma liczby"
+        }
+      }
+    }
+  }
+}

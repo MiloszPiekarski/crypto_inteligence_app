@@ -1,0 +1,18 @@
+---
+# Zapasowe źródło kolekcji z requirements.yml (scripts/ci/ansible-collections.sh), gdy Galaxy
+# jest niedostępne (26.12.2026 galaxy.ansible.com zwracało HTTP 503 przez kilka godzin i G3
+# padała w każdym PR). Te same wersje, z repozytoriów ansible-collections na GitHubie,
+# przypięte do commitu tagu (niezmienne). Instalacja z --no-deps, więc zależności kolekcji
+# są wymienione jawnie. Zgodność wersji z requirements.yml pilnuje
+# scripts/tests/test_ansible_collections_fallback.py.
+collections:
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: 3accf405718e82e52dd2d2cf91fa2ec76dafb6a0 # tag 13.5.1
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: e98d9a0756458be1ac710988498000973889075c # tag 2.2.2
+  # zależność community.general (>=1.0.0)
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f # tag 1.1.5

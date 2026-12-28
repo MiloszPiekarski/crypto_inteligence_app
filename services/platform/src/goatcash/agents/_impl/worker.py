@@ -156,6 +156,10 @@ class AgentWorker:
             self._assess(pair, as_of_ms, produced, rows, event, now)
             return 0
         for agent in self.agents.agents:
+            if as_of_ms + LEDGER_HORIZON_MS[agent.horizon] <= now:
+                # horyzont krótszy niż 24 h (E8 pełne, 4 h): zaległe zdarzenie po jego końcu
+                self.stats.skipped[agent.name] = self.stats.skipped.get(agent.name, 0) + 1
+                continue
             try:
                 ev = agent.evaluate(panel, pair)
             except InsufficientDataError as exc:
