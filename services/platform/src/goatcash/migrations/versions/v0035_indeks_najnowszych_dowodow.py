@@ -1,7 +1,7 @@
 """Indeks najnowszego dowodu każdego agenta dla aktywa (E7, rozmowa 04; beta10 25.12.2026).
 
-Revision ID: 0032
-Poprzednia: 0031
+Revision ID: 0035
+Poprzednia: 0034
 Utworzono: 2026-12-26
 
 Odczyt „ostatni dowód każdego agenta i horyzontu dla aktywa” (`EvidenceReader.latest`, API
@@ -13,8 +13,8 @@ krótkie trafienie w indeks na parę (agent, horyzont). Tylko dodaje indeks (koo
 
 from alembic import op
 
-revision = "0032"
-down_revision = "0031"
+revision = "0035"
+down_revision = "0034"
 branch_labels = None
 depends_on = None
 

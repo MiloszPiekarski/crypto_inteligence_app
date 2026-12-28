@@ -1,4 +1,4 @@
-"""Odczyt najnowszych dowodów na Postgresie z Timescale (marker `db`, migracja 0032).
+"""Odczyt najnowszych dowodów na Postgresie z Timescale (marker `db`, migracja 0035).
 
 Powtórka beta10 (25.12.2026): 64% czasu zapytań api zajmował `EvidenceReader.latest`, bo
 `DISTINCT ON` czytał i sortował całą historię aktywa. Dowód poprawki bez dostępu do EXPLAIN na
@@ -35,7 +35,7 @@ ASSETS = ("BTC", "ETH", "SOL")
 AGENTS = tuple(f"agent_{i:02d}" for i in range(10))
 HOURS = 420  # 10 agentów × 420 h ≈ 4200 dowodów 1d na parę, do tego 4 h i 7 d dla części
 
-# Dawne zapytanie (przed migracją 0032), wzorzec równości wyników.
+# Dawne zapytanie (przed migracją 0035), wzorzec równości wyników.
 OLD_SQL: LiteralString = (
     "SELECT DISTINCT ON (a.name, e.horizon) e.public_id"
     " FROM evidence e JOIN agents a ON a.agent_id = e.agent_id"
@@ -115,7 +115,7 @@ def _recording_reader(
 
 
 def test_index_on_plain_table(loaded: str) -> None:
-    """`evidence` to zwykła tabela (nie hipertabela Timescale), więc migracja 0032 tworzy jeden
+    """`evidence` to zwykła tabela (nie hipertabela Timescale), więc migracja 0035 tworzy jeden
     indeks, a nie indeksy na chunkach; pilnuje, żeby tak zostało (uwaga rozmowy 01 do #548)."""
     with psycopg.connect(loaded) as c:
         hyper = c.execute(

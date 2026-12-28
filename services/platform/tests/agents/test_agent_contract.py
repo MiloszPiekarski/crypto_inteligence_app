@@ -282,7 +282,7 @@ def test_packaged_schema_is_contract_copy() -> None:
 
 
 def test_reader_horizons_match_contract_enum() -> None:
-    """`EvidenceReader.latest` pyta o każdy horyzont z listy (LATERAL, migracja 0032), więc lista
+    """`EvidenceReader.latest` pyta o każdy horyzont z listy (LATERAL, migracja 0035), więc lista
     musi być dokładnie enumem `horizon` kontraktu Evidence v1: brak horyzontu = zgubiony dowód."""
     from goatcash.agents._impl.evidence import EVIDENCE_HORIZONS  # noqa: PLC0415
 
