@@ -1602,3 +1602,6 @@ rozmowa dopisuje na końcu pliku).
 - **Atrapa giełdy odpowiadała natychmiast, więc nikt nie zobaczył minuty pobierania po starcie (28.12.2026).**
   Pierwsze pobranie na prawdziwej giełdzie trwało dłużej niż świeca, a strażnik wziął stare dane za awarię.
   W testach pętli czasowych dajemy też atrapę wolniejszą niż okres pętli i czytamy pierwszy cykl po wdrożeniu.
+- **Scalony PR to jeszcze nie wdrożony PR (28.12.2026).** CI na `main` po scaleniu #562 padło przez awarie
+  GitHuba i wdrożenie się nie zaczęło. Po scaleniu sprawdzamy wynik samego `deploy-staging`, a gdy padło,
+  czy nowszy commit na `main` niesie tę zmianę; starego przebiegu wtedy nie powtarzamy.
