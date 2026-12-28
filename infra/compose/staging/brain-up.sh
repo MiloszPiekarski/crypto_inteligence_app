@@ -12,7 +12,8 @@
 # blokada po niezgodnym dzienniku, nieznany poprzedni obraz (nowy serwer).
 # Pliki stanu (deploy-staging.yml ich nie usuwa): .brain-tag (obraz, którym mózg pracował),
 # .brain-checked (ostatnia sprawdzona suma), .brain-blocked (dziennik niezgodny), .brain-sums
-# (historia sum i obrazów, potrzebna po odtworzeniu bazy z kopii: docs/runbooks/mozg-ai-staging.md).
+# (historia sum i obrazów, potrzebna po odtworzeniu bazy z kopii: docs/runbooks/mozg-ai-staging.md),
+# .brain-off (trwały wyłącznik z workflow brain-switch: żadne wdrożenie nie ruszy mózgu).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 TAG="${1:?Użycie: brain-up.sh sha-<commit>}"
@@ -26,6 +27,14 @@ CHECKED="$(cat .brain-checked 2>/dev/null || true)"
 
 compose() { GOATCASH_IMAGE_TAG="$1" docker compose --profile brain "${@:2}"; }
 brain() { compose "$1" run --rm --no-deps -T brain timeout "$2" python -m goatcash.brain "${@:3}"; }
+# Wyłączony mózg to sukces wdrożenia, nie błąd. Zatrzymanie także tutaj: plik mógł powstać w chwili,
+# gdy ten skrypt właśnie startował usługę.
+stop_if_off() {
+  [ -e .brain-off ] || return 0
+  compose "$TAG" stop brain
+  echo "::notice title=Mózg AI wyłączony::plik .brain-off, start obrazu $TAG pominięty (workflow brain-switch, akcja wlacz)"
+  exit 0
+}
 save() { printf '%s\n' "$2" > "$1.tmp" && mv "$1.tmp" "$1"; }
 engine() {
   local id
@@ -34,6 +43,7 @@ engine() {
   printf '%s\n' "$id"
 }
 
+stop_if_off
 ./ensure-writer-role.sh brain "$TAG"
 
 strict=0
@@ -117,6 +127,10 @@ if [ "$strict" = 1 ] || [ "$OLD" != "$TAG" ]; then
 fi
 
 # Od tej chwili w dzienniku mogą być wpisy nowego obrazu, więc tag zapisujemy przed startem.
+stop_if_off
 save .brain-tag "$TAG"
-compose "$TAG" up -d --no-deps --wait --wait-timeout 300 brain
+code=0
+compose "$TAG" up -d --no-deps --wait --wait-timeout 300 brain || code=$?
+stop_if_off
+[ "$code" = 0 ] || exit "$code"
 echo "mózg: działa ($TAG)"

@@ -149,7 +149,9 @@ def compute(args: argparse.Namespace) -> Computed:
 
 
 def report_main(args: argparse.Namespace) -> int:
-    from goatcash.fusion.api import missing_sections, render  # noqa: PLC0415
+    from goatcash.fusion._impl.ablation import ablate  # noqa: PLC0415
+    from goatcash.fusion._impl.ablation import markdown as ablation_markdown  # noqa: PLC0415
+    from goatcash.fusion.api import load_rules, missing_sections, render  # noqa: PLC0415
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -163,6 +165,12 @@ def report_main(args: argparse.Namespace) -> int:
         data_hash=c.data_hash,
         setup=c.setup,
     )
+    # E9-4: ablacje i udział Shapleya na tych samych wierszach poza próbą (pełny walk-forward
+    # na każdą koalicję agentów)
+    ablation = ablate(
+        c.result.rows, until_ms=c.result.until_ms, rules=load_rules(), config=c.result.config
+    )
+    text += "\n\n" + ablation_markdown(ablation) + "\n"
     (out / "raport.md").write_text(text, encoding="utf-8")
     (out / "params.json").write_text(c.params.dumps(), encoding="utf-8")
     (out / "ml_walkforward.json").write_text(

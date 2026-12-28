@@ -10,12 +10,15 @@ strażnika z cyklu, którego nie udało się zapisać, nigdy nie wychodzą na ze
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
+import json
+import logging
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import fields, replace
+from typing import Any
 
 import psycopg
 
-from goatcash.brain._impl.decision import CycleInput, CycleOutput
+from goatcash.brain._impl.decision import MAX_HOLD_MS, CycleInput, CycleOutput
 from goatcash.brain._impl.journal import JournalError
 from goatcash.brain._impl.ledger import (
     SHADOW_CAPITAL,
@@ -31,6 +34,9 @@ from goatcash.brain._impl.ledger import (
     execute,
     restore,
 )
+from goatcash.brain._impl.news import Known, NewsItem, NewsRecord
+
+LOG = logging.getLogger("goatcash.brain")
 
 _LAST = (
     "SELECT portfolio, seq, kind, prev_digest, body, digest FROM brain_ledger "
@@ -51,9 +57,32 @@ SELECT seq FROM brain_ledger
         CASE WHEN kind = 'cycle' THEN body::jsonb #>> '{cycle,input,now_ms}'
              ELSE body::jsonb #>> '{command,at_ms}' END)::numeric) > %s
  ORDER BY seq LIMIT 1"""
+# Jedno polecenie na tabelę, więc limit czasu polecenia ogranicza cały zapis głosów.
+_EVIDENCE = """
+INSERT INTO brain_evidence (portfolio, seq, card, digest, body)
+SELECT %s, %s, card, %s, body::jsonb FROM unnest(%s::int[], %s::text[]) AS new (card, body)"""
+_TEAM = """
+INSERT INTO brain_team (symbol, as_of, body)
+SELECT symbol, to_timestamp(ms / 1000.0), body::jsonb
+  FROM unnest(%s::text[], %s::bigint[], %s::text[]) AS new (symbol, ms, body)
+ON CONFLICT (symbol) DO UPDATE SET as_of = EXCLUDED.as_of, body = EXCLUDED.body"""
+_NEWS = """
+SELECT floor(extract(epoch FROM published_at) * 1000)::bigint, body::text FROM brain_news
+ WHERE published_at > to_timestamp(%s / 1000.0) AND published_at <= to_timestamp(%s / 1000.0)
+ ORDER BY published_at DESC, key LIMIT 500"""
+_DAILY = """
+SELECT series, day - DATE '1970-01-01', value FROM ext_daily
+ WHERE (source, series, asset) IN (('alternative', 'fng', ''), ('defillama', 'stable_usd', ''))
+   AND day > CURRENT_DATE - 14"""
+_KNOWN_NEWS = "SELECT key FROM brain_news WHERE key = ANY(%s)"
+_ADD_NEWS = """
+INSERT INTO brain_news (key, source, title, published_at, received_at, body)
+VALUES (%s, %s, %s, to_timestamp(%s / 1000.0), to_timestamp(%s / 1000.0), %s::jsonb)
+ON CONFLICT (key) DO NOTHING"""
 MAX_CLOCK_GAP_MS = 5 * 60_000
 MAX_WRITE_GAP_MS = 60_000
 STOP_ATTEMPTS = 20
+TEAM_TIMEOUT_MS = 5_000  # głosy nie mogą opóźniać następnego cyklu
 
 
 class StaleStateError(RuntimeError):
@@ -113,6 +142,70 @@ class BrainLedger:
             ) from exc
 
 
+def save_team(
+    conn: psycopg.Connection,
+    entry: State,
+    evidence: Mapping[int, Mapping[str, Any]],
+    latest: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Głosy przy okazjach wpisu `entry` (klucz = numer karty) i ostatni odczyt każdej pary.
+    Wszystko albo nic: ekran nie zobaczy połowy zespołu. Najwyżej 2 × `TEAM_TIMEOUT_MS`."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("SELECT set_config('statement_timeout', %s, true)", (str(TEAM_TIMEOUT_MS),))
+        if evidence:
+            bodies = [_json(doc) for doc in evidence.values()]
+            cur.execute(
+                _EVIDENCE, (entry.portfolio, entry.seq, entry.digest, list(evidence), bodies)
+            )
+        if latest:
+            times = [d["as_of_ms"] for d in latest.values()]
+            cur.execute(_TEAM, (list(latest), times, [_json(d) for d in latest.values()]))
+
+
+def recent_news(
+    conn: psycopg.Connection, now_ms: int, window_ms: int = MAX_HOLD_MS
+) -> tuple[Known, ...]:
+    """Rekordy z ostatnich 6 h, czyli te, które mogą jeszcze wstrzymywać, albo z podanego okna.
+    Nieczytelny rekord odpada z wpisem w logu: zepsuty news nie może zatrzymać mózgu."""
+    out: list[Known] = []
+    for published, body in conn.execute(_NEWS, (now_ms - window_ms, now_ms)).fetchall():
+        try:
+            out.append(Known(published, NewsRecord.model_validate_json(body)))
+        except ValueError:
+            LOG.error("newsy: nieczytelny rekord w bazie")
+    return tuple(out)
+
+
+def recent_daily(conn: psycopg.Connection) -> dict[str, dict[int, float]]:
+    """Ostatnie dni strachu i chciwości i podaży stablecoinów: seria → dzień od 1970 → wartość."""
+    out: dict[str, dict[int, float]] = {}
+    for series, day, value in conn.execute(_DAILY).fetchall():
+        out.setdefault(series, {})[day] = value
+    return out
+
+
+def known_news(conn: psycopg.Connection, keys: Sequence[str]) -> frozenset[str]:
+    return frozenset(key for (key,) in conn.execute(_KNOWN_NEWS, (list(keys),)).fetchall())
+
+
+def save_news(conn: psycopg.Connection, item: NewsItem, record: NewsRecord) -> None:
+    conn.execute(
+        _ADD_NEWS,
+        (
+            item.key,
+            item.source,
+            item.title,
+            item.published_ms,
+            item.received_ms,
+            record.model_dump_json(),
+        ),
+    )
+
+
+def _json(document: Mapping[str, Any]) -> str:
+    return json.dumps(document, ensure_ascii=False, allow_nan=False)
+
+
 def _plain(text: str) -> str:
     return text.replace("\0", "?").encode("utf-8", "replace").decode("utf-8")
 
@@ -127,8 +220,15 @@ class Brain:
     def state(self) -> State | None:
         return self._ledger.last(self._portfolio)
 
+    def now_ms(self) -> int:
+        return self._ledger.now_ms()
+
     def run(self, command: Command) -> State:
-        state = self.state()
+        return self.run_on(self.state(), command)
+
+    def run_on(self, state: State | None, command: Command) -> State:
+        """Polecenie na stanie, który wywołujący już obejrzał; gdy w międzyczasie ktoś coś zapisał,
+        jest `StaleStateError`, a nie wpis na innym stanie."""
         if isinstance(command, Start | Prices):
             self._check_clock(command.at_ms)
         row, after = execute(self._portfolio, state, self._stamped(command, state))

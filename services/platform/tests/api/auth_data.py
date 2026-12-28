@@ -26,8 +26,10 @@ from httpx import Response
 from jwt.algorithms import OKPAlgorithm
 
 from goatcash.alerts.api import InMemoryAlertUserStore
+from goatcash.brain.api import RequestKind, Show
 from goatcash.http_api.admin_dq import DqRow, InMemoryDqReader
 from goatcash.http_api.app import create_app
+from goatcash.http_api.brain_desk import DeskSource
 from goatcash.marketdata.api import asset_public_id
 from goatcash.users.api import InMemoryAccountStore, Jwks, RateLimitStore, Verifier
 
@@ -142,6 +144,7 @@ def app(
     source: JwksSource | None = None,
     accounts: InMemoryAccountStore | None = None,
     ratelimit: RateLimitStore | None = None,
+    desk: DeskSource | None = None,
 ) -> FastAPI:
     accounts = accounts if accounts is not None else store()
     return create_app(
@@ -153,7 +156,42 @@ def app(
         ratelimit=ratelimit,
         alert_users=alert_store(accounts),
         dq_reader=dq_reader(),
+        desk_source=desk if desk is not None else FakeDesk(),
     )
+
+
+class FakeDesk:
+    """Ekran Mózgu AI bez bazy: pusty odczyt i zapamiętane prośby."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, UUID]] = []
+        self.searched: list[tuple[int, int, str, str | None, int | None]] = []
+
+    def read(self) -> dict[str, Any]:
+        empty: dict[str, list[Any]] = {
+            k: [] for k in ("idle", "lights", "chances", "team", "limits", "requests")
+        }
+        nothing = dict.fromkeys(("last_cycle_ms", "stopped", "money"))
+        weather: dict[str, Any] = {"now": None, "history": []}
+        head: dict[str, Any] = {
+            "now_ms": 1,
+            "status": "empty",
+            "text": "Mózg nie zaczął.",
+            "weather": weather,
+        }
+        return {**head, **nothing, **empty}
+
+    def decisions(
+        self, from_ms: int, to_ms: int, show: Show, symbol: str | None, before: int | None
+    ) -> dict[str, Any]:
+        self.searched.append((from_ms, to_ms, show, symbol, before))
+        return {"entries": [], "next": None}
+
+    def decision(self, seq: int) -> dict[str, Any] | None:
+        return None
+
+    def ask(self, kind: RequestKind, who: UUID) -> None:
+        self.asked.append((kind, who))
 
 
 ASSET_SYMBOLS = frozenset({"BTC", "ETH", "SOL", "DOGE"})

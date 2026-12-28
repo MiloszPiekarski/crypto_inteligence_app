@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import random
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -13,7 +15,7 @@ from httpx import Response
 
 from goatcash.http_api.app import create_app
 from goatcash.marketdata.api import HOUR_MS, InMemoryReader, asset_public_id
-from goatcash.signals.api import PATH_LEVELS, TOUCH_GRID
+from goatcash.signals.api import PATH_LEVELS, TOUCH_GRID, load_regime_check
 
 T0 = 1_760_000_000_000 // HOUR_MS * HOUR_MS
 
@@ -385,3 +387,99 @@ def test_ledger_records_equal_api_response() -> None:
                 want[(h, k)] = (b["low"], b["high"])
     assert want
     assert got == want
+
+
+def _load_script(name: str) -> Any:
+    import importlib.util  # noqa: PLC0415
+
+    root = Path(__file__).resolve().parents[4]
+    spec = importlib.util.spec_from_file_location(name, root / f"ml/sygnaly/{name}.py")
+    assert spec
+    assert spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_regime_check_equals_measured_report() -> None:
+    """S27e: wynik w stanach rynku w konfiguracji = pomiar na etykietach z walk-forward
+    (`docs/praca/raport-sygnaly-s27e/ocena_stany.json`) przeliczony skryptem, nie ręcznie;
+    `reliable` tylko przy pokryciu w ±3 pkt i błędzie szans ≤ 3 pkt."""
+    mod = _load_script("s27e_sprawdzenie")
+    root = Path(__file__).resolve().parents[4]
+    ev = json.loads((root / "docs/praca/raport-sygnaly-s27e/ocena_stany.json").read_text("utf-8"))
+    # recenzja 21.12.2026, K2: także etykiety produkcyjnego HMM, gorszy z dwóch pomiarów
+    prod = json.loads(
+        (root / "docs/praca/raport-sygnaly-s27e/ocena_stany_prod.json").read_text("utf-8")
+    )
+    for hours in (24, 168):
+        want = mod.by_regime(ev, str(hours), prod)
+        for regime, cell in want.items():
+            got = load_regime_check(hours, regime)
+            assert got is not None
+            assert (got.days, got.coverage_90, got.touch_max_abs_error, got.reliable) == (
+                cell["days"], cell["coverage_90"], cell["touch_max_abs_error"], cell["reliable"]
+            )  # fmt: skip
+            assert got.reliable == (
+                abs(got.coverage_90 - 0.9) <= 0.03 and got.touch_max_abs_error <= 0.03
+            )
+    # stany, w których test liczb nie potwierdził: trend wzrostowy, wysoka zmienność, kryzys
+    # i (na etykietach produkcji, K2) rynek boczny
+    for hours in (24, 168):
+        for regime in ("trend_up", "high_volatility", "crisis", "range"):
+            got = load_regime_check(hours, regime)
+            assert got is not None
+            assert not got.reliable
+    assert load_regime_check(24, None) is None
+    assert load_regime_check(24, "nieznany") is None
+
+
+@dataclass
+class _Agent:
+    name: str
+
+
+@dataclass
+class _Evidence:
+    agent: _Agent
+    status: str
+    as_of: datetime
+    regime_view: str | None
+
+
+class _Analysis:
+    def __init__(self, evidence: list[_Evidence]) -> None:
+        self.evidence = evidence
+
+    def latest_evidence(self, asset: str, horizon: str | None) -> list[_Evidence]:
+        return self.evidence if asset == "BTC" and horizon == "1d" else []
+
+
+def test_future_regime_check_from_fresh_regime_evidence() -> None:
+    rng = random.Random(5)
+    start = T0 - 45 * 24 * HOUR_MS
+    reader = InMemoryReader(QUOTE, NAMES, _series("BTC", start, 45 * 24, rng), {})
+    now = datetime(2026, 12, 21, 12, tzinfo=UTC)
+
+    def body(evidence: list[_Evidence], horizon: str = "7d") -> Any:
+        app = create_app(reader, analysis_reader=cast(Any, _Analysis(evidence)), clock=lambda: now)
+        code, b = _get(
+            TestClient(app), f"/v1/assets/{asset_public_id('BTC')}/future", horizon=horizon
+        )
+        assert code == 200
+        return b["regime_check"]
+
+    fresh = _Evidence(_Agent("regime"), "active", now - timedelta(hours=1), "trend_up")
+    rc = body([fresh])
+    assert rc["regime"] == "trend_up"
+    assert rc["reliable"] is False
+    assert rc["coverage_90"] == load_regime_check(168, "trend_up").coverage_90  # type: ignore[union-attr]
+    calm = _Evidence(_Agent("regime"), "active", now - timedelta(hours=1), "trend_down")
+    assert body([calm])["reliable"] is True
+    # recenzja W4: bez świeżej oceny stanu nie „wynik ogólny”, tylko stan nieznany i bez szans
+    unknown = {"regime": None, "days": None, "coverage_90": None, "touch_max_abs_error": None,
+               "reliable": False}  # fmt: skip
+    stale = _Evidence(_Agent("regime"), "active", now - timedelta(hours=3), "trend_up")
+    assert body([stale]) == unknown
+    other = _Evidence(_Agent("risk"), "active", now - timedelta(hours=1), None)
+    assert body([other]) == unknown

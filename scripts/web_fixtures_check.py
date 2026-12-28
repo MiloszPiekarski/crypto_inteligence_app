@@ -75,6 +75,11 @@ SCENARIOS = (
     # E18 (rozmowa 11): skaner Solana bez klucza RPC (503) i skan niepełny
     "skaner-brak-klucza",
     "skaner-niepelny",
+    # E21b (BA8): mózg jeszcze nie zaczął, przestał działać, nieczytelne wpisy, brak bazy (503)
+    "biurko-puste",
+    "biurko-nie-dziala",
+    "biurko-nieczytelne",
+    "biurko-awaria",
 )
 # Kody getMe, deleteMe, getMe: token przyjęty, konto usunięte, potem odrzucony; przy
 # nieświeżej sesji usunięcie odrzucone, a konto zostaje.
@@ -191,6 +196,12 @@ def account_calls() -> list[Call]:
         ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_GONE}/block", {"blocked": True}),
         ("adminAudit", "GET", "/v1/admin/audit?limit=20", None),
         ("adminDq", "GET", "/v1/admin/dq", None),
+        # E21b (BA8): biurko Mózgu AI, prośba, druga taka sama (409) i nieznana (422)
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "stop"}),
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "stop"}),
+        ("adminBrainRequest", "POST", "/v1/admin/brain/requests", {"kind": "restart"}),
+        ("adminBrainDesk", "GET", "/v1/admin/brain/desk", None),
+        *journal_calls(),
         ("adminAudit", "GET", "/v1/admin/audit?limit=2&before=1000", None),
         ("getWatchlist", "GET", "/v1/me/watchlist", None),
         # E18 (rozmowa 11): skan tokenu Solana (tylko z tokenem)
@@ -209,6 +220,19 @@ def account_calls() -> list[Call]:
     ]
 
 
+def journal_calls() -> list[Call]:
+    """Dziennik Mózgu AI: każdy rodzaj, druga strona, za długi okres, jedna decyzja i jej brak."""
+    day = f"/v1/admin/brain/decisions?from_ms={BRAIN_DAY}&to_ms={BRAIN_DAY + 86_400_000}"
+    lists = [f"{day}&show={show}" for show in ("chances", "accepted", "events", "all")]
+    lists += [f"{day}&show=all&before=8", f"{day}&symbol=ETH-USDT", f"{day}0"]
+    return [
+        *(("adminBrainDecisions", "GET", path, None) for path in lists),
+        ("adminBrainDecision", "GET", "/v1/admin/brain/decisions/2", None),
+        ("adminBrainDecision", "GET", "/v1/admin/brain/decisions/999999", None),
+    ]
+
+
+BRAIN_DAY = 1_796_428_800_000  # 05.12.2026, dzień nagranych wpisów
 PAPER = "7b2d3c4e-5f60-4a71-8b82-c3d4e5f60718"  # `ID_WIRTUALNEGO` w atrapie
 
 

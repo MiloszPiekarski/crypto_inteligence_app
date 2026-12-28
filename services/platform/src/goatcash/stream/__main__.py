@@ -1,7 +1,8 @@
 """Polecenia modułu stream (krok M1): `run` (proces zbierania na żywo do archiwum, usługa
 `stream` w Compose), `history` (świece 1 min z REST od 2020 r. do Parquet, usługa
 `stream-history`), `compact` (dzienne tabele Parquet z archiwum, usługa `stream-compact`,
-decyzja M38), `report` (raport 7 dni dla bramki G20a, tylko odczyt wolumenu) i `record`
+decyzja M38), `report` (raport 7 dni dla bramki G20a, tylko odczyt wolumenu), `load` (CPU serwera
+doba po dobie) i `record`
 (kasety do testów).
 
 `record --seconds N --out PLIK` nagrywa wiadomości ze wszystkich połączeń; `--out -` wypisuje
@@ -24,6 +25,7 @@ from pathlib import Path
 from goatcash.stream.api import (
     Feed,
     aiohttp_connector,
+    load_from_args,
     record,
     report_from_args,
     run_compact_from_args,
@@ -77,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         action="store_true",
         help="kod 1, gdy którekolwiek kryterium G20a nie jest spełnione (dowód bramki)",
     )
+    load = sub.add_parser("load", help="CPU serwera doba po dobie (tylko statystyki archiwum)")
+    load.add_argument("--root", required=True, help="katalog wolumenu streamdata")
+    load.add_argument("--days", type=int, default=7)
     args = parser.parse_args(argv)
     paused = "1" in (
         os.environ.get("GOATCASH_STREAM_PAUSED", "0"),
@@ -91,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         return run_compact_from_args(
             Path(args.root), Path(args.out), paused, args.raw_keep_days, args.raw_prune_dry_run
         )
+    if args.command == "load":
+        if not 1 <= args.days <= 31:  # noqa: PLR2004
+            parser.error("--days w przedziale 1–31")
+        return load_from_args(Path(args.root), args.days)
     if args.command == "report":
         if not 1 <= args.days <= 31:  # noqa: PLR2004
             parser.error("--days w przedziale 1–31")
