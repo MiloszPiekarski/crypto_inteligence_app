@@ -37,6 +37,21 @@ TAG="${1:?Użycie: deploy.sh sha-<commit>}"
 case "$TAG" in sha-[0-9a-f]*) ;; *) echo "Niepoprawny tag obrazu: $TAG"; exit 2 ;; esac
 PREV="$(cat .image-tag 2>/dev/null || true)"
 PORT="${GOATCASH_HTTPS_PORT:-443}"
+# Adresy testu dymnego (E16, ADR-0015): z deploy-hosts.env obok tego skryptu. Staging ma
+# api.goatcash.app i app.goatcash.app; produkcja dostaje własny plik z nakładki
+# (infra/compose/production/render.py). Odczyt bez wykonywania pliku; tylko jednopoziomowe
+# nazwy w goatcash.app (inaczej --resolve i Host w teście dymnym trafiłyby gdzie indziej).
+host_from() {
+  local v
+  v="$(sed -n "s/^$1=//p" deploy-hosts.env 2>/dev/null | tail -n 1)"
+  [[ "$v" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.goatcash\.app$ ]] || {
+    echo "deploy-hosts.env: brak albo zła wartość $1"
+    return 1
+  }
+  printf '%s' "$v"
+}
+API_HOST="$(host_from API_HOST)" || exit 2
+WEB_HOST="$(host_from WEB_HOST)" || exit 2
 
 # Hasła kont goatcash_api (E6, env/api-read.env), goatcash_ingest (#141, env/ingest-db.env)
 # i goatcash_worker (E7, env/worker-db.env): powstają na serwerze przy pierwszym wdrożeniu
@@ -70,6 +85,8 @@ db_secret env/worker-db.env worker
 # (nieużywane konto bez uprawnień poza swoją listą), więc włączenie logowania to tylko sekrety.
 db_secret env/users-db.env users
 db_secret env/panel-db.env panel
+# Ekran Mózgu AI (E21b, BA8): API czyta dziennik i dopisuje prośby administratora
+db_secret env/desk-db.env desk
 # E11a (rozmowa 06): proces uczenia (usługa learning), rola goatcash_learning z migracji 0030
 # z logowaniem; konto powstaje przy każdym wdrożeniu, jak users i panel.
 db_secret env/learning-db.env learning
@@ -86,6 +103,9 @@ private_env() {
 USERS_PASS="$(sed -n 's/^PGPASSWORD=//p' env/users-db.env | head -n 1)"
 private_env env/api-users.env "GOATCASH_USERS_DATABASE_PASSWORD=$USERS_PASS"
 unset USERS_PASS
+DESK_PASS="$(sed -n 's/^PGPASSWORD=//p' env/desk-db.env | head -n 1)"
+private_env env/api-desk.env "GOATCASH_DESK_DATABASE_PASSWORD=$DESK_PASS"
+unset DESK_PASS
 # Sekret Better Auth (podpis ciasteczek, szyfrowanie tokenów OAuth i klucza JWKS): powstaje na
 # serwerze tylko przy braku pliku (pierwsze wdrożenie, nowy serwer, rotacja: rm pliku) i zostaje.
 # Plik istniejący, ale zły (pusty po awarii, sekcja `web-auth` w SOPS spoza formatu) zatrzymuje
@@ -205,8 +225,8 @@ compose() {
 smoke_api() {
   local i body
   for i in $(seq 1 30); do
-    body="$(curl -fsS --max-time 5 -k --resolve "api.goatcash.app:${PORT}:127.0.0.1" \
-      "https://api.goatcash.app:${PORT}/v1/health" 2>/dev/null || true)"
+    body="$(curl -fsS --max-time 5 -k --resolve "${API_HOST}:${PORT}:127.0.0.1" \
+      "https://${API_HOST}:${PORT}/v1/health" 2>/dev/null || true)"
     if grep -q '"status":"ok"' <<<"$body"; then
       echo "test dymny: OK (próba $i)"
       return 0
@@ -222,8 +242,8 @@ smoke_api() {
 smoke_web() {
   local i body
   for i in $(seq 1 30); do
-    body="$(curl -fsS --max-time 10 -k --resolve "app.goatcash.app:${PORT}:127.0.0.1" \
-      "https://app.goatcash.app:${PORT}/" 2>/dev/null || true)"
+    body="$(curl -fsS --max-time 10 -k --resolve "${WEB_HOST}:${PORT}:127.0.0.1" \
+      "https://${WEB_HOST}:${PORT}/" 2>/dev/null || true)"
     if grep -q 'To nie jest porada inwestycyjna' <<<"$body"; then
       echo "test dymny panelu: OK (próba $i)"
       return 0
@@ -346,6 +366,7 @@ compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-writer-role.sh worker "$TAG"
 ./ensure-writer-role.sh users "$TAG"
 ./ensure-writer-role.sh panel "$TAG"
+./ensure-writer-role.sh desk "$TAG"
 ./ensure-writer-role.sh learning "$TAG"
 [ "$ALERTS_ON" != 1 ] || ./ensure-writer-role.sh alerts "$TAG"
 if [ "$NEW_AUTH_SECRET" = 1 ]; then
