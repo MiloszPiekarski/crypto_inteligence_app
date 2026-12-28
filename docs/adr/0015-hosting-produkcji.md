@@ -1,11 +1,12 @@
 # ADR-0015: Hosting produkcji (E16): wariant A albo B, adresy i oddzielenie od stagingu
 
-- **Status:** przyjęta 28.12.2026: właściciel, pytany o wariant i kwotę, odpowiedział
-  „zrob tak zeby efket byl jak najelpszy”, czyli przyjął rekomendację asystenta: **wariant B
-  (Hetzner Cloud CAX31 w UE), limit ok. 30 USD miesięcznie** za serwer produkcji. Zakup
-  (konto u dostawcy, metoda płatności, `terraform apply`) robi wyłącznie właściciel; każda
-  kwota ponad ten limit albo inny płatny składnik to nowa decyzja (twardy stop kosztowy,
-  `CLAUDE.md`, „Tryb ścieżki produktu”, pkt 6)
+- **Status:** przyjęta jako kierunek 28.12.2026: właściciel, pytany o wariant i kwotę,
+  odpowiedział „zrob tak zeby efket byl jak najelpszy”, co asystent odczytał jako zgodę na
+  rekomendowany **kierunek: wariant B (Hetzner Cloud CAX31 w UE), szacunek ok. 22–30 USD
+  miesięcznie**. To **nie jest zgoda na wydatek**: zakup serwera, dodanie metody płatności,
+  `terraform apply` i każde inne płatne uruchomienie wymagają osobnego, jednoznacznego „tak”
+  właściciela z kwotą w chwili zakupu (twardy stop kosztowy, `CLAUDE.md`, „Tryb ścieżki
+  produktu”, pkt 6; ustalenie z rozmową 01 z 28.12.2026). Zakup robi wyłącznie właściciel
 - **Data:** 2026-12-20
 - **Etap:** E16 (inwentaryzacja E16-1, E16-2)
 - **Źródło:** roadmapa, karta E16 (zakres prac 1–2); `fundamenty.md`, sekcja 9 (koszty);
@@ -59,9 +60,9 @@ Oracle nie zwraca automatom stawek, więc stawki A1 (ok. 0,01 USD za OCPU-godzin
 
 Koszt LLM (W3) i płatne dane nie są częścią tej decyzji; mają własne zgody.
 
-## Decyzja (przyjęta 28.12.2026)
+## Decyzja (kierunek przyjęty 28.12.2026; wydatek wymaga osobnego „tak” z kwotą)
 
-**Wariant B, Hetzner Cloud CAX31 w UE, ok. 22–30 USD miesięcznie (limit ok. 30 USD), rekomendacja asystenta przyjęta przez właściciela 28.12.2026.**
+**Kierunek: wariant B, Hetzner Cloud CAX31 w UE, szacunek ok. 22–30 USD miesięcznie; rekomendacja asystenta przyjęta jako kierunek 28.12.2026. Zakup dopiero po osobnym „tak” właściciela z kwotą.**
 Uzasadnienie:
 
 - **najtaniej przy największym zapasie:** 8 vCPU / 16 GB to dwa razy więcej niż staging (który

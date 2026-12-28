@@ -14,7 +14,7 @@ Stan: 20.12.2026, start rozmowy 10. Wszystkie pozycje otwarte.
 
 ## Decyzje i środowisko
 
-- [x] **G-01** ADR-0015 zatwierdzony przez właściciela (wariant hostingu i kwota miesięczna). dowód: `docs/adr/0015-hosting-produkcji.md` (status „przyjęta” 28.12.2026: wariant B, limit ok. 30 USD/mies.)
+- [x] **G-01** ADR-0015 zatwierdzony przez właściciela (wariant hostingu i kwota miesięczna). dowód: `docs/adr/0015-hosting-produkcji.md` (kierunek przyjęty 28.12.2026: wariant B; zakup po osobnym „tak” z kwotą)
 - [ ] **G-02** środowisko `production`: zasoby z `terraform apply` (właściciel), osobna baza, osobne sekrety (`production.enc.yaml`, klucz age), GitHub Environment `production` z wymaganym recenzentem, tylko gałęzią `main` i `can_admins_bypass: false` (wynik `gh api …/environments/production` w raporcie; ta polityka, nie kroki workflow, chroni sekrety). dowód:
 - [ ] **G-03** zmiany aplikacji dla produkcji (ADR-0015, „Konsekwencje”): adres panelu w CORS API z konfiguracji, `noindex` zależny od środowiska w panelu (`apps/web/app/layout.tsx`) i w Caddy (`X-Robots-Tag` dziedziczony ze stagingu przez `render.py`; zdjęty przy GA, warunek G-18). dowód:
 - [ ] **G-04** bot w produkcji wyłącznie papierowo albo na testnecie (twardy stop, `CLAUDE.md`), bez executora do decyzji właściciela. dowód:
