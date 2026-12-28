@@ -2060,6 +2060,293 @@
         "title": "BrainDataStatus",
         "type": "object"
       },
+      "BrainDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "btc_move_15m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Btc Move 15M"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/DeskCard"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "data_age_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Age Ms"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "equity": {
+            "title": "Equity",
+            "type": "number"
+          },
+          "exchange_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Ok"
+          },
+          "open_positions": {
+            "title": "Open Positions",
+            "type": "integer"
+          },
+          "opportunities": {
+            "title": "Opportunities",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "calm_up",
+                  "hot_up",
+                  "range",
+                  "down",
+                  "panic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime"
+          },
+          "replay": {
+            "description": "wynik policzenia od nowa; other_version = wpis z innej wersji silnika",
+            "enum": [
+              "same",
+              "other_version",
+              "different"
+            ],
+            "title": "Replay",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "stablecoin_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stablecoin Price"
+          }
+        },
+        "required": [
+          "seq",
+          "at_ms",
+          "digest",
+          "replay",
+          "data_age_ms",
+          "btc_move_15m",
+          "stablecoin_price",
+          "exchange_ok",
+          "regime",
+          "equity",
+          "open_positions",
+          "opportunities",
+          "reasons",
+          "cards"
+        ],
+        "title": "BrainDecision",
+        "type": "object"
+      },
+      "BrainDecisions": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/DeskEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`before` następnej strony; puste = to już wszystko",
+            "title": "Next"
+          }
+        },
+        "required": [
+          "entries",
+          "next"
+        ],
+        "title": "BrainDecisions",
+        "type": "object"
+      },
+      "BrainDesk": {
+        "additionalProperties": false,
+        "properties": {
+          "chances": {
+            "items": {
+              "$ref": "#/components/schemas/DeskChance"
+            },
+            "title": "Chances",
+            "type": "array"
+          },
+          "idle": {
+            "description": "dlaczego ostatni cykl nie otworzył pozycji",
+            "items": {
+              "type": "string"
+            },
+            "title": "Idle",
+            "type": "array"
+          },
+          "last_cycle_ms": {
+            "anyOf": [
+              {
+                "description": "chwila w ms od 1970 (UTC)",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Cycle Ms"
+          },
+          "lights": {
+            "items": {
+              "$ref": "#/components/schemas/DeskLight"
+            },
+            "title": "Lights",
+            "type": "array"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/DeskLimit"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "money": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskMoney"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "now_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "Now Ms",
+            "type": "integer"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/DeskRequest"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "empty",
+              "down",
+              "stopped",
+              "guarded",
+              "working"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskStopped"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "team": {
+            "items": {
+              "$ref": "#/components/schemas/DeskTeam"
+            },
+            "title": "Team",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "weather": {
+            "$ref": "#/components/schemas/DeskWeather"
+          }
+        },
+        "required": [
+          "now_ms",
+          "status",
+          "text",
+          "last_cycle_ms",
+          "stopped",
+          "money",
+          "idle",
+          "lights",
+          "weather",
+          "chances",
+          "team",
+          "limits",
+          "requests"
+        ],
+        "title": "BrainDesk",
+        "type": "object"
+      },
       "BrainLiquidation": {
         "additionalProperties": false,
         "properties": {
@@ -2308,6 +2595,38 @@
           "last_ok_at"
         ],
         "title": "BrainNewsSource",
+        "type": "object"
+      },
+      "BrainRequestInput": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "stop",
+              "stop_flatten",
+              "reduce_risk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "BrainRequestInput",
+        "type": "object"
+      },
+      "BrainRequestSaved": {
+        "additionalProperties": false,
+        "properties": {
+          "saved": {
+            "const": true,
+            "default": true,
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "title": "BrainRequestSaved",
         "type": "object"
       },
       "BrierPoint": {
@@ -2904,7 +3223,7 @@
       },
       "Chance": {
         "additionalProperties": false,
-        "description": "Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.",
+        "description": "Szansa: liczba albo tylko granica tam, gdzie test nie potwierdził liczby.",
         "properties": {
           "kind": {
             "description": "value: szansa równa p; below: mniejsza niż p; above: większa niż p",
@@ -3723,6 +4042,1338 @@
         "title": "CounterpointContent",
         "type": "object"
       },
+      "DeskAllowed": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          }
+        },
+        "required": [
+          "family",
+          "direction"
+        ],
+        "title": "DeskAllowed",
+        "type": "object"
+      },
+      "DeskCard": {
+        "additionalProperties": false,
+        "properties": {
+          "chance": {
+            "$ref": "#/components/schemas/DeskChance"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pełny opis karty; tylko z odtworzonej decyzji",
+            "title": "Text"
+          }
+        },
+        "required": [
+          "chance",
+          "text"
+        ],
+        "title": "DeskCard",
+        "type": "object"
+      },
+      "DeskChance": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "at_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "entry": {
+            "title": "Entry",
+            "type": "number"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "horizon": {
+            "title": "Horizon",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "klass": {
+            "enum": [
+              "A",
+              "B",
+              "Obserwacja"
+            ],
+            "title": "Klass",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "stop": {
+            "title": "Stop",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "number"
+          },
+          "votes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskVotes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "puste = agenci nie zdążyli albo zawiedli"
+          }
+        },
+        "required": [
+          "id",
+          "at_ms",
+          "symbol",
+          "direction",
+          "family",
+          "horizon",
+          "klass",
+          "entry",
+          "stop",
+          "target",
+          "accepted",
+          "reasons",
+          "votes"
+        ],
+        "title": "DeskChance",
+        "type": "object"
+      },
+      "DeskClosed": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "end": {
+            "enum": [
+              "target",
+              "stop",
+              "time",
+              "expired",
+              "cancelled",
+              "flatten",
+              "gap"
+            ],
+            "title": "End",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "net": {
+            "description": "wynik po kosztach w USD wirtualnych",
+            "title": "Net",
+            "type": "number"
+          },
+          "net_r": {
+            "title": "Net R",
+            "type": "number"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "direction",
+          "family",
+          "end",
+          "price",
+          "net",
+          "net_r"
+        ],
+        "title": "DeskClosed",
+        "type": "object"
+      },
+      "DeskEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "chances": {
+            "items": {
+              "$ref": "#/components/schemas/DeskChance"
+            },
+            "title": "Chances",
+            "type": "array"
+          },
+          "closed": {
+            "items": {
+              "$ref": "#/components/schemas/DeskClosed"
+            },
+            "title": "Closed",
+            "type": "array"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_ms": {
+            "description": "początek, gdy wiersz obejmuje kilka minut",
+            "minimum": 0.0,
+            "title": "From Ms",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "unreadable = wpis zepsuty albo z wersji o innym zapisie",
+            "enum": [
+              "cycle",
+              "prices",
+              "start",
+              "cash",
+              "stop",
+              "restart",
+              "limit",
+              "reduce_risk",
+              "unreadable"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "at_ms",
+          "from_ms",
+          "minutes",
+          "kind",
+          "reasons",
+          "chances",
+          "closed",
+          "event"
+        ],
+        "title": "DeskEntry",
+        "type": "object"
+      },
+      "DeskEvent": {
+        "additionalProperties": false,
+        "description": "Zdarzenie poza decyzją: zatrzymanie, wznowienie, limit, wpłata albo opłata po czasie.",
+        "properties": {
+          "close_positions": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Positions"
+          },
+          "late": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "opłata finansowania poznana po zamknięciu",
+            "title": "Late"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "panel",
+                  "server"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "DeskEvent",
+        "type": "object"
+      },
+      "DeskLight": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "enum": [
+              "data",
+              "regime",
+              "exchange",
+              "risk"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "warn",
+              "bad",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "text"
+        ],
+        "title": "DeskLight",
+        "type": "object"
+      },
+      "DeskLimit": {
+        "additionalProperties": false,
+        "properties": {
+          "cap": {
+            "title": "Cap",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "used": {
+            "title": "Used",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "used",
+          "cap"
+        ],
+        "title": "DeskLimit",
+        "type": "object"
+      },
+      "DeskMissing": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "reason"
+        ],
+        "title": "DeskMissing",
+        "type": "object"
+      },
+      "DeskMoney": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "puste = wpisu z wynikiem nie da się odczytać; sumy z reszty nie podajemy"
+          },
+          "equity": {
+            "title": "Equity",
+            "type": "number"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "peak": {
+            "title": "Peak",
+            "type": "number"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/DeskPosition"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/DeskStrategy"
+            },
+            "title": "Strategies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "equity",
+          "peak",
+          "note",
+          "all",
+          "strategies",
+          "positions"
+        ],
+        "title": "DeskMoney",
+        "type": "object"
+      },
+      "DeskPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "entry": {
+            "title": "Entry",
+            "type": "number"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "opened_ms": {
+            "anyOf": [
+              {
+                "description": "chwila w ms od 1970 (UTC)",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "puste = zlecenie czeka na cenę wejścia",
+            "title": "Opened Ms"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik, gdyby zamknąć teraz, po kosztach",
+            "title": "Result"
+          },
+          "stop": {
+            "title": "Stop",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "number"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "direction",
+          "family",
+          "opened_ms",
+          "entry",
+          "price",
+          "stop",
+          "target",
+          "value",
+          "result"
+        ],
+        "title": "DeskPosition",
+        "type": "object"
+      },
+      "DeskReading": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "as_of_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "lean": {
+            "enum": [
+              "up",
+              "down",
+              "none",
+              "caution"
+            ],
+            "title": "Lean",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "strength": {
+            "description": "ile razy przekroczony próg uwagi; to nie szansa",
+            "minimum": 0.0,
+            "title": "Strength",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "agent",
+          "lean",
+          "value",
+          "unit",
+          "strength",
+          "source",
+          "as_of_ms",
+          "text"
+        ],
+        "title": "DeskReading",
+        "type": "object"
+      },
+      "DeskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "done_ms": {
+            "anyOf": [
+              {
+                "description": "chwila w ms od 1970 (UTC)",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done Ms"
+          },
+          "kind": {
+            "enum": [
+              "stop",
+              "stop_flatten",
+              "reduce_risk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "done",
+                  "expired",
+                  "superseded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "required": [
+          "kind",
+          "at_ms",
+          "done_ms",
+          "outcome"
+        ],
+        "title": "DeskRequest",
+        "type": "object"
+      },
+      "DeskResult": {
+        "additionalProperties": false,
+        "description": "Wynik po kosztach w USD wirtualnych; `*_double_cost` = przy dwa razy wyższych kosztach.",
+        "properties": {
+          "closed_net": {
+            "title": "Closed Net",
+            "type": "number"
+          },
+          "ends": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Ends",
+            "type": "object"
+          },
+          "net": {
+            "title": "Net",
+            "type": "number"
+          },
+          "net_double_cost": {
+            "title": "Net Double Cost",
+            "type": "number"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "open_net": {
+            "title": "Open Net",
+            "type": "number"
+          },
+          "open_positions": {
+            "title": "Open Positions",
+            "type": "integer"
+          },
+          "outside_plan": {
+            "title": "Outside Plan",
+            "type": "integer"
+          },
+          "outside_plan_mean_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outside Plan Mean R"
+          },
+          "outside_plan_net": {
+            "title": "Outside Plan Net",
+            "type": "number"
+          },
+          "plan_mean_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Mean R"
+          },
+          "plan_mean_r_double_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Mean R Double Cost"
+          },
+          "plan_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Note"
+          },
+          "plan_trades": {
+            "title": "Plan Trades",
+            "type": "integer"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "ends",
+          "net",
+          "net_double_cost",
+          "note",
+          "trades",
+          "closed_net",
+          "open_positions",
+          "open_net",
+          "outside_plan",
+          "outside_plan_net",
+          "outside_plan_mean_r",
+          "plan_trades",
+          "plan_mean_r",
+          "plan_mean_r_double_cost",
+          "plan_note",
+          "warning"
+        ],
+        "title": "DeskResult",
+        "type": "object"
+      },
+      "DeskSkeptic": {
+        "additionalProperties": false,
+        "properties": {
+          "against": {
+            "title": "Against",
+            "type": "integer"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "agent",
+          "text",
+          "against",
+          "unknown"
+        ],
+        "title": "DeskSkeptic",
+        "type": "object"
+      },
+      "DeskStopped": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "close_positions": {
+            "title": "Close Positions",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "panel",
+              "server"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "source",
+          "close_positions"
+        ],
+        "title": "DeskStopped",
+        "type": "object"
+      },
+      "DeskStrategy": {
+        "additionalProperties": false,
+        "properties": {
+          "closed_net": {
+            "title": "Closed Net",
+            "type": "number"
+          },
+          "ends": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Ends",
+            "type": "object"
+          },
+          "name": {
+            "description": "rodzina i horyzont, np. breakout/1h",
+            "title": "Name",
+            "type": "string"
+          },
+          "net": {
+            "title": "Net",
+            "type": "number"
+          },
+          "net_double_cost": {
+            "title": "Net Double Cost",
+            "type": "number"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "open_net": {
+            "title": "Open Net",
+            "type": "number"
+          },
+          "open_positions": {
+            "title": "Open Positions",
+            "type": "integer"
+          },
+          "outside_plan": {
+            "title": "Outside Plan",
+            "type": "integer"
+          },
+          "outside_plan_mean_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outside Plan Mean R"
+          },
+          "outside_plan_net": {
+            "title": "Outside Plan Net",
+            "type": "number"
+          },
+          "plan_mean_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Mean R"
+          },
+          "plan_mean_r_double_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Mean R Double Cost"
+          },
+          "plan_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Note"
+          },
+          "plan_trades": {
+            "title": "Plan Trades",
+            "type": "integer"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "ends",
+          "net",
+          "net_double_cost",
+          "note",
+          "trades",
+          "closed_net",
+          "open_positions",
+          "open_net",
+          "outside_plan",
+          "outside_plan_net",
+          "outside_plan_mean_r",
+          "plan_trades",
+          "plan_mean_r",
+          "plan_mean_r_double_cost",
+          "plan_note",
+          "warning",
+          "name"
+        ],
+        "title": "DeskStrategy",
+        "type": "object"
+      },
+      "DeskTeam": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/DeskMissing"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/DeskReading"
+            },
+            "title": "Readings",
+            "type": "array"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "as_of_ms",
+          "readings",
+          "missing"
+        ],
+        "title": "DeskTeam",
+        "type": "object"
+      },
+      "DeskVote": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "as_of_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "lean": {
+            "enum": [
+              "up",
+              "down",
+              "none",
+              "caution"
+            ],
+            "title": "Lean",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "stance": {
+            "enum": [
+              "supports",
+              "opposes",
+              "neutral"
+            ],
+            "title": "Stance",
+            "type": "string"
+          },
+          "strength": {
+            "description": "ile razy przekroczony próg uwagi; to nie szansa",
+            "minimum": 0.0,
+            "title": "Strength",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "agent",
+          "lean",
+          "value",
+          "unit",
+          "strength",
+          "source",
+          "as_of_ms",
+          "text",
+          "stance"
+        ],
+        "title": "DeskVote",
+        "type": "object"
+      },
+      "DeskVotes": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "As Of Ms",
+            "type": "integer"
+          },
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/DeskMissing"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "skeptic": {
+            "$ref": "#/components/schemas/DeskSkeptic"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "team_version": {
+            "title": "Team Version",
+            "type": "string"
+          },
+          "votes": {
+            "items": {
+              "$ref": "#/components/schemas/DeskVote"
+            },
+            "title": "Votes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "team_version",
+          "symbol",
+          "direction",
+          "as_of_ms",
+          "votes",
+          "missing",
+          "skeptic"
+        ],
+        "title": "DeskVotes",
+        "type": "object"
+      },
+      "DeskWeather": {
+        "additionalProperties": false,
+        "properties": {
+          "history": {
+            "description": "ostatnie 7 dni, od najstarszych",
+            "items": {
+              "$ref": "#/components/schemas/DeskWeatherPart"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskWeatherNow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "now",
+          "history"
+        ],
+        "title": "DeskWeather",
+        "type": "object"
+      },
+      "DeskWeatherNow": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "items": {
+              "$ref": "#/components/schemas/DeskAllowed"
+            },
+            "title": "Allowed",
+            "type": "array"
+          },
+          "from_start": {
+            "description": "trwa od początku pokazywanych 7 dni albo dłużej",
+            "title": "From Start",
+            "type": "boolean"
+          },
+          "name": {
+            "enum": [
+              "calm_up",
+              "hot_up",
+              "range",
+              "down",
+              "panic"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "since_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "Since Ms",
+            "type": "integer"
+          },
+          "steady": {
+            "description": "fałsz = nazwa chwiejna, mózg ryzykuje o połowę mniej",
+            "title": "Steady",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "since_ms",
+          "from_start",
+          "steady",
+          "allowed"
+        ],
+        "title": "DeskWeatherNow",
+        "type": "object"
+      },
+      "DeskWeatherPart": {
+        "additionalProperties": false,
+        "properties": {
+          "from_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "From Ms",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "enum": [
+                  "calm_up",
+                  "hot_up",
+                  "range",
+                  "down",
+                  "panic"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "unknown",
+                  "off"
+                ],
+                "type": "string"
+              }
+            ],
+            "description": "off = brak decyzji",
+            "title": "Name"
+          },
+          "to_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "To Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "from_ms",
+          "to_ms"
+        ],
+        "title": "DeskWeatherPart",
+        "type": "object"
+      },
       "Disagreement": {
         "additionalProperties": false,
         "properties": {
@@ -4508,6 +6159,17 @@
             "title": "Recalibrated",
             "type": "boolean"
           },
+          "regime_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FutureRegimeCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik testu w obecnym stanie rynku (null: brak świeżego dowodu agenta Reżim)"
+          },
           "sigma_1h": {
             "description": "bieżąca zmienność godzinowa (EWMA)",
             "exclusiveMinimum": 0.0,
@@ -4670,6 +6332,83 @@
           "prices"
         ],
         "title": "FutureLevel",
+        "type": "object"
+      },
+      "FutureRegimeCheck": {
+        "additionalProperties": false,
+        "description": "Wynik testu wachlarza i szans dotknięcia w obecnym stanie rynku (S27e).",
+        "properties": {
+          "coverage_90": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pokrycie pasma 90% w tym stanie",
+            "title": "Coverage 90"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dni testu w tym stanie",
+            "title": "Days"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trend_up",
+                  "trend_down",
+                  "range",
+                  "high_volatility",
+                  "crisis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stan rynku agenta Reżim; null: brak świeżej oceny stanu (recenzja W4: wtedy strona nie podaje szans dotknięcia)",
+            "title": "Regime"
+          },
+          "reliable": {
+            "description": "pokrycie w ±3 pkt i błąd szans ≤ 3 pkt (w pomiarze walk-forward i na etykietach produkcji); false: strona pokazuje pokrycie zmierzone w tym stanie zamiast „90%” (gdy stan znany) i nie podaje szans dotknięcia ani pasma 50%",
+            "title": "Reliable",
+            "type": "boolean"
+          },
+          "touch_max_abs_error": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "największy błąd szansy dotknięcia",
+            "title": "Touch Max Abs Error"
+          }
+        },
+        "required": [
+          "regime",
+          "reliable"
+        ],
+        "title": "FutureRegimeCheck",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -5725,6 +7464,33 @@
             "title": "Asset",
             "type": "string"
           },
+          "chances_hidden": {
+            "anyOf": [
+              {
+                "enum": [
+                  "macro",
+                  "no_range"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy, a zakres obejmował ok. 75% przypadków, więc bez zakresu i szans); no_range: bez zakresu",
+            "title": "Chances Hidden"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutlookCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik testu na prawdziwych cenach (null bez zakresu)"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -5772,7 +7538,7 @@
                 "type": "null"
               }
             ],
-            "description": "zakres 80% (null bez kwantyli)"
+            "description": "zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań i w dni FOMC/CPI)"
           },
           "rise": {
             "anyOf": [
@@ -5811,6 +7577,79 @@
           "disclaimer"
         ],
         "title": "Outlook",
+        "type": "object"
+      },
+      "OutlookCheck": {
+        "additionalProperties": false,
+        "description": "Wynik testu panelu na prawdziwych cenach (S27d; `docs/praca/raport-sygnaly-s27d.md`).",
+        "properties": {
+          "cases": {
+            "description": "prognozy w teście (para × godzina decyzji × dzień)",
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "chance_max_abs_error": {
+            "description": "największy błąd podanej liczby szansy ruchu (przedziały co 2,5 pkt w każdym koszyku wahań i każdej grupie 4 godzin, ≥ 100 przypadków)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Chance Max Abs Error",
+            "type": "number"
+          },
+          "days": {
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "pairs": {
+            "minimum": 1.0,
+            "title": "Pairs",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "range_80_bucket_max": {
+            "description": "najwyższe pokrycie w komórce godzina decyzji × koszyk wahań",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Bucket Max",
+            "type": "number"
+          },
+          "range_80_bucket_min": {
+            "description": "najniższe pokrycie w komórce godzina decyzji × koszyk wahań",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Bucket Min",
+            "type": "number"
+          },
+          "range_80_coverage": {
+            "description": "odsetek przypadków w zakresie 80%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Coverage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "period_from",
+          "period_to",
+          "cases",
+          "days",
+          "pairs",
+          "range_80_coverage",
+          "range_80_bucket_min",
+          "range_80_bucket_max",
+          "chance_max_abs_error"
+        ],
+        "title": "OutlookCheck",
         "type": "object"
       },
       "OverviewAssessment": {
@@ -6467,7 +8306,7 @@
       },
       "PriceRange": {
         "additionalProperties": false,
-        "description": "Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).",
+        "description": "Zakres zmiany ceny 24 h jako zwroty logarytmiczne.",
         "properties": {
           "high": {
             "description": "zwrot logarytmiczny na górnym percentylu",
@@ -6480,7 +8319,7 @@
             "type": "number"
           },
           "mid": {
-            "description": "mediana zwrotu logarytmicznego (q50)",
+            "description": "mediana zwrotu logarytmicznego",
             "title": "Mid",
             "type": "number"
           },
@@ -9387,6 +11226,432 @@
           }
         },
         "summary": "Dziennik audytu (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/brain/decisions": {
+      "get": {
+        "description": "Wpisy z okresu do 25 h, od najnowszych. Minuty bez okazji z tym samym powodem są jednym wierszem.",
+        "operationId": "adminBrainDecisions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from_ms",
+            "required": true,
+            "schema": {
+              "maximum": 4102444800000,
+              "minimum": 0,
+              "title": "From Ms",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_ms",
+            "required": true,
+            "schema": {
+              "maximum": 4102444800000,
+              "minimum": 0,
+              "title": "To Ms",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "chances",
+              "enum": [
+                "chances",
+                "accepted",
+                "events",
+                "all"
+              ],
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z0-9]{1,15}-USDT$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9007199254740992,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainDecisions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Dziennik decyzji Mózgu AI (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/brain/decisions/{seq}": {
+      "get": {
+        "description": "Dane wejściowe, karty i wynik odtworzenia z zapisanego wejścia. Nic nie zapisuje.",
+        "operationId": "adminBrainDecision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740992,
+              "minimum": 1,
+              "title": "Seq",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainDecision"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Jedna decyzja Mózgu AI policzona od nowa (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/brain/desk": {
+      "get": {
+        "description": "Co robi mózg, wirtualny kapitał, okazje z głosami agentów, limity i prośby. Okazje z trybu cienia nie są sygnałami.",
+        "operationId": "adminBrainDesk",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainDesk"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Ekran Mózgu AI (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/brain/requests": {
+      "post": {
+        "description": "Zapisuje prośbę; wykonuje ją mózg. Wznowienia i podniesienia limitu API nie ma.",
+        "operationId": "adminBrainRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrainRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainRequestSaved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Prośba do Mózgu AI: zatrzymaj albo zmniejsz ryzyko (administrator)",
         "tags": [
           "admin"
         ]

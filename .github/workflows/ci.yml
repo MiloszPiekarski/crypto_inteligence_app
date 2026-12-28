@@ -511,6 +511,11 @@ jobs:
           - "7"
           # 8: rozmowa 04 (E8 pełne); tryb cienia i dryf z M6 Mózgu AI (po G21c)
           - "8"
+          # 9: rozmowa 04 (E9 pełne); warunek Briera blokujący (dziś reguła awaryjna)
+          - "9"
+          # 16: rozmowa 10 ścieżki produktu (E16, docs/produkt/stan/10.md, ADR-0015); lista
+          # gotowości i 30 dni bety (gates/G16.yaml, blok evidence)
+          - "16"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

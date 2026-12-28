@@ -49,8 +49,10 @@ from goatcash.http_api import (
     backtest_jobs,
     backtests,
     brain,
+    brain_desk,
     cache,
     chat,
+    datacache,
     errors,
     generator,
     limits,
@@ -284,6 +286,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     alert_users: AlertUserStore | None = None,
     app_origin: str | None = None,
     dq_reader: admin_dq.DqReader | None = None,
+    desk_source: brain_desk.DeskSource | None = None,
     backtest_queue: backtest_jobs.JobValkey | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
@@ -360,6 +363,12 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         app.state.analysis = analysis_reader
     else:
         app.state.analysis = analysis_from_env() if reader is None else None
+    # Cache danych z bazy w procesie api (E15, beta10 26.12.2026): tylko czytniki z bazy, nie
+    # z testów; świece unieważnia słuchacz `candle.closed`, dowody wygasają po minucie.
+    if reader is None and app.state.reader is not None:
+        app.state.reader = datacache.CachedMarketReader(app.state.reader, invalidator)
+    if analysis_reader is None and app.state.analysis is not None:
+        app.state.analysis = datacache.CachedAnalysisReader(app.state.analysis)
     if assessment_reader is not None:
         app.state.assessments = assessment_reader
     else:
@@ -433,10 +442,13 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(onchain.router)
     v1.include_router(brain.router)
     v1.include_router(admin.router)
+    v1.include_router(brain_desk.router)
     v1.include_router(alerts.router)
     v1.include_router(stream_ws.router)
     # podgląd DQ w panelu administratora (karta E6 pkt 9; baza rynkowa jak `reader`)
     app.state.dq_reader = dq_reader if dq_reader is not None else admin_dq.dq_from_env()
+    # Ekran Mózgu AI (BA8): osobne konto bazy goatcash_desk, bez adresu ekran jest wyłączony
+    app.state.brain_desk = desk_source if desk_source is not None else brain_desk.desk_from_env()
     stream_ws.install(app.state)
     app.include_router(v1)
     errors.install(app)

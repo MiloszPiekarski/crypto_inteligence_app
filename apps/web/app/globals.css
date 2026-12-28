@@ -270,6 +270,11 @@ th {
   text-align: right;
 }
 
+/* tabela się przewija, więc liczba nie musi łamać się w połowie */
+.przewijanie td.liczby {
+  overflow-wrap: normal;
+}
+
 .przewijanie {
   overflow: auto;
   max-height: 360px;

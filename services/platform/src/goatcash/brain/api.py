@@ -19,6 +19,7 @@ from goatcash.brain._impl.decision import (
     DecisionCard,
     Opportunity,
     Regime,
+    RegimeName,
     decide_cycle,
     describe,
 )
@@ -75,6 +76,7 @@ from goatcash.brain._impl.ledger import (
     verify,
 )
 from goatcash.brain._impl.novelty import NoveltyDetector
+from goatcash.brain._impl.owner import owner_from_args
 from goatcash.brain._impl.plans import plans_from_args
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
 from goatcash.brain._impl.regime import (
@@ -95,6 +97,14 @@ from goatcash.brain._impl.scanners import (
     scan,
     scan_all,
 )
+from goatcash.brain._impl.screen import (
+    AlreadyWaitingError,
+    DeskScreen,
+    RequestKind,
+    SearchBusyError,
+    TooOftenError,
+)
+from goatcash.brain._impl.search import MAX_SPAN_MS, Show, UnreadableEntryError, unreadable
 from goatcash.brain._impl.service import live_from_args
 from goatcash.brain._impl.store import Brain, BrainLedger, StaleStateError
 from goatcash.brain._impl.study import (
@@ -133,11 +143,13 @@ __all__ = [
     "KERNEL_DAYS",
     "KNOWN_AFTER_MS",
     "LEVELS",
+    "MAX_SPAN_MS",
     "MIN_BLOCKS",
     "MIN_ESTIMATION_DAYS",
     "MIN_N",
     "PROVEN_FAMILIES",
     "AdaptiveConformal",
+    "AlreadyWaitingError",
     "Assessment",
     "Brain",
     "BrainLedger",
@@ -152,6 +164,7 @@ __all__ = [
     "DecisionCard",
     "Dependence",
     "DependenceModel",
+    "DeskScreen",
     "EnsembleConfig",
     "EnsemblePrediction",
     "Entry",
@@ -171,14 +184,20 @@ __all__ = [
     "RLabel",
     "ReduceRisk",
     "Regime",
+    "RegimeName",
+    "RequestKind",
     "Row",
     "ScanParams",
+    "SearchBusyError",
+    "Show",
     "StaleStateError",
     "Start",
     "State",
     "Stop",
     "StudyConfig",
     "SubsetStat",
+    "TooOftenError",
+    "UnreadableEntryError",
     "VennAbersCalibrator",
     "Verdict",
     "Verified",
@@ -217,6 +236,7 @@ __all__ = [
     "measure_dependence",
     "measure_model",
     "observations",
+    "owner_from_args",
     "plans_from_args",
     "pool_episodes",
     "proof_stats",
@@ -236,6 +256,7 @@ __all__ = [
     "study_from_args",
     "subset_stat",
     "three_windows",
+    "unreadable",
     "variance_ratio",
     "verify",
     "with_dependence",

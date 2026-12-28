@@ -58,6 +58,11 @@ export type ShadowHypothesis = S["ShadowHypothesis"];
 export type ShadowWeek = S["ShadowWeek"];
 // Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo
 export type BrainDataStatus = S["BrainDataStatus"];
+// E21b (BA8): biurko Mózgu AI dla administratora
+export type BrainDesk = S["BrainDesk"];
+export type BrainDecisions = S["BrainDecisions"];
+export type BrainDecision = S["BrainDecision"];
+export type DeskRequestKind = S["BrainRequestInput"]["kind"];
 // pełny E6 (rozmowa 02): profil, zgody i panel administratora
 export type ProfileInput = S["ProfileInput"];
 export type Language = S["Me"]["language"];

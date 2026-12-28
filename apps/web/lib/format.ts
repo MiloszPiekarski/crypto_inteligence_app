@@ -189,6 +189,24 @@ export function data(iso: string, strefa: string = STREFA_DOMYSLNA): string {
   return `${c.dzien}.${c.miesiac}.${c.rok}`;
 }
 
+/** Dzień w strefie użytkownika jako wartość pola daty: „2026-12-08”. */
+export function dzienPola(ms: number, strefa: string = STREFA_DOMYSLNA): string {
+  const c = czesci(new Date(ms), strefa);
+  return `${c.rok}-${c.miesiac}-${c.dzien}`;
+}
+
+/** Chwila, w której w strefie użytkownika zaczyna się dzień „2026-12-08”; `null` = zła data. */
+export function poczatekDnia(dzien: string, strefa: string = STREFA_DOMYSLNA): number | null {
+  const cel = /^\d{4}-\d{2}-\d{2}$/.test(dzien) ? Date.parse(`${dzien}T00:00:00Z`) : Number.NaN;
+  if (Number.isNaN(cel) || new Date(cel).toISOString().slice(0, 10) !== dzien) return null;
+  let t = cel;
+  for (let i = 0; i < 2; i += 1) {
+    const c = czesci(new Date(t), strefa);
+    t += cel - Date.parse(`${c.rok}-${c.miesiac}-${c.dzien}T${c.godz}:${c.min}:00Z`);
+  }
+  return t;
+}
+
 /** Dzień danych dziennych (agregat dnia UTC, np. Brier dnia, okres testu): data bez
  * przeliczania strefy, bo dzień jest identyfikatorem danych, nie chwilą. */
 export function dzienDanych(iso: string): string {

@@ -128,6 +128,51 @@ def busy_hours(stats: list[dict[str, Any]], limit: int = 24) -> list[dict[str, A
     return [{"hour": h, "minutes": len(v), "max": max(v)} for h, v in ranked]
 
 
+def host_load(root: Path, now_ms: int, days: int) -> list[dict[str, Any]]:
+    """CPU całego serwera w kolejnych dobach wstecz od `now_ms`, najnowsza pierwsza: ile minut
+    ma pomiar, mediana, p95 i minuty ≥ 70%. Czyta tylko statystyki procesu `stream`, więc jest
+    tani; porównuje dobę przed startem Mózgu AI i po nim (ADR-0014 BA-17)."""
+    found: list[list[float]] = [[] for _ in range(days)]
+    since = now_ms - days * DAY_MS
+    for day in _date_dirs(root, "stats", since):
+        for path in _files(day):
+            for _, received, raw in iter_archive(path, ReadStatus()):
+                if not since <= received < now_ms:
+                    continue
+                try:
+                    row: object = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict):
+                    continue
+                host = cast(dict[str, Any], row).get("host_cpu_pct")
+                if isinstance(host, (int, float)):
+                    found[(now_ms - 1 - received) // DAY_MS].append(float(host))
+    limit = G20A["host_cpu_p95"]
+    return [
+        {
+            "from_ms": now_ms - (i + 1) * DAY_MS,
+            "minutes": len(values),
+            "median": _percentile(values, 0.5),
+            "p95": _percentile(values, 0.95),
+            "over": sum(v >= limit for v in values),
+        }
+        for i, values in enumerate(found)
+    ]
+
+
+def load_from_args(root: Path, days: int) -> int:
+    """`python -m goatcash.stream load`: tabela obciążenia, doba po dobie."""
+    import time  # noqa: PLC0415
+
+    print("| Doba od (UTC) | Minuty z pomiarem | Mediana % | p95 % | Minuty ≥ 70% |")
+    print("| --- | --- | --- | --- | --- |")
+    for row in host_load(root, int(time.time() * 1000), days):
+        start = datetime.fromtimestamp(row["from_ms"] / 1000, tz=UTC).strftime("%Y-%m-%d %H:%M")
+        print(f"| {start} | {row['minutes']} | {row['median']} | {row['p95']} | {row['over']} |")
+    return 0
+
+
 def _percentile(values: list[float], q: float) -> float | None:
     if not values:
         return None
@@ -513,6 +558,10 @@ def build_report(  # noqa: PLR0913
         "host_cpu_p95": _percentile(values("host_cpu_pct"), 0.95),
         "host_cpu_busy_hours": busy_hours(scan.stats),
         "rss_max_mb": max(values("rss_mb"), default=None),
+        # zajętość pętli zdarzeń (minuty sprzed pomiaru, czyli bez klucza, są pomijane)
+        "loop_lag_p99_ms": _percentile(values("loop_lag_ms_max"), 0.99),
+        "loop_lag_max_ms": max(values("loop_lag_ms_max"), default=None),
+        "archive_flush_max_ms": max(values("archive_flush_ms_max"), default=None),
         # różne minuty, nie wiersze: dwa procesy naraz (nakładka przy wdrożeniu) nie zawyżą
         "stats_minutes": len({int(st.get("ts_ms", 0)) // MINUTE_MS for st in scan.stats}),
         "archive_dropped": {
@@ -733,6 +782,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"maks. {report['latency_minute_p99_max_ms']})",
         f"- CPU procesu p95: {report['process_cpu_p95']}% rdzenia, CPU serwera p95: "
         f"{report['host_cpu_p95']}%, RSS maks.: {report['rss_max_mb']} MB",
+        f"- spóźnienie taktu pętli zdarzeń p99 / maks. (minutowe maksima): "
+        f"{report.get('loop_lag_p99_ms')} / {report.get('loop_lag_max_ms')} ms, najdłuższy "
+        f"zapis archiwum: {report.get('archive_flush_max_ms')} ms",
         f"- godziny z CPU serwera ≥ 60% (minuty, maks.): {report.get('host_cpu_busy_hours')}",
         f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "

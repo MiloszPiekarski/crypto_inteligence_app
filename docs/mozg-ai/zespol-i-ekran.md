@@ -46,6 +46,9 @@ wersji zespołu. To opis słowny liczby, a nie strategia, więc progów nie dobi
 | Basis           | kontrakt wobec rynku spot, średnia z 15 min                     | kontrakty OKX i Bybit           | jak wyżej                            |
 | Likwidacje      | zlikwidowane długie minus krótkie z 60 min, jako część obrotu   | Bybit (OKX podaje tylko próbkę) | jak wyżej                            |
 | Makro           | godziny do najbliższej decyzji Fed albo danych CPI              | kalendarz w repozytorium        | kalendarz się skończył               |
+| Newsy           | siła dobrych minus złych newsów o walucie z doby                | tytuły, ocena modelu            | analiza newsów wyłączona             |
+| Nastroje        | indeks strachu i chciwości; samo tło, nigdy argument            | alternative.me                  | dane starsze niż 3 dni               |
+| Stablecoiny     | zmiana podaży z 7 dni                                           | DefiLlama                       | jak wyżej albo dziura w danych       |
 
 Mózg handluje kontraktami, a arkusz i transakcje zbieramy z rynku spot, więc źródło przy liczbie
 mówi to wprost.
@@ -54,8 +57,9 @@ mówi to wprost.
 najmocniejszy argument przeciw i mówi, czego zespół nie wie. Gdy nie ma żadnego argumentu przeciw,
 mówi to wprost, zamiast go wymyślać. Najpierw jest zwykłym kodem.
 
-**Druga kolej (część 3):** Newsy, Nastroje i Fundamentalny (on-chain, stablecoiny). Dane dzienne
-leżą w bazie, której konto mózgu nie widzi, więc dostanie odczyt tylko potrzebnych kolumn.
+**Dane dzienne** (nastroje i stablecoiny) leżą w bazie, więc konto mózgu dostało odczyt pięciu
+kolumn tabeli `ext_daily`. Liczba adresów i opłaty z sieci dotyczą tylko BTC i ETH i zmieniają się raz
+dziennie, więc nie są osobnym agentem.
 
 **Czego nie robimy:** „Whale Watch” i przepływy ETF (brak darmowego źródła na żywo, decyzja W2)
 oraz mapa skupisk likwidacji (giełdy nie podają cen likwidacji otwartych pozycji, więc byłaby
@@ -99,13 +103,15 @@ flowchart LR
    Baza dopuszcza jedną oczekującą prośbę danego rodzaju i najwyżej 3 „zmniejsz ryzyko” na dobę
    (każda dzieli limity na pół).
 4. **Stare prośby.** „Zmniejsz ryzyko” wygasa po 15 min. „Zatrzymaj” nie wygasa, bo ma zadziałać
-   także po awarii mózgu, ale wznowienie przez właściciela unieważnia wszystkie wcześniejsze.
+   także po awarii mózgu, a wznowienie unieważnia tylko te prośby, których numery właściciel
+   poda; prośbę, której nie widział, mózg wykona po wznowieniu.
 5. **Ekran nie udaje.** Osobno pokazuje „prośba wysłana”, „zatrzymane o …” i „mózg nie działa,
    prośba czeka”.
 6. **Wznowienie tylko na serwerze.** Polecenie `python -m goatcash.brain owner restart` dla
    właściciela, z osobnym potwierdzeniem przy przekroczonym spadku kapitału. Powstaje razem
-   z przyciskiem i przed nim, żeby zatrzymanie nie było drogą w jedną stronę. Panel nie umie
-   wznowić ani podnieść limitu.
+   z przyciskiem i przed nim, żeby zatrzymanie nie było drogą w jedną stronę. Tak samo
+   `owner limits --restore`: limity po „zmniejsz ryzyko” wracają po 24 h. Panel nie umie wznowić
+   ani podnieść limitu.
 
 **Konta bazy.** `goatcash_api` zostaje bez zmian (tylko odczyt danych rynkowych). Ekran dostaje
 osobne konto `goatcash_desk`: odczyt dziennika, dowodów i próśb oraz dopisanie prośby (kolumny
@@ -116,30 +122,118 @@ próśb i oznaczenie wykonania.
 
 - **Wstrzymuje silnik decyzji, nie strażnik.** Strażnik zostaje bez zmian (D3). Wstrzymanie jest
   polem `CycleInput`, więc widać je w dzienniku i da się odtworzyć. To pole wchodzi do formatu
-  wpisu, zanim mózg ruszy na serwerze: późniejsza zmiana formatu wymaga nowego portfela (BA-11).
+  wpisu, zanim mózg ruszy na serwerze. Stare wpisy bez niego też da się odczytać; nowy portfel jest
+  potrzebny dopiero po zmianie pól strażnika, limitów albo biurka (BA-11).
 - **Działa tylko w stronę ostrożności:** zakaz nowych pozycji na coinie. Niczego nie otwiera, nie
   zamyka i nie zmienia limitów.
 - **Ograniczenia, bo news może być fałszywy:** coin musi być z naszych 20 par, wstrzymanie trwa
   najwyżej 6 h, naraz najwyżej 5 coinów (przy większej liczbie: najpilniejsze i ostrzeżenie), a powód
-  widać na ekranie.
+  widać na ekranie przy każdej okazji odrzuconej z tego powodu (listy wstrzymanych coinów nie ma).
 - **Atrapa modelu działa tylko w testach.** Na serwerze bez budżetu W3 nie ma żadnej analizy
   newsów: nic nie wstrzymuje, a panel pokazuje „analiza newsów wyłączona”.
 
+**Jak news staje się rekordem** (decyzje asystenta, zgoda D3, 25.12.2026):
+
+1. Mózg czyta tytuły z pliku, który `stream-history` zapisuje co 5 minut. Tylko tytuł, źródło
+   i kategoria, bez treści i linków: mniej miejsca na ukryte polecenia i niższy koszt.
+2. Do modelu trafiają tylko newsy, w których tytule kod znajdzie któryś z naszych 20 coinów, w tym
+   „NEAR” i „LINK” pisane wielkimi literami, a nie zwykłe słowa angielskie; „APT” i „DOT” tylko ze
+   znakiem „$” albo w parze, bo to też nazwy grup hakerów i urzędu. Reszta nic nie kosztuje.
+3. Model odpowiada pięć razy na to samo pytanie i wybiera wyłącznie z list: rodzaj zdarzenia, coiny
+   z naszych 20, kierunek, siła 1–3, pilność. **Nie zwraca żadnego własnego tekstu**, więc nic od niego
+   nie trafia na ekran, do dziennika ani do innego modelu.
+4. Kod składa pięć odpowiedzi w jeden rekord i podaje, ile z nich się zgadza. Pole, w którym nie zgadzają się
+   co najmniej 4 z 5, jest „niejasne”; siła to największa, na którą zgadzają się 4 z 5. Mniej niż pięć poprawnych odpowiedzi = brak rekordu.
+5. Wiarygodność źródła bierze się z tabeli w kodzie, nigdy od modelu.
+6. Rekord powstaje raz na news (`brain_news`), więc restart nie płaci drugi raz.
+
+**Kiedy coin jest wstrzymany.** Wszystkie warunki naraz: włamanie, awaria sieci, wycofanie z giełdy albo
+utrata kursu przez stablecoina; kierunek w dół, siła co najmniej 2, pilne, zgodność co najmniej 4 z 5, a coin
+**występuje w tytule** pod nazwą albo skrótem (sprawdza kod). Wstrzymanie trwa 6 h od publikacji,
+a gdy źródło jej nie podaje, od chwili, w której news do nas dotarł; stary news nic więc nie wstrzyma.
+Zapowiedź nie jest pilna, z jednym wyjątkiem: ogłoszone wycofanie z giełdy. Utrata kursu przez samego USDT
+nie wskazuje żadnego z 20 coinów, więc nic tu nie wstrzyma: pilnuje jej osobny limit strażnika.
+Nowszy news może je przedłużyć najwyżej do 6 h od siebie.
+
+**Osobny proces.** Model odpowiada wolno i czyta obcy tekst, więc analiza nie działa w procesie, który
+podejmuje decyzje. Mózg czyta z bazy gotowe rekordy i nie ładuje kodu modeli. Rola modelu ma w konfiguracji
+budżet 0 USD: nawet z kluczem na serwerze nic nie wywoła, dopóki właściciel nie poda kwoty (W3).
+Usługa na serwerze i jej konto bazy powstaną razem z tą kwotą.
+
+Fałszywy tytuł może więc najwyżej wstrzymać na 6 h nowe pozycje na pięciu coinach. Nie może otworzyć,
+zamknąć ani powiększyć pozycji.
+
+**Opis karty zwykłym językiem** pisze kod z gotowych zdań (`describe`), a nie model: model mógłby
+wymyślić liczbę, a opis niczego by nie zyskał. Model wejdzie tu dopiero, gdy właściciel poda kwotę
+i zechce dłuższych opisów (decyzja asystenta, zgoda D3).
+
 ## Ekran
 
-| Panel             | Co pokazuje                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| Stan biurka       | jedno zdanie: działa, zatrzymane (przez co) albo nie działa od kiedy; przycisk „Zatrzymaj”     |
-| Wynik i pozycje   | wirtualny kapitał, wynik po kosztach, otwarte pozycje; podpis „wirtualne, bez dowodu przewagi” |
-| Okazje            | ostatnie karty: przyjęte i odrzucone z powodem; po rozwinięciu głosy agentów i sceptyk         |
-| Zespół            | ostatni odczyt każdego agenta dla wybranej pary                                                |
-| Limity            | wykorzystanie limitów strażnika                                                                |
-| Zdrowie strategii | wynik rodzin w R i liczba transakcji; poniżej 100 transakcji „za mała próba” (jak BA-14)       |
-| Dane na żywo      | dzisiejsza treść zakładki, bez zmian                                                           |
+| Panel             | Co pokazuje                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Stan biurka       | jedno zdanie: działa, zatrzymane (przez co) albo nie działa od kiedy; przycisk „Zatrzymaj”                                |
+| Wynik i pozycje   | wirtualny kapitał, wynik po kosztach, otwarte pozycje; podpis „wirtualne, bez dowodu przewagi”                            |
+| Okazje            | ostatnie karty: przyjęte i odrzucone z powodem; po rozwinięciu głosy agentów i sceptyk; ta sama okazja jest na liście raz |
+| Zespół            | ostatni odczyt każdego agenta dla wybranej pary                                                                           |
+| Limity            | wykorzystanie limitów strażnika                                                                                           |
+| Zdrowie strategii | wynik rodzin w R i liczba transakcji; poniżej 100 transakcji „za mała próba” (jak BA-14)                                  |
+| Dane na żywo      | dzisiejsza treść zakładki, bez zmian                                                                                      |
 
 Odczyt jest tylko dla administratora: właściciel jest dziś jedynym użytkownikiem, a okazje z trybu
 cienia nie mogą wyglądać na sygnały. Gość widzi dzisiejszą treść zakładki. Wygląd według
 [`spojnosc.md`](../frontend-kinowy/spojnosc.md), bez nowych kolorów i animacji.
+
+## Stan systemu, pogoda rynkowa i dziennik (część 4)
+
+Trzy panele specyfikacji („Ekrany panelu”), wszystkie z dziennika decyzji, bez nowych danych
+i bez nowych uprawnień konta `goatcash_desk`.
+
+**Stan systemu.** Cztery światła z wejścia ostatniej decyzji: dane, stan rynku (detektor), giełda
+i ryzyko. Kolor zawsze razem ze słowem i jednym zdaniem.
+
+| Światło    | W porządku                                | Uwaga                                                                                               | Stoi                                                                            |
+| ---------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Dane       | świeża cena BTC, ruch 15 min i USDC znane | —                                                                                                   | czegoś brakuje albo jest starsze niż limit strażnika                            |
+| Stan rynku | nazwa znana                               | nazwa chwiejna: połowa ryzyka                                                                       | nieznany: każda okazja odrzucona                                                |
+| Giełda     | odpowiada                                 | —                                                                                                   | nie odpowiada albo nie wiadomo                                                  |
+| Ryzyko     | strażnik wpuszcza pozycje                 | limit zajęty w co najmniej 99%, limity inne niż domyślne albo spadek, od którego jest połowa ryzyka | zatrzymanie właściciela, dzienny limit, za duży spadek, wstrzymanie po anomalii |
+
+Gdy mózg nie działa, wszystkie cztery mówią „nie wiadomo”: ostatnia decyzja opisuje przeszłość.
+Światła używają granic strażnika i silnika. O ryzyko ekran pyta samego
+strażnika: pokazuje mu próbną okazję bez wad (`guard_refusals` w silniku decyzji: oddaje same powody odmowy, nigdy zgodę) i podaje
+prawdziwe powody odmowy. Dzięki temu nowa reguła strażnika nie może zostać za zielonym światłem.
+Jedyny własny próg to 99%: strażnik zaokrągla pozycje w dół, więc pełny limit kończy na 99,9%.
+Limitu jednego coina to nie dotyczy: pełna pozycja na jednym nie zatrzymuje okazji na innych.
+
+Zepsuty wpis zabiera tylko to, czego przez niego nie wiadomo: światła mówią „nie wiadomo”, a wynik
+zamkniętych transakcji znika (bez niepełnej sumy). Kapitał, pozycje i „Zatrzymaj” zostają.
+
+**Pogoda rynkowa.** Jedno zdanie o stanie rynku teraz, od kiedy trwa i które strategie wolno w nim
+uruchomić (z tabeli silnika), a pod nim historia z 7 dni: odcinki ze stanem i godzinami. Liczy się
+ostatnia decyzja każdej godziny. Godzina bez decyzji to „mózg nie działał”, a nie ostatni znany
+stan; wyjątkiem jest godzina, która dopiero się zaczęła, gdy mózg działa. Dopasowania nie pokazujemy jako procentu, bo wyglądałoby jak pewność (zasada W1).
+
+**Dziennik decyzji.** Szukanie w jednym dniu (strefa użytkownika) po walucie i rodzaju: okazje, tylko
+przyjęte, zdarzenia (zamknięte pozycje, zatrzymania, limity) albo wszystko. Minuty bez okazji z tym
+samym powodem są jednym wierszem z liczbą decyzji. Zapytanie rusza dopiero po wysłaniu formularza,
+czyta najwyżej dobę i 300 wpisów na stronę, więc odświeżanie ekranu nic nie kosztuje. Szukanie
+działa pojedynczo, żeby nie zająć połączeń przycisku „Zatrzymaj”. Zepsuty wpis jest jednym wierszem
+„nieczytelny wpis”, a nie błędem całego dnia.
+
+Każdy wpis ma „Odtwórz”: serwer liczy decyzję od nowa z zapisanego wejścia (`replay`, ten sam kod co
+w mózgu) i mówi jedno z trzech: wynik jest ten sam; wpis powstał w innej wersji silnika i odtwarza go
+tamta wersja; wyniku nie da się potwierdzić (alarm). Najpierw sprawdza sumę wpisu w łańcuchu
+dziennika, więc zmiana czegokolwiek we wpisie to alarm. Kto podrobi także sumy, tego wykryje dopiero
+sprawdzenie całego łańcucha poleceniem `replay` na serwerze. Pokazuje też dane wejściowe i pełny opis każdej karty.
+Odtworzenie niczego nie zapisuje.
+
+| Co          | Kryterium                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| Światła     | każdy powód odmowy strażnika z powyższych grup zapala swoje światło; mózg nie działa = „nie wiadomo”      |
+| Pogoda      | odcinki = niezależne przeliczenie z wpisów; przerwa nie jest wypełniana; pamięć podręczna nic nie zmienia |
+| Dziennik    | suma decyzji na wszystkich stronach = liczba wpisów z dnia, każdy raz; filtry = niezależne przeliczenie   |
+| Odtworzenie | ten sam wynik, inna wersja i wpis zmieniony po zapisie rozróżnione                                        |
+| Dostęp      | jak reszta ekranu: administrator po silnym logowaniu, `no-store`, 503 bez szczegółów                      |
 
 ## Podział na PR-y
 
@@ -149,15 +243,17 @@ cienia nie mogą wyglądać na sygnały. Gość widzi dzisiejszą treść zakła
 3. **Część językowa na atrapie:** rekord zdarzenia z newsa (5 przebiegów), wstrzymanie coina, opis
    karty zwykłym językiem, agenci drugiej kolei. Niezależny recenzent obowiązkowo.
 
-**Zostaje do G21b poza tymi trzema PR-ami:** pogoda rynkowa (historia stanów rynku), światła
-modułów, kalibracja z Brier, log loss i pokryciem przedziałów, dziennik z wyszukiwaniem, katalog
-zdarzeń z reakcją cen, czat na dzienniku, alerty Telegram i raport tygodniowy.
+4. **Stan systemu, pogoda rynkowa i dziennik** (wyżej; decyzja asystenta, zgoda D3, 25.12.2026).
+
+**Zostaje do G21b:** kalibracja z Brier, log loss i pokryciem przedziałów, katalog zdarzeń
+z reakcją cen, czat na dzienniku, alerty Telegram i raport tygodniowy.
 
 Prawdziwy model wymaga budżetu W3. Asystent poda kwotę z policzonej liczby wywołań, gdy część 3
 przejdzie testy na atrapie. Dopóki mózg nie działa na serwerze (czeka na zaliczony detektor), ekran
 pokazuje „mózg nie działa”, a testy biegną na nagranych danych.
 
-**Obciążenie serwera:** przed włączeniem mierzymy procesor (p95 to dziś ok. 64–67% przy progu 70%).
+**Obciążenie serwera:** p95 to dziś ok. 64–67% przy progu 70%. Mierzymy je w dobę po starcie, z trwałym
+wyłącznikiem (ADR-0014 BA-17, workflow `brain-switch`).
 Dowodów nie kasujemy; ich rozmiar sprawdzamy po pierwszym miesiącu.
 
 ## Testy

@@ -15,7 +15,7 @@ import pytest
 
 from goatcash.bot_core.api import Approval, OrderCard, approve
 from goatcash.brain.__main__ import main
-from goatcash.brain._impl import crash_live, decision
+from goatcash.brain._impl import crash_live, decision, live
 from goatcash.brain._impl.crash import CAPITAL, Bars, Checker, read_minutes
 from goatcash.brain._impl.crash_live import HistoryFeed, Lived, Past, live_through, read_past
 from goatcash.brain._impl.desk import SLIPPAGE, TAKER
@@ -268,7 +268,10 @@ def test_checker_sees_a_lost_order(root: Path, monkeypatch: pytest.MonkeyPatch) 
     assert any("inne niż zgody" in v for v in run(root).violations)
 
 
-def test_blocked_detector_speaks_only_in_the_simulation(root: Path) -> None:
+def test_blocked_detector_speaks_only_in_the_simulation(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live, "MEASURED", "")  # progi zmienione, pomiaru jeszcze nie ma
     feed = HistoryFeed(read_past(root, SYMBOLS, START, START + HOUR_MS))
     feed.now = START + 2_000
     assert read_regime(feed.snapshot()) is not None
