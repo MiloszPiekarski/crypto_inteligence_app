@@ -78,6 +78,9 @@ def build_archive(root: Path, okx_minutes: list[int], bybit_minutes: list[int]) 
             "rss_mb": 100.0 + i,
             "latency_p99_ms": 400,
         }
+        if i >= 30:  # minuty z pomiarem pętli zdarzeń (starsze go nie mają)
+            stats["loop_lag_ms_max"] = float(i - 29)
+            stats["archive_flush_ms_max"] = 5.0
         archive.add("stats", STATS_URL, T0 + (i + 3) * MIN, json.dumps(stats))
     archive.flush(T0, force=True)
 
@@ -133,6 +136,8 @@ def test_report_counts_gaps_over_whole_window_rest_fill_mismatch_cpu_and_space(
     assert report["latency_p99_ms"] == 400
     assert report["process_cpu_p95"] == 58.0
     assert report["rss_max_mb"] == 159.0
+    assert (report["loop_lag_max_ms"], report["archive_flush_max_ms"]) == (30.0, 5.0)
+    assert report["loop_lag_p99_ms"] == 30.0
     assert report["history"]["pairs_by_year"] == {"okx:spot:2026": 1}
     assert report["full_days"] == []  # 60 minut statystyk to nie pełny dzień
     verdict = report["verdict"]

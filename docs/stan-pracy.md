@@ -24,6 +24,10 @@ Prowadzi rozmowa z gałęzią `claude/tender-ptolemy-9g3dfb`.
   0 z 44 podzbiorów przeszło Holma, najlepsze p = 0,079 (różnica breakout OKX 1 h). Na minutach
   filtr ML z kontekstem jest gorszy niż bez niego. Jedyna stała wskazówka to breakout 1 h
   z ML (+0,08 do +0,15 R w obu przebiegach), za słaba na α = 0,005.
+- **Kolektor stream (26.12):** #543 naprawił niestabilny test procesu. Przyczyna: archiwum robiło
+  `gzip` i `fsync` w pętli zdarzeń. W kolejnym PR zapis przeszedł do wątku (`flush_async`),
+  a statystyki minutowe i raport tygodnia pokazują spóźnienie taktu pętli i najdłuższy zapis.
+  Porównanie z tygodniem G20a (maks. opóźnienie odbioru 33,8 s) da kolejny `stream-report`.
 - **Dalej:** mikrostruktura M43 (archiwum dopiero od 17.12, za krótkie na walk-forward), progi
   bez zmian. Zamrożonego okresu (G20c) nie zużywamy bez kandydata z walk-forward.
 
