@@ -64,7 +64,7 @@ def admin_operations(client: ad.Api) -> list[tuple[str, str]]:
 
 
 def call(client: ad.Api, method: str, path: str, who: dict[str, str], target: UUID) -> int:
-    url = re.sub(r"\{user_id\}", str(target), path)
+    url = re.sub(r"\{user_id\}", str(target), path).replace("{seq}", "7")
     body: dict[str, Any] | None = None
     if url.endswith("/role"):
         body = {"role": "pro_tester"}
@@ -72,6 +72,8 @@ def call(client: ad.Api, method: str, path: str, who: dict[str, str], target: UU
         body = {"blocked": True}
     elif url.endswith("/brain/requests"):
         body = {"kind": "stop"}
+    elif url.endswith("/brain/decisions"):
+        url += "?from_ms=0&to_ms=1"
     return client.request(method, url, headers=who, json=body).status_code
 
 
@@ -131,6 +133,7 @@ def test_admin_can_use_every_admin_operation(env: Env) -> None:
         who = ad.bearer(ad.token(KEYS, ad.ADMIN, amr=amr))
         for method, path in admin_operations(env.client):
             want = 202 if path.endswith("/brain/requests") else 200  # prośbę wykonuje mózg
+            want = 404 if path.endswith("/decisions/{seq}") else want  # pusty dziennik
             assert call(env.client, method, path, who, target) == want, (amr, method, path)
 
 
