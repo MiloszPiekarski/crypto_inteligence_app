@@ -98,3 +98,26 @@ def bench_markdown(result: BenchResult, as_of_iso: str) -> str:
     both = result.fs1p.median_s + result.fs1.median_s
     rows += ["", f"Worker od #518 liczy oba zbiory: mediana razem {both:.3f} s na cykl."]
     return "\n".join(rows)
+
+
+# Rozmiar bazy przed ciężkim zapisem (np. pełna historia nowej wersji zbioru): sama baza
+# i tabela cech z indeksami i chunkami; tylko odczyt katalogu, bez skanu danych.
+STORAGE_SQL = (
+    "SELECT pg_database_size(current_database()), hypertable_size('feature_values'), "
+    "approximate_row_count('feature_values')"
+)
+
+
+def storage_markdown(database_bytes: int, features_bytes: int, features_rows: int) -> str:
+    """Rozmiar bazy i `feature_values` (do Summary obok `df` wolumenu)."""
+    gb = 1e9
+    return "\n".join(
+        [
+            "| baza | rozmiar [GB] |",
+            "| --- | ---: |",
+            f"| cała baza | {database_bytes / gb:.2f} |",
+            f"| `feature_values` (z indeksami) | {features_bytes / gb:.2f} |",
+            "",
+            f"`feature_values`: ok. {features_rows / 1e6:.2f} mln wierszy (przybliżenie).",
+        ]
+    )

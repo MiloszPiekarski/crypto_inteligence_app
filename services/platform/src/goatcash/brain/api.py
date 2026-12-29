@@ -130,6 +130,8 @@ from goatcash.brain._impl.study import (
     variance_ratio,
     years_positive,
 )
+from goatcash.brain._impl.week import MAX_BACK
+from goatcash.brain._impl.week_cli import week_from_args
 from goatcash.brain._impl.windows import Windows, three_windows
 
 __all__ = [
@@ -143,6 +145,7 @@ __all__ = [
     "KERNEL_DAYS",
     "KNOWN_AFTER_MS",
     "LEVELS",
+    "MAX_BACK",
     "MAX_SPAN_MS",
     "MIN_BLOCKS",
     "MIN_ESTIMATION_DAYS",
@@ -259,6 +262,7 @@ __all__ = [
     "unreadable",
     "variance_ratio",
     "verify",
+    "week_from_args",
     "with_dependence",
     "years_positive",
 ]

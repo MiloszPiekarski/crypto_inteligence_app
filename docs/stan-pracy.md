@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-24
+**Ostatnia aktualizacja:** 2026-12-29
 
 ## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
 
@@ -50,8 +50,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg działa na stagingu od 28.12.2026 01:13 UTC (PR #553):** konto `goatcash_brain`, usługa `brain`,
   `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. **Trzeci pomiar detektora
   (26.12.2026, przebieg 51945354287) spełnił wszystkie warunki podłączenia** (jawne reguły BA-19,
-  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: pomiar obciążenia serwera po dobie
-  (przed startem p95 CPU 63–67%, próg zatrzymania 70%), `terraform apply` alarmu (właściciel).
+  `docs/mozg-ai/regime-2026-12-24.md`). Obciążenie po dobie (29.12.2026): p95 CPU 64,85%,
+  jak przed startem (63–67%, próg 70%), mózg zostaje. Został `terraform apply` alarmu (właściciel).
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
@@ -59,8 +59,10 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
   model czeka na kwotę właściciela (W3).
-  **W następnym PR (część 4 ekranu):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
+  **Część 4 ekranu na stagingu od 28.12.2026 ok. 18:00 UTC (PR #562):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
   od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
+  **Część 5, raport tygodnia (29.12.2026):** w PR #576; po wdrożeniu odczytać go workflow `brain-switch`
+  (akcja `raport`) i wpisać pierwsze liczby do `biurko-ai.md`.
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
   całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo
@@ -1058,9 +1060,9 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      (G16: 30 dni), a G15 jeszcze nie ma, więc decyzję można odłożyć bez straty dla kodu (#441
      przygotowuje wszystko bez zasobów). Odwracalne (rezygnacja z serwera), ale płatne od
      pierwszego miesiąca; nowe konto u dostawcy zakłada właściciel;
-  2. **W3: budżet LLM (pilne: rozmowa 05 pracuje od 20.12 na atrapie):** rekomendacja
-     10–20 USD/mies. z twardym limitem w konsoli dostawcy; do decyzji tylko atrapa, bez płatnych
-     wywołań; odwracalne (limit zmienia się w konsoli);
+  2. ~~W3: budżet LLM~~: **zatwierdzone 29.12.2026** w rozmowie 05 („Budżet 5 USD tak”):
+     5 USD/mies., twardy limit w kodzie (3,5 USD staging + produkcja, 1,5 USD ewaluacje;
+     ADR-0012 „Zmiany”);
   3. **klucz Helius (rozmowa 11 pracuje od 20.12 na kasetach):** darmowy plan (1 mln
      kredytów), 49 USD/mies. dopiero przy większym ruchu; rekomendacja: założyć darmowy, gdy
      rozmowa 11 będzie gotowa do testu na żywo; odwracalne (unieważnienie klucza). Pozostałe

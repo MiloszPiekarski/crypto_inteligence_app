@@ -62,6 +62,7 @@ export type BrainDataStatus = S["BrainDataStatus"];
 export type BrainDesk = S["BrainDesk"];
 export type BrainDecisions = S["BrainDecisions"];
 export type BrainDecision = S["BrainDecision"];
+export type BrainWeek = S["BrainWeek"];
 export type DeskRequestKind = S["BrainRequestInput"]["kind"];
 // pełny E6 (rozmowa 02): profil, zgody i panel administratora
 export type ProfileInput = S["ProfileInput"];

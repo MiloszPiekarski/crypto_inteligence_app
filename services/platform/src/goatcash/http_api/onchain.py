@@ -94,6 +94,14 @@ def _service(request: Request) -> ScanService:
     service: ScanService | None = getattr(state, "onchain", None)
     if service is None:
         service = service_from_env()
+        # Liczniki skanera są w pamięci procesu (onchain/_impl/service.py): przy kilku procesach
+        # api (`WEB_CONCURRENCY`, E15 N3) każdy dostaje część limitów, więc suma po procesach
+        # ich nie przekracza. Cache i „jeden skan naraz na adres” zostają na proces.
+        workers = max(1, int(getattr(state, "api_workers", 1)))
+        service.max_concurrent = max(1, service.max_concurrent // workers)
+        service.max_waiting = max(1, service.max_waiting // workers)
+        service.daily_per_account = max(1, service.daily_per_account // workers)
+        service.daily_global = max(1, service.daily_global // workers)
         state.onchain = service
     return service
 

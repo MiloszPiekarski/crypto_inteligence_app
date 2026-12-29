@@ -355,11 +355,12 @@ def _overview_timeout() -> psycopg.errors.QueryCanceled:
 
 # Pula połączeń czytnika (E15, beta10 rozmowy 09, 25.12.2026: przy jednym połączeniu z blokadą
 # wszystkie odczyty rynku szły po kolei i p95 rosło do sekund przy ok. 100 żądaniach/s). Budżet
-# konta `goatcash_api` to CONNECTION LIMIT 20 (`ensure-api-role.sh`); poza tą pulą proces api
-# trzyma po jednym połączeniu w ok. 10 innych czytnikach, więc 6 zostawia zapas na odtworzenie
-# połączeń i ręczną diagnostykę (test budżetu: `tests/marketdata/test_read_pool.py`).
+# konta `goatcash_api` to CONNECTION LIMIT 34 (`ensure-api-role.sh`): poza tą pulą proces api
+# trzyma po jednym połączeniu w 9 innych czytnikach, api działa w `WEB_CONCURRENCY` (2) procesach
+# (E15 N3, 28.12.2026), a backtest-worker tym samym kontem ma 2; 2 × (6 + 9) + 2 + 2 = 34 (test
+# budżetu: `tests/marketdata/test_read_pool.py`).
 POOL_SIZE = 6
-API_ROLE_CONNECTION_LIMIT = 20
+API_ROLE_CONNECTION_LIMIT = 34
 
 
 class PostgresReader:

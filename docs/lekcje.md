@@ -1455,6 +1455,22 @@ rozmowa dopisuje na końcu pliku).
 - **Pętla scalania liczy tylko wymagane checki** (`ci-ok`, `gate-guard`, CodeQL); czerwony
   job `gate-next` (G12, G20a) zatrzymał pętlę 01 bez powodu.
 
+## Kolejka i wydajność stagingu (25–29.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- **Pętla kolejki ginie razem z kontenerem sesji, etykiety zostają.** 28.12 przegląd Dependabota
+  i rozmowy 06, 09 oraz Mózg AI straciły pętle przy wymianie kontenera; `czeka-scalanie` na ich
+  PR-ach blokowało kolejkę godzinami (najniższy numer). Zasada w `koordynacja.md`, pkt (6):
+  etykieta tylko przy działającej pętli.
+- **Grupa `staging-server` zastępuje oczekujące wdrożenie nowszym.** 25.12 wdrożenie 34ca593
+  anulowało nowsze fb8ecdc; okna na stagingu planujemy po ostatnim wdrożeniu, nie po commicie.
+- **Hipotezę wydajności sprawdzamy na danych jak na stagingu.** Profil z 2000 rozliczonych
+  sygnałów wskazał inną przyczynę niż profil przy 0 sygnałach (jak staging); pula połączeń
+  (#529) dała ok. 4%. Kolejne kroki (#547 cache, #548 indeks) wybrał `top-zapytan` z okna testu
+  (#534): baza przestała być wąskim gardłem (ok. 800 s → 49 s zapytań api), a wąskim gardłem
+  został jeden proces api (#572, dwa procesy).
+- **Zewnętrzna usługa w bramce potrzebuje zapasu.** 26.12 Ansible Galaxy zwracało 503 przez kilka
+  godzin i G3 padała w każdym PR; #551 instaluje te same wersje z GitHuba (commity tagów).
+
 ## Dzień dowodu G20a (24.12.2026, rozmowa koordynacyjna ścieżki produktu)
 
 - **Zamrożenie scaleń nie wystarcza bez strażnika wdrożeń.** O 11:18 rozmowa, do której 01 nie
@@ -1602,3 +1618,29 @@ rozmowa dopisuje na końcu pliku).
 - **Atrapa giełdy odpowiadała natychmiast, więc nikt nie zobaczył minuty pobierania po starcie (28.12.2026).**
   Pierwsze pobranie na prawdziwej giełdzie trwało dłużej niż świeca, a strażnik wziął stare dane za awarię.
   W testach pętli czasowych dajemy też atrapę wolniejszą niż okres pętli i czytamy pierwszy cykl po wdrożeniu.
+- **Scalony PR to jeszcze nie wdrożony PR (28.12.2026).** CI na `main` po scaleniu #562 padło przez awarie
+  GitHuba i wdrożenie się nie zaczęło. Po scaleniu sprawdzamy wynik samego `deploy-staging`, a gdy padło,
+  czy nowszy commit na `main` niesie tę zmianę; starego przebiegu wtedy nie powtarzamy.
+- **Dziennik wymaga własnego raportu, a nie logów (29.12.2026).** Logi kontenera zaczynają się od nowa przy
+  każdym wdrożeniu, więc z doby pracy mózgu zostało w nich 19 minut. To, co chcemy wiedzieć po dniu albo
+  tygodniu, liczymy z bazy.
+- **pyright na macOS raz uznał używany import za nieużywany (#576).** Ten sam commit był czysty na Linuksie
+  i lokalnie, a powtórka zielona. Przed powtórzeniem zadania porównujemy z innym systemem i z `main`.
+
+## E11: pełna bramka G11 (20–29.12.2026, ścieżka produktu, rozmowa 06)
+
+- **Zielona bramka to nie zaliczona bramka, gdy zależności nie mają dowodów.** Po domknięciu E11
+  zapowiedziałem `G11.passed.json` zaraz po przebiegu `main`; `gate_pass.py` go zapisał, a dopiero
+  `test_stage_gate_not_before_its_targets` odrzucił (pełny wpis `E11: [G5, G9]`, bez dowodów G5
+  i G9). Przed zapowiedzią zaliczenia sprawdzamy `TARGET` etapu i dowody jego bramek oraz
+  uruchamiamy `pytest scripts/tests` z nowym dowodem lokalnie.
+- **Kolejka scaleń przy kilkunastu rozmowach to godziny, nie minuty.** #564 czekał ok. 14 h za
+  siedmioma PR-ami i jednym pierwszeństwem; pętla w tle ginie po 2 h, więc każde wznowienie musi
+  zachować tryb (np. `PRIO=<nr>` przy pierwszeństwie ogłoszonym przez 01) i nie brać etykiety
+  przed niższym numerem.
+- **Sesja bez Dockera nie widzi sprawdzenia `db`;** lokalnie G11 dawała 11 PASS i FAIL na `db`.
+  Dowodem jest tylko przebieg CI (Linux z Postgresem), a na macOS to samo sprawdzenie jest
+  pominięte jawnie (1 SKIP), nie liczone jako zaliczone.
+- **Nowe bramki w `gate-next` pojawiają się w trakcie PR-a** (G16 doszło na `main`, gdy #564
+  czekał): po aktualizacji względem `main` sprawdzamy listę czerwonych jobów jeszcze raz
+  i opisujemy tylko nowe, jednym komentarzem.
