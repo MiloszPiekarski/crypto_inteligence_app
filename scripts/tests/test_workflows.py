@@ -2176,6 +2176,7 @@ def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
     bench = next(str(s["run"]) for s in steps if "goatcash.features bench" in str(s.get("run", "")))
     assert "set -o pipefail" in bench
     assert "docker compose run --rm --no-deps -T worker python -m goatcash.features bench" in bench
+    assert "df -h /srv/goatcash" in bench  # zapas miejsca przed ciężkim zapisem (#573)
     assert "${{" not in bench
     for forbidden in (
         "SOPS_AGE_KEY",
