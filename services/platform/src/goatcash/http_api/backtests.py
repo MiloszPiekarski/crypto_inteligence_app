@@ -6,7 +6,8 @@ RSI, rebalans), wyniki per reżim, eksport CSV (`POST /v1/backtests/csv`), szabl
 Synchroniczny: wynik w odpowiedzi, bez zapisu (dłuższe backtesty zalogowanych: kolejka
 `backtest_jobs`, E11-7; decyzja w `docs/produkt/stan/06.md`). Ochrona przed zalaniem API
 (`docs/architektura/stride.md`, D): zakres od 1 h do 1096 dni na pełnych godzinach, koniec
-nie później niż ostatnia pełna godzina, najwyżej `MAX_CONCURRENT` backtesty naraz w procesie
+nie później niż ostatnia pełna godzina, najwyżej `MAX_CONCURRENT` backtesty naraz łącznie
+(część na każdy proces api, `WEB_CONCURRENCY`)
 (kolejne od razu 503 z `Retry-After`), limit czasu `TIME_LIMIT_S` na wywołanie razem
 z czytaniem danych (czekanie na połączenie i zapytania do bazy, każde najwyżej 5 s; audyt
 E11, P2), limit rozmiaru ciała zapytania (`limits.BodyLimit`).

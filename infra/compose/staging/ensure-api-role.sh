@@ -50,7 +50,7 @@ SET pg_stat_statements.track_utility = off;
 SELECT 'CREATE ROLE goatcash_api LOGIN'
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'goatcash_api') \gexec
 SELECT format('ALTER ROLE goatcash_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE '
-              'NOREPLICATION NOBYPASSRLS INHERIT CONNECTION LIMIT 20 PASSWORD %L', :'pass') \gexec
+              'NOREPLICATION NOBYPASSRLS INHERIT CONNECTION LIMIT 34 PASSWORD %L', :'pass') \gexec
 SELECT format('ALTER ROLE goatcash_api IN DATABASE %I RESET ALL', current_database()) \gexec
 ALTER ROLE goatcash_api SET default_transaction_read_only = on;
 ALTER ROLE goatcash_api SET statement_timeout = '5s';

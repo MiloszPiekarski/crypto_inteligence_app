@@ -170,7 +170,7 @@ def test_account_attributes_and_session(applied: str) -> None:
             "SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls, "
             "rolconnlimit FROM pg_roles WHERE rolname = current_user"
         ).fetchone()
-        assert row == (False, False, False, False, False, 20)
+        assert row == (False, False, False, False, False, 34)
         groups = conn.execute(
             "SELECT count(*) FROM pg_auth_members m JOIN pg_roles u ON u.oid = m.member "
             "WHERE u.rolname = current_user"
