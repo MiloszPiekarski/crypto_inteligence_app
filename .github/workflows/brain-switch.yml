@@ -1,6 +1,8 @@
-# brain-switch: obciążenie serwera i trwały wyłącznik Mózgu AI (ADR-0014 BA-17, W4).
+# brain-switch: obciążenie serwera, raport tygodnia i trwały wyłącznik Mózgu AI (ADR-0014 BA-17, W4).
 #   - `obciazenie` (domyślnie): CPU serwera w kolejnych dobach z archiwum procesu `stream`
 #     (mediana, p95, minuty ≥ 70%); tylko odczyt, bez sieci, z niskim priorytetem;
+#   - `raport`: raport tego i poprzedniego tygodnia z dziennika, ten sam co na ekranie (same sumy, bez
+#     pojedynczych okazji); osobny kontener z ustawieniami usługi `api`, konto tylko z odczytem;
 #   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usługi `brain`; następne wdrożenia jej nie ruszą;
 #   - `wlacz`: usunięcie pliku i zwykły start przez brain-up.sh (po zmianie obrazu z dziennikiem
 #     sprawdzonym przez stary obraz).
@@ -15,7 +17,7 @@ on:
       akcja:
         description: co zrobić z Mózgiem AI na serwerze staging
         type: choice
-        options: [obciazenie, zatrzymaj, wlacz]
+        options: [obciazenie, raport, zatrzymaj, wlacz]
         default: obciazenie
 
 permissions: {}
@@ -54,6 +56,11 @@ jobs:
         run: |
           ssh goatcash-staging \
             'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --pull never --memory 256m --cpus 0.5 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" timeout 600 python -m goatcash.stream load --root /data/stream --days 7'
+      - name: raport tygodnia (tylko odczyt)
+        if: inputs.akcja == 'raport'
+        run: |
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose run --rm --no-deps -T api timeout 300 nice -n 10 python -m goatcash.brain week && docker compose run --rm --no-deps -T api timeout 300 nice -n 10 python -m goatcash.brain week --back 1'
       - name: zatrzymanie mózgu na stałe
         if: inputs.akcja == 'zatrzymaj'
         run: |

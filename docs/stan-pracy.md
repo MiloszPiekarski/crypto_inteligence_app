@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-24
+**Ostatnia aktualizacja:** 2026-12-29
 
 ## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
 
@@ -61,6 +61,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   model czeka na kwotę właściciela (W3).
   **Część 4 ekranu na stagingu od 28.12.2026 ok. 18:00 UTC (PR #562):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
   od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
+  **Część 5, raport tygodnia (29.12.2026):** w PR #576; po wdrożeniu odczytać go workflow `brain-switch`
+  (akcja `raport`) i wpisać pierwsze liczby do `biurko-ai.md`.
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
   całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo

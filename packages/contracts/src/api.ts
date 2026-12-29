@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/brain/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Raport tygodnia Mózgu AI (administrator)
+         * @description Praca, okazje i powody odmów, wynik wirtualnych transakcji i głosy agentów z jednego tygodnia (od poniedziałku, UTC). Liczby z dziennika, bez modelu językowego.
+         */
+        get: operations["adminBrainWeek"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/dq": {
         parameters: {
             query?: never;
@@ -2382,6 +2402,86 @@ export interface components {
              * @constant
              */
             saved: true;
+        };
+        /** BrainWeek */
+        BrainWeek: {
+            /** Accepted */
+            accepted: number;
+            /** Agents */
+            agents: components["schemas"]["WeekAgent"][];
+            best: components["schemas"]["WeekTrade"] | null;
+            equity: components["schemas"]["WeekEquity"] | null;
+            /**
+             * Expected
+             * @description wszystkie minuty okresu
+             */
+            expected: number;
+            /** Finished */
+            finished: boolean;
+            /** Found */
+            found: number;
+            /**
+             * From Ms
+             * @description poniedziałek 00:00 UTC
+             */
+            from_ms: number;
+            /**
+             * Heard
+             * @description okazje, które zespół agentów zdążył ocenić
+             */
+            heard: number;
+            /**
+             * Late
+             * @description okazje zauważone dopiero po czasie, np. po przerwie w pracy
+             */
+            late: number;
+            /** Note */
+            note: string;
+            /**
+             * Outages
+             * @description przerwy dłuższe niż 5 minut
+             */
+            outages: components["schemas"]["WeekSpan"][];
+            /** Owner */
+            owner: components["schemas"]["WeekOwner"][];
+            /** Reasons */
+            reasons: components["schemas"]["WeekReason"][];
+            /** Refused */
+            refused: number;
+            /** @description transakcje zakończone w tym tygodniu; puste = wyniku nie da się odczytać */
+            result: components["schemas"]["DeskResult"] | null;
+            /**
+             * Since Ms
+             * @description początek pracy mózgu, gdy zaczął w środku tygodnia
+             */
+            since_ms: number;
+            /** Strategies */
+            strategies: components["schemas"]["WeekStrategy"][];
+            /** Summary */
+            summary: string[];
+            /**
+             * To Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            to_ms: number;
+            /**
+             * Unreadable
+             * @description wpisy, których nie da się odczytać
+             */
+            unreadable: number;
+            /**
+             * Until Ms
+             * @description koniec tygodnia albo chwila odczytu
+             */
+            until_ms: number;
+            /** Weeks Ago */
+            weeks_ago: number;
+            /**
+             * Worked
+             * @description minuty z decyzją
+             */
+            worked: number;
+            worst: components["schemas"]["WeekTrade"] | null;
         };
         /**
          * BrierPoint
@@ -6346,6 +6446,107 @@ export interface components {
              */
             assets: string[];
         };
+        /** WeekAgent */
+        WeekAgent: {
+            /** Agent */
+            agent: string;
+            /**
+             * Missing
+             * @description okazje, przy których agent nie miał świeżych danych
+             */
+            missing: number;
+            /** Neutral */
+            neutral: number;
+            /** Opposes */
+            opposes: number;
+            /** Supports */
+            supports: number;
+        };
+        /**
+         * WeekEquity
+         * @description Kapitał wirtualny razem z otwartymi pozycjami.
+         */
+        WeekEquity: {
+            /** First */
+            first: number;
+            /** Last */
+            last: number;
+            /** Lowest */
+            lowest: number;
+        };
+        /** WeekOwner */
+        WeekOwner: {
+            /** Count */
+            count: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "stop" | "restart" | "limit" | "reduce_risk" | "cash";
+        };
+        /** WeekReason */
+        WeekReason: {
+            /** Code */
+            code: string;
+            /**
+             * Count
+             * @description okazje odrzucone z tego powodu; jedna może mieć ich kilka
+             */
+            count: number;
+            /** Text */
+            text: string;
+        };
+        /** WeekSpan */
+        WeekSpan: {
+            /**
+             * From Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            from_ms: number;
+            /**
+             * To Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            to_ms: number;
+        };
+        /** WeekStrategy */
+        WeekStrategy: {
+            /** Accepted */
+            accepted: number;
+            /** Found */
+            found: number;
+            /**
+             * Name
+             * @description rodzina i horyzont, np. breakout/1h
+             */
+            name: string;
+            /** @description puste = żadna transakcja się nie zakończyła */
+            result: components["schemas"]["DeskResult"] | null;
+        };
+        /** WeekTrade */
+        WeekTrade: {
+            /**
+             * At Ms
+             * @description chwila w ms od 1970 (UTC)
+             */
+            at_ms: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "long" | "short";
+            /**
+             * End
+             * @enum {string}
+             */
+            end: "target" | "stop" | "time" | "expired" | "cancelled" | "flatten" | "gap";
+            /** Family */
+            family: string;
+            /** Net */
+            net: number;
+            /** Symbol */
+            symbol: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -6696,6 +6897,74 @@ export interface operations {
             };
             /** @description Zbyt duże zapytanie */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminBrainWeek: {
+        parameters: {
+            query?: {
+                /** @description 0 = ten tydzień */
+                back?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainWeek"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1106,7 +1106,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
     assert set(on) == {"workflow_dispatch"}
     akcja = on["workflow_dispatch"]["inputs"]["akcja"]
-    assert akcja["options"] == ["obciazenie", "zatrzymaj", "wlacz"]
+    assert akcja["options"] == ["obciazenie", "raport", "zatrzymaj", "wlacz"]
     assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
     assert wf["permissions"] == {}
     job = job_by_name(wf, "brain-switch")
@@ -1115,7 +1115,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     steps = cast(list[dict[str, object]], job["steps"])
     assert all("${{" not in str(s.get("run", "")) for s in steps)
     remote = {str(s["if"]): str(s["run"]) for s in steps if "goatcash-staging" in str(s.get("run"))}
-    assert set(remote) == {f"inputs.akcja == '{a}'" for a in ("obciazenie", "zatrzymaj", "wlacz")}
+    assert set(remote) == {f"inputs.akcja == '{a}'" for a in cast(list[str], akcja["options"])}
     for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
         commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
         assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
@@ -1124,6 +1124,9 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
         assert flag in load
     assert load.count(" -v ") == 1
     assert "-v goatcash_streamdata:/data/stream:ro " in load
+    week = remote["inputs.akcja == 'raport'"]  # osobny kontener: nie zabiera pamięci procesowi api
+    assert week.count("docker compose run --rm --no-deps -T api timeout 300 ") == 2
+    assert week.count("python -m goatcash.brain week") == week.count("python") == 2
     stop = remote["inputs.akcja == 'zatrzymaj'"]
     assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain")
     assert "flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo" in stop

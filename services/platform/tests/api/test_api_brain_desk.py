@@ -185,3 +185,28 @@ def test_one_odd_entry_is_one_row_and_not_an_outage() -> None:
         assert one.status_code == 422
         assert "nie da się odczytać" in one.text
         assert "tajny" not in one.text
+
+
+def test_week_passes_the_number_on_and_refuses_plainly(caplog: pytest.LogCaptureFixture) -> None:
+    desk = Desk()
+    api, _ = client(desk)
+    url = "/v1/admin/brain/week"
+    got = api.get(f"{url}?back=3", headers=ROOT)
+    assert (got.status_code, got.json()["weeks_ago"]) == (200, 3)
+    assert got.headers["cache-control"] == "no-store"
+    assert api.get(url, headers=ROOT).status_code == 200
+    assert desk.weeks == [3, 0]
+    for bad in ("-1", "521", "x"):
+        assert api.get(f"{url}?back={bad}", headers=ROOT).status_code == 422, bad
+
+    class Down(Desk):
+        def week(self, back: int) -> dict[str, Any]:
+            if back:
+                raise SearchBusyError
+            raise psycopg.OperationalError("host=tajny")
+
+    api, _ = client(Down())
+    down, busy = api.get(url, headers=ROOT), api.get(f"{url}?back=1", headers=ROOT)
+    assert (down.status_code, busy.status_code) == (503, 503)
+    assert "jeszcze trwa" in busy.text
+    assert "tajny" not in down.text + caplog.text

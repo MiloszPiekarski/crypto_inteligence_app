@@ -369,6 +369,17 @@ export function pobierzDziennik(p: PytanieDziennika, konto: DaneKonta) {
   );
 }
 
+/** Raport tygodnia mózgu z dziennika (administrator): 0 = ten tydzień, 1 = poprzedni. */
+export function pobierzTydzien(wstecz: number, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/brain/week", {
+      ...odczyt(),
+      headers: naglowkiKonta(konto),
+      params: { query: { back: wstecz } },
+    }),
+  );
+}
+
 /** Jedna decyzja mózgu policzona od nowa z zapisanego wejścia. */
 export function pobierzDecyzje(seq: number, konto: DaneKonta) {
   return wywolaj(() =>

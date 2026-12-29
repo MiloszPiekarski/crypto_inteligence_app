@@ -235,6 +235,32 @@ Odtworzenie niczego nie zapisuje.
 | Odtworzenie | ten sam wynik, inna wersja i wpis zmieniony po zapisie rozróżnione                                        |
 | Dostęp      | jak reszta ekranu: administrator po silnym logowaniu, `no-store`, 503 bez szczegółów                      |
 
+## Raport tygodnia (część 5)
+
+Decyzja asystenta, zgoda ogólna właściciela (D3), 29.12.2026. Tydzień od poniedziałku, UTC, jak dzień
+strażnika. Same liczby z dziennika i zdania złożone w kodzie: część „co się działo na rynku” od modelu
+językowego (specyfikacja) czeka na budżet W3.
+
+- **Praca:** minuty z decyzją z wszystkich minut, przerwy dłuższe niż 5 minut. Przed pierwszym wpisem
+  mózgu nie było, więc to nie przerwa.
+- **Okazje:** każda raz, w dobie, od której wolno było w nią wejść, choć mózg widzi ją kilka minut. Liczy się
+  minuta przyjęcia, a bez niej ostatnia odmowa na czas. Okazja zauważona dopiero po czasie (np. po
+  przerwie) jest osobno. Jedna odmowa może mieć kilka powodów.
+- **Wynik:** transakcje zakończone w tym tygodniu, tą samą funkcją co ekran, także przy kosztach ×2;
+  poniżej 100 transakcji raport mówi, że średnia nic nie znaczy. Kapitał razem z otwartymi pozycjami.
+- **Zespół:** ile razy każdy agent był za, przeciw, neutralny albo nie miał danych.
+
+Raport powstaje dopiero po otwarciu i się nie odświeża. Dobę czyta się raz i pamięta (wpisów nie da się
+zmienić); pomiar: ok. 0,2 s na dobę 1440 wpisów. Zepsuty wpis zmniejsza sumy i raport to mówi; gdy nie da
+się odczytać wyniku transakcji, nie podaje go wcale. Bez nowych uprawnień konta `goatcash_desk`.
+To samo polecenie na serwerze: `python -m goatcash.brain week`, workflow `brain-switch`, akcja `raport`.
+
+| Co     | Kryterium                                                                                 |
+| ------ | ----------------------------------------------------------------------------------------- |
+| Sumy   | = niezależne przeliczenie z wpisów, także dla okazji z okolic północy między tygodniami   |
+| Nazwy  | każdy kod odmowy silnika i strażnika ma zdanie zwykłymi słowami (test czyta kod źródłowy) |
+| Pamięć | tydzień zakończony czyta się raz, a wynik jest ten sam                                    |
+
 ## Podział na PR-y
 
 1. **Agenci z liczb:** `agents.json`, zespół i sceptyk w kodzie, kontrakt, migracja, zapis dowodów.
@@ -244,9 +270,10 @@ Odtworzenie niczego nie zapisuje.
    karty zwykłym językiem, agenci drugiej kolei. Niezależny recenzent obowiązkowo.
 
 4. **Stan systemu, pogoda rynkowa i dziennik** (wyżej; decyzja asystenta, zgoda D3, 25.12.2026).
+5. **Raport tygodnia** (wyżej; 29.12.2026).
 
 **Zostaje do G21b:** kalibracja z Brier, log loss i pokryciem przedziałów, katalog zdarzeń
-z reakcją cen, czat na dzienniku, alerty Telegram i raport tygodniowy.
+z reakcją cen, czat na dzienniku, alerty Telegram i część rynkowa raportu tygodnia (model, W3).
 
 Prawdziwy model wymaga budżetu W3. Asystent poda kwotę z policzonej liczby wywołań, gdy część 3
 przejdzie testy na atrapie. Dopóki mózg nie działa na serwerze (czeka na zaliczony detektor), ekran
