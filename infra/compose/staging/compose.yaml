@@ -722,6 +722,8 @@ networks:
     internal: true
   # E21a (ADR-0014 BA-17): wyjście mózgu do publicznego API OKX, bez innych usług w sieci
   brain-egress: {}
+  # E18 (rozmowa 11): wyjście api do dostawcy RPC Solany (nakładka compose.solana.yaml)
+  solana-egress: {}
 
 volumes:
   pgdata: {}

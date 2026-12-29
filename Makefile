@@ -605,8 +605,9 @@ events-calibration-test: ## [C] kalibracja prognoz reakcji walk-forward (G10a, F
 events-extraction-test: ## [C] ekstraktor LLM na 300 zdarzeniach (G10a, F-21; czeka na budżet W3)
 	@echo "G10a: ekstraktor LLM i zbiór 300 zdarzeń czekają na budżet LLM właściciela (W3)" >&2; exit 1
 
-events-persons-test: ## [C] zasady wobec osób na 50 zdarzeniach i przegląd ręczny (G10a, F-21; jeszcze nie zrobione)
-	@echo "G10a: zbiór 50 zdarzeń o osobach i przegląd ręczny jeszcze nie powstały (dziś 5 przypadków w events-verifier)" >&2; exit 1
+events-persons-test: ## [C] zasady wobec osób na 50 zdarzeniach i przegląd ręczny (G10a, F-21)
+	uv run pytest --no-cov services/platform/tests/events/test_events_persons.py
+	@grep -q '^Przegląd ręczny: zaliczony' docs/gates/G10a-osoby.md || { echo "G10a: przegląd ręczny 50 kart (docs/gates/G10a-osoby.md) czeka na właściciela" >&2; exit 1; }
 
 events-latency-test: ## [C] opóźnienie p95 ≤ 5 min (G10a, F-21; staging, jeszcze nie zrobione)
 	@echo "G10a: pomiar opóźnienia wymaga potoku zdarzeń na stagingu (po M5 i tygodniu pomiaru G20a)" >&2; exit 1

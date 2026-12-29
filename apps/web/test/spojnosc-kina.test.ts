@@ -85,3 +85,21 @@ describe("spójność frontendu: ruch należy do sceny (zasada 8)", () => {
     for (const a of ANIMACJE_KOMPONENTOW) expect(zasady).toContain(`\`${a}\``);
   });
 });
+
+describe("spójność frontendu: orbita pod intro (decyzja właściciela 28.12.2026, opcja a)", () => {
+  it("krycie orbity przed skryptem (kino.css) równa się temu, które ustawia scena", () => {
+    const css = readFileSync(path.join(APP, "kino.css"), "utf8");
+    const scena = readFileSync(
+      path.join(__dirname, "..", "components", "kino", "Scena.tsx"),
+      "utf8",
+    );
+    const zCss = css.match(
+      /\.kino:has\(\.kino-intro\) \.kino-start \{[^}]*--krycie-orbity:\s*([\d.]+)/,
+    );
+    const zeSceny = scena.match(/const ORBITA_POD_INTRO = ([\d.]+);/);
+    expect(zCss?.[1], "kino.css: --krycie-orbity pod intro").toBeDefined();
+    expect(zeSceny?.[1], "Scena.tsx: ORBITA_POD_INTRO").toBeDefined();
+    expect(Number(zCss?.[1])).toBe(Number(zeSceny?.[1]));
+    expect(Number(zeSceny?.[1]), "orbita ma świecić pod intro").toBeGreaterThan(0);
+  });
+});

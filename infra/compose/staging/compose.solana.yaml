@@ -1,0 +1,15 @@
+# Nakładka: skaner tokenów Solana (E18, rozmowa 11; runbook docs/runbooks/skaner-solana.md).
+# deploy.sh dołącza ją (`-f compose.solana.yaml`) tylko wtedy, gdy env/solana.env (z SOPS, sekcja
+# `solana`) ma GOATCASH_SOLANA_RPC_URL w formacie https://. Bez niej GET /v1/onchain/tokens/{mint}
+# odpowiada 503 („skaner bez klucza RPC”), a api nie ma wyjścia do internetu.
+#
+# Tylko api: skan na żądanie zalogowanego użytkownika (cache 10 min, 2 skany naraz, 20 na konto
+# i 60 łącznie na dobę, budżet ≤ 80% planu dostawcy). Własna sieć wyjścia solana-egress, bez
+# widoczności usług ze wspólnej sieci egress; wyjście nie jest ograniczone do jednego hosta
+# (proxy z listą: ścieżka produktu), jak ai-egress. Proces strumienia premier (`python -m
+# goatcash.onchain stream`, flaga GOATCASH_ONCHAIN_STREAM=1) nie jest tu uruchamiany: nowa
+# usługa na stagingu wymaga uzgodnienia z rozmową 01.
+services:
+  api:
+    env_file: [./env/solana.env]
+    networks: [front, backend, solana-egress]
