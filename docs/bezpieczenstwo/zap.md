@@ -25,6 +25,24 @@ minut odrzucamy (ustalenie z rozmową 01).
 Artefakt `zap-full-staging` (raporty JSON i HTML, 90 dni) jest w przebiegu; z sesji w chmurze
 nie da się go pobrać (magazyn artefaktów za proxy), ocena wyżej opiera się na logu joba i kodzie.
 
+## Przebieg 26.12.2026 (ocena `scripts/zap_ocena.py`, PR #537) ✅
+
+[51974683413](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/51974683413),
+16:22–20:17 UTC, staging `46ef4a7`, lista fałszywych alarmów pusta. Odwiedzone adresy: API 179,
+panel 87. Wynik: **PASS, 0 alertów wysokich** (ani na liście, ani poza nią).
+
+- SQL Injection [40018] na `POST /v1/backtests` się nie powtórzył: to potwierdza ocenę
+  z 25.12 (alert zależny od chwili, w której limit backtestów zwraca 429), więc wpisu na listę
+  fałszywych alarmów nie dodajemy.
+- Średni: Absence of Anti-CSRF Tokens [10202], 5 z 5 wystąpień, tylko formularze Server Actions
+  na `/konto` i `/laboratorium` (ocena jak wyżej: kontrola Origin sprawdzona na stagingu,
+  `SameSite=Lax`).
+- Niskie: Permissions-Policy na plikach `_next/static` [10063], Cross-Origin-Resource-Policy
+  w API i Cross-Origin-Embedder-Policy [90004], Timestamp Disclosure [10096].
+- Ostrzeżenie: 503 na `/v1/alerts/unsubscribe` (znane, sekcja SOPS `alerts` u właściciela).
+
+To jest dowód pełnego ZAP do bramki G15 (pozycja „pełny ZAP” w bloku dowodów).
+
 ## Odtworzenie lokalne alertu 40018
 
 Ten sam ZAP 2.17.1 z tymi samymi regułami na lokalnym API (dane testowe), tylko lokalna witryna
@@ -40,7 +58,6 @@ recenzja R9: wymusza ponowną ocenę). Wpis 40018 wraca po przebiegu, który wyp
 
 ## Dalej
 
-Bramka G15 wymaga zielonego przebiegu. Plan: lista fałszywych alarmów w repo (identyfikator
-reguły, adres, uzasadnienie z odwołaniem do tej tabeli), którą sprawdza krok oceny w workflow,
-z niezależnym recenzentem (kontrola bezpieczeństwa); `Permissions-Policy` dla plików
-statycznych w Caddy; powtórka skanu.
+Zielony przebieg jest (26.12.2026, wyżej), a lista fałszywych alarmów i jej ocena są w repo (PR #537).
+Zostaje drobiazg spoza bramki: `Permissions-Policy` dla plików statycznych w Caddy (plik wspólny,
+zgłoszone rozmowie 01).

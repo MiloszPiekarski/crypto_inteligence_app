@@ -7,7 +7,7 @@ import { expect, scenariusz, test, zaloguj } from "./pomoc";
 // odświeżenie: `BIURKO_ZRZUTY=1 pnpm exec playwright test e2e/zrzuty-biurka.spec.ts`.
 
 const KATALOG = path.join(__dirname, "..", "..", "..", "docs", "praca", "gui", "mozg");
-const STANY = { dane: "konto-admin", puste: "biurko-puste" } as const;
+const STANY = { dane: "konto-admin", puste: "biurko-puste", dziennik: "konto-admin" } as const;
 const ROZMIARY = [
   { nazwa: "1440", width: 1440, height: 900 },
   { nazwa: "390", width: 390, height: 844 },
@@ -23,9 +23,11 @@ test("zrzuty biurka", async ({ page }) => {
     await page.setViewportSize({ width: r.width, height: r.height });
     for (const [nazwa, stan] of Object.entries(STANY)) {
       await scenariusz(stan);
-      await page.goto("/mozg");
+      await page.goto(
+        nazwa === "dziennik" ? "/mozg?dzien=2026-12-05&pokaz=all&przed=60&wpis=2" : "/mozg",
+      );
       await expect(page.getByTestId("biurko")).toBeVisible();
-      if (stan === "konto-admin")
+      if (nazwa === "dane")
         await page.getByTestId("biurko-okazje-lista").locator("summary").first().click();
       await page.waitForLoadState("networkidle");
       await page.evaluate(() => window.scrollTo(0, 0));

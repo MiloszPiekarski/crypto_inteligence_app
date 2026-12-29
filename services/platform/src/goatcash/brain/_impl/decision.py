@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal, localcontext
 from types import MappingProxyType
@@ -288,6 +288,49 @@ def decide_cycle(cycle: CycleInput) -> CycleOutput:
     """Karty dla wszystkich okazji cyklu, od najlepszej, i stan strażnika po cyklu."""
     with localcontext(Context(prec=28)):  # wynik nie zależy od ustawień wywołującego
         return _decide(cycle)
+
+
+def guard_refusals(
+    positions: Sequence[OpenPosition],
+    market: MarketState,
+    state: GuardState,
+    book: LimitBook,
+    now_ms: int,
+) -> dict[str, str]:
+    """Kod i tekst każdej odmowy, którą strażnik dałby teraz okazji bez żadnej wady (światła na
+    ekranie). Oddaje same powody: zgoda na próbną okazję nigdy stąd nie wychodzi.
+
+    Limit, który przyciął tę maleńką okazję (0,5% kapitału), też jest odmową: strażnik zaokrągla
+    pozycje w dół, więc limit zapełnia się do 99,9%, a w taką resztkę żadne zlecenie się nie mieści.
+    """
+    out: dict[str, str] = {}
+    sides: tuple[tuple[Direction, int, int], ...] = (("long", 99, 102), ("short", 101, 98))
+    for direction, stop, target in sides:
+        probe = OrderCard(
+            symbol="PROBE-USDT",
+            direction=direction,
+            mode="shadow",
+            klass="Obserwacja",
+            entry_low=Decimal(100),
+            entry_high=Decimal(100),
+            stop=Decimal(stop),
+            targets=(Decimal(target),),
+            risk_fraction=Decimal("0.0001"),
+            cost_fraction=Decimal(0),
+            beta_btc=Decimal(1),
+            group="probe",
+            valid_until_ms=now_ms + ENTRY_VALID_MS,
+            exchange_stop=True,
+            lot_step=Decimal("1e-9"),
+            min_notional=Decimal(0),
+            quality=CoinQuality(True, Decimal("1e15"), 100_000, volume_credible=True),
+        )
+        answer = approve(
+            probe, positions=positions, market=market, state=state, book=book, now_ms=now_ms
+        )
+        short = [r for r in answer.trims if r.code not in {"class_half", "drawdown_half"}]
+        out |= {reason.code: reason.text for reason in (*answer.vetoes, *short)}
+    return out
 
 
 def _decide(cycle: CycleInput) -> CycleOutput:

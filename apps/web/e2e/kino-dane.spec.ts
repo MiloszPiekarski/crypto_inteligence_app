@@ -132,14 +132,16 @@ test("Aktywo: perspektywa 24 h = liczby z API (/outlook), panel tylko przelicza 
     "pełna perspektywa w atrapie",
   ).toBeTruthy();
   if (!(p.range_80 && p.drop && p.rise && p.volatility)) return;
-  expect([p.drop.kind, p.rise.kind]).toEqual(["value", "value"]);
+  // liczba od 3% do 12,5%, powyżej tylko granica koszyka (recenzja S27d, W1)
+  const zapis = (c: { kind: string; p: number }) =>
+    c.kind === "value" ? procent(c.p, 0) : `ponad ${procent(c.p, 0)}`;
 
   await page.goto(`/aktywa/${BTC}`);
   await expect(page.getByTestId("perspektywa-zakres")).toContainText(
     `między ${cenaZLiczby(zamkniecie * Math.exp(p.range_80.low))} a ${cenaZLiczby(zamkniecie * Math.exp(p.range_80.high))} USDT`,
   );
-  await expect(page.getByTestId("perspektywa-spadek")).toContainText(procent(p.drop.p, 0));
-  await expect(page.getByTestId("perspektywa-wzrost")).toContainText(procent(p.rise.p, 0));
+  await expect(page.getByTestId("perspektywa-spadek")).toContainText(zapis(p.drop));
+  await expect(page.getByTestId("perspektywa-wzrost")).toContainText(zapis(p.rise));
   const zm = page.getByTestId("perspektywa-zmiennosc");
   await expect(zm).toContainText(
     `${liczba(p.volatility.ratio, 1)} raza większe niż typowo w ostatnich ${p.volatility.days} dniach`,
