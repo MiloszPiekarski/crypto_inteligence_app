@@ -294,7 +294,11 @@ async def _give(slots: _SharedSlots, lease: _Lease) -> None:
     (recenzja D1: anulowane zadanie po rozłączeniu nie może zostawić zajętego miejsca)."""
     if slots.give_local(lease):
         return
-    await asyncio.shield(asyncio.to_thread(slots.give, lease))
+    # Zlecenie trafia do puli wątków od razu, przed pierwszym `await`. `asyncio.to_thread` zleca
+    # pracę dopiero wtedy, gdy ruszy jego zadanie; anulowane drugi raz zadanie połączenia
+    # (zamykanie pętli) mogło więc nigdy nie zwolnić dzierżawy (padający test w G6p, #572).
+    released = asyncio.get_running_loop().run_in_executor(None, slots.give, lease)
+    await asyncio.shield(released)
 
 
 def cast_int(value: object) -> int:
