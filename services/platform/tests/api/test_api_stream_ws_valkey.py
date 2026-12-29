@@ -24,7 +24,7 @@ import redis
 from api_data import reader
 from fastapi.testclient import TestClient
 from test_api_brain import NOW, write_sample
-from test_api_stream_ws import FAST, _closed_with, _ip  # pyright: ignore[reportPrivateUsage]
+from test_api_stream_ws import FAST, _closed_with, _drain, _ip  # pyright: ignore[reportPrivateUsage]
 from testcontainers.community.redis import RedisContainer
 
 from goatcash.http_api import stream_ws
@@ -204,3 +204,48 @@ def test_valkey_down_falls_back_to_per_process_share(tmp_path: Path) -> None:
     while app.state.stream_slots.local.total and time.time() < deadline:
         time.sleep(0.05)
     assert app.state.stream_slots.local.total == 0
+
+
+def test_lost_lease_closes_open_connection(tmp_path: Path, valkey: Any) -> None:
+    """Recenzja D2: dzierżawa utracona w trakcie (wygaśnięcie, utrata danych Valkey) kończy
+    połączenie kodem 1013 po `lease_s`, zamiast trwać poza licznikiem."""
+    write_sample(tmp_path)
+    proc = _process(tmp_path, valkey, lease_s=0.6)
+    with proc.websocket_connect("/v1/stream", headers=_ip("203.0.113.40")) as ws:
+        ws.receive_json()
+        valkey.flushdb()
+        started = time.time()
+        _, code = _drain(ws)
+    assert code == stream_ws.CLOSE_BUSY
+    assert time.time() - started < 5
+
+
+def test_many_cycles_leave_no_valkey_slot(tmp_path: Path, valkey: Any) -> None:
+    write_sample(tmp_path)
+    proc = _process(tmp_path, valkey, per_ip=1)
+    for _ in range(30):
+        with proc.websocket_connect("/v1/stream", headers=_ip("203.0.113.41")) as ws:
+            assert ws.receive_json()["type"] == "data-status"
+        # zwolnienie w Valkey kończy się w wątku chwilę po rozłączeniu (limit 1 na adres)
+        assert _wait_zero(valkey, "ip:203.0.113.41") == 0
+    assert _wait_zero(valkey, stream_ws.TOTAL_KEY) == 0
+
+
+def test_env_app_uses_shared_valkey_slots(
+    valkey_url: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Podpięcie produkcyjne: aplikacja z env używa klienta limitów zapytań (krótki limit
+    czasu, bez ponowień) także dla miejsc strumienia i liczby procesów z WEB_CONCURRENCY."""
+    for name in ("GOATCASH_DATABASE_URL", "GOATCASH_SOLANA_RPC_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GOATCASH_VALKEY_URL", valkey_url)
+    monkeypatch.setenv("WEB_CONCURRENCY", "2")
+    monkeypatch.setenv("GOATCASH_STREAM_STATUS_DIR", str(tmp_path))
+    app: Any = create_app()
+    slots = app.state.stream_slots
+    assert slots._client is app.state.ratelimit  # pyright: ignore[reportPrivateUsage]
+    assert slots._workers == 2  # pyright: ignore[reportPrivateUsage]
+    lease = slots.take([("ip:203.0.113.42", 4)], 200, 30.0)
+    assert lease is not None
+    assert lease.member is not None
+    slots.give(lease)

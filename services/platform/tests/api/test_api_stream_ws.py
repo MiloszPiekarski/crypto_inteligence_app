@@ -34,7 +34,7 @@ FAST = {"poll_s": 0.05, "ping_s": 0.3, "lifetime_s": 30.0}
 
 def _client(directory: Path | None, **limits: float) -> TestClient:
     app = create_app(reader(), clock=lambda: NOW, brain_status_dir=directory)
-    stream_ws.install(app.state, **{**FAST, **limits})
+    stream_ws.install(app.state, **cast("dict[str, Any]", {**FAST, **limits}))
     return TestClient(app)
 
 
@@ -213,7 +213,7 @@ def test_connections_count_towards_read_limit(tmp_path: Path) -> None:
     write_sample(tmp_path)
     store = MemoryLimits()
     app = create_app(reader(), clock=lambda: NOW, brain_status_dir=tmp_path, ratelimit=store)
-    stream_ws.install(app.state, **FAST)
+    stream_ws.install(app.state, **cast("dict[str, Any]", FAST))
     client = TestClient(app)
     now_ms = int(NOW.timestamp() * 1000)
     rule = next(r for r in LIMITS["read"] if r.scope == "ip")
@@ -262,3 +262,71 @@ def test_shared_message_cache_reads_files_once(
         with client.websocket_connect("/v1/stream", headers=_ip(f"198.51.100.{20 + n}")) as ws:
             ws.receive_json()
     assert len(calls) == 1
+
+
+def test_many_connect_disconnect_cycles_leave_no_slot(tmp_path: Path) -> None:
+    """Recenzja dwóch procesów, D1: zwolnienie miejsca nie ginie, gdy zadanie połączenia jest
+    anulowane po rozłączeniu (TestClient anuluje je zawsze)."""
+    write_sample(tmp_path)
+    client = _client(tmp_path, per_ip=1, total=1)
+    app: Any = client.app
+    for _ in range(50):
+        with client.websocket_connect("/v1/stream", headers=_ip("203.0.113.60")) as ws:
+            assert ws.receive_json()["type"] == "data-status"
+    deadline = time.time() + 5
+    while app.state.stream_slots.local.total and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.state.stream_slots.local.total == 0
+
+
+class _Down:
+    """Valkey, który zawsze zawodzi; liczy wywołania (wyłącznik, recenzja D3)."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def eval(self, script: str, numkeys: int, *keys_and_args: str | int) -> object:
+        self.calls += 1
+        raise ConnectionError("brak Valkey")
+
+
+def test_breaker_skips_valkey_after_failure_then_retries() -> None:
+    now = [100.0]
+    down = _Down()
+    slots = stream_ws._SharedSlots(down, 2, clock=lambda: now[0])  # pyright: ignore[reportPrivateUsage]
+    first = slots.take([("ip:203.0.113.70", 4)], 200, 60.0)
+    assert first is not None
+    assert first.member is None  # limity procesu
+    assert down.calls == 1
+    second = slots.take([("ip:203.0.113.70", 4)], 200, 60.0)
+    assert second is not None
+    assert down.calls == 1  # w oknie wyłącznika bez pytania Valkey
+    assert slots.take([("ip:203.0.113.70", 4)], 200, 60.0) is None  # 4 / 2 procesy
+    assert not slots.renew(first, 60.0)  # miejsce z awarii przy skonfigurowanym Valkey
+    slots.give(first)
+    assert down.calls == 1
+    now[0] += stream_ws.BREAKER_S
+    assert slots.take([("ip:203.0.113.70", 4)], 200, 60.0) is not None
+    assert down.calls == 2
+
+
+def test_local_slot_renews_without_valkey_configured() -> None:
+    slots = stream_ws._SharedSlots(None, 1)  # pyright: ignore[reportPrivateUsage]
+    lease = slots.take([("ip:203.0.113.71", 4)], 200, 60.0)
+    assert lease is not None
+    assert slots.renew(lease, 60.0)
+
+
+def test_connection_on_outage_slot_ends_after_lease(tmp_path: Path) -> None:
+    """Recenzja D2: połączenie na miejscu z czasu awarii Valkey nie trwa godzinę poza
+    wspólnym licznikiem, tylko kończy się po dzierżawie (1013, klient łączy się ponownie)."""
+    write_sample(tmp_path)
+    app = create_app(reader(), clock=lambda: NOW, brain_status_dir=tmp_path)
+    stream_ws.install(app.state, valkey=_Down(), workers=2, **{**FAST, "lease_s": 0.6})
+    client = TestClient(app)
+    started = time.time()
+    with client.websocket_connect("/v1/stream", headers=_ip("203.0.113.72")) as ws:
+        got, code = _drain(ws)
+    assert code == stream_ws.CLOSE_BUSY
+    assert got[0]["type"] == "data-status"
+    assert 0.5 < time.time() - started < 5
