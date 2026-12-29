@@ -1183,10 +1183,32 @@ body:has(> main .kino) > .baner-porady {
 
 /* Treść zakładki: widoczna od razu (także bez JavaScriptu); scena ukrywa ją na czas
  * przejścia. Przed intro (strona startowa) ukryta już w HTML, żeby nie mignęła. */
-.kino:has(.kino-intro) .kino-tresc,
+.kino:has(.kino-intro) .kino-tresc:not(.kino-start),
 .kino:has(.kino-intro) .kino-naglowek {
   visibility: hidden;
   opacity: 0;
+}
+/* Strona startowa: orbita (tło pierwszego ekranu) ma osobne krycie od reszty treści, żeby pod
+ * intro świeciła od pierwszej klatki, a pył kozy wlatywał w nią (decyzja właściciela
+ * 28.12.2026, opcja (a)). Przed skryptem wartości z intro; potem prowadzi scena
+ * (`ustawTresc` w Scena.tsx, ta sama liczba co ORBITA_POD_INTRO). */
+.kino-start {
+  --krycie-tresci: 1;
+  --widocznosc-tresci: visible;
+  --krycie-orbity: 1;
+}
+.kino:has(.kino-intro) .kino-start {
+  --krycie-tresci: 0;
+  --widocznosc-tresci: hidden;
+  --krycie-orbity: 0.5;
+}
+.kino-start > :not(.kino-start__hero),
+.kino-start__hero > :not(.gwiazdy) {
+  opacity: var(--krycie-tresci);
+  visibility: var(--widocznosc-tresci);
+}
+.kino-start__hero > .gwiazdy {
+  opacity: var(--krycie-orbity);
 }
 
 /* Tło zakładki przed uruchomieniem skryptu (znacznik z MiejsceSceny); potem prowadzi scena */

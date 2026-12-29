@@ -3,7 +3,8 @@
 # G11), tabela „Testy” karty E11 w roadmapie; wymagania F-22, F-23, F-36 (docs/wymagania.yaml).
 # Uruchomienie: make gate G=11.
 #
-# Do zaliczenia bramka jest w jobie `gate-next` (ci.yml, poza ci-ok). F-36 (DSR i PBO): funkcje
+# Od PR zamykającego E11 (28.12.2026) bramka jest w macierzy `gate` i w grupie `dane` joba
+# `gate-macos` (ci-ok); wcześniej w `gate-next`. Raport: docs/gates/G11.md. F-36 (DSR i PBO): funkcje
 # dostarczył krok M2 Mózgu AI (`backtest.api`: dsr, pbo_cscv), scenariusz bramki i progi
 # (DSR < 0,95, PBO > 0,5; zasada W1) uzgodnione z Mózgiem AI 25.12.2026, test w rozmowie 06
 # (`tests/backtest/test_bt_overfit.py`, wartości referencyjne liczone niezależnie). Tryb wektorowy (E11-6) nie jest częścią bramki:
