@@ -31,7 +31,7 @@ dependencies = [
     # (2.2.0 z 24.11.2026 jest młodsza niż 2 tygodnie). Górna granica: cechy muszą być bit
     # w bit powtarzalne (G5p), więc zmiana wersji Polars to świadoma zmiana z testem.
     "polars>=2.1.0,<2.2",
-    "psycopg[binary]>=3.3.9",
+    "psycopg[binary]>=3.3.10",
     "pydantic>=2.11",
     # Rozszerzenie 07.12.2026 (E6+, G6p2): weryfikacja JWT z Better Auth (EdDSA przez JWKS,
     # ADR-0004 pkt 2); extra `crypto` = cryptography (Ed25519). Wersja z 28.09.2026.
