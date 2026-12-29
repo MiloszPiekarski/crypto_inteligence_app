@@ -171,6 +171,18 @@ if has_format env/telegram.env GOATCASH_TELEGRAM_BOT_TOKEN '^[0-9]{5,}:[A-Za-z0-
 else
   echo "powiadomienia Telegram: wyłączone (brak GOATCASH_TELEGRAM_BOT_TOKEN i GOATCASH_TELEGRAM_CHAT_ID w env/telegram.env)"
 fi
+# Skaner tokenów Solana (E18, runbook docs/runbooks/skaner-solana.md): adres RPC dostawcy
+# z kluczem w zapytaniu (SOPS, sekcja `solana`). Tylko https, sama nazwa hosta i znaki adresu bez
+# spacji i cudzysłowów; bez niego API skanu odpowiada 503, a api nie ma wyjścia do internetu.
+# Tylko przy logowaniu: skan jest wyłącznie dla zalogowanych, bez logowania API i tak odpowiada
+# 503, więc wyjście do internetu i klucz byłyby zbędne (recenzja E18 PR 4, D2).
+if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \
+  && has_format env/solana.env GOATCASH_SOLANA_RPC_URL '^https://[a-z0-9.-]+\.[a-z]{2,}/[A-Za-z0-9._~/?=&-]*$'; then
+  FILES+=(-f compose.solana.yaml)
+  echo "skaner Solana: włączony (compose.solana.yaml)"
+else
+  echo "skaner Solana: wyłączony (wymaga logowania i GOATCASH_SOLANA_RPC_URL w formacie https:// w env/solana.env)"
+fi
 # Alerty i powiadomienia użytkowników (E13, runbook docs/runbooks/alerty-staging.md): tylko przy
 # logowaniu (konta i baza kont są w compose.login.yaml) i przy sekcji `alerts` w SOPS z flagą
 # i sekretem linków wypisania. Konto bazy goatcash_alerts i jego hasło powstają tylko wtedy:
