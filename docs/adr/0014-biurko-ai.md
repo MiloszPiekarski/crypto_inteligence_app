@@ -458,6 +458,19 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
   Giełdy nie podają cen likwidacji otwartych pozycji, więc mapa byłaby zgadywaniem z założonej
   dźwigni. Agent Likwidacje pokazuje tylko te, które zaszły.
   Obie decyzje asystenta, zgoda ogólna właściciela 16.12.2026.
+- **BA-22 (bramka G21a i stan giełdy, 29.12.2026; `gates/G21a.yaml`):**
+  - mózg co minutę pyta OKX o ogłoszone przerwy (`/api/v5/system/status`). Trwająca przerwa w handlu to
+    anomalia jak krach BTC: bez nowych pozycji od tego samego cyklu i godzina ciszy. Przerwy, które nie
+    zatrzymują handlu (boty, kopiowanie, transakcje blokowe, WebSocket), się nie liczą, a rodzaj nieznany
+    liczy się jako przerwa. Brak odpowiedzi przez 15 minut to odmowa bez anomalii;
+  - pomiary `brain-regime` i `brain-crash` są dowodem tylko wtedy, gdy obraz na serwerze ma ten sam kod
+    mózgu co commit przebiegu, a kod wyjścia 0 znaczy spełnione warunki. `crash-live` pada też wtedy, gdy
+    w żadnym z pięciu okien strażnik nie zgodził się na ani jedną transakcję: wtedy brak naruszeń nic nie
+    znaczy. Próg ustalony przed pierwszym przebiegiem na prawdziwych cenach;
+  - „5 pozycji otwartych na początku krachu” z `testy.md` czytamy tak: strażnik ma w oknie krachu pięć
+    pozycji naraz (warunek), a raport podaje, ile ich było na szczycie BTC przed pierwszym spadkiem o 5%.
+    Strażnik sam ogranicza pozycje, więc dokładnie pięciu w wybranej minucie nie da się zażądać.
+    Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
 
 ## Skutki
 

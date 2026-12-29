@@ -341,7 +341,7 @@ def regime_from_args(argv: Sequence[str]) -> int:
     _say("detektor: " + ("; ".join(report["problems"]) or "warunki spełnione"))
     for note in report["notes"]:
         _say(f"uwaga: {note}")
-    return 0
+    return 1 if report["problems"] else 0  # zielony przebieg to dowód bramki G21a
 
 
 def _say(text: str) -> None:

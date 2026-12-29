@@ -1610,3 +1610,6 @@ rozmowa dopisuje na końcu pliku).
   tygodniu, liczymy z bazy.
 - **pyright na macOS raz uznał używany import za nieużywany (#576).** Ten sam commit był czysty na Linuksie
   i lokalnie, a powtórka zielona. Przed powtórzeniem zadania porównujemy z innym systemem i z `main`.
+- **Zielony przebieg to dowód tylko wtedy, gdy umie być czerwony (G21a, 29.12.2026).** Pomiar detektora
+  wypisywał niespełnione warunki, a kończył się kodem 0, więc bramka zaliczyłaby go bez czytania. Zanim
+  przebieg zostanie dowodem, uruchamiamy go na danych, które mają go oblać, i sprawdzamy, czyj kod liczył.

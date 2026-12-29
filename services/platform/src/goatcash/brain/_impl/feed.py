@@ -44,6 +44,7 @@ OKX_HISTORY = f"{OKX}/api/v5/market/history-candles"
 OKX_FUNDING = f"{OKX}/api/v5/public/funding-rate-history"
 OKX_TICKERS = f"{OKX}/api/v5/market/tickers"
 OKX_TICKER = f"{OKX}/api/v5/market/ticker"
+OKX_STATUS = f"{OKX}/api/v5/system/status"
 BYBIT_TICKERS = "https://api.bybit.com/v5/market/tickers"
 STABLE = "USDC-USDT"
 
@@ -60,6 +61,11 @@ SKEW_MS = 5_000  # pobranie trwa chwilę, a „co minutę” ma znaczyć: w każ
 SLOW_BUDGET_S = 6.0  # strażnik przyjmuje dane do 30 s, a świece też chwilę trwają
 HOLE_RETRY_MS = HOUR_MS  # tak często próbujemy załatać dziurę całym oknem
 CONFIRM_COLUMN = 8
+# Przerwy, które nie zatrzymują zwykłego handlu: WebSocket, transakcje blokowe, boty, spready,
+# kopiowanie transakcji, „inne”. Każda pozostała, także nieznana, liczy się jako przerwa w handlu.
+HARMLESS_SERVICES = frozenset({"0", "6", "7", "10", "11", "99"})
+OUTAGE_STATES = frozenset({"ongoing", "pre_open"})
+DEMO = "2"
 
 Fetch = Callable[[str, dict[str, str]], Awaitable[dict[str, Any]]]
 Bar = Literal["1m", "1H"]
@@ -158,6 +164,19 @@ def parse_funding(body: Mapping[str, Any]) -> list[tuple[int, float]]:
         raise FeedError("okx: zła stawka fundingu") from exc
 
 
+def parse_outage(body: Mapping[str, Any]) -> bool:
+    """Czy OKX ogłasza, że handel właśnie stoi (przerwa techniczna, także przed wznowieniem)."""
+    try:
+        return any(
+            r["state"] in OUTAGE_STATES
+            and str(r["serviceType"]) not in HARMLESS_SERVICES
+            and str(r.get("env")) != DEMO
+            for r in _okx_data(body)
+        )
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise FeedError("okx: nieczytelny stan giełdy") from exc
+
+
 def _amount(raw: Any) -> Decimal | None:
     """Obrót albo `None`: brak jednej pary nie psuje pozostałych."""
     try:
@@ -232,6 +251,7 @@ class LiveFeed:
         self._funding: dict[str, pl.DataFrame] = {}
         self._turnover: dict[str, tuple[Decimal | None, Decimal | None]] = {}
         self._stable: tuple[Decimal, int] | None = None
+        self._outage: tuple[bool, int] | None = None
         self._instruments: tuple[LiveInstrument, ...] = ()
         self._done = _Times()
         self.errors = 0
@@ -259,6 +279,8 @@ class LiveFeed:
             for s in (*self._symbols, *(self._followed if bar == "1m" else ()))
             if self._missing(s, bar, now) > 0
         ]
+        if self._outage is None or now - self._outage[1] >= MINUTE_MS - SKEW_MS:  # limit giełdy
+            candles.append(self._safe("stan giełdy", self._load_outage))
         await asyncio.gather(self._safe("cena USDC", self._load_stable), *candles)
         try:
             await asyncio.wait_for(asyncio.gather(*self._slow_jobs(now)), SLOW_BUDGET_S)
@@ -319,6 +341,7 @@ class LiveFeed:
             if now - self._done.turnover <= TURNOVER_MAX_AGE_MS
             else {},
             stable=self._stable,
+            outage=self._outage,
             asked_ms=self._refreshed,
         )
 
@@ -420,3 +443,6 @@ class LiveFeed:
     async def _load_stable(self) -> None:
         data = _okx_data(await self._fetch(OKX_TICKER, {"instId": STABLE}))
         self._stable = (_positive(data[0]["last"]), self._clock())
+
+    async def _load_outage(self) -> None:
+        self._outage = (parse_outage(await self._fetch(OKX_STATUS, {})), self._clock())
