@@ -36,6 +36,14 @@ class ModelPrice:
         return math.ceil(usd)  # (tokeny × USD/1 mln tokenów) = mikrodolary
 
 
+# Budżet LLM W3 (decyzja właściciela 29.12.2026: „Budżet 5 USD tak”, miesięcznie, wszystkie
+# wywołania prawdziwych modeli): 3,5 USD na staging i produkcję (wszystkie role w bramce, także
+# analityk newsów Mózgu AI) i 1,5 USD na płatne ewaluacje (`llm-eval`, limit w `real_eval.py`).
+# Konfiguracja bez `budget_usd_per_month` dostaje ten limit domyślnie, więc żadna rola go nie
+# omija; wyższa wartość w pliku jest błędem wczytania (zmiana W3 = decyzja właściciela).
+MONTH_USD_DEFAULT = 3.5
+
+
 @dataclass(frozen=True, slots=True)
 class RoleConfig:
     role: str
@@ -49,6 +57,14 @@ class RoleConfig:
     # Modele zapasowe w kolejności (E10-3, roadmapa E10 pkt 1 „kolejność zapasowa”): bramka
     # próbuje ich po błędzie dostawcy, otwartym wyłączniku albo braku budżetu na droższy model.
     fallbacks: tuple[ModelPrice, ...] = ()
+    # Łączny limit miesięczny wszystkich ról (W3, decyzja właściciela 29.12.2026): wspólny
+    # licznik w Valkey dla każdej konfiguracji, także analityka newsów Mózgu AI.
+    month_micro_usd: int = round(MONTH_USD_DEFAULT * 1_000_000)
+
+    def __post_init__(self) -> None:
+        """Limit W3 pilnowany także poza `parse_config` (np. `replace` w kodzie)."""
+        if not 0 <= self.month_micro_usd <= round(MONTH_USD_DEFAULT * 1_000_000):
+            raise ValueError(f"rola {self.role}: month_micro_usd {self.month_micro_usd} poza W3")
 
     @property
     def chain(self) -> tuple[ModelPrice, ...]:
@@ -108,6 +124,11 @@ def parse_config(doc: Mapping[str, Any]) -> Config:
             max_prompt_tokens=int(raw["max_prompt_tokens"]),
         )
     budgets = {k: float(v) for k, v in cast(Mapping[str, Any], doc["budgets_usd_per_day"]).items()}
+    month_usd = float(doc.get("budget_usd_per_month", MONTH_USD_DEFAULT))
+    if not 0 <= month_usd <= MONTH_USD_DEFAULT:
+        raise ValueError(
+            f"models.yaml: budget_usd_per_month {month_usd} poza [0, {MONTH_USD_DEFAULT}] (W3)"
+        )
     roles: dict[str, RoleConfig] = {}
     for name, raw in cast(Mapping[str, Mapping[str, Any]], doc["roles"]).items():
         budget = str(raw["budget"])
@@ -131,6 +152,7 @@ def parse_config(doc: Mapping[str, Any]) -> Config:
             timeout_s=float(raw["timeout_s"]),
             effort=str(raw["effort"]),
             fallbacks=tuple(models[m] for m in fallbacks),
+            month_micro_usd=round(month_usd * MICRO),
         )
     return Config(roles=roles)
 

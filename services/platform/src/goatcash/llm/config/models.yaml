@@ -14,7 +14,13 @@
 # LLM_BACKUP_BASE_URL i LLM_BACKUP_API_KEY); bez niego jest pomijany. Dziś żadna rola nie ma
 # modelu zapasowego: wybór dostawcy, konto i klucz należą do właściciela (twardy stop: koszt),
 # `docs/produkt/stan/05.md`.
+#
+# Budżet miesięczny (W3, decyzja właściciela 29.12.2026: „Budżet 5 USD tak”): łącznie 5 USD
+# na wszystkie wywołania prawdziwych modeli, z czego 3,5 USD na staging i produkcję (wspólny
+# licznik w Valkey dla wszystkich ról, także analityka newsów Mózgu AI) i 1,5 USD na płatne
+# ewaluacje. Wyższa wartość niż 3,5 USD to błąd wczytania (zmiana W3 = decyzja właściciela).
 version: 1
+budget_usd_per_month: 3.5
 models:
   claude-haiku-5-5:
     provider: anthropic

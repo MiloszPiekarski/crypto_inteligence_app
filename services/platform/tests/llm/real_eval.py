@@ -282,12 +282,23 @@ def texts_of(body: Any, path: str = "") -> Iterator[tuple[str, str]]:
             yield from texts_of(v, f"{path}[{i}]")
 
 
+# Budżet W3 (decyzja właściciela 29.12.2026, 5 USD/mies.): 1,5 USD miesięcznie na płatne
+# ewaluacje; jeden przebieg nie może przekroczyć tej kwoty (więcej przebiegów w miesiącu tylko za
+# zgodą właściciela, `docs/produkt/stan/05.md`).
+EVAL_CAP_MAX_USD = 1.5
+
+
 def eval_config(cap_usd: float) -> Config:
     """Konfiguracja produkcji z jednym budżetem ewaluacji dla wszystkich ról."""
     base = load_config()
     cap = round(cap_usd * MICRO)
+    # Budżet dzienny i miesięczny = limit przebiegu (recenzja W3, ustalenie 1): przebieg przez
+    # północ UTC nie dostaje drugiego limitu dziennego (bramka ma też stały zegar z chwili startu).
     return Config(
-        {name: replace(rc, budget="eval", budget_micro_usd=cap) for name, rc in base.roles.items()}
+        {
+            name: replace(rc, budget="eval", budget_micro_usd=cap, month_micro_usd=cap)
+            for name, rc in base.roles.items()
+        }
     )
 
 
@@ -664,12 +675,18 @@ def main(argv: Sequence[str] | None = None, provider: Provider | None = None) ->
     ap.add_argument("--out", type=Path)
     ap.add_argument("--summary", type=Path, help="plik podsumowania (GITHUB_STEP_SUMMARY)")
     args = ap.parse_args(argv)
+    if not 0 < args.cap_usd <= EVAL_CAP_MAX_USD:
+        print(f"--cap-usd {args.cap_usd} poza (0, {EVAL_CAP_MAX_USD}] (budżet W3 na ewaluacje)")
+        return 2
     provider = provider or provider_from_env()
     if provider is None:
         print("brak ANTHROPIC_API_KEY: ewaluacja na prawdziwym modelu niemożliwa")
         return 2
     counting = ErrorCountingProvider(provider)
-    gateway = RecordingGateway(counting, eval_config(args.cap_usd), EvalGuard())
+    start = datetime.now(UTC)  # jeden klucz dnia i miesiąca dla całego przebiegu
+    gateway = RecordingGateway(
+        counting, eval_config(args.cap_usd), EvalGuard(), clock=lambda: start
+    )
     started = time.monotonic()
     stats: dict[str, RoleStats] = {}
     for part in PARTS.values():

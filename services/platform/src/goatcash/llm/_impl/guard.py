@@ -39,8 +39,15 @@ OWNER_MARK = ":u:"
 OWNER_TTL_S = 24 * 3600
 
 
+# Grupa łącznego budżetu miesięcznego (W3): klucz `llm:budget:__miesiac__:RRRRMM`.
+MONTH_GROUP = "__miesiac__"
+MONTH_TTL_S = 40 * 24 * 3600
+
+
 def budget_ttl(group: str) -> int:
-    """Czas życia klucza budżetu: doba dla konta, trzy doby dla roli."""
+    """Czas życia klucza budżetu: doba dla konta, 40 dni dla miesiąca, trzy doby dla roli."""
+    if group == MONTH_GROUP:
+        return MONTH_TTL_S
     return OWNER_TTL_S if OWNER_MARK in group else DAY_TTL_S
 
 

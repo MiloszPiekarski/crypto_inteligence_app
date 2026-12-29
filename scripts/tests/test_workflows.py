@@ -2168,3 +2168,23 @@ def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
         "readonly",
     ):
         assert forbidden not in text
+
+
+def test_llm_eval_blocks_second_paid_run_in_month() -> None:
+    """Budżet W3 (decyzja właściciela 29.12.2026, 5 USD/mies., z tego 1,5 USD na ewaluacje):
+    przed płatnym krokiem `llm-eval` sprawdza, czy w miesiącu była już ewaluacja; limit
+    przebiegu 1,5 USD; tylko odczyt Actions (bez zapisu i bez innych uprawnień)."""
+    wf = load_wf("llm-eval.yml")
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "llm-eval")
+    assert job["permissions"] == {"actions": "read"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    names = [str(s.get("name", "")) for s in steps]
+    guard = next(i for i, n in enumerate(names) if n.startswith("limit W3"))
+    paid = next(i for i, n in enumerate(names) if n.startswith("ewaluacja na prawdziwym modelu"))
+    assert guard < paid
+    script = str(steps[guard]["run"])
+    assert "ewaluacja na prawdziwym modelu" in script  # ta sama nazwa kroku co płatny
+    assert "exit 1" in script
+    assert "ANTHROPIC_API_KEY" not in str(steps[guard])  # klucz tylko w płatnym kroku
+    assert "--cap-usd 1.5" in str(steps[paid]["run"])
