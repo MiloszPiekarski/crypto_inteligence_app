@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/restore_from_r2.sh PUNKT SUMY.json: odtworzenie kopii staging z R2 do czystej instancji
 # (restore-test.yml, dowód G3 `restore-test`, F-02). PUNKT to nazwany punkt przywracania, który
-# sonda na serwerze utworzyła zaraz po policzeniu SUM (goatcash-probe restore-point).
+# sonda na serwerze utworzyła w tym samym ujęciu bazy co SUMY (goatcash-probe restore-point).
 #   1. pgBackRest odtwarza najnowszą kopię + WAL do PUNKTU (PITR) do pustego wolumenu;
 #   2. Postgres startuje BEZ archiwizacji WAL (odtworzona instancja nie pisze do repozytorium);
 #   3. sumy kontrolne wszystkich tabel (scripts/pg_checksums.py) muszą być identyczne z SUMAMI.

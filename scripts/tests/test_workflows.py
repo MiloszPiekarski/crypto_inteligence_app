@@ -12,7 +12,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import cast
 
 import pg_checksums
@@ -182,6 +182,60 @@ def test_probe_uses_same_sql_as_pg_checksums() -> None:
     probe = load_script(PROBE)
     assert probe.TABLES == pg_checksums.TABLES
     assert probe.ROW_SUM == pg_checksums.ROW_SUM
+
+
+def test_probe_takes_point_and_sums_from_one_snapshot(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """restore-test 52299988833: punkt powstawał po sumach, więc obejmował zapisy z minuty
+    liczenia. Punkt i sumy muszą iść w jednej transakcji REPEATABLE READ, punkt przed sumami,
+    a `pgbackrest check` (WAL do R2) dopiero po punkcie. Prawdziwe odtworzenie z zapisami
+    w tle sprawdza scripts/backup_restore_test.sh."""
+    probe = load_script(PROBE)
+    (tmp_path / ".image-tag").write_text("sha-test\n", encoding="utf-8")
+    monkeypatch.setattr(probe, "COMPOSE_DIR", str(tmp_path))
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **_k: object) -> SimpleNamespace:
+        calls.append(args)
+        if "pgbackrest" in args:
+            return SimpleNamespace(returncode=0, stdout="")
+        queries = [args[i + 1] for i, a in enumerate(args) if a == "-c"]
+        if queries == [probe.TABLES]:
+            return SimpleNamespace(returncode=0, stdout="auth\tusers\npublic\tassets\n")
+        return SimpleNamespace(returncode=0, stdout="0/3000060\n2\t-17\n5\t99\n")
+
+    monkeypatch.setattr(probe.subprocess, "run", fake_run)
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "restore-point")
+    assert probe.main() == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["checksums"] == {"auth.users": [2, "-17"], "public.assets": [5, "99"]}
+
+    _tables, snapshot, check = calls
+    assert check[-3:] == ["pgbackrest", "--stanza=goatcash", "check"]
+    assert "ON_ERROR_STOP=1" in snapshot
+    assert [snapshot[i + 1] for i, a in enumerate(snapshot) if a == "-c"] == [
+        "BEGIN ISOLATION LEVEL REPEATABLE READ",
+        f"SELECT pg_create_restore_point('{result['restore_point']}')",
+        "SAVEPOINT tabela",
+        probe.ROW_SUM.format('"auth"."users"'),
+        "ROLLBACK TO SAVEPOINT tabela",
+        probe.ROW_SUM.format('"public"."assets"'),
+        "ROLLBACK TO SAVEPOINT tabela",
+        "COMMIT",
+    ]
+
+
+def test_probe_shows_postgres_error_and_stops(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    probe = load_script(PROBE)
+    (tmp_path / ".image-tag").write_text("sha-test\n", encoding="utf-8")
+    monkeypatch.setattr(probe, "COMPOSE_DIR", str(tmp_path))
+    failed = SimpleNamespace(returncode=1, stdout="", stderr='relation "x" does not exist')
+    monkeypatch.setattr(probe.subprocess, "run", lambda *_a, **_k: failed)
+    with pytest.raises(SystemExit, match='relation "x" does not exist'):
+        probe.psql("SELECT 1")
 
 
 @pytest.mark.parametrize("cmd", ["", "bash", "restore-point; id", "lynis && id", "LYNIS"])
