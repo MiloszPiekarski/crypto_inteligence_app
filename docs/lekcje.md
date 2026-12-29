@@ -1602,3 +1602,21 @@ rozmowa dopisuje na końcu pliku).
 - **Atrapa giełdy odpowiadała natychmiast, więc nikt nie zobaczył minuty pobierania po starcie (28.12.2026).**
   Pierwsze pobranie na prawdziwej giełdzie trwało dłużej niż świeca, a strażnik wziął stare dane za awarię.
   W testach pętli czasowych dajemy też atrapę wolniejszą niż okres pętli i czytamy pierwszy cykl po wdrożeniu.
+
+## E11: pełna bramka G11 (20–29.12.2026, ścieżka produktu, rozmowa 06)
+
+- **Zielona bramka to nie zaliczona bramka, gdy zależności nie mają dowodów.** Po domknięciu E11
+  zapowiedziałem `G11.passed.json` zaraz po przebiegu `main`; `gate_pass.py` go zapisał, a dopiero
+  `test_stage_gate_not_before_its_targets` odrzucił (pełny wpis `E11: [G5, G9]`, bez dowodów G5
+  i G9). Przed zapowiedzią zaliczenia sprawdzamy `TARGET` etapu i dowody jego bramek oraz
+  uruchamiamy `pytest scripts/tests` z nowym dowodem lokalnie.
+- **Kolejka scaleń przy kilkunastu rozmowach to godziny, nie minuty.** #564 czekał ok. 14 h za
+  siedmioma PR-ami i jednym pierwszeństwem; pętla w tle ginie po 2 h, więc każde wznowienie musi
+  zachować tryb (np. `PRIO=<nr>` przy pierwszeństwie ogłoszonym przez 01) i nie brać etykiety
+  przed niższym numerem.
+- **Sesja bez Dockera nie widzi sprawdzenia `db`;** lokalnie G11 dawała 11 PASS i FAIL na `db`.
+  Dowodem jest tylko przebieg CI (Linux z Postgresem), a na macOS to samo sprawdzenie jest
+  pominięte jawnie (1 SKIP), nie liczone jako zaliczone.
+- **Nowe bramki w `gate-next` pojawiają się w trakcie PR-a** (G16 doszło na `main`, gdy #564
+  czekał): po aktualizacji względem `main` sprawdzamy listę czerwonych jobów jeszcze raz
+  i opisujemy tylko nowe, jednym komentarzem.
