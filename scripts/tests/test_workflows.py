@@ -1258,6 +1258,63 @@ def test_telegram_overlay_is_minimal() -> None:
         assert "telegram-egress" not in cast(list[str], service["networks"]), name
 
 
+def test_solana_overlay_is_minimal() -> None:
+    """Skaner Solana (E18): adres RPC z kluczem tylko dla api, własna sieć wyjścia zdefiniowana
+    w compose.yaml bez żadnej usługi (jak ai-egress); bez procesu strumienia premier."""
+    assert _overlay("compose.solana.yaml") == {
+        "api": {"env_file": ["./env/solana.env"], "networks": ["front", "backend", "solana-egress"]}
+    }
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["solana-egress"] == {}
+    for name, service in _services().items():
+        assert "solana-egress" not in cast(list[str], service["networks"]), name
+        env_files = cast(list[str], service.get("env_file", []))
+        assert "./env/solana.env" not in env_files, name
+
+
+def _solana_rpc_regex() -> str:
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    m = re.search(r"has_format env/solana\.env GOATCASH_SOLANA_RPC_URL '([^']+)'", deploy)
+    assert m, "brak warunku skanera Solana w deploy.sh"
+    return m.group(1)
+
+
+@pytest.mark.parametrize(
+    ("url", "accepted"),
+    [
+        ("https://mainnet.helius-rpc.com/?api-key=atrapa-helius", True),
+        ("https://x.solana-mainnet.quiknode.pro/abc123/", True),
+        ("https://solana-mainnet.g.alchemy.com/v2/abcDEF_123", True),
+        ("http://mainnet.helius-rpc.com/?api-key=x", False),
+        ("https://mainnet.helius-rpc.com", False),
+        ("https://a.com/?k=$HOME", False),
+        ("https://a.com/${X}", False),
+        ("https://a.com/ x", False),
+        ("https://a.com/#x", False),
+        ("https://a.com/'x'", False),
+        ('https://a.com/"x"', False),
+        ("https://user@a.com/", False),
+        ("https://a.com:8899/", False),
+        ("https://A.com/", False),
+        ("https://127.0.0.1/", False),
+        ("https://a.com/\nX=1", False),
+        ("https://a.com/x;id", False),
+        ("https://a.com/`id`", False),
+    ],
+)
+def test_deploy_solana_rpc_regex(url: str, accepted: bool) -> None:
+    """Wyrażenie z deploy.sh w bashu (tak jak w has_format): tylko https, nazwa hosta bez portu
+    i użytkownika, znaki adresu bez `$`, spacji, cudzysłowów i `#`, więc wartość nie zostanie
+    podstawiona jako zmienna w env_file Compose (recenzja E18 PR 4, D3)."""
+    bash = shutil.which("bash")
+    assert bash
+    test = 'v="$1" re="$2"; [[ "$v" =~ $re ]]'
+    done = subprocess.run(  # noqa: S603 - stała lista argumentów
+        [bash, "-c", test, "_", url, _solana_rpc_regex()], check=False
+    )
+    assert (done.returncode == 0) is accepted, url
+
+
 def test_mail_overlay_is_minimal() -> None:
     """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
     web-egress z compose.login.yaml)."""
@@ -1343,7 +1400,17 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
         "  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then\n"
         "  FILES+=(-f compose.telegram.yaml)"
     ) in code
-    assert code.count("FILES+=") == 7
+    # skaner Solana tylko przy logowaniu (skan wyłącznie dla zalogowanych; recenzja E18 PR 4, D2)
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/solana.env GOATCASH_SOLANA_RPC_URL "
+        "'^https://[a-z0-9.-]+\\.[a-z]{2,}/[A-Za-z0-9._~/?=&-]*$'; then\n"
+        "  FILES+=(-f compose.solana.yaml)"
+    ) in code
+    assert code.index("FILES+=(-f compose.solana.yaml)") > code.index(
+        "FILES+=(-f compose.login.yaml)"
+    )
+    assert code.count("FILES+=") == 8
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
