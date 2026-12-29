@@ -5,7 +5,9 @@
 #      konto goatcash_worker, sesja tylko do odczytu w kodzie; działający worker nie jest
 #      zatrzymywany): `python -m goatcash.features bench`, czyli `features_at` dla wszystkich
 #      par w ostatniej pełnej godzinie, osobno `fs-1p` i `fs-1`, 3 powtórzenia, bez zapisu;
-#   3. tabela czasów w logu joba i w zakładce Summary.
+#   3. tabela czasów w logu joba i w zakładce Summary; przed pomiarem `df -h /srv/goatcash`,
+#      po nim rozmiar bazy i `feature_values` (zapas miejsca przed pełnym przeliczeniem nowej
+#      wersji zbioru, np. `fs-1p` z oknem zakotwiczonym, #573).
 # Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Uruchamiać poza oknami
 # pomiarów i testów obciążeniowych innych rozmów (uzgodnienie z rozmową 01), bo wspólny CPU
 # serwera zafałszowałby wynik. Statyczne wymagania: scripts/tests/test_workflows.py.
@@ -49,7 +51,7 @@ jobs:
           # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); pipefail: kod pomiaru.
           set -o pipefail
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && nproc && uptime && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose run --rm --no-deps -T worker python -m goatcash.features bench' \
+            'cd /srv/goatcash/compose && nproc && uptime && df -h /srv/goatcash && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose run --rm --no-deps -T worker python -m goatcash.features bench' \
             | tee "$RUNNER_TEMP/pomiar.txt"
       - name: pomiar w zakładce Summary
         if: always()

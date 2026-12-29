@@ -29,7 +29,15 @@ docker compose --profile brain ps
 docker compose --profile brain logs --since 10m brain
 ```
 
-Co minutę ma być linia „mózg: wpis …” z liczbą okazji, zgód i powodami odmów.
+Co minutę ma być linia „mózg: wpis …” z liczbą okazji, zgód i powodami odmów. Logi giną przy każdym
+wdrożeniu. Cały tydzień z trwałego dziennika (praca, okazje, powody odmów, wynik, zespół) podaje workflow
+`brain-switch` z akcją `raport` i panel „Raport tygodnia” w zakładce „Mózg AI”; na serwerze:
+
+```bash
+docker compose run --rm --no-deps -T api python -m goatcash.brain week
+```
+
+`--back 1` to poprzedni tydzień. Polecenie tylko czyta.
 
 ## Przebieg wdrożenia ma ostrzeżenie „Mózg AI nie działa”
 
