@@ -228,6 +228,14 @@ def accounts_from_env() -> AccountStore | None:
     return PostgresAccountStore.from_url(url, os.environ.get("GOATCASH_USERS_DATABASE_PASSWORD"))
 
 
+def api_workers() -> int:
+    """Liczba procesów api (`WEB_CONCURRENCY`, ta sama zmienna ustawia `uvicorn --workers`)."""
+    try:
+        return max(1, int(os.environ.get("WEB_CONCURRENCY", "1")))
+    except ValueError:
+        return 1
+
+
 def ratelimit_from_env() -> RateLimitStore | None:
     """Klient Valkey limitów: krótki limit czasu (wolny Valkey nie wiesza zapytań)."""
     url = os.environ.get("GOATCASH_VALKEY_URL")
@@ -395,7 +403,13 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         if brain_status_dir is not None
         else (brain.status_dir_from_env() if reader is None else None)
     )
-    app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)
+    # Backtesty synchroniczne (CPU): MAX_CONCURRENT łącznie, więc na proces api część
+    # (`WEB_CONCURRENCY`, E15 N3); przy dwóch procesach po jednym.
+    workers = api_workers() if reader is None else 1
+    app.state.api_workers = workers
+    app.state.backtest_slots = threading.BoundedSemaphore(
+        max(1, backtests.MAX_CONCURRENT // workers)
+    )
     # Kolejka backtestów (E11-7): atrapa w testach, w procesie api ten sam klient Valkey co
     # cache (krótkie limity czasu, bez ponowień); bez Valkey endpointy kolejki dają 503.
     app.state.backtest_jobs = (
@@ -449,7 +463,15 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     app.state.dq_reader = dq_reader if dq_reader is not None else admin_dq.dq_from_env()
     # Ekran Mózgu AI (BA8): osobne konto bazy goatcash_desk, bez adresu ekran jest wyłączony
     app.state.brain_desk = desk_source if desk_source is not None else brain_desk.desk_from_env()
-    stream_ws.install(app.state)
+    # Miejsca strumienia wspólne dla procesów api (`--workers`, E15 N3): ten sam klient Valkey
+    # co limity zapytań, tylko z env (atrapy limitów w testach nie znają skryptów miejsc).
+    # WEB_CONCURRENCY ustawia też liczbę procesów uvicorn (compose.yaml).
+    env_slots = reader is None and ratelimit is None and valkey_from_env_used
+    stream_ws.install(
+        app.state,
+        valkey=cast(stream_ws.SlotClient, app.state.ratelimit) if env_slots else None,
+        workers=workers,
+    )
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.
