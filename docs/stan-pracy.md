@@ -61,8 +61,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   model czeka na kwotę właściciela (W3).
   **Część 4 ekranu na stagingu od 28.12.2026 ok. 18:00 UTC (PR #562):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
   od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
-  **Część 5, raport tygodnia (29.12.2026):** w PR #576; po wdrożeniu odczytać go workflow `brain-switch`
-  (akcja `raport`) i wpisać pierwsze liczby do `biurko-ai.md`.
+  **Część 5, raport tygodnia (29.12.2026):** na `main` i na stagingu (PR #576); odczyt workflow `brain-switch`
+  (akcja `raport`). Pierwsze liczby w `biurko-ai.md`: 39 wirtualnych transakcji, −286,88 USD z 10 000.
   **Bramka G21a (29.12.2026):** `gates/G21a.yaml` w `gate-next`, ADR-0014 BA-22. Do zaliczenia: `brain-regime`
   i `brain-crash` na serwerze po wdrożeniu (ciężkie, okno od rozmowy 01 albo zgoda właściciela), raport
   `docs/gates/G21a.md` i wcześniej G20c.
