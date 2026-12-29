@@ -1060,9 +1060,9 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      (G16: 30 dni), a G15 jeszcze nie ma, więc decyzję można odłożyć bez straty dla kodu (#441
      przygotowuje wszystko bez zasobów). Odwracalne (rezygnacja z serwera), ale płatne od
      pierwszego miesiąca; nowe konto u dostawcy zakłada właściciel;
-  2. **W3: budżet LLM (pilne: rozmowa 05 pracuje od 20.12 na atrapie):** rekomendacja
-     10–20 USD/mies. z twardym limitem w konsoli dostawcy; do decyzji tylko atrapa, bez płatnych
-     wywołań; odwracalne (limit zmienia się w konsoli);
+  2. ~~W3: budżet LLM~~: **zatwierdzone 29.12.2026** w rozmowie 05 („Budżet 5 USD tak”):
+     5 USD/mies., twardy limit w kodzie (3,5 USD staging + produkcja, 1,5 USD ewaluacje;
+     ADR-0012 „Zmiany”);
   3. **klucz Helius (rozmowa 11 pracuje od 20.12 na kasetach):** darmowy plan (1 mln
      kredytów), 49 USD/mies. dopiero przy większym ruchu; rekomendacja: założyć darmowy, gdy
      rozmowa 11 będzie gotowa do testu na żywo; odwracalne (unieważnienie klucza). Pozostałe

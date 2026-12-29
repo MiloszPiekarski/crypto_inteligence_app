@@ -262,3 +262,11 @@ M15–M24 (karta E20), w `testy.md` 3c i tutaj (punkty 6, 7, 9 i zasada pewnośc
 - **24.12.2026, [ADR-0014](0014-biurko-ai.md), D3 (zgoda właściciela: „rob tak zeby porzadnie
   bylo”):** zespół agentów i ekran biurka (`E21b`) powstają bez czekania na G21a (wpis przejściowy
   [G19a]), na atrapie modelu językowego i bez kosztów. Zaliczenie G21b nadal po G21a.
+- **29.12.2026, W3 (decyzja właściciela w rozmowie 05: „Budżet 5 USD tak”):** budżet modeli
+  językowych 5 USD miesięcznie na wszystkie wywołania prawdziwych modeli. Twardy limit w kodzie
+  bramy LLM (rozmowa 05, gałąź `claude/E10-budzet-w3`): 3,5 USD/mies. łącznie na staging
+  i produkcję, wspólny licznik miesiąca w Valkey dla wszystkich ról, także analityka newsów
+  (`brain/config/news.yaml`), oraz 1,5 USD/mies. na płatne ewaluacje (`real_eval.py --cap-usd`).
+  Podział między role (w tym dzienny budżet analityka newsów, dziś 0) uzgadniają rozmowa 05
+  i Mózg AI, zanim ktoś podniesie budżety dzienne. Płatne próby nadal według „Tryb ścieżki
+  pracy”, pkt 11 w `CLAUDE.md`.
