@@ -1,0 +1,437 @@
+{
+  "0": {
+    "weeks_ago": 0,
+    "from_ms": 1728864000000,
+    "to_ms": 1729468800000,
+    "finished": false,
+    "since_ms": 1728864000000,
+    "until_ms": 1728867600000,
+    "worked": 11,
+    "expected": 60,
+    "outages": [
+      {
+        "from_ms": 1728864602000,
+        "to_ms": 1728867600000
+      }
+    ],
+    "unreadable": 0,
+    "found": 5,
+    "accepted": 0,
+    "refused": 4,
+    "late": 1,
+    "reasons": [
+      {
+        "code": "regime_unknown",
+        "text": "stan rynku nieznany",
+        "count": 4
+      }
+    ],
+    "equity": {
+      "first": 10049.79,
+      "lowest": 10049.79,
+      "last": 10049.79
+    },
+    "note": "wirtualne, bez dowodu przewagi",
+    "result": {
+      "ends": {},
+      "net": 0.0,
+      "net_double_cost": 0.0,
+      "note": null,
+      "trades": 0,
+      "closed_net": 0.0,
+      "open_positions": 0,
+      "open_net": 0.0,
+      "outside_plan": 0,
+      "outside_plan_net": 0.0,
+      "outside_plan_mean_r": null,
+      "plan_trades": 0,
+      "plan_mean_r": null,
+      "plan_mean_r_double_cost": null,
+      "plan_note": null,
+      "warning": "za mało transakcji (poniżej 100), średnia nic nie znaczy"
+    },
+    "strategies": [
+      {
+        "name": "breakout/1h",
+        "found": 5,
+        "accepted": 0,
+        "result": null
+      }
+    ],
+    "best": null,
+    "worst": null,
+    "heard": 4,
+    "agents": [
+      {
+        "agent": "basis",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "bitcoin",
+        "supports": 4,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 0
+      },
+      {
+        "agent": "book",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "flow",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "funding",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "liquidations",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "macro",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 4,
+        "missing": 0
+      },
+      {
+        "agent": "mood",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "news",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "open_interest",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "regime",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "spread",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "stablecoins",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      },
+      {
+        "agent": "trend",
+        "supports": 4,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 0
+      },
+      {
+        "agent": "vwap",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 4
+      }
+    ],
+    "owner": [
+      {
+        "kind": "stop",
+        "count": 1
+      }
+    ],
+    "summary": [
+      "Mózg podjął decyzję w 11 z 60 minut (18,3%).",
+      "Przerwy dłuższe niż 5 minut: 1, razem 49 min.",
+      "Znalezione okazje: 5. Przyjęte 0, odrzucone 4, zauważone za późno 1.",
+      "Najczęstszy powód odmowy: stan rynku nieznany (4 z 4 odrzuconych).",
+      "Żadna transakcja się w tym tygodniu nie zakończyła.",
+      "Kapitał razem z otwartymi pozycjami: z 10 049,79 na 10 049,79 USD, najniżej 10 049,79 USD.",
+      "Polecenia właściciela: zatrzymania 1.",
+      "Pieniądze są wirtualne, bez dowodu przewagi."
+    ]
+  },
+  "1": {
+    "weeks_ago": 1,
+    "from_ms": 1728259200000,
+    "to_ms": 1728864000000,
+    "finished": true,
+    "since_ms": 1728863582000,
+    "until_ms": 1728864000000,
+    "worked": 7,
+    "expected": 7,
+    "outages": [],
+    "unreadable": 0,
+    "found": 7,
+    "accepted": 1,
+    "refused": 6,
+    "late": 0,
+    "reasons": [
+      {
+        "code": "regime_unknown",
+        "text": "stan rynku nieznany",
+        "count": 6
+      }
+    ],
+    "equity": {
+      "first": 10000.0,
+      "lowest": 9994.504,
+      "last": 10049.79
+    },
+    "note": "wirtualne, bez dowodu przewagi",
+    "result": {
+      "ends": {
+        "target": 1
+      },
+      "net": 49.79,
+      "net_double_cost": 49.58,
+      "note": null,
+      "trades": 1,
+      "closed_net": 49.79,
+      "open_positions": 0,
+      "open_net": 0.0,
+      "outside_plan": 0,
+      "outside_plan_net": 0.0,
+      "outside_plan_mean_r": null,
+      "plan_trades": 1,
+      "plan_mean_r": 1.992,
+      "plan_mean_r_double_cost": 1.983,
+      "plan_note": null,
+      "warning": "za mało transakcji (poniżej 100), średnia nic nie znaczy"
+    },
+    "strategies": [
+      {
+        "name": "breakout/1h",
+        "found": 7,
+        "accepted": 1,
+        "result": {
+          "ends": {
+            "target": 1
+          },
+          "net": 49.79,
+          "net_double_cost": 49.58,
+          "note": null,
+          "trades": 1,
+          "closed_net": 49.79,
+          "open_positions": 0,
+          "open_net": 0.0,
+          "outside_plan": 0,
+          "outside_plan_net": 0.0,
+          "outside_plan_mean_r": null,
+          "plan_trades": 1,
+          "plan_mean_r": 1.992,
+          "plan_mean_r_double_cost": 1.983,
+          "plan_note": null,
+          "warning": "za mało transakcji (poniżej 100), średnia nic nie znaczy"
+        }
+      }
+    ],
+    "best": {
+      "symbol": "ETH-USDT",
+      "direction": "long",
+      "family": "breakout",
+      "end": "target",
+      "at_ms": 1728863760000,
+      "net": 49.79
+    },
+    "worst": null,
+    "heard": 6,
+    "agents": [
+      {
+        "agent": "basis",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "bitcoin",
+        "supports": 2,
+        "opposes": 2,
+        "neutral": 0,
+        "missing": 2
+      },
+      {
+        "agent": "book",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "flow",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "funding",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "liquidations",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "macro",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 6,
+        "missing": 0
+      },
+      {
+        "agent": "mood",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "news",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "open_interest",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "regime",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "spread",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "stablecoins",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      },
+      {
+        "agent": "trend",
+        "supports": 3,
+        "opposes": 2,
+        "neutral": 0,
+        "missing": 1
+      },
+      {
+        "agent": "vwap",
+        "supports": 0,
+        "opposes": 0,
+        "neutral": 0,
+        "missing": 6
+      }
+    ],
+    "owner": [],
+    "summary": [
+      "Mózg podjął decyzję w 7 z 7 minut (100,0%).",
+      "Znalezione okazje: 7. Przyjęte 1, odrzucone 6, zauważone za późno 0.",
+      "Najczęstszy powód odmowy: stan rynku nieznany (6 z 6 odrzuconych).",
+      "Zakończone transakcje: 1, wynik po kosztach 49,79 USD, a przy kosztach ×2 49,58 USD.",
+      "To za mało transakcji (poniżej 100), średnia nic nie znaczy.",
+      "Kapitał razem z otwartymi pozycjami: z 10 000,00 na 10 049,79 USD, najniżej 9 994,50 USD.",
+      "Pieniądze są wirtualne, bez dowodu przewagi."
+    ]
+  },
+  "2": {
+    "weeks_ago": 2,
+    "from_ms": 1727654400000,
+    "to_ms": 1728259200000,
+    "finished": true,
+    "since_ms": 1728259200000,
+    "until_ms": 1728259200000,
+    "worked": 0,
+    "expected": 0,
+    "outages": [],
+    "unreadable": 0,
+    "found": 0,
+    "accepted": 0,
+    "refused": 0,
+    "late": 0,
+    "reasons": [],
+    "equity": null,
+    "note": "wirtualne, bez dowodu przewagi",
+    "result": {
+      "ends": {},
+      "net": 0.0,
+      "net_double_cost": 0.0,
+      "note": null,
+      "trades": 0,
+      "closed_net": 0.0,
+      "open_positions": 0,
+      "open_net": 0.0,
+      "outside_plan": 0,
+      "outside_plan_net": 0.0,
+      "outside_plan_mean_r": null,
+      "plan_trades": 0,
+      "plan_mean_r": null,
+      "plan_mean_r_double_cost": null,
+      "plan_note": null,
+      "warning": "za mało transakcji (poniżej 100), średnia nic nie znaczy"
+    },
+    "strategies": [],
+    "best": null,
+    "worst": null,
+    "heard": 0,
+    "agents": [],
+    "owner": [],
+    "summary": [
+      "W tym tygodniu mózg nie pracował."
+    ]
+  }
+}

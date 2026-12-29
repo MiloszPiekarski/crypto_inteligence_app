@@ -1602,3 +1602,11 @@ rozmowa dopisuje na końcu pliku).
 - **Atrapa giełdy odpowiadała natychmiast, więc nikt nie zobaczył minuty pobierania po starcie (28.12.2026).**
   Pierwsze pobranie na prawdziwej giełdzie trwało dłużej niż świeca, a strażnik wziął stare dane za awarię.
   W testach pętli czasowych dajemy też atrapę wolniejszą niż okres pętli i czytamy pierwszy cykl po wdrożeniu.
+- **Scalony PR to jeszcze nie wdrożony PR (28.12.2026).** CI na `main` po scaleniu #562 padło przez awarie
+  GitHuba i wdrożenie się nie zaczęło. Po scaleniu sprawdzamy wynik samego `deploy-staging`, a gdy padło,
+  czy nowszy commit na `main` niesie tę zmianę; starego przebiegu wtedy nie powtarzamy.
+- **Dziennik wymaga własnego raportu, a nie logów (29.12.2026).** Logi kontenera zaczynają się od nowa przy
+  każdym wdrożeniu, więc z doby pracy mózgu zostało w nich 19 minut. To, co chcemy wiedzieć po dniu albo
+  tygodniu, liczymy z bazy.
+- **pyright na macOS raz uznał używany import za nieużywany (#576).** Ten sam commit był czysty na Linuksie
+  i lokalnie, a powtórka zielona. Przed powtórzeniem zadania porównujemy z innym systemem i z `main`.

@@ -166,6 +166,7 @@ class FakeDesk:
     def __init__(self) -> None:
         self.asked: list[tuple[str, UUID]] = []
         self.searched: list[tuple[int, int, str, str | None, int | None]] = []
+        self.weeks: list[int] = []
 
     def read(self) -> dict[str, Any]:
         empty: dict[str, list[Any]] = {
@@ -189,6 +190,18 @@ class FakeDesk:
 
     def decision(self, seq: int) -> dict[str, Any] | None:
         return None
+
+    def week(self, back: int) -> dict[str, Any]:
+        """Tydzień, w którym mózg nie pracował (te same pola co `brain._impl.week.week`)."""
+        self.weeks.append(back)
+        lists: dict[str, list[Any]] = {
+            k: [] for k in ("outages", "reasons", "strategies", "agents", "owner")
+        }
+        counts = ("from_ms", "to_ms", "since_ms", "until_ms", "worked", "expected", "unreadable")
+        zeros = dict.fromkeys((*counts, "found", "accepted", "refused", "late", "heard"), 0)
+        nothing = dict.fromkeys(("equity", "result", "best", "worst"))
+        head = {"weeks_ago": back, "finished": back > 0, "note": "wirtualne", "summary": ["Nic."]}
+        return {**head, **zeros, **nothing, **lists}
 
     def ask(self, kind: RequestKind, who: UUID) -> None:
         self.asked.append((kind, who))

@@ -6,6 +6,7 @@ import { BezDanych, Kierunek, Okazja, Wynik } from "@/components/mozg/czesci";
 import { Dziennik } from "@/components/mozg/Dziennik";
 import { OdswiezajEkran } from "@/components/mozg/OdswiezajEkran";
 import { PogodaRynkowa, Swiatla } from "@/components/mozg/StanSystemu";
+import { Tydzien } from "@/components/mozg/Tydzien";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzBiurko, pobierzKonto } from "@/lib/api";
 import {
@@ -22,6 +23,7 @@ import { odczytajSzukanie } from "@/lib/dziennik";
 import { cenaZLiczby, czas, dzienPola, liczba } from "@/lib/format";
 import { pobierzKontoPanelu } from "@/lib/konto";
 import { daneDlaApi } from "@/lib/sesja";
+import { odczytajTydzien } from "@/lib/tydzien";
 import type { BrainDesk } from "@/lib/typy";
 
 // Biurko Mózgu AI (E21b, BA8; docs/mozg-ai/zespol-i-ekran.md): tylko dla administratora po
@@ -395,6 +397,8 @@ export async function Biurko({
   const wynik = await pobierzBiurko(konto);
   const dzis = dzienPola(Date.now(), strefa);
   const szukanie = odczytajSzukanie(parametry, dzis);
+  // jedno pytanie do dziennika naraz: serwer szuka pojedynczo
+  const tydzien = szukanie ? null : odczytajTydzien(parametry.tydzien);
   return (
     <>
       {wynik.ok ? (
@@ -405,9 +409,12 @@ export async function Biurko({
         </div>
       )}
       {wynik.ok && wynik.data.status !== "empty" ? (
-        <Dziennik s={szukanie} dzis={dzis} konto={konto} strefa={strefa} />
+        <>
+          <Tydzien wstecz={tydzien} konto={konto} />
+          <Dziennik s={szukanie} dzis={dzis} konto={konto} strefa={strefa} />
+        </>
       ) : null}
-      {szukanie ? null : <OdswiezajEkran />}
+      {szukanie || tydzien !== null ? null : <OdswiezajEkran />}
     </>
   );
 }
