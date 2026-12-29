@@ -279,3 +279,55 @@ def test_connect_error_is_propagated() -> None:
 
     with pytest.raises(psycopg.OperationalError, match="odmowa"):
         _one(PostgresReader(fail, "USDT"))
+
+
+def _writer_role_limits(script: str) -> dict[str, int]:
+    """CONNECTION LIMIT kont z `ensure-writer-role.sh`: domyślny `CONNLIMIT` przed `case`
+    i nadpisania w gałęziach kont (lista kont z komunikatu użycia skryptu)."""
+    usage = re.search(r"ensure-writer-role\.sh ([a-z|]+) sha-", script)
+    assert usage is not None
+    kinds = usage.group(1).split("|")
+    default = re.search(r"^CONNLIMIT=(\d+)$", script, re.MULTILINE)
+    assert default is not None
+    limits = dict.fromkeys(kinds, int(default.group(1)))
+    current: str | None = None
+    for line in script.splitlines():
+        branch = re.fullmatch(r"  ([a-z]+)\)", line)
+        if branch:
+            current = branch.group(1)
+            continue
+        found = re.fullmatch(r"\s+CONNLIMIT=(\d+)", line)
+        if found:
+            assert current in limits, current
+            limits[current] = int(found.group(1))
+    return limits
+
+
+def test_role_limits_fit_compose_max_connections() -> None:
+    """Warunek rozmowy 01 (28.12.2026, drugi proces api): suma CONNECTION LIMIT wszystkich kont,
+    liczona z `ensure-api-role.sh` i `ensure-writer-role.sh`, mieści się w `max_connections`
+    z compose minus połączenia zastrzeżone dla superużytkownika (domyślne 3, compose ich nie
+    zmienia)."""
+    staging = ROOT / "infra/compose/staging"
+    api = [
+        int(x)
+        for x in re.findall(r"CONNECTION LIMIT (\d+)", (staging / "ensure-api-role.sh").read_text())
+    ]
+    assert api == [API_ROLE_CONNECTION_LIMIT]
+    writers = _writer_role_limits((staging / "ensure-writer-role.sh").read_text())
+    assert set(writers) >= {
+        "ingest",
+        "worker",
+        "users",
+        "panel",
+        "alerts",
+        "learning",
+        "brain",
+        "desk",
+    }
+    compose = (staging / "compose.yaml").read_text()
+    max_conn = re.findall(r"^\s*- max_connections=(\d+)$", compose, re.MULTILINE)
+    assert len(max_conn) == 1
+    assert "superuser_reserved_connections" not in compose
+    reserved = 3
+    assert api[0] + sum(writers.values()) <= int(max_conn[0]) - reserved
