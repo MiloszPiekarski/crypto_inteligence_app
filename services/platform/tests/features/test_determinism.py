@@ -95,7 +95,8 @@ def test_digest_sees_every_bit_and_status() -> None:
 
 # Wersja fs-1p. Zmiana definicji (cecha, parametr, okno, źródło, rewizja wzoru albo reguł)
 # zmienia hash; test pilnuje, że to świadoma zmiana (nowa wersja w feature_sets).
-FS_1P_VERSION = "66ce07b92a443614"
+# 29.12.2026: okno zakotwiczone w definicji (poprzednia wersja `66ce07b92a443614`, pełna historia).
+FS_1P_VERSION = "206e598fceff78bc"
 
 
 def test_feature_set_version_is_pinned() -> None:
@@ -114,6 +115,7 @@ def test_feature_set_version_is_pinned() -> None:
         (3, "revision", 2),  # rewizja wzoru
         (None, "rules_revision", 2),  # reguły wspólne (statusy, odcinki po lukach)
         (None, "features", []),  # usunięte cechy
+        (None, "window", {"anchor": "epoch_blocks", "block_ms": 1, "warmup_ms": 0}),  # okno
     ],
 )
 def test_any_definition_change_gives_new_version(

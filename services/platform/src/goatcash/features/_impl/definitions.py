@@ -18,6 +18,8 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from goatcash.features._impl.types import HOUR_MS
+
 FEATURE_SET_NAME = "fs-1p"
 TIMEFRAME = "1h"
 SOURCE_PAIR = "candles_ref:1h"
@@ -25,6 +27,25 @@ SOURCE_BTC = "candles_ref:1h:BTC/<quote>"
 # Rewizja reguł wspólnych dla wszystkich cech (statusy, odcinki po lukach, inicjalizacja
 # rekurencji). Zmiana tych reguł bez zmiany parametrów cech też musi zmienić wersję.
 RULES_REVISION = 1
+
+# Okno zakotwiczone (E5-5 dla `fs-1`, od 29.12.2026 także `fs-1p`): cechy świecowe godziny L
+# liczone ze świec od `początek bloku L − rozgrzewka`, bloki co 30 dni od 1970-01-01. Na żywo
+# i w pełnym przeliczeniu to dokładnie te same świece, więc wynik jest identyczny bit w bit,
+# a koszt liczenia nie rośnie z długością historii (historia od 2019 r. to ok. 61 tys. godzin
+# na parę). Rozgrzewka 60 dni: waga startu rekurencji EMA 50 i Wildera 14 to < 1e-25, okna
+# kroczące (najdłuższe 168 h) liczą się w całości.
+WINDOW_BLOCK_MS = 720 * HOUR_MS
+WINDOW_WARMUP_MS = 1440 * HOUR_MS
+
+
+def window_since(last_bar_ts_ms: int) -> int:
+    """Początek okna świec dla godziny `last_bar_ts_ms` (okno zakotwiczone)."""
+    return last_bar_ts_ms - last_bar_ts_ms % WINDOW_BLOCK_MS - WINDOW_WARMUP_MS
+
+
+def window_definition() -> dict[str, Any]:
+    """Okno zakotwiczone jako część definicji zbioru (jego zmiana zmienia wersję)."""
+    return {"anchor": "epoch_blocks", "block_ms": WINDOW_BLOCK_MS, "warmup_ms": WINDOW_WARMUP_MS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +140,7 @@ def feature_set_definition() -> dict[str, Any]:
         "timeframe": TIMEFRAME,
         "rules_revision": RULES_REVISION,
         "features": [f.as_json() for f in FS_1P],
+        "window": window_definition(),
     }
 
 
