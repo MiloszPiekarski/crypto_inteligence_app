@@ -48,8 +48,10 @@ esac
 gh=https://github.com
 # Ponowienia przy chwilowych błędach GitHub Releases (np. 403/5xx w CI, zgłoszenie #25);
 # przy porażce komunikat z adresem pliku. Sumy SHA-256 niżej i tak sprawdzają zawartość.
+# Bez stałego odstępu przerwy rosną (1, 2, 4 … 32 s, razem ok. minuty): 28.12.2026 trzy próby
+# co 3 s dwa razy nie przeczekały awarii (DNS, 403) i zatrzymały scalenie oraz wdrożenie.
 fetch() {
-  curl -sSfL --retry 3 --retry-all-errors --retry-delay 3 -o "$1" "$2" ||
+  curl -sSfL --retry 6 --retry-all-errors -o "$1" "$2" ||
     { echo "Nie udało się pobrać: $2" >&2; exit 1; }
 }
 fetch "$gl" "$gh/gitleaks/gitleaks/releases/download/v8.30.1/$gl"

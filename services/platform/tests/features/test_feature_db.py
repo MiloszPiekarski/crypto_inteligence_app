@@ -318,6 +318,7 @@ def test_bench_reads_with_worker_account_and_writes_nothing(
     assert f"par: {pairs}," in out
     assert "| fs-1p |" in out
     assert "| fs-1 |" in out
+    assert "| cała baza |" in out  # rozmiar bazy kontem workera (pg_database_size, hypertable_size)
     with psycopg.connect(loaded, autocommit=True) as admin:
         assert admin.execute("SELECT count(*) FROM feature_values").fetchone() == (0,)
         assert admin.execute("SELECT count(*) FROM feature_sets").fetchone() == (0,)

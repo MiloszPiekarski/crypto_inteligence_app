@@ -6,6 +6,7 @@ odmowy i głosami agentów, limity, wyniki strategii, ostatnie prośby.
 odpowiedź 202 znaczy tylko „zapisana”. Wznowienia i podniesienia limitu API nie ma.
 `GET /v1/admin/brain/decisions`: dziennik z jednej doby po walucie i rodzaju.
 `GET /v1/admin/brain/decisions/{seq}`: jedna decyzja policzona od nowa z zapisanego wejścia.
+`GET /v1/admin/brain/week`: raport tygodnia (praca, okazje, powody odmów, wynik, zespół).
 
 Wszystkie wymagają roli `admin` z bazy i silnego logowania. Baza widziana osobnym kontem
 `goatcash_desk` (`GOATCASH_DESK_DATABASE_URL`, hasło w `GOATCASH_DESK_DATABASE_PASSWORD`).
@@ -23,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from pydantic import Field, ValidationError
 
 from goatcash.brain.api import (
+    MAX_BACK,
     MAX_SPAN_MS,
     AlreadyWaitingError,
     DeskScreen,
@@ -299,6 +301,84 @@ class BrainDecision(Model):
     cards: list[DeskCard]
 
 
+class WeekSpan(Model):
+    from_ms: Millis
+    to_ms: Millis
+
+
+class WeekReason(Model):
+    code: str
+    text: str
+    count: int = Field(description="okazje odrzucone z tego powodu; jedna może mieć ich kilka")
+
+
+class WeekEquity(Model):
+    """Kapitał wirtualny razem z otwartymi pozycjami."""
+
+    first: float
+    lowest: float
+    last: float
+
+
+class WeekStrategy(Model):
+    name: str = Field(description="rodzina i horyzont, np. breakout/1h")
+    found: int
+    accepted: int
+    result: DeskResult | None = Field(description="puste = żadna transakcja się nie zakończyła")
+
+
+class WeekTrade(Model):
+    symbol: str
+    direction: Direction
+    family: str
+    end: Literal["target", "stop", "time", "expired", "cancelled", "flatten", "gap"]
+    at_ms: Millis
+    net: float
+
+
+class WeekAgent(Model):
+    agent: str
+    supports: int
+    opposes: int
+    neutral: int
+    missing: int = Field(description="okazje, przy których agent nie miał świeżych danych")
+
+
+class WeekOwner(Model):
+    kind: Literal["stop", "restart", "limit", "reduce_risk", "cash"]
+    count: int
+
+
+class BrainWeek(Model):
+    weeks_ago: int
+    from_ms: Millis = Field(description="poniedziałek 00:00 UTC")
+    to_ms: Millis
+    finished: bool
+    since_ms: Millis = Field(description="początek pracy mózgu, gdy zaczął w środku tygodnia")
+    until_ms: Millis = Field(description="koniec tygodnia albo chwila odczytu")
+    worked: int = Field(description="minuty z decyzją")
+    expected: int = Field(description="wszystkie minuty okresu")
+    outages: list[WeekSpan] = Field(description="przerwy dłuższe niż 5 minut")
+    unreadable: int = Field(description="wpisy, których nie da się odczytać")
+    found: int
+    accepted: int
+    refused: int
+    late: int = Field(description="okazje zauważone dopiero po czasie, np. po przerwie w pracy")
+    reasons: list[WeekReason]
+    equity: WeekEquity | None
+    note: str
+    result: DeskResult | None = Field(
+        description="transakcje zakończone w tym tygodniu; puste = wyniku nie da się odczytać"
+    )
+    strategies: list[WeekStrategy]
+    best: WeekTrade | None
+    worst: WeekTrade | None
+    heard: int = Field(description="okazje, które zespół agentów zdążył ocenić")
+    agents: list[WeekAgent]
+    owner: list[WeekOwner]
+    summary: list[str]
+
+
 class BrainRequestInput(Model):
     kind: RequestKind
 
@@ -314,6 +394,7 @@ class DeskSource(Protocol):
         self, from_ms: int, to_ms: int, show: Show, symbol: str | None, before: int | None
     ) -> dict[str, Any]: ...
     def decision(self, seq: int) -> dict[str, Any] | None: ...
+    def week(self, back: int) -> dict[str, Any]: ...
 
 
 def desk_from_env() -> DeskSource | None:
@@ -409,6 +490,28 @@ def decision(
     if got is None:
         raise HTTPException(404, "Nie ma decyzji z tym numerem.")
     return got
+
+
+@router.get(
+    "/week",
+    summary="Raport tygodnia Mózgu AI (administrator)",
+    description="Praca, okazje i powody odmów, wynik wirtualnych transakcji i głosy agentów z "
+    "jednego tygodnia (od poniedziałku, UTC). Liczby z dziennika, bez modelu językowego.",
+    operation_id="adminBrainWeek",
+    responses=responses(401, 403, 422, 429, 503),
+)
+def week(
+    _admin: Admin,
+    source: Source,
+    back: Annotated[int, Query(ge=0, le=MAX_BACK, description="0 = ten tydzień")] = 0,
+) -> BrainWeek:
+    try:
+        return BrainWeek.model_validate(source.week(back))
+    except SearchBusyError as exc:
+        raise HTTPException(503, BUSY) from exc
+    except Exception as exc:
+        log.warning("raport mózgu: odczyt nieudany (%s)", type(exc).__name__)
+        raise HTTPException(503, UNAVAILABLE) from exc
 
 
 @router.post(
