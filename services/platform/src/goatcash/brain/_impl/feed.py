@@ -61,9 +61,10 @@ SKEW_MS = 5_000  # pobranie trwa chwilę, a „co minutę” ma znaczyć: w każ
 SLOW_BUDGET_S = 6.0  # strażnik przyjmuje dane do 30 s, a świece też chwilę trwają
 HOLE_RETRY_MS = HOUR_MS  # tak często próbujemy załatać dziurę całym oknem
 CONFIRM_COLUMN = 8
-# Przerwy, które nie zatrzymują zwykłego handlu: WebSocket, transakcje blokowe, boty, spready,
-# kopiowanie transakcji, „inne”. Każda pozostała, także nieznana, liczy się jako przerwa w handlu.
-HARMLESS_SERVICES = frozenset({"0", "6", "7", "10", "11", "99"})
+# Przerwy, które nie zatrzymują zwykłego handlu: WebSocket (ceny bierzemy zwykłymi zapytaniami),
+# transakcje blokowe, boty, spready, kopiowanie transakcji. Każda pozostała liczy się jako przerwa,
+# także nieznana i „inne” (99): pod 99 OKX ogłosiło przenosiny serwera handlu (04.08.2026).
+HARMLESS_SERVICES = frozenset({"0", "6", "7", "10", "11"})
 OUTAGE_STATES = frozenset({"ongoing", "pre_open"})
 DEMO = "2"
 

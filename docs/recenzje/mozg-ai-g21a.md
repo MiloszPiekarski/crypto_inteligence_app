@@ -16,5 +16,18 @@ Data: 29.12.2026. Niezależny recenzent (osobny agent), na kopii kodu, z mutacja
 
 Do tego ¼ Kelly liczona niezależnie ułamkami zwykłymi na 300 losowych parach (do 1e-9).
 
+## Druga runda (29.12.2026, commit 4b9b7fcf)
+
+Uwagi 1–4 i 6–8 zamknięte, mutacje z pierwszej rundy wykryte. Wersja silnika bez zmian, dziennik z 831 wpisami
+zapisany starym kodem sprawdza się bez różnic. Werdykt: **można scalić po usunięciu „99” z listy niegroźnych
+usług**. Poprawek po drugiej rundzie recenzent już nie oglądał.
+
+| Nr  | Waga    | Uwaga                                                                                     | Co zrobiono                                                                   |
+| --- | ------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1   | średnia | Typ 99 uznany za niegroźny, a pod nim OKX ogłosiło przenosiny serwera handlu (04.08.2026) | Usunięty z listy; test na prawdziwych ogłoszeniach z repo; cała lista w BA-22 |
+| 2   | niska   | Panel podawał zły powód przy ogłoszonej przerwie i przy braku samego statusu              | Teksty obejmują oba przypadki                                                 |
+| 3   | niska   | Typ 9 bez testu                                                                           | Test porównuje całą listę usług                                               |
+| 4   | niska   | Porównanie kodu z serwerem nie widziało zmiany bibliotek                                  | Porównywany jest też `uv.lock`                                                |
+
 Niesprawdzone przez recenzenta: prawdziwe przebiegi `brain-regime` i `brain-crash`, macOS, krachy na prawdziwej
 historii.

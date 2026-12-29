@@ -112,6 +112,9 @@ def test_measured_code_covers_every_module_the_measurements_use(tmp_path: Path) 
     assert same(f"sha-{first}", first)
     assert same(f"sha-{first}", docs)
     assert not same(f"sha-{first}", code)
+    libraries = commit("uv.lock")
+    assert not same(f"sha-{code}", libraries)
+    assert same(f"sha-{libraries}", commit("README.md"))
     for bad in ("", first, "sha-" + "0" * 40, f"sha-{first}\nTAG=x", "sha-;id"):
         assert not same(bad, first)
 

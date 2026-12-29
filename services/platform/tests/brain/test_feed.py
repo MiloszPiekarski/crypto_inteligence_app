@@ -163,13 +163,10 @@ def status(**change: str) -> dict[str, str]:
         ([], False),
         ([status()], True),
         ([status(state="pre_open")], True),
-        ([status(serviceType="8")], True),
-        ([status(serviceType="nowy")], True),  # nieznana usługa: ostrożnie
         ([status(state="scheduled")], False),
         ([status(state="completed")], False),
         ([status(state="canceled")], False),
         ([status(env="2")], False),  # konto demo
-        ([status(serviceType="11")], False),  # kopiowanie transakcji
         ([status(state="completed"), status()], True),
     ],
 )
@@ -179,10 +176,23 @@ def test_outage_is_only_a_stop_of_normal_trading(
     assert feed.parse_outage(okx(*rows)) is expected
 
 
+def test_every_service_but_five_stops_trading() -> None:
+    services = [*map(str, range(12)), "99", "nowy"]
+    stops = {s for s in services if feed.parse_outage(okx(status(serviceType=s)))}
+    assert stops == {"1", "2", "3", "4", "5", "8", "9", "99", "nowy"}
+
+
 def test_recorded_status_is_no_outage_and_garbage_is_an_error() -> None:
     folder = Path(__file__).resolve().parents[1] / "stream/fixtures"
     text = (folder / "okx-system-status-completed-20261219.json").read_text(encoding="utf-8")
-    assert feed.parse_outage(json.loads(text)) is False
+    recorded = json.loads(text)
+    assert feed.parse_outage(recorded) is False
+    going = {r["title"]: feed.parse_outage(okx(r | {"state": "ongoing"})) for r in recorded["data"]}
+    assert {t for t, stops in going.items() if stops} == {
+        "Trading Server Migration - Phase 2",
+        "Trading Server Migration (Overall)",
+    }
+    assert len(going) > 2  # reszta to kopiowanie transakcji
     broken: dict[str, Any] = {"code": "50001", "data": []}
     for bad in (okx("x"), okx({"state": "ongoing"}), broken):
         with pytest.raises(feed.FeedError):
