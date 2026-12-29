@@ -160,8 +160,23 @@ async def _validation(_: Request, exc: Exception) -> JSONResponse:
     return problem(422, "; ".join(parts) or None)
 
 
-async def _database(_: Request, exc: Exception) -> JSONResponse:
-    log.warning("baza niedostępna: %s", type(exc).__name__)
+def database_cause(exc: Exception) -> str:
+    """Przyczyna 503 do logu (beta10 rozmowy 09, 28.12.2026: 67 odpowiedzi 5xx bez śladu, a sam
+    typ wyjątku nie odróżniał zajętej puli od `statement_timeout`). Błąd serwera: tylko kod
+    SQLSTATE (np. 57014 = przekroczony `statement_timeout`), bez tekstu z bazy; błąd po stronie
+    klienta (bez SQLSTATE: limit puli, połączenia, czasu w `marketdata`): pierwsza linia
+    komunikatu, najwyżej 120 znaków."""
+    state = getattr(exc, "sqlstate", None)
+    if state:
+        return f"SQLSTATE {state}"
+    lines = str(exc).strip().splitlines()
+    return lines[0][:120] if lines else "bez komunikatu"
+
+
+async def _database(request: Request, exc: Exception) -> JSONResponse:
+    log.warning(
+        "baza niedostępna: %s (%s) %s", type(exc).__name__, database_cause(exc), request.url.path
+    )
     return problem(503, "Dane rynkowe są chwilowo niedostępne.", {"Retry-After": "30"})
 
 
