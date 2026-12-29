@@ -26,7 +26,7 @@ from httpx import Response
 from jwt.algorithms import OKPAlgorithm
 
 from goatcash.alerts.api import InMemoryAlertUserStore
-from goatcash.brain.api import RequestKind
+from goatcash.brain.api import RequestKind, Show
 from goatcash.http_api.admin_dq import DqRow, InMemoryDqReader
 from goatcash.http_api.app import create_app
 from goatcash.http_api.brain_desk import DeskSource
@@ -165,13 +165,30 @@ class FakeDesk:
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, UUID]] = []
+        self.searched: list[tuple[int, int, str, str | None, int | None]] = []
 
     def read(self) -> dict[str, Any]:
         empty: dict[str, list[Any]] = {
-            k: [] for k in ("idle", "chances", "team", "limits", "requests")
+            k: [] for k in ("idle", "lights", "chances", "team", "limits", "requests")
         }
         nothing = dict.fromkeys(("last_cycle_ms", "stopped", "money"))
-        return {"now_ms": 1, "status": "empty", "text": "Mózg nie zaczął.", **nothing, **empty}
+        weather: dict[str, Any] = {"now": None, "history": []}
+        head: dict[str, Any] = {
+            "now_ms": 1,
+            "status": "empty",
+            "text": "Mózg nie zaczął.",
+            "weather": weather,
+        }
+        return {**head, **nothing, **empty}
+
+    def decisions(
+        self, from_ms: int, to_ms: int, show: Show, symbol: str | None, before: int | None
+    ) -> dict[str, Any]:
+        self.searched.append((from_ms, to_ms, show, symbol, before))
+        return {"entries": [], "next": None}
+
+    def decision(self, seq: int) -> dict[str, Any] | None:
+        return None
 
     def ask(self, kind: RequestKind, who: UUID) -> None:
         self.asked.append((kind, who))

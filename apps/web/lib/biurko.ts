@@ -50,6 +50,7 @@ export const PROSBY: Record<DeskRequestKind, string> = {
 const LISTA_PROSB = Object.keys(PROSBY) as DeskRequestKind[];
 
 export const nazwaAgenta = (a: string): string => AGENCI[a] ?? a;
+export const nazwaLimitu = (l: string): string => LIMITY[l] ?? l;
 export const para = (symbol: string): string => symbol.replace("-USDT", "");
 export const chwila = (ms: number): string => new Date(ms).toISOString();
 
@@ -77,7 +78,7 @@ export function wierszLimitu(l: BrainDesk["limits"][number]): {
 } {
   const zapis = (x: number) => (l.name === "max_positions" ? liczba(x, 0) : procent(x, 1));
   return {
-    nazwa: LIMITY[l.name] ?? l.name,
+    nazwa: nazwaLimitu(l.name),
     zajete: zapis(l.used),
     limit: zapis(l.cap),
     udzial: l.cap > 0 ? Math.min(Math.max(l.used / l.cap, 0), 1) : 1,

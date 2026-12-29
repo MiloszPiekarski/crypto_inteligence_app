@@ -7,9 +7,10 @@ stan, okazje i prośby nie mogą pochodzić z różnych chwil.
 
 from __future__ import annotations
 
-import json
+import logging
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal, LiteralString
@@ -19,15 +20,24 @@ import psycopg
 from psycopg import IsolationLevel
 
 from goatcash.bot_core.api import GuardState, Limits, OpenPosition
+from goatcash.brain._impl.chances import chances_of, cycle_of, texts
 from goatcash.brain._impl.desk import ZERO, Closed, Trade
 from goatcash.brain._impl.ledger import Row, State, restore
+from goatcash.brain._impl.overview import Hours, lights, weather
 from goatcash.brain._impl.results import closed_trades, report
+from goatcash.brain._impl.search import Show, one_entry, page
 
 RequestKind = Literal["stop", "stop_flatten", "reduce_risk"]
 Status = Literal["empty", "down", "stopped", "guarded", "working"]
 CHANCES = 20
 DOWN_AFTER_MS = 5 * 60_000  # tyle minut bez cyklu alarmuje też w Grafanie i w healthcheck
 TIMEOUT_MS = 5_000
+SEARCH_WAIT_S = 3.0
+NEARLY = 0.99  # pozycje są zaokrąglane w dół, więc limit zapełnia się do 99,9%, a nie do końca
+# Wpis zepsuty albo z innej wersji: znika jego część ekranu, a status i przyciski zostają.
+# Te same klasy ma błąd w programie, więc każdy zostawia w logu swoją nazwę (bez treści wpisu).
+_BROKEN = (ValueError, TypeError, LookupError, AttributeError, ArithmeticError)
+log = logging.getLogger("goatcash.brain.screen")
 
 _NOW: LiteralString = "SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint"
 _LAST: LiteralString = """
@@ -43,11 +53,16 @@ _CHANCES: LiteralString = """
 SELECT seq, body FROM brain_ledger
  WHERE portfolio = 'shadow' AND kind = 'cycle'
    AND created_at > clock_timestamp() - interval '24 hours'
-   AND CASE WHEN body LIKE '%"output":{"cards":[]%' THEN false ELSE jsonb_path_exists(
+   AND CASE WHEN body LIKE '%"output":{"cards":[]%' THEN false
+            ELSE jsonb_path_exists(
          body::jsonb,
          '$.cycle.output.cards[*] ? (!exists(@.rejections[*] ? (@.code == "signal_age")))'
        ) END
  ORDER BY seq DESC LIMIT 80"""
+# Sprawdzanie każdego wpisu podwaja koszt, więc dopiero wtedy, gdy któryś okaże się zepsuty.
+_CHANCES_CHECKED: LiteralString = _CHANCES.replace(
+    "ELSE jsonb_path", "WHEN NOT pg_input_is_valid(body, 'jsonb') THEN false ELSE jsonb_path"
+)
 _VOTES: LiteralString = """
 SELECT seq, card, body FROM brain_evidence WHERE portfolio = 'shadow' AND seq = ANY(%s)"""
 _CLOSED: LiteralString = """
@@ -71,6 +86,10 @@ class AlreadyWaitingError(RuntimeError):
 
 class TooOftenError(RuntimeError):
     """Ryzyko zmniejszono już trzy razy w ciągu doby."""
+
+
+class SearchBusyError(RuntimeError):
+    """Inne szukanie w dzienniku jeszcze trwa."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +133,12 @@ def used_limits(
             for name, amount, cap in amounts
         ),
     ]
+
+
+def nearly_full(limits: list[Limit]) -> list[str]:
+    """Limity, które zatrzymają następną pozycję. Bez limitu jednego coina: jedna pełna pozycja
+    zajmuje go prawie cały, a okazji na innych coinach to nie zatrzymuje."""
+    return [x.name for x in limits if x.name != "coin_exposure" and x.used >= NEARLY * x.cap]
 
 
 def status_of(state: State | None, cycle_ms: int | None, now_ms: int) -> tuple[Status, str]:
@@ -161,6 +186,8 @@ class DeskScreen:
         self._lock = threading.Lock()
         self._seen = 0
         self._ended: list[Row] = []  # wpisy z zakończonymi transakcjami, doczytywane
+        self._search = threading.Lock()
+        self._hours = Hours()  # stan rynku w minionych godzinach się nie zmienia
 
     @classmethod
     def from_url(cls, url: str, password: str | None) -> DeskScreen:
@@ -187,7 +214,7 @@ class DeskScreen:
             last = conn.execute(_LAST).fetchone()
             state = None if last is None else restore(Row(*last))
             cycle = conn.execute(_LAST_CYCLE).fetchone()
-            cycles = conn.execute(_CHANCES).fetchall()
+            cycles = _recent(conn)
             votes = {
                 (seq, card): body
                 for seq, card, body in conn.execute(_VOTES, ([seq for seq, _ in cycles],))
@@ -195,8 +222,24 @@ class DeskScreen:
             team = conn.execute(_TEAM).fetchall()
             requests = conn.execute(_REQUESTS).fetchall()
             closed = [] if state is None else self._closed(conn, state.seq)
+            hours = [] if state is None else self._hours.read(conn, now)
         cycle_ms = None if cycle is None else int(cycle[0])
         status, text = status_of(state, cycle_ms, now)
+        limits = (
+            []
+            if state is None
+            else used_limits(state.guard, state.book.at(now).active, tuple(state.desk.positions()))
+        )
+        held = (status in {"stopped", "guarded"}, text)
+        full = nearly_full(limits)
+        # po pięciu minutach bez decyzji tamta minuta dawno minęła
+        body = None if cycle is None or status == "down" else cycle[1]
+        try:
+            decision = _decision(body, state, now, hours, held, full)
+        except _BROKEN as exc:
+            log.warning("ekran mózgu: ostatnia decyzja nieczytelna (%s)", type(exc).__name__)
+            why = "ostatniej decyzji nie da się odczytać"
+            decision = _decision(None, state, now, hours, held, full, why)
         return {
             "now_ms": now,
             "status": status,
@@ -204,26 +247,80 @@ class DeskScreen:
             "last_cycle_ms": cycle_ms,
             "stopped": _stopped(state),
             "money": None if state is None else _money(state, closed),
-            "idle": []
-            if cycle is None or status == "down"  # tamta minuta dawno minęła
-            else _texts(_cycle(cycle[1])["output"]["idle"]),
+            **decision,
             "chances": _chances(cycles, votes),
             "team": [{"symbol": s, "as_of_ms": at, **_votes(body)} for s, at, body in team],
-            "limits": []
-            if state is None
-            else used_limits(state.guard, state.book.at(now).active, tuple(state.desk.positions())),
+            "limits": limits,
             "requests": [
                 {"kind": kind, "at_ms": at, "done_ms": done, "outcome": outcome}
                 for kind, at, done, outcome in requests
             ],
         }
 
-    def _closed(self, conn: psycopg.Connection[Any], seq: int) -> list[Closed]:
+    def decisions(
+        self, from_ms: int, to_ms: int, show: Show, symbol: str | None, before: int | None
+    ) -> dict[str, Any]:
+        """Strona dziennika z podanego okresu, od najnowszych."""
+        with self._one_search(), self._connect() as conn:
+            conn.isolation_level = IsolationLevel.REPEATABLE_READ
+            conn.read_only = True
+            return page(conn, from_ms, to_ms, show, symbol, before)
+
+    def decision(self, seq: int) -> dict[str, Any] | None:
+        """Jedna decyzja policzona od nowa z zapisanego wejścia; `None` = nie ma takiej."""
+        with self._one_search(), self._connect() as conn:
+            conn.read_only = True
+            return one_entry(conn, seq)
+
+    @contextmanager
+    def _one_search(self) -> Generator[None]:
+        """Konto ma 4 połączenia, wspólne z przyciskiem „Zatrzymaj”, więc szuka się pojedynczo."""
+        if not self._search.acquire(timeout=SEARCH_WAIT_S):
+            raise SearchBusyError
+        try:
+            yield
+        finally:
+            self._search.release()
+
+    def _closed(self, conn: psycopg.Connection[Any], seq: int) -> list[Closed] | None:
+        """`None` = któregoś wpisu nie da się odczytać; niepełnej sumy nie podajemy."""
         if seq < self._seen:  # inna baza albo dziennik od nowa
-            self._seen, self._ended = 0, []
+            self._seen, self._ended, self._hours = 0, [], Hours()
         self._ended += [Row(*r) for r in conn.execute(_CLOSED, (self._seen, seq))]
         self._seen = seq
-        return closed_trades(self._ended)
+        try:
+            return closed_trades(self._ended)
+        except _BROKEN as exc:
+            log.warning("ekran mózgu: wynik nieczytelny (%s)", type(exc).__name__)
+            self._seen, self._ended = 0, []  # po naprawie wpisu wynik wraca bez restartu
+            return None
+
+
+def _decision(  # noqa: PLR0913, PLR0917
+    body: str | None,
+    state: State | None,
+    now_ms: int,
+    hours: list[tuple[int, str]],
+    held: tuple[bool, str],
+    full: list[str],
+    silent: str = "mózg nie działa",
+) -> dict[str, Any]:
+    """Części ekranu, które wynikają z ostatniej decyzji."""
+    cycle = None if body is None else cycle_of(body)
+    given = None if cycle is None else cycle["input"]
+    return {
+        "idle": [] if cycle is None else texts(cycle["output"]["idle"]),
+        "lights": lights(given, state, now_ms, held, full, silent),
+        "weather": weather(hours, given, now_ms),
+    }
+
+
+def _recent(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
+    try:
+        with conn.transaction():  # punkt powrotu: błąd nie może zerwać całego odczytu
+            return conn.execute(_CHANCES).fetchall()
+    except psycopg.DataError:
+        return conn.execute(_CHANCES_CHECKED).fetchall()
 
 
 def _one(row: tuple[Any, ...] | None) -> int:
@@ -242,14 +339,16 @@ def _stopped(state: State | None) -> dict[str, Any] | None:
     }
 
 
-def _money(state: State, closed: list[Closed]) -> dict[str, Any]:
-    done = report(closed, state.desk)
+def _money(state: State, closed: list[Closed] | None) -> dict[str, Any]:
+    done = report(closed or [], state.desk)
     return {
         "equity": float(state.guard.equity),
         "peak": float(state.guard.peak),
         "note": done["label"],
-        "all": done["all"],
-        "strategies": [{"name": name, **part} for name, part in done["strategies"].items()],
+        "all": None if closed is None else done["all"],
+        "strategies": []
+        if closed is None
+        else [{"name": name, **part} for name, part in done["strategies"].items()],
         "positions": [_position(t) for t in state.desk.trades],
     }
 
@@ -270,60 +369,23 @@ def _position(t: Trade) -> dict[str, Any]:
     }
 
 
-def _cycle(body: str) -> dict[str, Any]:
-    return json.loads(body)["cycle"]
-
-
-def _texts(reasons: list[dict[str, str]]) -> list[str]:
-    return [r["text"] for r in reasons]
-
-
 def _chances(cycles: list[tuple[Any, ...]], votes: dict[tuple[int, int], Any]) -> list[Any]:
     """Każda okazja raz, od najnowszej. Ta sama okazja wraca przez kilka minut: liczy się minuta,
     w której mózg ją przyjął, a jeśli żadnej nie było, to ostatnia odmowa."""
     found: dict[tuple[Any, ...], dict[str, Any]] = {}
+    broken: set[str] = set()
     for seq, body in cycles:
-        for key, chance in _cards(seq, body, votes):
+        try:
+            fresh = list(chances_of(seq, body, votes))
+        except _BROKEN as exc:
+            broken.add(type(exc).__name__)
+            continue  # zepsuty wpis pokazuje dziennik; tu nie może zabrać ekranu z przyciskami
+        for key, chance in fresh:
             if key not in found or (chance["accepted"] and not found[key]["accepted"]):
                 found[key] = chance
+    if broken:
+        log.warning("ekran mózgu: okazje nieczytelne (%s)", ", ".join(sorted(broken)))
     return sorted(found.values(), key=lambda c: c["at_ms"], reverse=True)[:CHANCES]
-
-
-def _cards(
-    seq: int, body: str, votes: dict[tuple[int, int], Any]
-) -> Iterator[tuple[tuple[Any, ...], dict[str, Any]]]:
-    cycle = _cycle(body)
-    for i, card in enumerate(cycle["output"]["cards"]):
-        if any(r["code"] == "signal_age" for r in card["rejections"]):
-            continue
-        order, approval = card["order"], card["approval"]
-        reasons = card["rejections"] if approval is None else approval["vetoes"]
-        # ważność zlecenia liczy się od chwili okazji, więc odróżnia dwie okazje tej samej strategii
-        yield (
-            (
-                card["exchange"],
-                order["symbol"],
-                order["direction"],
-                card["family"],
-                card["horizon"],
-                order["valid_until_ms"],
-            ),
-            {
-                "id": f"{seq}-{i}",
-                "at_ms": cycle["input"]["now_ms"],
-                "symbol": order["symbol"],
-                "direction": order["direction"],
-                "family": card["family"],
-                "horizon": card["horizon"],
-                "klass": card["klass"],
-                "entry": float(order["entry_high"]),
-                "stop": float(order["stop"]),
-                "target": float(order["targets"][-1]),
-                "accepted": approval is not None and approval["approved"],
-                "reasons": _texts(reasons),
-                "votes": votes.get((seq, i)),
-            },
-        )
 
 
 def _votes(body: dict[str, Any]) -> dict[str, Any]:

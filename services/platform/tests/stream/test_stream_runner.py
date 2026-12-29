@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
-from collections.abc import AsyncGenerator
+import os
+import threading
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -104,6 +106,86 @@ def test_failed_write_keeps_only_that_buffer_and_retries(tmp_path: Path) -> None
     assert arch.stats.buffered_bytes == 0
 
 
+def test_flush_async_writes_in_thread_while_loop_keeps_adding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Kompresja i fsync poza pętlą zdarzeń: fsync czeka, aż pętla doda nowy wiersz; gdyby
+    zapis blokował pętlę, zdarzenie nigdy by nie przyszło (uwaga koordynatora przy #543)."""
+    arch = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+    loop_ran = threading.Event()
+    seen: list[bool] = []
+    real_fsync = os.fsync
+
+    def gated_fsync(fd: int) -> None:
+        seen.append(loop_ran.wait(timeout=10))
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", gated_fsync)
+
+    async def main() -> None:
+        arch.add("okx", OKX_BIZ, 1_000, "a")
+        flushing = asyncio.create_task(arch.flush_async(1_000, force=True))
+        await asyncio.sleep(0)  # zapis ruszył w wątku z partią ["a"]
+        arch.add("okx", OKX_BIZ, 1_500, "b")  # pętla działa w trakcie zapisu
+        loop_ran.set()
+        await flushing
+
+    asyncio.run(main())
+    assert seen == [True]
+    path = only(tmp_path / "okx" / "1970-01-01")
+    assert [r[2] for r in iter_archive(path)] == ["a"]
+    assert arch.stats.flush_ms_max > 0
+    arch.flush(2_000, force=True)
+    assert [r[2] for r in iter_archive(path)] == ["a", "b"]
+    assert arch.stats.buffered_bytes == 0
+
+
+def test_flush_async_failure_puts_lines_back_before_newer_ones(tmp_path: Path) -> None:
+    arch = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+    (tmp_path / "bybit").write_text("plik zamiast katalogu")
+
+    async def main() -> None:
+        arch.add("bybit", "wss://b", 1_000, "1")
+        flushing = asyncio.create_task(arch.flush_async(1_000, force=True))
+        await asyncio.sleep(0)
+        arch.add("bybit", "wss://b", 1_100, "2")  # dopisany w trakcie nieudanego zapisu
+        with pytest.raises(ArchiveWriteError):
+            await flushing
+
+    asyncio.run(main())
+    assert arch.stats.write_errors == 1
+    (tmp_path / "bybit").unlink()
+    arch.flush(2_000, force=True)
+    rows = [r[2] for r in iter_archive(only(tmp_path / "bybit" / "1970-01-01"))]
+    assert rows == ["1", "2"]  # kolejność odbioru zachowana
+    assert arch.stats.buffered_bytes == 0
+
+
+def test_flush_root_error_keeps_everything(tmp_path: Path) -> None:
+    root = tmp_path / "plik"
+    root.write_text("nie katalog")
+    arch = RawArchive(root, disk_usage=plenty, run_id="1")
+    arch.add("okx", OKX_BIZ, 1_000, "a")
+    with pytest.raises(ArchiveWriteError, match="archiwum"):
+        asyncio.run(arch.flush_async(1_000, force=True))
+    assert arch.stats.write_errors == 1
+    assert arch.stats.buffered_bytes > 0
+    root.unlink()
+    arch.flush(2_000, force=True)
+    assert [r[2] for r in iter_archive(only(root / "okx" / "1970-01-01"))] == ["a"]
+
+
+def test_minute_stats_report_and_reset_flush_and_loop_lag(tmp_path: Path) -> None:
+    collector = Collector(
+        Feed(symbols=("BTC-USDT",)), RawArchive(tmp_path, disk_usage=plenty), lambda: 0
+    )
+    collector.archive.stats.flush_ms_max = 12.34
+    collector.loop_lag_ms_max = 250.0
+    stats = collector.minute_stats(60_000)
+    assert (stats["archive_flush_ms_max"], stats["loop_lag_ms_max"]) == (12.3, 250.0)
+    assert (collector.archive.stats.flush_ms_max, collector.loop_lag_ms_max) == (0.0, 0.0)
+
+
 def test_buffer_limit_drops_instead_of_growing(tmp_path: Path) -> None:
     arch = RawArchive(tmp_path, disk_usage=plenty, max_buffer_bytes=200)
     for i in range(20):
@@ -136,16 +218,28 @@ def test_book_message_detection_and_percentile() -> None:
 
 
 class FakeWs:
-    def __init__(self, script: list[str], sent: list[str]) -> None:
+    """Atrapa połączenia: „PAUZA:s” czeka s sekund, „CZEKAJ” czeka na `gate()` (do 30 s)."""
+
+    def __init__(
+        self, script: list[str], sent: list[str], gate: Callable[[], bool] | None = None
+    ) -> None:
         self.script = script
         self.sent = sent
+        self.gate = gate
 
     async def send(self, text: str) -> None:
         self.sent.append(text)
 
     async def recv(self, timeout_s: float) -> str | None:
-        while self.script and self.script[0].startswith("PAUZA:"):
-            await asyncio.sleep(float(self.script.pop(0).split(":")[1]))
+        while self.script and self.script[0].startswith(("PAUZA:", "CZEKAJ")):
+            step = self.script.pop(0)
+            if step == "CZEKAJ":
+                assert self.gate is not None
+                deadline = asyncio.get_running_loop().time() + 30
+                while not self.gate() and asyncio.get_running_loop().time() < deadline:
+                    await asyncio.sleep(0.005)
+            else:
+                await asyncio.sleep(float(step.split(":")[1]))
         if self.script:
             await asyncio.sleep(0)
             return self.script.pop(0)
@@ -171,6 +265,24 @@ def book(action: str, seq: int, prev: int, ts: int) -> str:
     )
 
 
+class BookSpyArchive(RawArchive):
+    """Archiwum liczące migawki arkusza, żeby atrapa giełdy czekała na zdarzenie, nie na czas."""
+
+    books: int = 0
+
+    def add_book(  # noqa: PLR0913, PLR0917
+        self,
+        exchange: str,
+        symbol: str,
+        exchange_ts_ms: int,
+        received_at_ms: int,
+        bids: list[tuple[str, str]],
+        asks: list[tuple[str, str]],
+    ) -> None:
+        super().add_book(exchange, symbol, exchange_ts_ms, received_at_ms, bids, asks)
+        self.books += 1
+
+
 def test_run_archives_messages_book_snapshots_and_resubscribes(tmp_path: Path) -> None:
     """Cały proces na atrapie: surowe wiadomości w archiwum (bez arkusza), migawki arkusza,
     prośba o ponowną subskrypcję po luce wysłana tym samym połączeniem."""
@@ -182,8 +294,11 @@ def test_run_archives_messages_book_snapshots_and_resubscribes(tmp_path: Path) -
         }
     )
     scripts = {
-        # migawka, czas na migawkę archiwum, potem luka w numeracji
-        OKX_PUB: [book("snapshot", 1, -1, 1_000), "PAUZA:0.1", book("update", 5, 3, 1_100)],
+        # migawka, czekanie na migawkę arkusza w archiwum, potem luka w numeracji. Zdarzenie,
+        # nie czas: „PAUZA:0.1” nie wystarczała, gdy wolny zapis (`fsync` w wątku) opóźniał
+        # takt, a luka unieważniała arkusz przed migawką (PR #558, `assert snaps`; odtworzone
+        # z `fsync` opóźnionym o 0,15 s)
+        OKX_PUB: [book("snapshot", 1, -1, 1_000), "CZEKAJ", book("update", 5, 3, 1_100)],
         OKX_BIZ: [trade],
     }
     clock = {"t": 0}
@@ -192,13 +307,14 @@ def test_run_archives_messages_book_snapshots_and_resubscribes(tmp_path: Path) -
         clock["t"] += 700
         return clock["t"]
 
+    arch = BookSpyArchive(tmp_path / "arch", disk_usage=plenty)
+
     @asynccontextmanager
     async def connector(url: str) -> AsyncGenerator[FakeWs]:
-        yield FakeWs(scripts.get(url, []), sent.setdefault(url, []))
+        yield FakeWs(scripts.get(url, []), sent.setdefault(url, []), gate=lambda: arch.books > 0)
 
     async def main() -> None:
         stop = asyncio.Event()
-        arch = RawArchive(tmp_path / "arch", disk_usage=plenty)
         task = asyncio.create_task(
             run(
                 Feed(symbols=("BTC-USDT",), exchanges=("okx",)),

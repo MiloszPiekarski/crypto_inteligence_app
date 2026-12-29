@@ -801,6 +801,51 @@ def test_report_jobs_pin_uv_version(job_name: str) -> None:
     assert version == image.group(1)
 
 
+def _uv_images() -> dict[str, tuple[str, str]]:
+    """Wersja i skrót obrazu uv w każdym `Dockerfile` usług
+    (`FROM ghcr.io/astral-sh/uv:…@sha256:…`)."""
+    images: dict[str, tuple[str, str]] = {}
+    for dockerfile in sorted((ROOT / "services").glob("*/Dockerfile")):
+        text = dockerfile.read_text(encoding="utf-8")
+        found = re.findall(
+            r"^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@(sha256:[0-9a-f]{64})\b",
+            text,
+            re.M,
+        )
+        if found:
+            assert len(found) == 1, (dockerfile, found)
+            images[str(dockerfile.relative_to(ROOT))] = found[0]
+    return images
+
+
+def test_uv_pins_agree_everywhere() -> None:
+    """Każde przypięcie uv w repo ma tę samą wersję (luka z drugiego audytu E9, D7: test
+    wyżej sprawdzał tylko `ml-report.yml`, a uv 0.13.13 stał też w `llm-eval.yml`,
+    `marketdata-contract.yml` i `ml-horizons.yml`). Obrazy uv w obu `Dockerfile` mają tę samą
+    wersję i ten sam skrót, a każdy krok `setup-uv` z `with.version` w workflow ma tę wersję.
+    Aktualizacja uv w jednym miejscu (np. PR Dependabota dla jednego katalogu) daje czerwony
+    test; uv podbija się jednym PR-em we wszystkich miejscach."""
+    images = _uv_images()
+    assert set(images) == {"services/executor/Dockerfile", "services/platform/Dockerfile"}, images
+    assert len(set(images.values())) == 1, images
+    (version, _digest) = next(iter(images.values()))
+    pinned: dict[str, str] = {}
+    for path in sorted(WF.glob("*.yml")):
+        wf = load_wf(path.name)
+        for job_id, job in cast(dict[str, dict[str, object]], wf.get("jobs", {})).items():
+            for i, step in enumerate(cast(list[dict[str, object]], job.get("steps", []))):
+                if "astral-sh/setup-uv@" not in str(step.get("uses", "")):
+                    continue
+                with_ = cast(dict[str, object], step.get("with") or {})
+                if "version" in with_:
+                    pinned[f"{path.name}:{job_id}:{i}"] = str(with_["version"])
+    files = {key.split(":", 1)[0] for key in pinned}
+    # test nie może stać się pusty po zmianie nazw: te workflow przypinają uv celowo
+    assert {"ml-report.yml", "llm-eval.yml", "marketdata-contract.yml", "ml-horizons.yml"} <= files
+    wrong = {key: v for key, v in pinned.items() if v != version}
+    assert not wrong, f"uv {version} w obrazach, a w workflow: {wrong}"
+
+
 def test_worker_mounts_models_read_only() -> None:
     """Audyt E8 (D5, M38): worker czyta artefakty modelu ML tylko do odczytu; zapisuje je
     wyłącznie install-model.sh (po weryfikacji), nie proces workera."""
@@ -1501,7 +1546,8 @@ def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     assert "smoke() { smoke_api && smoke_web; }" in deploy
     web_smoke = deploy.split("smoke_web() {", 1)[1].split("\n}\n", 1)[0]
-    assert "https://app.goatcash.app:${PORT}/" in web_smoke
+    # Adres z deploy-hosts.env (E16, ADR-0015; test_production.py).
+    assert "https://${WEB_HOST}:${PORT}/" in web_smoke
     assert "grep -q 'To nie jest porada inwestycyjna' <<<\"$body\"" in web_smoke
     assert web_smoke.rstrip().endswith("return 1")
     assert web_smoke.count("return 0") == 1

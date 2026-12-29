@@ -24,6 +24,10 @@ Prowadzi rozmowa z gałęzią `claude/tender-ptolemy-9g3dfb`.
   0 z 44 podzbiorów przeszło Holma, najlepsze p = 0,079 (różnica breakout OKX 1 h). Na minutach
   filtr ML z kontekstem jest gorszy niż bez niego. Jedyna stała wskazówka to breakout 1 h
   z ML (+0,08 do +0,15 R w obu przebiegach), za słaba na α = 0,005.
+- **Kolektor stream (26.12):** #543 naprawił niestabilny test procesu. Przyczyna: archiwum robiło
+  `gzip` i `fsync` w pętli zdarzeń. W kolejnym PR zapis przeszedł do wątku (`flush_async`),
+  a statystyki minutowe i raport tygodnia pokazują spóźnienie taktu pętli i najdłuższy zapis.
+  Porównanie z tygodniem G20a (maks. opóźnienie odbioru 33,8 s) da kolejny `stream-report`.
 - **Dalej:** mikrostruktura M43 (archiwum dopiero od 17.12, za krótkie na walk-forward), progi
   bez zmian. Zamrożonego okresu (G20c) nie zużywamy bez kandydata z walk-forward.
 
@@ -43,11 +47,11 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `goatcash.bot_core`, `make brain-guard-test`) gotowy po dwóch rundach recenzji, jeszcze
   niepodłączony. **BA2 w toku:** gotowe silnik decyzji, detektor 5 stanów rynku,
   dziennik w bazie z odtwarzaniem (migracja 0031) oraz pobieranie danych i pętla co minutę.
-  **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg jeszcze nie rusza:** konto `goatcash_brain`, usługa `brain`,
+  **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg działa na stagingu od 28.12.2026 01:13 UTC (PR #553):** konto `goatcash_brain`, usługa `brain`,
   `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. **Trzeci pomiar detektora
   (26.12.2026, przebieg 51945354287) spełnił wszystkie warunki podłączenia** (jawne reguły BA-19,
-  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: scalenie PR z wpisem `MEASURED` (PR #553),
-  start mózgu przy wdrożeniu, pomiar obciążenia serwera, `terraform apply` alarmu (właściciel).
+  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: pomiar obciążenia serwera po dobie
+  (przed startem p95 CPU 63–67%, próg zatrzymania 70%), `terraform apply` alarmu (właściciel).
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
@@ -55,6 +59,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
   model czeka na kwotę właściciela (W3).
+  **W następnym PR (część 4 ekranu):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
+  od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
   całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo
@@ -72,6 +78,30 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
 - **BA7 gotowy w kodzie, po recenzji, w PR:** strategia z Laboratorium albo generatora trafia
   jednym przyciskiem na konto papierowe (`backtest/_impl/paper.py`, `http_api/paper.py`, ADR-0014
   BA-16, `make brain-idea-test`). Zostały: scalenie i staging.
+
+## Audyt 21.12.2026: PR-y #438 (S27d), #446 (S27e), #453 (S26b), #456 (S27f)
+
+Niezależny audyt (dwa osobne agenty; `docs/recenzje/sygnaly-e19-recenzja-s26b.md`
+i `…-s27d-s27e-s27f.md`), wszystkie ustalenia krytyczne i ważne poprawione w tych samych PR-ach:
+
+- **#453 (dziennik kwartalny):** świeca wyjścia (kończąca się w chwili wygaśnięcia) nie
+  trafiała do `futures_basis`, więc każdy wpis dostałby `void`. Teraz ingest pamięta kontrakty
+  i ponawia ją do 48 h, rozliczenie liczy wyzwalacz bazy z `futures_basis` (`void` dopiero po
+  48 h bez cen), Deribit wzorem S24. Scalony 22.12.2026 z migracją **0027** (0026 mają
+  alerty E13, #445).
+- **#438 (panel 24 h):** zmierzony o każdej godzinie (24 pliki `ryzyko.py … <godzina>`),
+  kwantyle z w (godzina, koszyk), mapy spadku i wzrostu w koszyku, liczba szansy tylko
+  3–12,5% (każda komórka w ±3 pkt, największy błąd 1,6 pkt), granice w koszyku, dni FOMC/CPI
+  bez zakresu.
+- **#446 (stany rynku):** `reliable` z obu pomiarów (walk-forward i etykiety produkcji; rynek
+  boczny i kryzys bez szans dotknięcia), brak świeżego stanu = bez szans, bez pasma 50%
+  w stanie niepotwierdzonym.
+- **#456 (model wahań):** dopasowanie czeka na pełny dzień (powtarzalne po restarcie), próg
+  30 000 wierszy, wersja pokazanej decyzji w API.
+
+S27d, S27e i S27f wchodzą razem w #438 (22.12.2026, decyzja asystenta, zgoda ogólna
+właściciela 13.12.2026: jeden przebieg CI zamiast trzech); #446 i #456 zamykamy po jego
+scaleniu. Scala właściciel (squash, auto).
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -212,9 +242,10 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   DOT, NEAR „burzliwiej”). **Na stronie** (gałąź `claude/E19-S27b-wahania-strona`, na #408):
   dziennik `volatility_ledger` (migracja 0025), worker do 00:15 UTC na świecach `ext_klines`,
   `GET /v1/assets/{id}/volatility`, panel „Jutro spokojniej czy burzliwiej?”, strażnik.
-  **Zadanie stałe:** co miesiąc odświeżyć `signals/config/wahania.json` (`uv run python
-  ml/sygnaly/s27b_wahania.py pobierz …` i `ocen … --config …`); po 45 dniach od 19.12.2026
-  (czyli od 02.02.2027) prognoza sama się wyłączy jako „model nieaktualny”.
+  **Odświeżanie modelu (S27f, 21.12.2026):** worker dopasowuje model co 30 dni na świecach z bazy
+  (pierwszy raz 18.01.2027, wersja `s27b-20836`), jak w preregistracji; ręczne odświeżanie pliku
+  nie jest już potrzebne. Po 21.01.2027 sprawdzić w dzienniku wersję `s27b-20836` (log workera
+  i `model_version` w `GET …/volatility`).
   **S27c (20.12.2026): pomiar kalibracji** (`docs/praca/raport-sygnaly-s27c-pomiar.md`, Binance
   1 h, 20 par, wybór 2021–2023, test 2024–2026, bootstrap po dniach): trzymają ±3 pkt VaR 95%
   (4,8%) i zakres 90% agenta Ryzyko (90,3%; „skrajne wahania” 90,0%); nie trzymają: wachlarz
@@ -232,6 +263,21 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   w `GET …/future` (pole `recalibrated`), blok „sprawdzone” liczony `ml/sygnaly/s27c_sprawdzenie.py`
   z pliku pomiaru, teksty „pasmo 90% (skalibrowane)” i błąd szans zamiast „dolnej granicy”.
   Zostaje: warunkowo w stanach rynku przy 7 dniach do 9,7 pkt (pomiar na etykietach z walk-forward).
+  **S27d (20.12.2026):** panel „Co może się stać w ciągu 24 h” przejęty od rozmowy 04 (wpis
+  w `docs/produkt/koordynacja.md`): kwantyle z w (godzina, koszyk wahań)
+  oraz mapy izotoniczne spadku i wzrostu w koszyku (`signals/_impl/outlook_recal.py`,
+  `signals/config/outlook_recal.json`), liczba szansy tylko w zakresie 3–12,5% (niżej „mniej niż
+  3%”, wyżej „ponad 10%” albo „ponad 5%”), w dni FOMC/CPI bez zakresu i szans z powodem, bez
+  świeżego Ryzyka bez liczb. Test 2024–2026 dokładnie tej funkcji o każdej godzinie doby
+  (`ml/sygnaly/s27d_panel.py`, po recenzji 21.12.2026): zakres 79,7%, szanse błąd ≤ 1,6 pkt
+  w każdej komórce. Raport `docs/praca/raport-sygnaly-s27d.md`.
+  **S27e (21.12.2026):** etykiety stanu z walk-forward (`ml/sygnaly/s27e_stany.py`) zgadzają się
+  z produkcyjnymi w 48,8%; na nich agent Ryzyko trzyma ±3 pkt (trend wzrostowy 88,5%;
+  wyjątek: wysoka zmienność 93,6% na 133 dniach, za ostrożnie; K2 zbędne),
+  a wachlarz i dotknięcia tylko w trendzie spadkowym (po recenzji: ±3 pkt na obu rodzajach
+  etykiet); mapa koszyk × stan nie przenosi się poza próbę. Strona: pole `regime_check` w
+  `GET …/future`, w stanie bez potwierdzenia pokrycie zmierzone w stanie zamiast „90%” i bez szans
+  dotknięcia. Raport `docs/praca/raport-sygnaly-s27e.md`.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez
@@ -1427,20 +1473,24 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (stan 18.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
-  najmniej 2 tygodnie temu” (`docs/start-nowej-rozmowy.md`; Dependabot ma tylko 7 dni
-  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
-  i filelock 4.3.0 (#237), httpx 0.29.0 (#221), schemathesis 4.34.4 (#214), uvicorn 0.55.0
-  (#216), obraz python (#210, #219), zależności `apps/web` (#211, #213, #215, #217, #220;
-  #212 vitest zamknięty z „ignore this release”), uv 0.13.13 (wydany 04.12.2026) w obu
-  `Dockerfile` (skrót obrazu z ghcr.io), `ml-report.yml` i `llm-eval.yml` w PR
-  `claude/E9-deps-1812` (18.12). uv 0.13.14–0.13.17 (10–16.12) jeszcze nie: Dependabot
-  proponuje 0.13.17 (#326, #324), najwcześniej 31.12. Otwarte (najwcześniejsze scalenie =
-  wydanie + 14 dni): sqlalchemy 2.1.10 (#325) od 18.12; @fontsource-variable/inter 5.3.1
-  (#329) od 20.12; next 16.5.1 (#330) od 21.12; ccxt 4.5.97 (#331), anthropic 2.19.0 (#328),
-  hypothesis 6.170.36 (#322) i fastapi 0.166.0 (#319) od 23.12. Uwaga:
-  `test_report_jobs_pin_uv_version` sprawdza wersję uv tylko w `ml-report.yml`, nie
-  w `llm-eval.yml`. Żadne nie jest łatką bezpieczeństwa.
+- **Dependabot (stan 28.12.2026):** PR-y `dependabot[bot]` scala wyłącznie codzienny
+  przegląd (08:17 UTC; `docs/produkt/koordynacja.md`, „Dependabot”), z regułą „wersja wydana
+  co najmniej 14 dni temu” (daty z PyPI/npm, nie z Dependabota, który czeka tylko 7 dni).
+  Aktualne terminy podaje raport przeglądu; tu ich nie powielamy, bo Dependabot podbija
+  otwarte PR-y do nowszych wydań i lista szybko się starzeje (wpis z 18.12 był po tygodniu
+  nieaktualny). Rozmowa E9 zrobiła do 18.12: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
+  i filelock 4.3.0 (#237), schemathesis 4.34.4 (#214), uvicorn 0.55.0 (#216), obraz python
+  (#210, #219), `apps/web` (#211, #213, #215, #217, #220), uv 0.13.13 (#389).
+  **uv podbija się jednym własnym PR-em, nie PR-ami Dependabota:** wersja jest przypięta
+  w siedmiu miejscach: oba `services/*/Dockerfile` (wersja i skrót obrazu), `ml-report.yml`
+  (2×), `ml-horizons.yml` (2×), `llm-eval.yml` i `marketdata-contract.yml`.
+  `test_uv_pins_agree_everywhere` (`scripts/tests/test_workflows.py`) wymaga wszędzie tej
+  samej wersji i tego samego skrótu obrazu, więc PR Dependabota zmieniający jeden
+  `Dockerfile` (np. #422, #424 z uv 0.14.0) jest czerwony; po własnym PR zamyka się je
+  z komentarzem. Skrót obrazu: token
+  `curl -s "https://ghcr.io/token?scope=repository:astral-sh/uv:pull"`, potem
+  `curl -sI -H "Authorization: Bearer <token>" -H "Accept: application/vnd.oci.image.index.v1+json"
+  https://ghcr.io/v2/astral-sh/uv/manifests/<wersja>` i nagłówek `docker-content-digest`.
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
@@ -1724,7 +1774,8 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
-- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 18.12.2026)”).
+- Dependabot: zasady i uv w sekcji E9 wyżej („Dependabot (stan 28.12.2026)”); terminy w raporcie
+  codziennego przeglądu.
   Wpis historyczny (stan 04.12.2026, drugi audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
   (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
   #150 od 08.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p

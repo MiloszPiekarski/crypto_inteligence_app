@@ -26,7 +26,7 @@ from goatcash.agents.api import (
 from goatcash.features.api import MarketView, Pair
 from goatcash.ml._impl.labels import LABEL_DEFINITION, horizon_name, label_definition
 from goatcash.ml._impl.splits import SplitConfig, plan
-from goatcash.ml.api import Artifact, build_dataset, run, save
+from goatcash.ml.api import Artifact, TrainResult, build_dataset, render, run, save
 
 DAYS = 400
 H = 3_600_000
@@ -74,10 +74,23 @@ def test_split_purging_uses_horizon() -> None:
 
 
 @pytest.fixture(scope="module")
-def models_4h(tmp_path_factory: pytest.TempPathFactory) -> Artifact:
+def result_4h() -> TrainResult:
     data = build_dataset(synthetic_source(days=DAYS, beta=0.4), until(DAYS), horizon_hours=4)
-    result = run(data, SMALL)
-    return save(result, tmp_path_factory.mktemp("m4h") / "a", commit="abc")
+    return run(data, SMALL)
+
+
+@pytest.fixture(scope="module")
+def models_4h(result_4h: TrainResult, tmp_path_factory: pytest.TempPathFactory) -> Artifact:
+    return save(result_4h, tmp_path_factory.mktemp("m4h") / "a", commit="abc")
+
+
+def test_report_names_its_horizon(result_4h: TrainResult) -> None:
+    """Raport opisuje horyzont modelu, nie zawsze 24 h (raport ml-horizons 25.12.2026 dla 7 d
+    miał w tytule i przy purgingu „24 h”, choć purging liczył się od horyzontu danych)."""
+    text = render(result_4h, run="test", commit="abc")
+    assert "horyzont 4 h" in text.splitlines()[0]
+    assert "Purging = horyzont 4 h" in text
+    assert "24 h" not in text.splitlines()[0]
 
 
 def test_artifact_horizon_and_agent_evidence(models_4h: Artifact) -> None:
