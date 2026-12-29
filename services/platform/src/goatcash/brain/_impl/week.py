@@ -8,7 +8,7 @@ w dobie, od której wolno było w nią wejść, choć mózg widzi ją przez kilk
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import pairwise
@@ -17,7 +17,7 @@ from typing import Any, LiteralString
 
 import psycopg
 
-from goatcash.brain._impl.chances import LATE, is_accepted, is_late
+from goatcash.brain._impl.chances import LATE, cycle_of, is_accepted, is_late
 from goatcash.brain._impl.decision import ENTRY_VALID_MS, FAMILY_NAMES
 from goatcash.brain._impl.desk import ZERO, Closed, Desk
 from goatcash.brain._impl.results import FEW, SIGNATURE, report
@@ -25,22 +25,18 @@ from goatcash.brain._impl.results import FEW, SIGNATURE, report
 MINUTE_MS = 60_000
 DAY_MS = 86_400_000
 GAP_MS = 5 * MINUTE_MS  # tyle samo ciszy znaczy na ekranie „mózg nie działa”
-BEFORE_MS, AFTER_MS = 2 * MINUTE_MS, 5 * MINUTE_MS  # okazję z końca doby mózg widzi po północy
+# Okazję z końca doby mózg widzi po północy, a skaner powtarza ją przez godzinę.
+BEFORE_MS, AFTER_MS = 2 * MINUTE_MS, 65 * MINUTE_MS
+PART_MS = 4 * 60 * MINUTE_MS  # tyle naraz, więc limit czasu bazy dotyczy kawałka doby
 SETTLED_MS = AFTER_MS + MINUTE_MS  # wpis dostaje czas przed zatwierdzeniem transakcji
 MAX_BACK = 520
 KEEP_DAYS = 60
 
-_DAY: LiteralString = """
-SELECT seq, floor(extract(epoch FROM created_at) * 1000)::bigint,
-       doc #>> '{cycle,input,guard,equity}', doc #> '{cycle,output,cards}'
-  FROM brain_ledger
- CROSS JOIN LATERAL (SELECT body::jsonb AS doc OFFSET 0) AS parsed
+# Wpis rozbiera Python, nie baza: jest taniej niż `jsonb`, a zepsuty wpis nie przerywa odczytu.
+_PART: LiteralString = """
+SELECT seq, floor(extract(epoch FROM created_at) * 1000)::bigint, body FROM brain_ledger
  WHERE portfolio = 'shadow' AND kind = 'cycle'
    AND created_at >= to_timestamp(%s) AND created_at < to_timestamp(%s)"""
-# Sprawdzanie każdego wpisu podwaja koszt, więc dopiero wtedy, gdy któryś okaże się zepsuty.
-_DAY_CHECKED: LiteralString = _DAY.replace(
-    "body::jsonb AS", "CASE WHEN pg_input_is_valid(body, 'jsonb') THEN body::jsonb END AS"
-)
 _FIRST: LiteralString = """
 SELECT floor(extract(epoch FROM min(created_at)) * 1000)::bigint FROM brain_ledger
  WHERE portfolio = 'shadow'"""
@@ -61,7 +57,15 @@ SELECT gone ->> 'agent', 'missing', count(*)
   FROM heard, jsonb_path_query(body, '$.missing[*]') AS gone GROUP BY 1
  UNION ALL
 SELECT NULL, NULL, count(*) FROM heard"""
-OWNER_KINDS = ("stop", "restart", "limit", "reduce_risk", "cash")
+OWNER_KINDS: Mapping[str, str] = MappingProxyType(
+    {
+        "stop": "zatrzymania",
+        "restart": "wznowienia",
+        "limit": "zmiany limitów",
+        "reduce_risk": "zmniejszenia ryzyka",
+        "cash": "zmiany kapitału",
+    }
+)
 STANCES = ("supports", "opposes", "neutral", "missing")
 
 # Powód odmowy po ludzku i bez szczegółów jednej okazji (nazwy waluty, liczby)
@@ -108,6 +112,7 @@ REASONS: Mapping[str, str] = MappingProxyType(
 HALVED = frozenset({"class_half", "drawdown_half"})  # zmniejszają pozycję, ale nie odmawiają
 
 Key = tuple[Any, ...]
+Entry = tuple[int, int, str]  # numer, chwila zapisu i treść wpisu cyklu
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,16 +147,19 @@ class Days:
     def __init__(self) -> None:
         self._known: dict[int, DayPart] = {}
 
+    def missing(self, now_ms: int, back: int, first_ms: int | None) -> int | None:
+        """Pierwsza zakończona doba tygodnia, której jeszcze nie znamy."""
+        start = monday(now_ms, back)
+        for day in range(start, start + 7 * DAY_MS, DAY_MS):
+            if day in self._known or first_ms is None or day + DAY_MS + AFTER_MS <= first_ms:
+                continue
+            return day if day + DAY_MS + SETTLED_MS <= now_ms else None
+        return None
+
     def read(self, conn: psycopg.Connection[Any], day_ms: int, now_ms: int) -> DayPart:
         if day_ms in self._known:
             return self._known[day_ms]
-        span = ((day_ms - BEFORE_MS) / 1000, (day_ms + DAY_MS + AFTER_MS) / 1000)
-        try:
-            with conn.transaction():  # punkt powrotu: błąd nie może zerwać całego odczytu
-                rows = conn.execute(_DAY, span).fetchall()
-        except psycopg.DataError:
-            rows = conn.execute(_DAY_CHECKED, span).fetchall()
-        part = day_part(rows, day_ms)
+        part = day_part(_entries(conn, day_ms - BEFORE_MS, day_ms + DAY_MS + AFTER_MS), day_ms)
         if day_ms + DAY_MS + SETTLED_MS <= now_ms:
             self._known[day_ms] = part
             while len(self._known) > KEEP_DAYS:
@@ -159,20 +167,27 @@ class Days:
         return part
 
 
-def day_part(rows: Iterable[tuple[int, int, str | None, Any]], day_ms: int) -> DayPart:
+def _entries(conn: psycopg.Connection[Any], from_ms: int, to_ms: int) -> Iterator[Entry]:
+    for start in range(from_ms, to_ms, PART_MS):
+        span = (start / 1000, min(start + PART_MS, to_ms) / 1000)
+        yield from sorted(conn.execute(_PART, span).fetchall(), key=lambda r: r[0])
+
+
+def day_part(rows: Iterable[Entry], day_ms: int) -> DayPart:
     minutes: list[int] = []
     equity: list[Decimal] = []
     found: dict[Key, Seen] = {}
     unreadable = 0
-    for seq, at, value, cards in sorted(rows, key=lambda r: r[0]):
+    for seq, at, body in rows:
         inside = day_ms <= at < day_ms + DAY_MS
         if inside:
             minutes.append(at)
         try:
-            seen = [_seen(seq, i, card) for i, card in enumerate(cards)]
-            worth = Decimal(str(value))
+            cycle = cycle_of(body)
+            seen = [_seen(seq, i, card) for i, card in enumerate(cycle["output"]["cards"])]
+            worth = Decimal(str(cycle["input"]["guard"]["equity"]))
             if not worth.is_finite():
-                raise ValueError(value)
+                raise ValueError("kapitał")
         except (ValueError, TypeError, LookupError, AttributeError, ArithmeticError):
             unreadable += inside
             continue
@@ -223,20 +238,23 @@ def outages(minutes: Sequence[int], from_ms: int, to_ms: int) -> list[dict[str, 
     return [{"from_ms": a, "to_ms": b} for a, b in pairwise(points) if b - a > GAP_MS]
 
 
-def week(
+def first_entry(conn: psycopg.Connection[Any]) -> int | None:
+    found = conn.execute(_FIRST).fetchone()
+    return None if found is None or found[0] is None else int(found[0])
+
+
+def week(  # noqa: PLR0913, PLR0917
     conn: psycopg.Connection[Any],
     days: Days,
     now_ms: int,
     back: int,
+    first_ms: int | None,
     closed: Sequence[Closed] | None,
 ) -> dict[str, Any]:
     """Raport jednego tygodnia. `closed` puste (`None`) = wyniku nie da się odczytać."""
-    if not 0 <= back <= MAX_BACK:
-        raise ValueError(f"raport: najwyżej {MAX_BACK} tygodni wstecz")
     start = monday(now_ms, back)
     end = min(start + 7 * DAY_MS, now_ms)
-    first = (conn.execute(_FIRST).fetchone() or (None,))[0]
-    since = end if first is None else min(max(start, int(first)), end)  # wcześniej mózgu nie było
+    since = end if first_ms is None else min(max(start, first_ms), end)  # wcześniej mózgu nie było
     parts = [
         days.read(conn, day, now_ms)
         for day in range(start, end, DAY_MS)
@@ -370,8 +388,14 @@ def summary(w: dict[str, Any]) -> list[str]:
             f"Znalezione okazje: {_number(w['found'], 0)}. Przyjęte {_number(w['accepted'], 0)}, "
             f"odrzucone {_number(w['refused'], 0)}, zauważone za późno {_number(w['late'], 0)}."
         )
-    else:
+    elif w["worked"] and not w["unreadable"]:
         out.append("Skanery nie znalazły żadnej okazji.")
+    else:
+        out.append("Nie wiadomo, ile było okazji.")
+    if w["unreadable"]:
+        out.append(
+            f"Nieczytelne wpisy w dzienniku: {_number(w['unreadable'], 0)}. Ich okazji tu nie ma."
+        )
     if w["reasons"]:
         top = w["reasons"][0]
         out.append(
@@ -379,6 +403,9 @@ def summary(w: dict[str, Any]) -> list[str]:
             f"z {_number(w['refused'], 0)} odrzuconych)."
         )
     out += _money_lines(w)
+    if w["owner"]:
+        done = ", ".join(f"{OWNER_KINDS[o['kind']]} {o['count']}" for o in w["owner"])
+        out.append(f"Polecenia właściciela: {done}.")
     out.append(f"Pieniądze są {SIGNATURE}.")
     return out
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -26,7 +27,7 @@ from goatcash.brain._impl.ledger import Row, State, restore
 from goatcash.brain._impl.overview import Hours, lights, weather
 from goatcash.brain._impl.results import closed_trades, report
 from goatcash.brain._impl.search import Show, one_entry, page
-from goatcash.brain._impl.week import Days, week
+from goatcash.brain._impl.week import MAX_BACK, Days, first_entry, week
 
 RequestKind = Literal["stop", "stop_flatten", "reduce_risk"]
 Status = Literal["empty", "down", "stopped", "guarded", "working"]
@@ -34,6 +35,7 @@ CHANCES = 20
 DOWN_AFTER_MS = 5 * 60_000  # tyle minut bez cyklu alarmuje też w Grafanie i w healthcheck
 TIMEOUT_MS = 5_000
 SEARCH_WAIT_S = 3.0
+TURN_S = 0.02
 NEARLY = 0.99  # pozycje są zaokrąglane w dół, więc limit zapełnia się do 99,9%, a nie do końca
 # Wpis zepsuty albo z innej wersji: znika jego część ekranu, a status i przyciski zostają.
 # Te same klasy ma błąd w programie, więc każdy zostawia w logu swoją nazwę (bez treści wpisu).
@@ -45,7 +47,9 @@ _LAST: LiteralString = """
 SELECT portfolio, seq, kind, prev_digest, body, digest FROM brain_ledger
  WHERE portfolio = 'shadow' ORDER BY seq DESC LIMIT 1"""
 _LAST_SEQ: LiteralString = """
-SELECT seq FROM brain_ledger WHERE portfolio = 'shadow' ORDER BY seq DESC LIMIT 1"""
+SELECT seq, digest FROM brain_ledger WHERE portfolio = 'shadow' ORDER BY seq DESC LIMIT 1"""
+_DIGEST: LiteralString = """
+SELECT digest FROM brain_ledger WHERE portfolio = 'shadow' AND seq = %s"""
 _LAST_CYCLE: LiteralString = """
 SELECT floor(extract(epoch FROM created_at) * 1000)::bigint, body FROM brain_ledger
  WHERE portfolio = 'shadow' AND kind = 'cycle' ORDER BY seq DESC LIMIT 1"""
@@ -187,6 +191,7 @@ class DeskScreen:
     def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
         self._connect = connect
         self._lock = threading.Lock()
+        self._mark: tuple[int, str] | None = None  # ostatni znany wpis: numer i suma
         self._seen = 0
         self._ended: list[Row] = []  # wpisy z zakończonymi transakcjami, doczytywane
         self._search = threading.Lock()
@@ -225,7 +230,7 @@ class DeskScreen:
             }
             team = conn.execute(_TEAM).fetchall()
             requests = conn.execute(_REQUESTS).fetchall()
-            closed = [] if state is None else self._closed(conn, state.seq)
+            closed = [] if state is None else self._closed(conn, state.seq, state.digest)
             hours = [] if state is None else self._hours.read(conn, now)
         cycle_ms = None if cycle is None else int(cycle[0])
         status, text = status_of(state, cycle_ms, now)
@@ -278,14 +283,22 @@ class DeskScreen:
 
     def week(self, back: int) -> dict[str, Any]:
         """Raport tygodnia: 0 = ten, 1 = poprzedni."""
-        with self._one_search(), self._connect() as conn:
-            conn.isolation_level = IsolationLevel.REPEATABLE_READ
-            conn.read_only = True
-            with self._lock:  # zakończone transakcje są wspólne z ekranem na żywo
-                now = _one(conn.execute(_NOW).fetchone())
-                last = conn.execute(_LAST_SEQ).fetchone()
-                closed = self._closed(conn, 0 if last is None else int(last[0]))
-            return week(conn, self._days, now, back, closed)
+        if not 0 <= back <= MAX_BACK:
+            raise ValueError(f"raport: najwyżej {MAX_BACK} tygodni wstecz")
+        while True:
+            with self._one_search(), self._connect() as conn:
+                conn.isolation_level = IsolationLevel.REPEATABLE_READ
+                conn.read_only = True
+                with self._lock:  # zakończone transakcje są wspólne z ekranem na żywo
+                    now = _one(conn.execute(_NOW).fetchone())
+                    last = conn.execute(_LAST_SEQ).fetchone()
+                    closed = [] if last is None else self._closed(conn, int(last[0]), last[1])
+                first = first_entry(conn)
+                day = self._days.missing(now, back, first)
+                if day is None:
+                    return week(conn, self._days, now, back, first, closed)
+                self._days.read(conn, day, now)
+            time.sleep(TURN_S)  # doba na raz: czekające szukanie w dzienniku wchodzi między nie
 
     @contextmanager
     def _one_search(self) -> Generator[None]:
@@ -297,10 +310,14 @@ class DeskScreen:
         finally:
             self._search.release()
 
-    def _closed(self, conn: psycopg.Connection[Any], seq: int) -> list[Closed] | None:
+    def _closed(self, conn: psycopg.Connection[Any], seq: int, digest: str) -> list[Closed] | None:
         """`None` = któregoś wpisu nie da się odczytać; niepełnej sumy nie podajemy."""
-        if seq < self._seen:  # inna baza albo dziennik od nowa
-            self._seen, self._ended, self._hours, self._days = 0, [], Hours(), Days()
+        if self._mark is not None:
+            row = conn.execute(_DIGEST, (self._mark[0],)).fetchone()
+            # inna baza albo dziennik od nowa: suma wpisu zależy od całego łańcucha przed nim
+            if row is None or row[0] != self._mark[1]:
+                self._seen, self._ended, self._hours, self._days = 0, [], Hours(), Days()
+        self._mark = (seq, digest)
         self._ended += [Row(*r) for r in conn.execute(_CLOSED, (self._seen, seq))]
         self._seen = seq
         try:

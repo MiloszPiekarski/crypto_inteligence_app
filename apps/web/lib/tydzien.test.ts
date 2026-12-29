@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import tygodnie from "@/e2e/fixtures/brain-week.json";
-import {
-  adresTygodnia,
-  odczytajTydzien,
-  opisTransakcji,
-  opisWlasciciela,
-  zakresTygodnia,
-} from "@/lib/tydzien";
+import { adresTygodnia, odczytajTydzien, opisTransakcji, zakresTygodnia } from "@/lib/tydzien";
 import type { BrainWeek } from "@/lib/typy";
 
 const ten = tygodnie["0"] as BrainWeek;
@@ -40,9 +34,7 @@ describe("zapis", () => {
     expect(poprzedni.to_ms).toBe(ten.from_ms);
   });
 
-  it("polecenia właściciela i najlepsza transakcja zwykłymi słowami", () => {
-    expect(opisWlasciciela([])).toBeNull();
-    expect(opisWlasciciela(ten.owner)).toBe("Twoje polecenia: zatrzymania 1.");
+  it("najlepsza transakcja zwykłymi słowami", () => {
     expect(poprzedni.best && opisTransakcji(poprzedni.best)).toBe(
       "ETH na wzrost, wybicie (koniec: cel)",
     );

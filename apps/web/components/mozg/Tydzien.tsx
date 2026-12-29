@@ -5,13 +5,7 @@ import { StanBledu } from "@/components/Stany";
 import { type DaneKonta, pobierzTydzien } from "@/lib/api";
 import { nazwaAgenta, nazwaStrategii } from "@/lib/biurko";
 import { liczba } from "@/lib/format";
-import {
-  adresTygodnia,
-  NAJDALEJ,
-  opisTransakcji,
-  opisWlasciciela,
-  zakresTygodnia,
-} from "@/lib/tydzien";
+import { adresTygodnia, NAJDALEJ, opisTransakcji, zakresTygodnia } from "@/lib/tydzien";
 import type { BrainWeek } from "@/lib/typy";
 
 // Raport tygodnia (E21b, BA8, część 5). Pyta API dopiero po otwarciu (parametr w adresie),
@@ -112,7 +106,6 @@ async function Raport({ wstecz, konto }: { wstecz: number; konto: DaneKonta }) {
   const wynik = await pobierzTydzien(wstecz, konto);
   if (!wynik.ok) return <StanBledu blad={wynik.blad} sekcja="Raport tygodnia" />;
   const t = wynik.data;
-  const wlasciciel = opisWlasciciela(t.owner);
   return (
     <>
       <h3>
@@ -123,12 +116,6 @@ async function Raport({ wstecz, konto }: { wstecz: number; konto: DaneKonta }) {
         {t.summary.map((zdanie) => (
           <li key={zdanie}>{zdanie}</li>
         ))}
-        {wlasciciel ? <li>{wlasciciel}</li> : null}
-        {t.unreadable > 0 ? (
-          <li className="ostrzezenie">
-            Nieczytelne wpisy w dzienniku: {liczba(t.unreadable, 0)}. Ich okazji tu nie ma.
-          </li>
-        ) : null}
       </ul>
       {t.best ? (
         <p>

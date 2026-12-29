@@ -1,8 +1,8 @@
 # brain-switch: obciążenie serwera, raport tygodnia i trwały wyłącznik Mózgu AI (ADR-0014 BA-17, W4).
 #   - `obciazenie` (domyślnie): CPU serwera w kolejnych dobach z archiwum procesu `stream`
 #     (mediana, p95, minuty ≥ 70%); tylko odczyt, bez sieci, z niskim priorytetem;
-#   - `raport`: raport tego i poprzedniego tygodnia z dziennika, ten sam co na ekranie (same sumy, bez
-#     pojedynczych okazji); osobny kontener z ustawieniami usługi `api`, konto tylko z odczytem;
+#   - `raport`: raport tego i poprzedniego tygodnia z dziennika, te same sumy co na ekranie (bez
+#     pojedynczych okazji i transakcji); osobny kontener z ustawieniami usługi `api`, konto tylko z odczytem;
 #   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usługi `brain`; następne wdrożenia jej nie ruszą;
 #   - `wlacz`: usunięcie pliku i zwykły start przez brain-up.sh (po zmianie obrazu z dziennikiem
 #     sprawdzonym przez stary obraz).

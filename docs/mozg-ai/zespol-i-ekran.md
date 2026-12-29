@@ -250,8 +250,10 @@ językowego (specyfikacja) czeka na budżet W3.
   poniżej 100 transakcji raport mówi, że średnia nic nie znaczy. Kapitał razem z otwartymi pozycjami.
 - **Zespół:** ile razy każdy agent był za, przeciw, neutralny albo nie miał danych.
 
-Raport powstaje dopiero po otwarciu i się nie odświeża. Dobę czyta się raz i pamięta (wpisów nie da się
-zmienić); pomiar: ok. 0,2 s na dobę 1440 wpisów. Zepsuty wpis zmniejsza sumy i raport to mówi; gdy nie da
+Raport powstaje dopiero po otwarciu i się nie odświeża. Bazę czyta po 4 godziny, a zakończoną dobę pamięta
+do restartu; między dobami przepuszcza szukanie w dzienniku. Pierwszy odczyt pełnego tygodnia (10 080
+wpisów, x86, karty powielone z silnika): 1,4 s przy 4 kartach w cyklu, 3,4 s przy 20, 5,5 s przy 40;
+kolejny 0,03 s. Na serwerze (arm64) jeszcze niezmierzone. Zepsuty wpis zmniejsza sumy i raport to mówi; gdy nie da
 się odczytać wyniku transakcji, nie podaje go wcale. Bez nowych uprawnień konta `goatcash_desk`.
 To samo polecenie na serwerze: `python -m goatcash.brain week`, workflow `brain-switch`, akcja `raport`.
 

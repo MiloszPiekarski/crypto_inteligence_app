@@ -254,7 +254,7 @@ test("raport tygodnia: pyta dopiero po otwarciu, liczby z dziennika", async ({ p
   await stanWidoku(page, "tydzien");
   await panel.getByRole("link", { name: "Ten tydzień" }).click();
   await expect(panel).toContainText("tydzień jeszcze trwa");
-  await expect(panel).toContainText("Twoje polecenia: zatrzymania 1.");
+  await expect(panel).toContainText("Polecenia właściciela: zatrzymania 1.");
   await page.goto("/mozg?tydzien=5");
   await expect(panel).toContainText("W tym tygodniu mózg nie pracował.");
   await panel.getByRole("link", { name: "Zamknij raport" }).click();

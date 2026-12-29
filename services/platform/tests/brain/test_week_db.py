@@ -4,11 +4,13 @@ z dziennika. Marker `db` (Docker)."""
 from __future__ import annotations
 
 import json
+import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, LiteralString
 
 import psycopg
 import pytest
@@ -18,7 +20,7 @@ from test_screen_db import (
     rewrite,
     urls,  # noqa: F401  # pyright: ignore[reportUnusedImport]
 )
-from test_search_db import times
+from test_search_db import root_run, times
 from test_service import World, _prices, _with_an_order  # pyright: ignore[reportPrivateUsage]
 
 from goatcash.brain._impl import screen as screen_module
@@ -36,6 +38,10 @@ pytestmark = pytest.mark.db
 MONDAY = monday(20_010 * DAY_MS, 0)
 START = MONDAY - 7 * MINUTE_MS + 2_000  # transakcja kończy się przed północą, praca idzie dalej
 STOPPED = MONDAY + 12 * MINUTE_MS
+NO_VOICES: LiteralString = """
+ALTER TABLE brain_evidence DISABLE TRIGGER USER;
+DELETE FROM brain_evidence;
+ALTER TABLE brain_evidence ENABLE TRIGGER USER"""
 
 
 def moment(row: Row) -> int:
@@ -200,13 +206,50 @@ def test_finished_days_are_read_once_and_stay_the_same(
         return real(rows, day_ms)
 
     monkeypatch.setattr(week_module, "day_part", counted)
-    at(monkeypatch, MONDAY + 5 * MINUTE_MS)  # niedziela mogła jeszcze dostać spóźniony wpis
+    settled = MONDAY + week_module.SETTLED_MS
+    at(monkeypatch, settled - 1)  # do tej chwili niedziela mogła jeszcze dostać okazję
     first = read(desk, 1)
     assert read(desk, 1) == first
     assert asked.count(MONDAY - DAY_MS) == 2
-    at(monkeypatch, MONDAY + 7 * MINUTE_MS)
+    at(monkeypatch, settled)
     assert read(desk, 1) == first == read(desk, 1)
     assert asked.count(MONDAY - DAY_MS) == 3
+    # dziennik od nowa, z tym samym numerem ostatniego wpisu: pamięć nie może go udawać
+    root_run(NO_VOICES, ())
+    root_run("UPDATE brain_ledger SET digest = md5(digest) || md5(digest)", ())
+    root_run(
+        "DELETE FROM brain_ledger WHERE kind = 'cycle' AND created_at < to_timestamp(%s)",
+        (MONDAY / 1000,),
+    )
+    again = read(desk, 1)
+    assert again["worked"] == 0
+    assert again == read(DeskScreen(desk._connect), 1)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_search_gets_in_between_the_days(
+    screen: tuple[DeskScreen, list[Row]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pierwszy raport tygodnia liczy kilka dób; dziennik nie może na niego czekać do końca."""
+    desk, _ = screen
+    at(monkeypatch, MONDAY + 6 * DAY_MS)
+    monkeypatch.setattr(screen_module, "TURN_S", 0.2)
+    monkeypatch.setattr(screen_module, "SEARCH_WAIT_S", 1.0)
+    real, days = week_module.day_part, list[int]()
+
+    def slow(rows: Any, day_ms: int) -> Any:
+        days.append(day_ms)
+        time.sleep(0.4)
+        return real(rows, day_ms)
+
+    monkeypatch.setattr(week_module, "day_part", slow)
+    with ThreadPoolExecutor(1) as pool:
+        report = pool.submit(desk.week, 0)
+        while not days:
+            time.sleep(0.01)
+        desk.decisions(MONDAY, MONDAY + DAY_MS, "all", None, None)
+        assert not report.done()
+        assert report.result()["found"] > 0
+    assert len(days) == 6  # pięć zakończonych dób i ta, która trwa
 
 
 def test_broken_entry_and_an_empty_week(
@@ -221,6 +264,7 @@ def test_broken_entry_and_an_empty_week(
     assert (got["unreadable"], got["worked"]) == (1, whole["worked"])
     old = read(desk, 5)
     assert (old["expected"], old["found"], old["equity"]) == (0, 0, None)
+    assert old["result"]["trades"] == 0  # późniejsze transakcje nie wchodzą do starego tygodnia
     assert old["summary"] == ["W tym tygodniu mózg nie pracował."]
 
 

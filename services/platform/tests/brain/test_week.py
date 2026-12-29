@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -14,6 +15,7 @@ from hypothesis import strategies as st
 
 from goatcash.brain._impl.decision import ENTRY_VALID_MS
 from goatcash.brain._impl.week import (
+    AFTER_MS,
     DAY_MS,
     GAP_MS,
     HALVED,
@@ -50,8 +52,13 @@ def card(start: int, *codes: str, approved: bool = False, symbol: str = "ETH-USD
     }
 
 
-def row(seq: int, at: int, *cards: Any, equity: Any = "10000") -> tuple[int, int, Any, Any]:
-    return seq, at, equity, list(cards)
+def body(equity: Any, cards: Any) -> str:
+    cycle = {"input": {"guard": {"equity": equity}}, "output": {"cards": cards}}
+    return json.dumps({"cycle": cycle})
+
+
+def row(seq: int, at: int, *cards: Any, equity: Any = "10000") -> tuple[int, int, str]:
+    return seq, at, body(equity, list(cards))
 
 
 @given(st.integers(0, 4_102_444_800_000), st.integers(0, 520))
@@ -90,24 +97,34 @@ def test_midnight_chance_belongs_to_one_day(shift: int) -> None:
     assert len(today.minutes) + len(tomorrow.minutes) == len(rows)
 
 
+def test_chance_seen_only_after_a_break_over_midnight_is_late_not_lost() -> None:
+    start = DAY + DAY_MS - 5 * MINUTE_MS
+    rows = [row(1, start + 55 * MINUTE_MS, card(start, "signal_age"))]
+    assert [c.late for c in day_part(rows, DAY).chances] == [True]
+    assert day_part(rows, DAY + DAY_MS).chances == ()
+    assert ENTRY_VALID_MS <= AFTER_MS  # tak długo skaner powtarza okazję
+
+
 def test_half_position_is_not_a_reason_to_refuse() -> None:
     (one,) = day_part([row(1, DAY, card(DAY, "class_half", "leverage", "size"))], DAY).chances
     assert one.reasons == ("leverage", "size")
 
 
-BROKEN: list[tuple[Any, Any]] = [
-    ("NaN", []),
-    ("dużo", []),
-    (None, None),
-    ("1", [{}]),
-    ("1", ["x"]),
-    ("1", [card(DAY) | {"order": {}}]),
+BROKEN = [
+    "{zepsuty",
+    "[]",
+    body("NaN", []),
+    body("dużo", []),
+    body(None, None),
+    body("1", [{}]),
+    body("1", ["x"]),
+    body("1", [card(DAY) | {"order": {}}]),
 ]
 
 
-@pytest.mark.parametrize(("equity", "cards"), BROKEN)
-def test_broken_entry_is_counted_and_the_day_stays(equity: Any, cards: Any) -> None:
-    part = day_part([(1, DAY, equity, cards), row(2, DAY + MINUTE_MS, equity="9990.5")], DAY)
+@pytest.mark.parametrize("text_", BROKEN)
+def test_broken_entry_is_counted_and_the_day_stays(text_: str) -> None:
+    part = day_part([(1, DAY, text_), row(2, DAY + MINUTE_MS, equity="9990.5")], DAY)
     assert part.unreadable == 1
     assert len(part.minutes) == 2  # decyzja zapadła, choć jej nie odczytamy
     assert part.equity == (Decimal("9990.5"),) * 3
@@ -134,10 +151,13 @@ def test_outages_include_both_ends() -> None:
     assert outages([], 0, GAP_MS + 1) == [{"from_ms": 0, "to_ms": GAP_MS + 1}]
 
 
+NOTHING: dict[str, Any] = {"found": 0, "reasons": []}
 WEEK: dict[str, Any] = {
     "finished": True,
     "worked": 9_000,
     "expected": 10_080,
+    "unreadable": 0,
+    "owner": [{"kind": "stop", "count": 1}, {"kind": "cash", "count": 2}],
     "outages": [{"from_ms": 0, "to_ms": 61 * MINUTE_MS}, {"from_ms": 0, "to_ms": 1_020 * 60_000}],
     "found": 1_200,
     "accepted": 8,
@@ -163,6 +183,7 @@ def test_sentences_carry_the_numbers_of_the_report() -> None:
         "−1 020,05 USD.",
         "To za mało transakcji (poniżej 100), średnia nic nie znaczy.",
         "Kapitał razem z otwartymi pozycjami: z 10 000,00 na 9 000,00 USD, najniżej 8 950,50 USD.",
+        "Polecenia właściciela: zatrzymania 1, zmiany kapitału 2.",
         "Pieniądze są wirtualne, bez dowodu przewagi.",
     ]
     log = text(WEEK | {"summary": summary(WEEK)})
@@ -175,6 +196,15 @@ def test_sentences_without_work_trades_or_a_readable_result() -> None:
     quiet = summary(WEEK | {"found": 0, "reasons": [], "outages": [], "equity": None})
     assert "Skanery nie znalazły żadnej okazji." in quiet
     assert not any("Przerwy" in s or "Kapitał" in s for s in quiet)
+    # mózg stał albo wpisy są zepsute: brak okazji nic nie znaczy, a zaniżone sumy raport nazywa
+    changes: list[dict[str, Any]] = [{"worked": 0}, {"unreadable": 4}]
+    for change in changes:
+        unsure = summary(WEEK | NOTHING | change)
+        assert "Nie wiadomo, ile było okazji." in unsure
+        assert not any("Skanery" in s for s in unsure)
+    broken = "Nieczytelne wpisy w dzienniku: 4. Ich okazji tu nie ma."
+    assert broken in summary(WEEK | {"unreadable": 4})
+    assert broken in text(WEEK | {"summary": summary(WEEK | {"unreadable": 4})})
     assert any("nie da się odczytać" in s for s in summary(WEEK | {"result": None}))
     none = summary(WEEK | {"result": {"trades": 0}})
     assert "Żadna transakcja się w tym tygodniu nie zakończyła." in none

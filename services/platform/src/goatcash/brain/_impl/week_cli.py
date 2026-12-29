@@ -31,6 +31,9 @@ def week_from_args(argv: Sequence[str]) -> int:
         return 2
     try:
         found = DeskScreen.from_url(url, os.environ.get(PASSWORD_VAR)).week(back)
+    except psycopg.errors.QueryCanceled:
+        sys.stderr.write("baza nie zdążyła odpowiedzieć w limicie czasu\n")
+        return 2
     except psycopg.Error as exc:  # treść błędu połączenia zawiera adres i konto
         sys.stderr.write(f"baza niedostępna: {type(exc).__name__}\n")
         return 2
