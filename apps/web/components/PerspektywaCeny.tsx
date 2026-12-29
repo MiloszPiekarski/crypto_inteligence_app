@@ -2,9 +2,10 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
 import { cenaZLiczby, liczba, procent, szansa } from "@/lib/format";
 import { analogie, rezimRozpoznany, ryzykoKwotowo, zakresCeny } from "@/lib/scenariusze";
+import { dataDnia } from "@/lib/sygnaly";
 import type { Assessment, Chance, Evidence, Outlook } from "@/lib/typy";
 
-/** Szansa z API: liczba albo granica poza znanym zakresem rozkładu (5–95%). */
+/** Szansa z API: liczba albo granica tam, gdzie test nie potwierdził liczby (S27d). */
 function zapisSzansy(s: Chance): string {
   if (s.kind === "value") return szansa(s.p);
   return s.kind === "below" ? `mniej niż ${szansa(s.p)}` : `ponad ${szansa(s.p)}`;
@@ -16,6 +17,17 @@ function kotwica(dowody: Evidence[], nazwa: string): Evidence | undefined {
 
 /** Krotność słownie: „1,8 raza”. */
 const razy = (x: number) => `${liczba(x, 1)} raza`;
+
+/** Wynik testu panelu na prawdziwych cenach (S27d), jednym zdaniem. */
+function opisTestu(c: NonNullable<Outlook["checked"]>): string {
+  return (
+    `Sprawdzone na ${c.pairs} parach w okresie ${dataDnia(c.period_from)}–${dataDnia(c.period_to)}: ` +
+    `zakres obejmował ${procent(c.range_80_coverage, 1)} przypadków (o każdej godzinie i przy ` +
+    `różnych wahaniach ${procent(c.range_80_bucket_min, 1)}–` +
+    `${procent(c.range_80_bucket_max, 1)}), a podane liczby szans myliły się najwyżej o ` +
+    `${liczba(100 * c.chance_max_abs_error, 1)} pkt.`
+  );
+}
 
 /**
  * „Co może się stać w ciągu 24 h” (poprawki interfejsu 10.12.2026, punkt 5): skalibrowane
@@ -62,11 +74,19 @@ export function PerspektywaCeny({
           Za 24 h cena {symbol} najpewniej (w 8 na 10 przypadków) będzie między{" "}
           <strong className="liczby">{cenaZLiczby(zakres.od)}</strong> a{" "}
           <strong className="liczby">{cenaZLiczby(zakres.do)}</strong> USDT.{" "}
-          <Podpowiedz tresc="Według modelu, z rozkładu możliwych zmian ceny w 24 h z oceny łącznej. To rozkład możliwości, a nie pewna prognoza." />
+          <Podpowiedz
+            tresc={`Z prognozy wahań agenta Ryzyko i z tego, jak zmieniała się cena przy podobnych wahaniach. ${pp?.checked ? opisTestu(pp.checked) : ""} To rozkład możliwości, a nie pewna prognoza.`}
+          />
+        </p>
+      ) : pp?.chances_hidden === "macro" ? (
+        <p className="drugorzedny" data-testid="perspektywa-zakres-makro">
+          W ciągu 24 h publikacja danych FOMC albo CPI: w takie dni zakres ceny obejmował w teście
+          wyraźnie rzadziej niż 8 na 10 przypadków, więc go nie podajemy.
         </p>
       ) : (
         <p className="drugorzedny">
-          Zakres ceny pojawi się razem z aktualną oceną i ceną z chwili oceny.
+          Zakres ceny pojawi się, gdy będzie aktualna prognoza wahań agenta Ryzyko, cena z chwili
+          oceny i co najmniej 30 dni świec godzinowych.
         </p>
       )}
       <dl className="kino-perspektywa">
@@ -87,6 +107,14 @@ export function PerspektywaCeny({
               </dd>
             </div>
           </>
+        ) : pp?.chances_hidden === "macro" ? (
+          <div data-testid="perspektywa-szanse-makro">
+            <dt>Szanse ruchu o więcej niż {procent(pp.move_threshold, 0)}</dt>
+            <dd className="drugorzedny">
+              w ciągu 24 h publikacja danych FOMC albo CPI: w takie dni szanse były w teście
+              wyraźnie niższe od prognozy, więc ich nie podajemy
+            </dd>
+          </div>
         ) : null}
         {zm ? (
           <div data-testid="perspektywa-zmiennosc">
@@ -169,13 +197,17 @@ export function PerspektywaCeny({
         <summary>Szczegóły dla zaawansowanych</summary>
         <ul className="lista drugorzedny">
           <li>
-            Zakres 8 na 10 i szanse ruchu o więcej niż 5%: kwantyle zwrotu logarytmicznego oceny
-            łącznej (5, 25, 50, 75, 95%) z interpolacją liniową między nimi; poza 5% i 95% podajemy
-            tylko granicę (liczy API).
+            Zakres 8 na 10 i szanse ruchu o więcej niż 5%: zmiana ceny w 24 h dzielona przez
+            prognozę wahań agenta Ryzyko, zmierzona osobno dla każdej godziny dnia i przy spokojnym
+            i burzliwym rynku (20 par, Binance), szanse dodatkowo wyrównane do częstości z historii.
+            Liczbę szansy podajemy od 3% do 12,5%; poniżej tylko „mniej niż 3%”, a od 12,5% tylko
+            granicę („ponad 10%” albo „ponad 5%”), bo tam test nie potwierdził liczby. W dni z
+            publikacją FOMC albo CPI nie podajemy ani zakresu, ani szans (liczy API).
+            {pp?.checked ? <> {opisTestu(pp.checked)}</> : null}
             {q ? (
               <>
                 {" "}
-                Kwantyle:{" "}
+                Kwantyle oceny łącznej:{" "}
                 <span className="liczby">
                   {[q.q05, q.q25, q.q50, q.q75, q.q95].map((x) => liczba(x, 4)).join(" · ")}
                 </span>

@@ -29,8 +29,10 @@ from goatcash.brain._impl.owner import restore_limits, run_requests
 from goatcash.brain._impl.screen import (
     _CHANCES,  # pyright: ignore[reportPrivateUsage]
     DOWN_AFTER_MS,
+    Limit,
     _chances,  # pyright: ignore[reportPrivateUsage]
     _money,  # pyright: ignore[reportPrivateUsage]
+    nearly_full,
     status_of,
     used_limits,
 )
@@ -78,6 +80,14 @@ def empty_ledger() -> None:
         root.execute(f"TRUNCATE {', '.join(tables)}")
         for table in tables:
             root.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
+
+
+def rewrite(seq: int, body: str) -> None:
+    admin = os.environ[service.URL_VAR].replace("postgresql+psycopg://", "postgresql://")
+    with psycopg.connect(admin, autocommit=True) as root:
+        root.execute("ALTER TABLE brain_ledger DISABLE TRIGGER USER")
+        root.execute("UPDATE brain_ledger SET body = %s WHERE seq = %s", (body, seq))
+        root.execute("ALTER TABLE brain_ledger ENABLE TRIGGER USER")
 
 
 def accepted(card: dict[str, Any]) -> bool:
@@ -250,6 +260,82 @@ def test_late_funding_reaches_the_screen(
     assert list(dict.fromkeys(nets)) == [0, 49.79, pytest.approx(44.24)]
 
 
+def test_broken_entry_takes_only_its_own_part(
+    urls: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Zepsuty wynik albo ostatnia decyzja nie zabierają statusu, pozycji i przycisku. Niepełnej
+    sumy nie ma, a po naprawie wpisu wynik wraca bez restartu."""
+    world = World(monkeypatch, tmp_path)
+    late_funding(world)
+    empty_ledger()
+    with psycopg.connect(urls[0], autocommit=True) as conn:
+        for row in world.memory.saved:
+            BrainLedger(conn).append(row)
+        # zdrowy wpis na końcu: z niego jest stan (zepsuty ostatni wpis zatrzymuje też mózg)
+        Brain(BrainLedger(conn)).run(ReduceRisk("x", 0))
+    screen = DeskScreen.from_url(urls[1], None)
+    good = shown(screen)
+    assert good["money"]["all"]["trades"] == 1
+
+    ends = next(r for r in world.memory.saved if r.kind == "prices" and '"closed":[{' in r.body)
+    extra = json.loads(ends.body)
+    extra["closed"][0]["trade"]["nowe_pole"] = 1
+    for bad in (json.dumps(extra), ends.body[:200]):
+        rewrite(ends.seq, bad)
+        fresh = DeskScreen.from_url(urls[1], None)  # otwarty ekran ma już wynik w pamięci
+        for _ in range(2):
+            seen = shown(fresh)
+            assert (seen["money"]["all"], seen["money"]["strategies"]) == (None, [])
+            assert seen["money"]["equity"] == good["money"]["equity"]
+            assert (seen["status"], seen["lights"]) == ("working", good["lights"])
+        rewrite(ends.seq, ends.body)
+        assert shown(fresh)["money"] == good["money"]
+
+    cycle = next(r for r in reversed(world.memory.saved) if r.kind == "cycle")
+    old = json.loads(cycle.body)
+    old["cycle"]["input"]["regime"] = {"name": "range"}
+    for bad in (json.dumps(old), cycle.body[:200]):
+        rewrite(cycle.seq, bad)
+        seen = shown(screen)
+        assert {(x["state"], x["text"]) for x in seen["lights"]} == {
+            ("unknown", "Nie wiadomo: ostatniej decyzji nie da się odczytać.")
+        }
+        assert (seen["status"], seen["idle"], seen["weather"]["now"]) == ("working", [], None)
+        assert seen["money"] == good["money"]
+    rewrite(cycle.seq, cycle.body)
+    assert shown(screen)["lights"] == good["lights"]
+    # w logu nazwa błędu bez treści wpisu
+    for text in ("wynik nieczytelny (JournalError)", "decyzja nieczytelna (KeyError)"):
+        assert text in caplog.text
+    assert "nowe_pole" not in caplog.text
+
+
+def test_group_limit_reaches_the_risk_light(
+    urls: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Próbna okazja ma własną grupę, więc pełny limit grupy widać tylko z listy limitów."""
+    empty_ledger()
+    with psycopg.connect(urls[0], autocommit=True) as conn:
+        brain = Brain(BrainLedger(conn))
+        brain.run(Start(Decimal(10_000), brain.now_ms()))
+        now = brain.now_ms()
+        brain.cycle(lambda s: CycleInput(now, None, CALM, s.guard, s.book, s.desk.positions(), ()))
+    screen = DeskScreen.from_url(urls[1], None)
+
+    def risk() -> str:
+        return next(x["state"] for x in shown(screen)["lights"] if x["name"] == "risk")
+
+    def full_group(*_: object) -> list[Limit]:
+        return [Limit("group_exposure", 0.2498, 0.25)]
+
+    assert risk() == "ok"
+    monkeypatch.setattr(screen_module, "used_limits", full_group)
+    assert risk() == "warn"
+
+
 def test_accepted_minute_wins_over_later_refusals(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -300,6 +386,12 @@ def test_open_position_and_limits(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     }
     equity = float(state.guard.equity)
     assert limits["max_positions"].used == 1
+    # grupa zajęta w 99,92%: strażnik zaokrągla w dół, więc do pełnych 100% limit nie dochodzi
+    group, coin = limits["group_exposure"], limits["coin_exposure"]
+    assert nearly_full([replace(group, used=0.2498, cap=0.25)]) == ["group_exposure"]
+    assert nearly_full([replace(group, used=0.24, cap=0.25)]) == []
+    # jedna pełna pozycja zajmuje limit coina, ale okazji na innych coinach nie zatrzymuje
+    assert nearly_full([replace(coin, used=0.1995, cap=0.20)]) == []
     for name in ("coin_exposure", "group_exposure", "market_exposure", "leverage"):
         assert limits[name].used == pytest.approx(row["value"] / equity)
     risk = float(state.desk.positions()[0].planned_risk)

@@ -82,6 +82,86 @@
     "ruch BTC > 5.0% w 15 min",
     "odrzucone wszystkie okazje: 1"
   ],
+  "lights": [
+    {
+      "name": "data",
+      "state": "ok",
+      "text": "Ceny są świeże."
+    },
+    {
+      "name": "regime",
+      "state": "warn",
+      "text": "Stan rynku (spokojny wzrost) jest chwiejny: mózg ryzykuje o połowę mniej."
+    },
+    {
+      "name": "exchange",
+      "state": "ok",
+      "text": "OKX odpowiada."
+    },
+    {
+      "name": "risk",
+      "state": "ok",
+      "text": "Strażnik wpuszcza nowe pozycje w granicach limitów."
+    }
+  ],
+  "weather": {
+    "now": {
+      "name": "calm_up",
+      "since_ms": 1796364000000,
+      "from_start": false,
+      "steady": false,
+      "allowed": [
+        {
+          "family": "breakout",
+          "direction": "long"
+        },
+        {
+          "family": "squeeze",
+          "direction": "long"
+        },
+        {
+          "family": "carry",
+          "direction": "long"
+        },
+        {
+          "family": "carry",
+          "direction": "short"
+        }
+      ]
+    },
+    "history": [
+      {
+        "name": "range",
+        "from_ms": 1795867200000,
+        "to_ms": 1796119200000
+      },
+      {
+        "name": "down",
+        "from_ms": 1796119200000,
+        "to_ms": 1796198400000
+      },
+      {
+        "name": "off",
+        "from_ms": 1796198400000,
+        "to_ms": 1796209200000
+      },
+      {
+        "name": "unknown",
+        "from_ms": 1796209200000,
+        "to_ms": 1796216400000
+      },
+      {
+        "name": "range",
+        "from_ms": 1796216400000,
+        "to_ms": 1796364000000
+      },
+      {
+        "name": "calm_up",
+        "from_ms": 1796364000000,
+        "to_ms": 1796468430000
+      }
+    ]
+  },
   "chances": [
     {
       "id": "812-0",
