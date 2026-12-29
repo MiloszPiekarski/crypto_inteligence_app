@@ -187,8 +187,10 @@ osobnych (**jawne odstępstwo od „jedna rzecz na PR”**). Ustalenia z realiza
 - **Aktualizacje i Lynis:** Ansible instaluje zaległe aktualizacje i restartuje serwer, gdy
   system tego wymaga; Lynis PKGS-7388 wyłączony tylko na arm64 i tylko gdy suite
   `<wydanie>-security` jest w źródłach apt (fałszywy alarm, szczegóły w `G3.md`).
-- **Test kopii (F-02, `restore-test.yml`):** sonda liczy sumy wszystkich tabel na serwerze
-  i zakłada nazwany punkt przywracania; runner odtwarza kopię z R2 do tego punktu i porównuje
+- **Test kopii (F-02, `restore-test.yml`):** sonda zakłada na serwerze nazwany punkt
+  przywracania i liczy sumy wszystkich tabel z tego samego ujęcia bazy (jedna transakcja
+  REPEATABLE READ, od 29.12.2026; wcześniej punkt powstawał po sumach i obejmował zapisy
+  z minuty liczenia, przebieg 52299988833); runner odtwarza kopię z R2 do tego punktu i porównuje
   sumy (100% tabel). Zgodnie z punktem 1: odtworzenie w kontenerze na runnerze, bez drugiej A1.
 - **Zarezerwowane publiczne IP executora: 0 zł** (sprawdzone 24.11.2026): limit konta
   `reserved-public-ip-count` 50 (użycie 0 przed utworzeniem), cennik Oracle (sekcja

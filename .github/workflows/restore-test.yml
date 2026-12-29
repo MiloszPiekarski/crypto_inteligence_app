@@ -1,7 +1,7 @@
 # restore-test (roadmapa E3, zakres 5; dowód G3 `restore-test`, F-02): co tydzień kopia staging
 # z R2 odtworzona do czystej instancji na runnerze, 100% tabel zgodnych, do punktu w czasie.
 #   1. sonda na serwerze (klucz z wymuszonym poleceniem `goatcash-probe`, tylko do odczytu):
-#      sumy kontrolne wszystkich tabel, nazwany punkt przywracania, WAL do R2;
+#      nazwany punkt przywracania i sumy kontrolne wszystkich tabel z jednego ujęcia, WAL do R2;
 #   2. pgBackRest z R2 (token tylko do odczytu) odtwarza najnowszą kopię + WAL do tego punktu;
 #   3. sumy z odtworzonej instancji == sumy z serwera (scripts/restore_from_r2.sh).
 # Środowisko `staging-readonly` (bez recenzentów, bo uruchamia je harmonogram; tylko main):

@@ -1602,3 +1602,7 @@ rozmowa dopisuje na końcu pliku).
 - **Atrapa giełdy odpowiadała natychmiast, więc nikt nie zobaczył minuty pobierania po starcie (28.12.2026).**
   Pierwsze pobranie na prawdziwej giełdzie trwało dłużej niż świeca, a strażnik wziął stare dane za awarię.
   W testach pętli czasowych dajemy też atrapę wolniejszą niż okres pętli i czytamy pierwszy cykl po wdrożeniu.
+- **Test kopii porównywał dwie różne chwile bazy (`restore-test` 52299988833, 28.12.2026).** Sumy liczyły
+  się ok. minuty, a punkt przywracania powstawał dopiero po nich, więc każdy zapis w tej minucie dawał
+  „różnicę” przy zdrowej kopii. Przechodził, dopóki nikt nie pisał tak często jak Mózg AI. Gdy porównujemy
+  stan bazy z kopią, oba końce bierzemy z jednego ujęcia, a test bramki robi zapisy w trakcie pomiaru.

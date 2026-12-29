@@ -3,7 +3,14 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-24
+**Ostatnia aktualizacja:** 2026-12-29
+
+## Cotygodniowy test kopii bazy (E3, 29.12.2026)
+
+`restore-test` 52299988833 (28.12) padł na trzech tabelach Mózgu AI, choć kopia się odtworzyła:
+sonda zakładała punkt przywracania dopiero po minucie liczenia sum. Teraz punkt i sumy idą
+z jednego ujęcia bazy. **Po scaleniu właściciel uruchamia `ansible-staging`** (wgrywa sondę na
+serwer), potem `restore-test`; dopóki serwer ma starą sondę, test może padać tak samo.
 
 ## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
 
