@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from fs_helpers import BTC, ETH, SOL, T0, H, gbm_bars
 
-from goatcash.features._impl.bench import bench_cycle, bench_markdown
+from goatcash.features._impl.bench import bench_cycle, bench_markdown, storage_markdown
 from goatcash.features._impl.exogenous import ExoPoint, InMemoryExoSource
 from goatcash.features.api import InMemoryRefSource
 
@@ -81,3 +81,10 @@ def test_bench_markdown_lists_both_sets_and_total() -> None:
     assert "| fs-1p | 3.000 | 3.000 |" in md
     assert "| fs-1 | 3.000 | 3.000 |" in md
     assert "mediana razem 6.000 s" in md
+
+
+def test_storage_markdown_in_gigabytes() -> None:
+    text = storage_markdown(12_340_000_000, 400_000_000, 13_060_000)
+    assert "| cała baza | 12.34 |" in text
+    assert "| `feature_values` (z indeksami) | 0.40 |" in text
+    assert "13.06 mln wierszy" in text
