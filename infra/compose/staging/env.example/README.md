@@ -44,6 +44,7 @@ SOPS szyfruje przy zapisie kluczem age `staging` z `infra/secrets/.sops.yaml`).
 | `google.env`            | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (SOPS, sekcja `google`; opcjonalne): oba w formacie Google włączają logowanie (`compose.login.yaml`); brak sekcji usuwa plik                    |
 | `llm.env`               | `ANTHROPIC_API_KEY` (SOPS, sekcja `llm`; opcjonalne): `sk-ant-…` włącza funkcje AI na modelu (`compose.ai.yaml`); brak sekcji usuwa plik                                                   |
 | `mail.env`              | `RESEND_API_KEY`, `GOATCASH_MAIL_FROM` (SOPS, sekcja `mail`; opcjonalne): `re_…` i nadawca włączają konta e-mailem (`compose.mail.yaml`), tylko razem z logowaniem; brak sekcji usuwa plik |
+| `solana.env`            | `GOATCASH_SOLANA_RPC_URL` (SOPS, sekcja `solana`; opcjonalne): adres RPC z kluczem, tylko `https://`, włącza skaner Solana (`compose.solana.yaml`); brak sekcji usuwa plik                 |
 | `otel.env`              | `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_OTLP_INSTANCE_ID`, `GRAFANA_OTLP_TOKEN`                                                                                                                  |
 | `postgres-exporter.env` | `DATA_SOURCE_URI` (`postgres:5432/postgres?sslmode=disable`), `DATA_SOURCE_USER` (`goatcash_monitor`), `DATA_SOURCE_PASS`                                                                  |
 

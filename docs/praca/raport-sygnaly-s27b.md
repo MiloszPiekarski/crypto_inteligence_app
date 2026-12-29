@@ -112,7 +112,14 @@ Para pokazuje twierdzenie, gdy jej trafność ≥ 78%, jej hipoteza przechodzi p
 - `GET /v1/assets/{id}/volatility` i panel „Jutro spokojniej czy burzliwiej?” na stronie waluty:
   twierdzenie tylko dla par i stron z ✅, z wynikiem tej pary w teście, wielkością efektu
   i wynikiem na żywo; inaczej powód bez liczby.
-- **Odstępstwo od preregistracji (jawnie):** na żywo współczynniki pochodzą z pliku typu
+- **Dopasowanie co 30 dni na żywo (S27f, 21.12.2026; zamyka wcześniejsze odstępstwo):** plik typu
+  `signals/config/wahania.json` (dopasowany na danych do 18.12.2026) obowiązuje do dnia
+  dopasowania + 30, potem worker co 30 dni dopasowuje model HAR na świecach `ext_klines` z bazy
+  (`fit_coef`, ta sama metoda co `fit` w skrypcie badania; test zgodności z polars do 1e-9)
+  i zapisuje decyzje z wersją `s27b-<dzień dopasowania>`, jak w preregistracji. Gdy dopasowanie
+  się nie uda, zostaje poprzedni model, a po 45 dniach bez nowego prognoza się wyłącza („model
+  nieaktualny”; API liczy wiek modelu z wersji decyzji w dzienniku). Wcześniej (do S27f):
+  na żywo współczynniki pochodziły z pliku typu
   `signals/config/wahania.json`, dopasowanego na danych do 18.12.2026 (`ml/sygnaly/s27b_wahania.py
   ocen --config`), a nie z ponownego dopasowania co 30 dni w workerze. Plik starszy niż 45 dni
   wyłącza prognozę („model nieaktualny”), więc odświeżenie co miesiąc jest obowiązkowe:

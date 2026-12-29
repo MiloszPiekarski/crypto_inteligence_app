@@ -2,23 +2,24 @@ import { wyslijProsbe } from "@/app/mozg/akcje";
 import { FormularzKonta } from "@/components/FormularzKonta";
 import { Tabela } from "@/components/kino/Tabela";
 import { AdminWymagaSilnegoLogowania } from "@/components/konto/Ustawienia";
+import { BezDanych, Kierunek, Okazja, Wynik } from "@/components/mozg/czesci";
+import { Dziennik } from "@/components/mozg/Dziennik";
 import { OdswiezajEkran } from "@/components/mozg/OdswiezajEkran";
+import { PogodaRynkowa, Swiatla } from "@/components/mozg/StanSystemu";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzBiurko, pobierzKonto } from "@/lib/api";
 import {
   chwila,
-  type Glosy,
   kwota,
   nazwaAgenta,
   nazwaStrategii,
   PROSBY,
   para,
-  podzialGlosow,
-  poziomy,
   stanProsby,
   wierszLimitu,
 } from "@/lib/biurko";
-import { cenaZLiczby, czas, liczba } from "@/lib/format";
+import { odczytajSzukanie } from "@/lib/dziennik";
+import { cenaZLiczby, czas, dzienPola, liczba } from "@/lib/format";
 import { pobierzKontoPanelu } from "@/lib/konto";
 import { daneDlaApi } from "@/lib/sesja";
 import type { BrainDesk } from "@/lib/typy";
@@ -34,24 +35,6 @@ const GOTOWOSC: Record<BrainDesk["status"], string> = {
   guarded: "Wstrzymany przez strażnika",
   working: "Działa",
 };
-
-function Kierunek({ d }: { d: "long" | "short" }) {
-  return d === "long" ? (
-    <span className="kierunek-wzrost">▲ na wzrost</span>
-  ) : (
-    <span className="kierunek-spadek">▼ na spadek</span>
-  );
-}
-
-function Wynik({ x }: { x: number | null }) {
-  if (x === null) return <span className="drugorzedny">—</span>;
-  if (x === 0) return <span className="liczby">{kwota(0)}</span>;
-  return x > 0 ? (
-    <span className="kierunek-wzrost liczby">▲ {kwota(x)}</span>
-  ) : (
-    <span className="kierunek-spadek liczby">▼ {kwota(-x)}</span>
-  );
-}
 
 function Prosba({ rodzaj }: { rodzaj: "stop" | "reduce_risk" }) {
   return (
@@ -160,18 +143,28 @@ function Pozycje({
           <dt>Kapitał</dt>
           <dd>{kwota(m.equity)}</dd>
         </div>
-        <div>
-          <dt>Wynik po kosztach</dt>
-          <dd>
-            <Wynik x={m.all.net} />
-          </dd>
-        </div>
-        <div>
-          <dt>Zamknięte transakcje</dt>
-          <dd>{liczba(m.all.trades, 0)}</dd>
-        </div>
+        {m.all ? (
+          <>
+            <div>
+              <dt>Wynik po kosztach</dt>
+              <dd>
+                <Wynik x={m.all.net} />
+              </dd>
+            </div>
+            <div>
+              <dt>Zamknięte transakcje</dt>
+              <dd>{liczba(m.all.trades, 0)}</dd>
+            </div>
+          </>
+        ) : null}
       </dl>
-      {m.all.warning ? <p className="drugorzedny">Uwaga: {m.all.warning}.</p> : null}
+      {m.all ? null : (
+        <p className="ostrzezenie" data-testid="biurko-bez-wyniku">
+          Wyniku zamkniętych transakcji nie da się policzyć, bo jeden z wpisów w dzienniku jest
+          nieczytelny. Pozycje poniżej są aktualne.
+        </p>
+      )}
+      {m.all?.warning ? <p className="drugorzedny">Uwaga: {m.all.warning}.</p> : null}
       {m.positions.length === 0 ? (
         <p>Nie ma otwartych pozycji ani czekających zleceń.</p>
       ) : (
@@ -222,71 +215,6 @@ function Pozycje({
         </section>
       )}
     </section>
-  );
-}
-
-function ListaGlosow({ tytul, glosy }: { tytul: string; glosy: Glosy["votes"] }) {
-  if (glosy.length === 0) return null;
-  return (
-    <div className="stos-maly">
-      <p className="etykieta-karty">
-        {tytul} ({glosy.length})
-      </p>
-      <ul>
-        {glosy.map((g) => (
-          <li key={g.agent}>
-            <strong>{nazwaAgenta(g.agent)}:</strong> {g.text}{" "}
-            <span className="drugorzedny">({g.source})</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function BezDanych({ brak }: { brak: Glosy["missing"] }) {
-  if (brak.length === 0) return null;
-  return (
-    <p className="drugorzedny">
-      Bez danych: {brak.map((m) => `${nazwaAgenta(m.agent)} (${m.reason})`).join("; ")}.
-    </p>
-  );
-}
-
-function Okazja({ c, strefa }: { c: BrainDesk["chances"][number]; strefa: string }) {
-  const g = c.votes ? podzialGlosow(c.votes) : null;
-  return (
-    <li className="karta stos-maly" data-okazja={c.id}>
-      <p className="etykieta-karty">
-        {nazwaStrategii(`${c.family}/${c.horizon}`)} · {czas(chwila(c.at_ms), strefa)}
-      </p>
-      <p>
-        <strong>{para(c.symbol)}</strong> <Kierunek d={c.direction} />:{" "}
-        <strong>{c.accepted ? "przyjęta" : "odrzucona"}</strong>
-        {c.reasons.length > 0 ? ` (${c.reasons.join("; ")})` : ""}
-      </p>
-      <p className="drugorzedny liczby">{poziomy(c)}</p>
-      {c.votes && g ? (
-        <>
-          <p data-testid="sceptyk">
-            <strong>Sceptyk:</strong> {c.votes.skeptic.text}
-          </p>
-          <details>
-            <summary>
-              Głosy agentów: {g.za.length} za, {g.przeciw.length} przeciw, {g.obok.length} neutralne
-            </summary>
-            <div className="stos-maly">
-              <ListaGlosow tytul="Za" glosy={g.za} />
-              <ListaGlosow tytul="Przeciw" glosy={g.przeciw} />
-              <ListaGlosow tytul="Neutralne" glosy={g.obok} />
-              <BezDanych brak={c.votes.missing} />
-            </div>
-          </details>
-        </>
-      ) : (
-        <p className="drugorzedny">Agenci nie zdążyli ocenić tej okazji.</p>
-      )}
-    </li>
   );
 }
 
@@ -428,6 +356,8 @@ export function EkranBiurka({ b, strefa }: { b: BrainDesk; strefa: string }) {
   return (
     <div className="stos" data-testid="biurko">
       <Stan b={b} strefa={strefa} />
+      <Swiatla swiatla={b.lights} />
+      {b.status === "empty" ? null : <PogodaRynkowa b={b} strefa={strefa} />}
       {b.money ? (
         <Pozycje
           m={b.money}
@@ -444,7 +374,13 @@ export function EkranBiurka({ b, strefa }: { b: BrainDesk; strefa: string }) {
 }
 
 /** Biurko w zakładce „Mózg AI”: `null` dla gościa i konta bez roli administratora. */
-export async function Biurko({ strefa }: { strefa: string }) {
+export async function Biurko({
+  strefa,
+  parametry,
+}: {
+  strefa: string;
+  parametry: Record<string, string | string[] | undefined>;
+}) {
   const konto = await daneDlaApi();
   if (!konto) return null;
   const profil = await pobierzKonto(konto);
@@ -457,6 +393,8 @@ export async function Biurko({ strefa }: { strefa: string }) {
       </div>
     );
   const wynik = await pobierzBiurko(konto);
+  const dzis = dzienPola(Date.now(), strefa);
+  const szukanie = odczytajSzukanie(parametry, dzis);
   return (
     <>
       {wynik.ok ? (
@@ -466,7 +404,10 @@ export async function Biurko({ strefa }: { strefa: string }) {
           <StanBledu blad={wynik.blad} sekcja="Biurko Mózgu AI" />
         </div>
       )}
-      <OdswiezajEkran />
+      {wynik.ok && wynik.data.status !== "empty" ? (
+        <Dziennik s={szukanie} dzis={dzis} konto={konto} strefa={strefa} />
+      ) : null}
+      {szukanie ? null : <OdswiezajEkran />}
     </>
   );
 }

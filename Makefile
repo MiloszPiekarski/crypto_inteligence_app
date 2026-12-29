@@ -56,6 +56,13 @@ compose-staging-test: ## Compose staging: wdrożenie, test dymny, kopia, rollbac
 backup-restore-test: ## pgBackRest: pełna+przyrostowa+WAL, odtworzenie i PITR, sumy wszystkich tabel (Docker; G3, F-02)
 	./scripts/backup_restore_test.sh
 
+.PHONY: production-config-test production-readiness-check
+production-config-test: ## Produkcja: render z plików stagingu, adresy testu dymnego, deploy-production.yml (bez sieci i sekretów; G16)
+	uv run pytest --no-cov scripts/tests/test_production.py scripts/tests/test_check_readiness.py
+
+production-readiness-check: ## Lista gotowości G16 odhaczona w 100% z dowodami (docs/produkcja/gotowosc.md; G16)
+	uv run --frozen python scripts/check_readiness.py
+
 ansible-test: ## Ansible site.yml na kontenerze Ubuntu 24.04 z systemd: 2 przebiegi, stan serwera (Docker; G3)
 	./scripts/ansible_test.sh
 
@@ -173,7 +180,7 @@ agents-walkforward-test: ## Kalibracja walk-forward i raport Brier/ECE vs punkty
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_walkforward.py
 
 agents-db-test: ## Dowody, worker i Evaluator na Postgresie z Timescale, konto goatcash_worker z jawnymi uprawnieniami (Docker; G7p)
-	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_db.py
+	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_db.py services/platform/tests/agents/test_agent_latest_db.py
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_writer_role_script.py -k "not ingest"
 
 ml-determinism-test: ## ML: dwa treningi z tym samym hashem danych i seedem = identyczne predykcje (G8p, F-14)
