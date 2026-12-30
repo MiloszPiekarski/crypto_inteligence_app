@@ -1603,6 +1603,12 @@ rozmowa dopisuje na końcu pliku).
   mapowaniem domen na 127.0.0.1 (`--add-host`) i sprawdzeniem w raporcie, że jedyna witryna jest
   lokalna; przed pierwszym uruchomieniem narzędzia sieciowego sprawdzamy, dokąd naprawdę pójdzie.
   Te trzy blokady są w kodzie: `scripts/zap_lokalnie.py` (test `scripts/tests/test_zap_lokalnie.py`).
+- **Test obciążeniowy startuje dopiero przy pustej kolejce wdrożeń (rozmowa 09, E15):**
+  `load-test-staging.yml` sprawdza trwające deploy-staging tylko w chwili startu, a wdrożenie
+  potrafi godzinę czekać w runnerze na CI swojego commitu i wejść na serwer w środku pomiaru
+  (28.12 deploy c5f2ab8 ruszył w trakcie trzeciej beta10; 30.12 dwa takie wdrożenia czekały
+  przy zielonym #572). Przed startem patrzymy na wszystkie niezakończone przebiegi deploy-staging
+  i czekamy, aż kolejka będzie pusta; najczystsze okno to 00:00–01:30 UTC, gdy nie ma scaleń.
 - **Test odporności buduje klienta tą samą fabryką co produkcja (rozmowa 09, #461):** test
   z własnym klientem bazy zgłosił fałszywą awarię, której produkcja nie miała.
 - **Wybrane katalogi testów to nie cały zestaw (#549).** Lokalnie szły `tests/{brain,api,…}`, a listę
