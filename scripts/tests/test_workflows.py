@@ -2253,10 +2253,12 @@ def test_load_test_staging_is_manual_main_only_and_bounded() -> None:
         assert "--network goatcash_front" in run
         for forbidden in ("--privileged", "--pid ", "--pid=", "--ipc", "--cap-add", "docker.sock"):
             assert forbidden not in run
-        # każde montowanie tylko z katalogu testu
+        # każde montowanie tylko z katalogu testu, wszystko poza wynikami tylko do odczytu
         mounts = re.findall(r' -v "?([^ ]+)', run)
-        assert len(mounts) == 3
+        soak = "docker run -d --name goatcash-k6-soak" in run
+        assert len(mounts) == (4 if soak else 3)
         assert all(m.startswith("$d/") for m in mounts), mounts
+        assert all(m.endswith(':ro"') for m in mounts if "/out:" not in m), mounts
     # smoke i beta10 nie startują w trakcie soak (recenzja R9); pułapka sprząta po zerwaniu
     beta = next(r for r in remote if "goatcash-k6-run" in r and "mktemp" in r)
     assert 'docker container inspect goatcash-k6-soak >/dev/null 2>&1; then echo "FAIL' in beta
@@ -2285,6 +2287,33 @@ def test_load_test_staging_is_manual_main_only_and_bounded() -> None:
         "ssh -W",
     ):
         assert forbidden not in text
+
+
+def test_load_test_staging_soak_runs_in_bounded_portions() -> None:
+    """Soak 24 h jako 48 porcji k6 po 30 min (rozmowa 09, 30.12.2026): jeden przebieg 24 h
+    przekracza limit pamięci kontenera 768 MiB, bo k6 trzyma wszystkie próbki metryk Trend."""
+    text = (WF / "load-test-staging.yml").read_text(encoding="utf-8")
+    assert (
+        '--entrypoint /bin/sh "ghcr.io/miloszpiekarski/goatcash-platform:$tag" /k6/soak.sh' in text
+    )
+    assert '-v "$d/soak.sh:/k6/soak.sh:ro"' in text
+    assert "k6 beta10.js soak.sh env" in text
+    soak_sh = (ROOT / "tests" / "k6" / "soak.sh").read_text(encoding="utf-8")
+    assert 'n="${SOAK_PORCJE:-48}"' in soak_sh
+    assert '-e "SOAK_PORCJA=$i"' in soak_sh
+    assert 'exit "$zly"' in soak_sh
+    # soak-wynik: porcje po kolei 1..48, bez dowiązań z katalogu kontenera (recenzja U5, U6),
+    # podsumowanie JSON każdej porcji w logu (R6, U1), kod kontenera na krok
+    assert 'i=1; while [ "$i" -le 48 ]; do f="$d/out/porcja-$i.log"' in text
+    assert '[ ! -L "$f" ]' in text
+    assert '[ ! -L "$j" ]' in text
+    assert 'cat "$j"' in text
+    assert "GOMEMLIMIT=600MiB" in text
+    assert "26 hours ago" in text  # 48 porcji × ok. 31 min > 24 h (U4)
+    beta = (ROOT / "tests" / "k6" / "beta10.js").read_text(encoding="utf-8")
+    assert 'duration: "30m"' in beta
+    assert 'n="${SOAK_PORCJE:-48}"' in soak_sh  # 48 × 30 min = 24 h
+    assert 'PROFILE === "soak"' in beta  # bez podmetryk per endpoint w soak (pamięć k6)
 
 
 def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:

@@ -9,7 +9,9 @@
 //           lokalny serwer testowy API, bez znaczenia dla NF-02);
 //   beta10  500 równoczesnych użytkowników przez 10 min i 50 backtestów w kolejce
 //           (karta E15: „500 równoczesnych użytkowników, 50 backtestów w kolejce”);
-//   soak    beta10 przez 24 h (test wytrzymałościowy).
+//   soak    beta10 przez 24 h (test wytrzymałościowy): 48 porcji po 30 min uruchamia
+//           tests/k6/soak.sh (__ENV.SOAK_PORCJA = numer porcji; pierwsza z pełnym rozbiegiem
+//           i 50 backtestami, kolejne z rozbiegiem 30 s i 5 backtestami).
 // beta10 i soak tylko na stagingu po 24.12.2026 16:00 UTC, w oknie od rozmowy 01
 // (docs/produkt/stan/09.md); 2000 połączeń WebSocket: po scaleniu /v1/stream (E6-8, #439).
 //
@@ -54,10 +56,16 @@ function count5xx(res) {
 const busy = new Counter("backtest_busy_503");
 const done = new Counter("backtest_done");
 
+const PORCJA = Number(__ENV.SOAK_PORCJA || 1);
 const PROFILES = {
   smoke: { users: 10, duration: "20s", backtests: 5, ramp: "5s" },
   beta10: { users: 500, duration: "10m", backtests: 50, ramp: "2m" },
-  soak: { users: 500, duration: "24h", backtests: 50, ramp: "5m" },
+  soak: {
+    users: 500,
+    duration: "30m",
+    backtests: PORCJA === 1 ? 50 : 5,
+    ramp: PORCJA === 1 ? "5m" : "30s",
+  },
 };
 const P = PROFILES[PROFILE];
 if (!P) throw new Error(`nieznany profil ${PROFILE}`);
@@ -93,13 +101,16 @@ export const options = {
     limited_429: ["count==0"],
     backtest_done: [`count==${P.backtests}`],
     checks: ["rate==1.0"],
-    // bez progu: wpisy tylko po to, żeby summary.json miało p95 każdego endpointu osobno
-    ...Object.fromEntries(
-      ["aktywa", "przeglad", "swiece", "ocena", "prognoza", "sygnal"].map((n) => [
-        `http_req_duration{name:${n}}`,
-        ["p(95)<600000"],
-      ]),
-    ),
+    // bez progu: wpisy tylko po to, żeby summary.json miało p95 każdego endpointu osobno;
+    // nie w soak, bo każda podmetryka trzyma własną kopię próbek w pamięci k6
+    ...(PROFILE === "soak"
+      ? {}
+      : Object.fromEntries(
+          ["aktywa", "przeglad", "swiece", "ocena", "prognoza", "sygnal"].map((n) => [
+            `http_req_duration{name:${n}}`,
+            ["p(95)<600000"],
+          ]),
+        )),
   },
 };
 
