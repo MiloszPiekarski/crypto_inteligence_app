@@ -578,6 +578,9 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert remote.index('docker compose logs --no-color --since 24h worker api > "$f"') < five
     assert five < remote.index('rm -f "$f"; g=')
     assert 'baza niedostępna: " "$f" | tail -n 40' in remote
+    # start procesów uvicorna: dowód liczby procesów api (`WEB_CONCURRENCY`, #572; prośba 09)
+    assert "Started server process|Started parent process|Uvicorn running on" in remote
+    assert remote.index("start procesów uvicorna") < remote.index('rm -f "$f"; g=')
     assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
     assert "docker compose --profile brain logs --no-color --since 24h brain brain-news;" in remote
@@ -622,6 +625,7 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
                 "odbierz-admina",
                 "top-zapytan",
                 "reset-statystyk-zapytan",
+                "procesy-api",
             ],
             "default": "uprawnienia-logow",
         }
@@ -701,6 +705,48 @@ def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
     assert "zostało członkostwo poza pg_read_all_stats" in run
     for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
         assert forbidden not in run
+
+
+def test_staging_admin_api_processes_read_only_fixed() -> None:
+    """Dowód liczby procesów api i przyczyny 503 backtestów (E15, uwaga 01 z 30.12.2026): akcja
+    tylko z listy, bez wejścia w poleceniu zdalnym, tylko odczyt (`docker compose top`, logi,
+    `pg_stat_activity` jako `pg_monitor` bez tekstu zapytań i adresów).
+    SQL na Postgresie: test_staging_admin_db.py."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    step = next(
+        s for s in steps if s.get("name") == "procesy api, połączenia według roli i 503 backtestów"
+    )
+    assert step["if"] == "inputs.akcja == 'procesy-api'"
+    assert "env" not in step  # nic z wejścia workflow
+    run = str(step["run"])
+    assert 'GOATCASH_IMAGE_TAG="$t" docker compose top api' in run
+    assert "docker compose exec -T postgres psql -X -q -U postgres -d postgres -f -" in run
+    assert "logs --no-color --timestamps --since 24h api" in run
+    assert '"POST /v1/backtests[^\\"]*\\" 503 ' in run
+    assert "backtest .* przekroczył limit" in run
+    assert "SET ROLE pg_monitor;" in run
+    assert run.index("SET ROLE pg_monitor;") < run.index("FROM pg_stat_activity")
+    assert "SET search_path = pg_catalog;" in run
+    assert "backend_type = 'client backend'" in run
+    assert 'grep -q "== koniec procesy-api"' in run
+    for forbidden in (
+        "query",
+        "client_addr",
+        "pg_terminate",
+        "pg_cancel",
+        "ALTER",
+        "GRANT",
+        "CREATE",
+        "DROP",
+        "docker compose restart",
+        "docker compose up",
+        "docker compose stop",
+        "secrets.",
+        "set -x",
+    ):
+        assert forbidden not in run, forbidden
 
 
 def _staging_admin_role_run() -> str:

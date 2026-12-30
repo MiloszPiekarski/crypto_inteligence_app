@@ -144,6 +144,87 @@ evidence`, poprzednio 537 s) nie ma w top 20, a agregacja świec 1 d dla prognoz
    szczyt Postgresa 93% może pochodzić od niego. To obszar rozmów 03 i 04; kandydat do
    poprawki, jeśli po drugim procesie api CPU dalej będzie nasycone.
 
+## Czwarta powtórka beta10 30.12.2026 (staging `78e7d98`: dwa procesy api i miejsca WebSocket w Valkey #572, `max_connections=120`)
+
+[52655129980](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/52655129980),
+k6 ok. 01:31:20–01:43:40 UTC, statystyki zapytań zresetowane o 01:30:22 (rozmowa 02, przebieg
+`staging-admin` 52654973673). Okno uzgodnione z rozmową 01 (wstrzymane #581 i #573). Test
+ruszył dopiero wtedy, gdy kolejka deploy-staging była pusta: wdrożenia 214d0d8 (#578) i 78e7d98
+(#580) czekały na CI i weszłyby w trakcie testu, bo workflow sprawdza wdrożenia tylko przy starcie.
+
+|                  | 28.12                                                 | 30.12                                                                           | Próg     |
+| ---------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- | -------- |
+| p95 z cache      | 2,14 s                                                | **775 ms** ❌                                                                   | ≤ 300 ms |
+| p95 bez cache    | 3,86 s                                                | **1,51 s** ❌                                                                   | ≤ 1 s    |
+| żądania/s        | 170                                                   | 282                                                                             |          |
+| 5xx / 429        | 67 (0,05%) / 0                                        | **0 / 0** ✅                                                                    | 0        |
+| sprawdzenia      | 99,95% z 125 672                                      | **100% z 207 902** ✅                                                           | 100%     |
+| backtest         | 50 z 50 jako 5xx                                      | 50 z 50 ✅                                                                      |          |
+| CPU średnio/maks | api 81/98,5%, postgres 28/93%, worker 22/68%, k6 6/8% | api 122/139%, postgres 14/18%, stream 16/35%, valkey 6/9%, k6 12/22%, worker 0% |          |
+| loadavg          | 0,34 → 5,29                                           | 0,31 → 7,31                                                                     |          |
+
+Najdłuższe żądanie 2,88 s (poprzednio 36,7 s), mediana 645 ms. Nowy licznik kodów 5xx
+(`tests/k6/beta10.js`, #570) nie miał czego liczyć.
+
+**Dwa procesy api działają:** api zużywało średnio 122% i w szczycie 139% CPU, czyli ponad
+jeden rdzeń, czego jeden proces uvicorn nie potrafi. Rozmowa 02 nie potwierdziła tego
+w logach (`staging-logs` nie pokazuje linii startowych uvicorna); to jest dowód z `docker stats`.
+
+**Wniosek:** drugi proces api usunął błędy (0 zamiast 67 odpowiedzi 5xx), podniósł
+przepustowość o 66% i obniżył p95 2,5–2,8 raza, ale profil beta × 10 nadal nie mieści się
+w NF-02. Ogranicza teraz cały serwer, nie jeden proces: na 2 rdzeniach A1 kontenery biorą
+łącznie ok. 1,7 rdzenia (api 1,22, stream 0,16, postgres 0,14, k6 0,12, valkey 0,06),
+a loadavg 7,3 przy 2 rdzeniach oznacza kolejkę do CPU. Postgres już nie ogranicza (14%).
+Worker w tym oknie był bezczynny (0% wobec 22% 28.12), więc w zwykłych warunkach zapas jest
+jeszcze mniejszy. Dalsze drogi: mniej CPU na żądanie w api (`httptools`, szybsza serializacja
+JSON, cache odpowiedzi tam, gdzie dane zmieniają się rzadko) albo więcej rdzeni (W4, decyzja
+właściciela; A1 Always Free pozwala do 4 OCPU) albo jawne obniżenie profilu docelowego.
+Soak 24 h ma sens dopiero na profilu, który przechodzi beta10.
+
+Najdroższe zapytania i logi w oknie testu (rozmowa 02: `staging-admin top-zapytan` 52657081702
+i `staging-logs` 52657083958; okno statystyk 01:30:22–ok. 01:46):
+
+1. Rola `goatcash_api` ma w top 20 łącznie ok. 35,9 s czasu bazy na ok. 12,6 min testu
+   (28.12: ok. 49 s, przed #547: ok. 800 s). Na proces to ok. 2–3% czasu, więc api nie czeka na
+   bazę; jego CPU idzie na Pythona (obsługa żądań, serializacja).
+2. Najwięcej wywołań: `futures_basis` przez `DISTINCT ON (contract)` (69 284 × 0,17 ms = 12 s)
+   i ocena z tablicą dowodów (69 284 × 0,14 ms = 9,8 s), czyli dwa zapytania na każde wywołanie
+   przeglądu rynku i oceny, oraz `assets … EXISTS instruments` (103 991 × 0,06 ms). Każde jest
+   tanie; kandydatem jest krótki cache odpowiedzi tych widoków (dane zmieniają się co minuty),
+   który zdejmie też koszt serializacji.
+3. Zapytanie workera `candles_ref` (28.12 nr 1, 103 s) w tym oknie nie wystąpiło, zgodnie
+   z bezczynnym workerem w `docker stats`. Najcięższe pojedyncze zapytanie to eksporter
+   monitoringu (`pg_stat_user_tables`, 15 × 541 ms).
+4. `staging-logs` za 24 h: jedyne 5xx to 14 × 503 `POST /v1/backtests` (celowa odmowa przy
+   pełnym limicie, z `Retry-After`), bez znaczników czasu; k6 nie widział żadnej 5xx, więc
+   pochodzą spoza testu. „Baza niedostępna”: 0; Postgres bez restartu w teście.
+
+### Profil CPU api po czwartej beta10 (lokalnie, 30.12.2026)
+
+Profil py-spy jednego procesu uvicorn na `main` 78e7d98: aplikacja z `create_app()` ze zmiennych
+środowiskowych jak na stagingu (czytniki Postgres, cache z #547, Valkey), k6 `beta10.js`
+z profilem `krotki` (500 VU, 3 min), dane: 20 par i 526 tys. świec 1 h. Tabele `futures_basis`
+i `carry_signals` były puste, więc koszt sygnału jest zaniżony. Lokalnie: 457 żądań/s,
+0 odpowiedzi 5xx, ok. 1,75 ms CPU na żądanie; na stagingu ok. 4,3 ms (282 żądania/s przy
+1,22 rdzenia A1).
+
+| Składnik (czas z GIL, inkluzywnie)                | Udział                      |
+| ------------------------------------------------- | --------------------------- |
+| warstwa HTTP/ASGI (httptools, starlette, pętla)   | ok. 40%                     |
+| handlery `sygnal` / `prognoza` / `ocena`          | 7,5 / 7,2 / 6,8%            |
+| handlery `aktywa`, `przeglad`, `swiece`           | 0% (całe z `ResponseCache`) |
+| `ResponseCache` i redis-py (cache, limit odczytu) | 11–13%                      |
+| psycopg (odczyty bez cache w procesie: ok. 10,5%) | 11,8%                       |
+| przekazania do wątków (anyio, threading)          | ok. 15%                     |
+| szablony komunikatów, pydantic, JSON              | 3,8 / 1,8 / 0,8%            |
+
+Widoki z cache nie mają własnego kosztu: ich p95 775 ms na stagingu to kolejka do CPU za
+żądaniami bez cache. Największy pojedynczy zysk da krótki cache całych odpowiedzi oceny,
+prognozy i sygnału w procesie (handlery, ich odczyty i przekazania do wątku); sam cache odczytów
+bazy jak w #547 to ok. 10%. Warstwy HTTP (ok. 40%) cache nie zmniejszy, więc nawet przy spadku
+CPU o 30–40% serwer 2 OCPU zostaje blisko granicy. Poprawkę robi rozmowa 02 (właściciel
+`http_api`), rozmowa 09 mierzy ją piątą beta10.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
