@@ -138,6 +138,7 @@ def sources(**change: Any) -> Sources:
         },
         turnover={ETH: (D(1), D(48_000_000))},
         stable=None,
+        outage=None,
     )
     base = Sources(
         snap,

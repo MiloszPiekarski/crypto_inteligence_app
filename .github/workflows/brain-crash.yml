@@ -23,7 +23,12 @@ jobs:
     environment: staging
     permissions:
       id-token: write # Tailscale OIDC
+      contents: read # checkout
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # porównanie kodu z obrazem na serwerze
+          persist-credentials: false
       - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -39,25 +44,23 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
-      - name: strażnik na wymuszonych kartach
-        # pipefail: błąd ssh, dockera, timeout albo kod 1 polecenia oblewa krok, zamiast zniknąć
-        # za `tee`. Limity obu kroków (80 min i 3,5 h) mieszczą się w limicie zadania.
+      - name: obraz na serwerze ma kod tego commitu
+        run: |
+          tag="$(ssh goatcash-staging 'cat /srv/goatcash/compose/.image-tag')"
+          scripts/ci/measured-code.sh "$tag"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: strażnik na wymuszonych kartach, potem cały mózg
+        # Jeden kontener na oba polecenia: wdrożenie w trakcie usuwa stare obrazy, a działający
+        # kontener swój zachowuje. Drugie idzie także po naruszeniu w pierwszym. pipefail: błąd
+        # ssh, dockera, timeout albo kod 1 polecenia oblewa krok, zamiast zniknąć za `tee`.
+        # Limity poleceń (80 min i 3,5 h) mieszczą się w limicie zadania.
         run: |
           set -o pipefail
           mkdir -p out
-          # shellcheck disable=SC2016 # $tag i $code celowo po stronie serwera
+          # shellcheck disable=SC2016,SC2029 # $TAG tutaj, $tag i $bad po stronie serwera
           ssh goatcash-staging \
-            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" >&2 && docker run --rm --name goatcash-brain-crash --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:$tag" sh -c "timeout 4800 python -m goatcash.brain crash --history-root /data/stream/history --out /tmp/out.json; code=\$?; cat /tmp/out.json; exit \$code"' \
+            "tag=$TAG;"' docker run --rm --name goatcash-brain-crash --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:$tag" sh -c "bad=0; timeout 4800 python -m goatcash.brain crash --history-root /data/stream/history --out /tmp/a.json || bad=1; cat /tmp/a.json || bad=1; timeout 12600 python -m goatcash.brain crash-live --history-root /data/stream/history --out /tmp/b.json || bad=1; cat /tmp/b.json || bad=1; exit \$bad"' \
             | tee out/brain-crash.txt
-      - name: cały mózg
-        if: ${{ !cancelled() }} # także po naruszeniu w pierwszym kroku
-        run: |
-          set -o pipefail
-          mkdir -p out
-          # shellcheck disable=SC2016 # $tag i $code celowo po stronie serwera
-          ssh goatcash-staging \
-            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" >&2 && docker run --rm --name goatcash-brain-crash-live --pull never --memory 2048m --cpus 1 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:$tag" sh -c "timeout 12600 python -m goatcash.brain crash-live --history-root /data/stream/history --out /tmp/out.json; code=\$?; cat /tmp/out.json; exit \$code"' \
-            | tee out/brain-crash-live.txt
       - if: always() # raport także przy błędzie albo limicie czasu
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

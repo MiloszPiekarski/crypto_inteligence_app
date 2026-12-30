@@ -490,6 +490,9 @@ jobs:
         # wiersz, więc równoległe rozmowy z bramką w toku nie zmieniają tej samej linii.
         gate:
           - "20c"
+          # 21a: Mózg AI krok M4 (E21a, ADR-0014), dowody z serwera: brain-regime i brain-crash
+          # (gates/G21a.yaml); zaliczenie dopiero po G20c
+          - "21a"
           # 12: rozmowa 07 ścieżki produktu (E12, docs/produkt/stan/07.md), od PR 1 (20.12.2026)
           - "12"
           # 18: rozmowa 11 ścieżki produktu (E18, docs/produkt/stan/11.md), od PR 1 (20.12.2026)
