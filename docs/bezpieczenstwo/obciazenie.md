@@ -199,6 +199,32 @@ i `staging-logs` 52657083958; okno statystyk 01:30:22–ok. 01:46):
    pełnym limicie, z `Retry-After`), bez znaczników czasu; k6 nie widział żadnej 5xx, więc
    pochodzą spoza testu. „Baza niedostępna”: 0; Postgres bez restartu w teście.
 
+### Profil CPU api po czwartej beta10 (lokalnie, 30.12.2026)
+
+Profil py-spy jednego procesu uvicorn na `main` 78e7d98: aplikacja z `create_app()` ze zmiennych
+środowiskowych jak na stagingu (czytniki Postgres, cache z #547, Valkey), k6 `beta10.js`
+z profilem `krotki` (500 VU, 3 min), dane: 20 par i 526 tys. świec 1 h. Tabele `futures_basis`
+i `carry_signals` były puste, więc koszt sygnału jest zaniżony. Lokalnie: 457 żądań/s,
+0 odpowiedzi 5xx, ok. 1,75 ms CPU na żądanie; na stagingu ok. 4,3 ms (282 żądania/s przy
+1,22 rdzenia A1).
+
+| Składnik (czas z GIL, inkluzywnie)                | Udział                      |
+| ------------------------------------------------- | --------------------------- |
+| warstwa HTTP/ASGI (httptools, starlette, pętla)   | ok. 40%                     |
+| handlery `sygnal` / `prognoza` / `ocena`          | 7,5 / 7,2 / 6,8%            |
+| handlery `aktywa`, `przeglad`, `swiece`           | 0% (całe z `ResponseCache`) |
+| `ResponseCache` i redis-py (cache, limit odczytu) | 11–13%                      |
+| psycopg (odczyty bez cache w procesie: ok. 10,5%) | 11,8%                       |
+| przekazania do wątków (anyio, threading)          | ok. 15%                     |
+| szablony komunikatów, pydantic, JSON              | 3,8 / 1,8 / 0,8%            |
+
+Widoki z cache nie mają własnego kosztu: ich p95 775 ms na stagingu to kolejka do CPU za
+żądaniami bez cache. Największy pojedynczy zysk da krótki cache całych odpowiedzi oceny,
+prognozy i sygnału w procesie (handlery, ich odczyty i przekazania do wątku); sam cache odczytów
+bazy jak w #547 to ok. 10%. Warstwy HTTP (ok. 40%) cache nie zmniejszy, więc nawet przy spadku
+CPU o 30–40% serwer 2 OCPU zostaje blisko granicy. Poprawkę robi rozmowa 02 (właściciel
+`http_api`), rozmowa 09 mierzy ją piątą beta10.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
