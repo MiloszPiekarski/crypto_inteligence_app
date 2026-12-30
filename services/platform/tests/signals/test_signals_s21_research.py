@@ -11,13 +11,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import math
 import sys
 import urllib.error
 from datetime import UTC, date, datetime
 from email.message import Message
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +29,10 @@ ROOT = Path(__file__).resolve().parents[4]
 
 def _load(name: str) -> Any:
     path = ROOT / "ml" / "sygnaly" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
+    spec = spec_from_file_location(name, path)
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod

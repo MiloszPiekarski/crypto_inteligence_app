@@ -3,8 +3,8 @@ zagląda w przyszłość: kalibracja doby d używa tylko przypadków znanych prz
 
 from __future__ import annotations
 
-import importlib.util
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 
@@ -18,10 +18,10 @@ DAY = 86_400_000
 
 def _load() -> Any:
     path = ROOT / "ml" / "sygnaly" / "pasma_conformal.py"
-    spec = importlib.util.spec_from_file_location("pasma_conformal", path)
+    spec = spec_from_file_location("pasma_conformal", path)
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules["pasma_conformal"] = mod
     spec.loader.exec_module(mod)
     return mod

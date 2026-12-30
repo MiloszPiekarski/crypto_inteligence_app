@@ -9,12 +9,12 @@
 
 from __future__ import annotations
 
-import importlib.util
 import itertools
 import math
 import sys
 from dataclasses import replace
 from datetime import date, timedelta
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 
@@ -26,10 +26,10 @@ ROOT = Path(__file__).resolve().parents[4]
 
 def _load():
     path = ROOT / "ml" / "sygnaly" / "s19_fabryka.py"
-    spec = importlib.util.spec_from_file_location("s19_fabryka", path)
+    spec = spec_from_file_location("s19_fabryka", path)
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules["s19_fabryka"] = mod
     spec.loader.exec_module(mod)
     return mod

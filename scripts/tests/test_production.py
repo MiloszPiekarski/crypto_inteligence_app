@@ -11,10 +11,10 @@ Sprawdza bez sieci i bez sekretów:
 
 from __future__ import annotations
 
-import importlib.util
 import re
 import shutil
 import subprocess
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -31,10 +31,10 @@ WORKFLOW = ROOT / ".github" / "workflows" / "deploy-production.yml"
 
 
 def load_render() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("render_production", PRODUCTION / "render.py")
+    spec = spec_from_file_location("render_production", PRODUCTION / "render.py")
     assert spec is not None
     assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
+    module = module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 

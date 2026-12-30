@@ -4,8 +4,8 @@ sygnałów z produkcji (jedna transakcja na parę, najwyżej 3 naraz)."""
 
 from __future__ import annotations
 
-import importlib.util
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 import numpy as np
@@ -19,10 +19,10 @@ T0 = 1_672_531_200_000 - 60 * 24 * HOUR  # 60 dni przed 2023-01-01
 
 def _load():
     path = ROOT / "ml" / "sygnaly" / "eksperyment_s7.py"
-    spec = importlib.util.spec_from_file_location("eksperyment_s7", path)
+    spec = spec_from_file_location("eksperyment_s7", path)
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules["eksperyment_s7"] = mod
     spec.loader.exec_module(mod)
     return mod
