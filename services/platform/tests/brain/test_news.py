@@ -30,7 +30,7 @@ from goatcash.brain._impl.news import (
     hold_event,
     read_items,
 )
-from goatcash.brain._impl.news_model import analyse, analyse_new, news_config, news_prompt
+from goatcash.brain._impl.news_model import Pass, analyse, analyse_new, news_config, news_prompt
 from goatcash.brain._impl.tape import TapeError
 from goatcash.llm.api import (
     Completion,
@@ -322,7 +322,7 @@ def test_answer_with_a_foreign_coin_or_own_text_is_refused() -> None:
 
 def run(
     model: Gateway, news: list[NewsItem], seen: frozenset[str] = frozenset()
-) -> tuple[dict[str, int], list[str]]:
+) -> tuple[Pass, list[str]]:
     saved: list[str] = []
     save: Callable[[NewsItem, NewsRecord], None] = lambda i, _r: saved.append(i.title)  # noqa: E731
     return analyse_new(model, news, FIND, seen, save), saved
@@ -338,7 +338,7 @@ def test_only_new_titles_about_our_coins_cost_anything() -> None:
     model, provider = gateway(lambda _r: said(HACK))  # pyright: ignore[reportUnknownLambdaType]
     counts, saved = run(model, news, frozenset({news[1].key}))
     assert saved == ["Ethereum second", "Ethereum first"]
-    assert (counts["saved"], counts["failed"]) == (2, 0)
+    assert (counts.saved, counts.failed, counts.stopped) == (2, [], "")
     assert len(provider.requests) == 2 * RUNS
 
 
@@ -349,9 +349,10 @@ def test_closed_model_ends_the_run_but_one_bad_news_does_not() -> None:
         return said("?" if "Ethereum 0" in str(request.messages[0]["content"]) else HACK)
 
     counts, saved = run(gateway(reply)[0], news)
-    assert (counts["failed"], saved) == (1, ["Ethereum 1", "Ethereum 2", "Ethereum 3"])
-    assert run(gateway(reply, news_config())[0], news)[0]["failed"] == 1
-    assert run(Gateway(None, paid(1), MemoryGuard(), prompts=news_prompt), news)[0]["failed"] == 1
+    assert (counts.failed, saved) == ([news[0].key], ["Ethereum 1", "Ethereum 2", "Ethereum 3"])
+    off = Gateway(None, paid(1), MemoryGuard(), prompts=news_prompt)
+    for model, why in ((gateway(reply, news_config())[0], "budget"), (off, "disabled")):
+        assert run(model, news) == (Pass(stopped=why), [])
 
 
 def test_prompt_examples_follow_its_own_rules() -> None:

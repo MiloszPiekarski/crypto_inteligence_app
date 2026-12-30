@@ -128,6 +128,12 @@ state="$(docker inspect -f '{{.State.Health.Status}}' "$(bdc ps -q brain)")"
 REPLAY="$(bdc exec -T brain python -m goatcash.brain replay)" || fail "mózg: dziennik niezgodny ($REPLAY)"
 grep -q "^ZGODNY: " <<<"$REPLAY" || fail "mózg: replay: $REPLAY"
 ok "mózg: działa po wdrożeniu, dziennik zgodny"
+# Analityk newsów (E21b, BA6): obraz ma budżet 0 USD (W3), więc usługa nie rusza i nie ma konta w bazie.
+grep -q "^analiza newsów wyłączona: " "$WORK/brain.log" || fail "brain-up.sh nie zapytał o analizę newsów"
+[ -z "$(bdc ps -q --all brain-news)" ] || fail "analityk newsów ruszył bez budżetu"
+NR="$WORK/compose/env/news-db.env"
+[ -f "$NR" ] && [ "$(stat -c %a "$NR")" = 600 ] || fail "deploy.sh nie utworzył env/news-db.env (600)"
+ok "newsy: bez budżetu analityk nie rusza"
 # Trwały wyłącznik (workflow brain-switch): następne wdrożenie nie rusza mózgu, po włączeniu wraca.
 touch "$WORK/compose/.brain-off"
 brain_up "$GOOD"
