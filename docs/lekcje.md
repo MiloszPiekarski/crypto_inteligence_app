@@ -1455,6 +1455,22 @@ rozmowa dopisuje na końcu pliku).
 - **Pętla scalania liczy tylko wymagane checki** (`ci-ok`, `gate-guard`, CodeQL); czerwony
   job `gate-next` (G12, G20a) zatrzymał pętlę 01 bez powodu.
 
+## Kolejka i wydajność stagingu (25–29.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- **Pętla kolejki ginie razem z kontenerem sesji, etykiety zostają.** 28.12 przegląd Dependabota
+  i rozmowy 06, 09 oraz Mózg AI straciły pętle przy wymianie kontenera; `czeka-scalanie` na ich
+  PR-ach blokowało kolejkę godzinami (najniższy numer). Zasada w `koordynacja.md`, pkt (6):
+  etykieta tylko przy działającej pętli.
+- **Grupa `staging-server` zastępuje oczekujące wdrożenie nowszym.** 25.12 wdrożenie 34ca593
+  anulowało nowsze fb8ecdc; okna na stagingu planujemy po ostatnim wdrożeniu, nie po commicie.
+- **Hipotezę wydajności sprawdzamy na danych jak na stagingu.** Profil z 2000 rozliczonych
+  sygnałów wskazał inną przyczynę niż profil przy 0 sygnałach (jak staging); pula połączeń
+  (#529) dała ok. 4%. Kolejne kroki (#547 cache, #548 indeks) wybrał `top-zapytan` z okna testu
+  (#534): baza przestała być wąskim gardłem (ok. 800 s → 49 s zapytań api), a wąskim gardłem
+  został jeden proces api (#572, dwa procesy).
+- **Zewnętrzna usługa w bramce potrzebuje zapasu.** 26.12 Ansible Galaxy zwracało 503 przez kilka
+  godzin i G3 padała w każdym PR; #551 instaluje te same wersje z GitHuba (commity tagów).
+
 ## Dzień dowodu G20a (24.12.2026, rozmowa koordynacyjna ścieżki produktu)
 
 - **Zamrożenie scaleń nie wystarcza bez strażnika wdrożeń.** O 11:18 rozmowa, do której 01 nie

@@ -30,6 +30,7 @@ from llm_generator_data import (
 
 from goatcash.llm._impl.generator import grounded
 from goatcash.llm.api import (
+    MONTH_GROUP,
     NAME_UNCLEAR_TEXT,
     Doubt,
     DraftContext,
@@ -690,6 +691,8 @@ def test_budget_refusal_on_retry_keeps_the_doubted_answer() -> None:
         calls = 0
 
         def reserve(self, group: str, day: str, micro_usd: int, limit_micro_usd: int) -> bool:
+            if group == MONTH_GROUP:  # budżet miesięczny (W3) bez zmian: liczy się rola
+                return super().reserve(group, day, micro_usd, limit_micro_usd)
             self.calls += 1
             return self.calls == 1 and super().reserve(group, day, micro_usd, limit_micro_usd)
 
