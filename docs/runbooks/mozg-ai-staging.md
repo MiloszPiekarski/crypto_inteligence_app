@@ -41,19 +41,20 @@ docker compose run --rm --no-deps -T api python -m goatcash.brain week
 
 ## Czy transakcje zgadzają się z badaniem
 
-`brain-switch` z akcją `zgodnosc`: pobiera z OKX historię ostatnich 3 dób i liczy na niej transakcje mózgu od
-nowa (ADR-0014 BA-24). Trwa ok. 6 minut, bo zapytania idą powoli; dziennik jest tylko czytany. Na serwerze:
+`brain-switch` z akcją `zgodnosc`: pobiera z OKX historię ostatnich 6 dób i liczy na niej transakcje mózgu od
+nowa (ADR-0014 BA-24). Trwa ok. 10 minut, bo zapytania idą powoli; dziennik jest tylko czytany. Nie uruchamiać
+podczas wdrożenia: mózg po starcie sam pobiera historię i razem przekroczyłyby limit zapytań giełdy. Na serwerze:
 
 ```bash
-docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain compare --days 3
+docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain compare --days 6
 ```
 
-| Kod | Znaczenie                                                                        |
-| --- | -------------------------------------------------------------------------------- |
-| 0   | zgodne: różnica poniżej 1%                                                       |
-| 1   | różnica co najmniej 1% albo transakcja bez karty; najgorsze transakcje są w logu |
-| 2   | brak bazy albo historii giełdy (albo dziura w historii)                          |
-| 4   | żadna transakcja według planu nie skończyła się w tym okresie                    |
+| Kod | Znaczenie                                                                                           |
+| --- | --------------------------------------------------------------------------------------------------- |
+| 0   | zgodne: każda transakcja tak samo jak w badaniu, różnica wyników poniżej 1%, okazje wspólne w ≥ 99% |
+| 1   | niezgodne: powody są w liniach „NIEZGODNOŚĆ”                                                        |
+| 2   | brak bazy albo historii giełdy (zepsutych więcej niż dwie pary)                                     |
+| 4   | nie da się ocenić: żadnej zakończonej transakcji albo brak historii jej pary                        |
 
 ## Przebieg wdrożenia ma ostrzeżenie „Mózg AI nie działa”
 

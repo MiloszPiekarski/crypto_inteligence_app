@@ -10,6 +10,7 @@ import psycopg
 import pytest
 from test_compare import (
     LIVED,
+    START,
     Lived,
     lived,  # noqa: F401  # pyright: ignore[reportUnusedImport]
 )
@@ -22,12 +23,13 @@ from test_search_db import times
 
 from goatcash.brain.__main__ import main
 from goatcash.brain._impl import compare_cli, service
-from goatcash.brain._impl.compare import History
+from goatcash.brain._impl.compare import History, key_of
 from goatcash.brain._impl.ledger import Row
-from goatcash.brain._impl.live import DAY_MS
+from goatcash.brain._impl.live import DAY_MS, HOUR_MS, MINUTE_MS
 from goatcash.brain._impl.store import BrainLedger
 
 pytestmark = pytest.mark.db
+Loaded = tuple[dict[str, History], dict[str, str]]
 
 
 def moment(row: Row) -> int:
@@ -48,9 +50,9 @@ def server(
             BrainLedger(conn).append(row)
     times([(r.seq, moment(r)) for r in lived.rows])
 
-    async def download(_symbols: Sequence[str], from_ms: int, now_ms: int) -> dict[str, History]:
+    async def download(_symbols: Sequence[str], from_ms: int, now_ms: int) -> Loaded:
         assert now_ms - from_ms >= DAY_MS
-        return lived.market
+        return lived.market, {}
 
     monkeypatch.setattr(compare_cli, "_download", download)
     monkeypatch.setattr(compare_cli, "wall_clock_ms", lambda: lived.to_ms + 5_000)
@@ -75,7 +77,7 @@ def test_command_reads_the_journal_and_agrees(
     assert f"1 dni, {LIVED} minut z decyzją" in said
     assert f"na żywo {known['chances_live']}, na historii {known['chances_lab']}, " in said
     assert f"transakcje według planu: {known['trades']}, " in said
-    assert "zgodne: różnica poniżej 1%" in said
+    assert "\nzgodne: " in said
 
     # ten sam dziennik, ale wynik jednej transakcji poprawiony po fakcie
     row = next(r for r in server.rows if r.kind == "prices" and '"closed":[]' not in r.body)
@@ -86,13 +88,45 @@ def test_command_reads_the_journal_and_agrees(
     assert "NIEZGODNE" in capsys.readouterr().out
 
 
+def test_trades_and_corrections_from_before_the_period(
+    server: Lived,
+    urls: tuple[str, str],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Okres zaczyna się w środku dziennika: wcześniejsze transakcje są policzone, a korekta
+    fundingu transakcji, której zakończenia już nie widać, nie przerywa polecenia."""
+    from_ms = START + 4 * HOUR_MS
+    closed = server.closed()
+    gone = next(c for c in closed if c.at_ms < from_ms - 10 * MINUTE_MS)
+    ends = [r for r in server.rows if r.kind == "prices" and '"closed":[]' not in r.body]
+    held = next(c for c in closed if c.price is not None and key_of(c).decided_ms > from_ms)
+    row = next(r for r in ends if moment(r) > held.at_ms)
+    quiet = next(r for r in server.rows if r.kind == "prices" and r.seq > row.seq)
+    doc = json.loads(quiet.body)
+    doc["late"] = [
+        {"number": gone.trade.number, "ts_ms": START, "amount": "77"},
+        {"number": held.trade.number, "ts_ms": START, "amount": "33"},
+    ]
+    monkeypatch.setattr(compare_cli, "wall_clock_ms", lambda: from_ms + DAY_MS + 5_000)
+    assert ask(urls[0], "--days", "1") == 0
+    before = sum(key_of(c).decided_ms < from_ms <= c.at_ms for c in closed)
+    said = capsys.readouterr().out
+    assert before
+    assert f"poza porównaniem (zaczęte przed okresem): {before}" in said
+    rewrite(quiet.seq, json.dumps(doc, separators=(",", ":")))
+    assert ask(urls[0], "--days", "1") == 1  # 33 USD korekty nie ma w badaniu, a 77 USD to nie ta
+    said = capsys.readouterr().out
+    assert "różnice transakcji razem 33.00 USD" in said
+
+
 def test_silent_exchange_is_not_an_answer(
     server: Lived,
     urls: tuple[str, str],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    async def silent(*_: object) -> dict[str, History]:
+    async def silent(*_: object) -> Loaded:
         raise TimeoutError
 
     monkeypatch.setattr(compare_cli, "_download", silent)
@@ -108,5 +142,5 @@ def test_empty_journal_is_too_little(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     empty_ledger()
-    assert ask(urls[0]) == compare_cli.TOO_LITTLE
-    assert "za mało danych" in capsys.readouterr().out
+    assert ask(urls[0]) == 4
+    assert "nie da się ocenić" in capsys.readouterr().out

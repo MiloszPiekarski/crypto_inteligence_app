@@ -489,15 +489,22 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
 - **BA-24 (zgodność biurka z badaniem < 1%, BA4, 30.12.2026):** polecenie `brain compare` pobiera świece
   i funding ostatnich dni jeszcze raz z historii giełdy i na nich, kodem laboratorium (`scan`, `label_r`), liczy
   od nowa okazje i transakcje z dziennika.
-  - Miara: suma różnic bez znaku podzielona przez sumę wielkości wyników w badaniu. Suma wyników bywa bliska
-    zera, a przeciwne błędy dwóch transakcji nie mogą się znosić. Transakcja, której badanie nie zna, liczy się
-    jako różnica. Transakcja bez karty ze zgodą strażnika to zawsze niezgodność.
-  - Okazje porównujemy tylko w minutach, w których mózg pracował. Ich zgodność jest w raporcie, bez progu:
-    kryterium BA4 mówi o wyniku.
+  - Punktem wyjścia jest każda karta ze zgodą strażnika, a nie zakończenia z dziennika: transakcja, którą
+    biurko zgubiło albo trzyma ponad 10 minut za długo, też jest niezgodnością.
+  - „Zgodne” wymaga trzech rzeczy naraz. Każda transakcja kończy się tak samo i w tej samej minucie. Suma różnic
+    bez znaku jest mniejsza niż 1% wielkości wyników w badaniu (suma wyników bywa bliska zera, a przeciwne błędy
+    nie mogą się znosić). Co najmniej 99% okazji jest wspólnych, liczonych tylko w minutach pracy mózgu; 1%
+    zostaje na spóźnione stawki fundingu.
+  - Niezgodnością jest też transakcja bez karty, dwie transakcje z jednej karty i okazja nieznana badaniu.
+    „Nie da się ocenić” pada tylko bez żadnej niezgodności.
   - Badanie liczy na cenach z karty, czyli po zaokrągleniu do kroku ceny giełdy. Badania rodzin tego kroku nie
     znają, a na sztucznych danych jeden krok potrafił zamienić cel na stop (raz 26% różnicy przy ośmiu
     transakcjach). Wynik na cenach skanera jest więc w raporcie osobno i też bez progu.
-  - Transakcje zakończone przez strażnika, zatrzymanie albo brak danych są poza porównaniem i podane z liczbą.
+  - Poza porównaniem, ale z liczbą w raporcie: transakcje zakończone przez strażnika, zatrzymanie albo brak
+    danych, zaczęte przed okresem i te bez historii pary. Domyślnie okres ma 6 dób, bo najdłuższa transakcja
+    trwa 73 h: z pierwszych trzech dób każda zdążyła się skończyć.
+  - Czego to nie sprawdzi: błędu we wspólnym skanerze albo stałych kosztów (od tego są testy) i wielkości
+    pozycji, bo ilość pochodzi z dziennika. Wyjść na raty (BA-18, wyłączone) nie liczy i mówi to wprost.
   - Zgodność nie jest dowodem przewagi. Decyzja asystenta, zgoda D2 i D3.
 
 ## Skutki

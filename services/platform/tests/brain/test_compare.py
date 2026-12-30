@@ -15,11 +15,12 @@ from test_feed import NOW, Exchange
 from test_service import Memory
 
 from goatcash.brain.__main__ import main
-from goatcash.brain._impl import compare as compare_module
 from goatcash.brain._impl import compare_cli, service
 from goatcash.brain._impl.compare import (
     History,
     Key,
+    Order,
+    Seen,
     candidates,
     compare,
     holes,
@@ -33,7 +34,7 @@ from goatcash.brain._impl.compare import (
 from goatcash.brain._impl.crash_live import HistoryFeed, Past, to_hours
 from goatcash.brain._impl.decision import Regime
 from goatcash.brain._impl.desk import Closed
-from goatcash.brain._impl.feed import OKX_HISTORY, FeedError, LiveFeed
+from goatcash.brain._impl.feed import OKX_CANDLES, OKX_FUNDING, OKX_HISTORY, FeedError, LiveFeed
 from goatcash.brain._impl.labels import Candidate, Side
 from goatcash.brain._impl.ledger import Row
 from goatcash.brain._impl.live import BTC, DAY_MS, HOUR_MS, MINUTE_MS, Snapshot, last_closed
@@ -95,14 +96,17 @@ class Lived:
     def bodies(self) -> list[str]:
         return [r.body for r in self.rows if r.kind == "cycle"]
 
+    def brain(self) -> Seen:
+        return seen(self.bodies(), START, self.to_ms)
+
     def report(self, histories: dict[str, History] | None = None, **change: Any) -> dict[str, Any]:
-        brain = seen(self.bodies(), START, self.to_ms)
         return compare(
             change.get("closed", self.closed()),
-            change.get("brain", brain),
-            histories or self.market,
+            change.get("brain", self.brain()),
+            self.market if histories is None else histories,
             START,
             self.to_ms,
+            change.get("missing"),
         )
 
 
@@ -139,27 +143,28 @@ def test_same_days_live_and_on_history_agree(lived: Lived) -> None:
         k.family for k in seen(lived.bodies(), START, lived.to_ms).chances
     }
     assert r["unfilled"] >= 1
+    assert r["orders"] == r["trades"] + r["unfilled"] + r["running"]
+    assert r["problems"] == []
     assert r["same"] == r["trades"] + r["unfilled"]
     assert {k.horizon for k in map(key_of, lived.closed())} == {"1m", "1h"}
     assert {c.end for c in lived.closed()} == {"stop", "target", "expired"}
-    assert r["difference"] < 1e-9
+    assert r["gaps"] < 1e-6 < r["scale"]
     assert r["raw_net"] != pytest.approx(r["lab_net"], abs=0.01)  # krok ceny zmienia wynik
-    assert r["no_card"] == 0
     assert r["passed"] is True
     said = text(r)
     assert "(100,00%)" in said
-    assert "zgodne: różnica poniżej 1%" in said
+    assert "\nzgodne: każda transakcja tak samo" in said
     assert "nie dowód zysku" in said
 
 
 def test_numbers_are_the_same_as_counted_by_hand(lived: Lived) -> None:  # noqa: PLR0912
     """Etykieta liczona drugi raz, prostą pętlą po minutach i bez wspólnego kodu."""
-    checked = 0
+    checked, orders = 0, lived.brain().orders
     for done in lived.closed():
         t, key = done.trade, key_of(done)
         history = lived.market[t.symbol]
         cand = candidates(t.symbol, history, START, lived.to_ms)[key]
-        got = lab_result(cand, history)
+        got = lab_result(cand, orders[key], history)
         sign = 1 if cand.side == "long" else -1
         target = cand.reference + cand.target_r * (cand.reference - cand.stop)
         rates = {ts // MINUTE_MS * MINUTE_MS: v for ts, v in history.funding.rows()}
@@ -204,17 +209,14 @@ def test_numbers_are_the_same_as_counted_by_hand(lived: Lived) -> None:  # noqa:
     assert checked >= 6
 
 
-def test_price_equal_to_the_target_does_not_pass_it(lived: Lived) -> None:
+def test_price_equal_to_the_target_does_not_pass_it() -> None:
     """Zapis celu w R ma skończoną liczbę cyfr, a ceny giełdy często trafiają dokładnie w cel."""
-    done = lived.closed()[0]
     sides: tuple[tuple[Side, int], ...] = (("long", 1), ("short", -1))
     for side, sign in sides:
         for n in range(1, 60):
             entry, stop = D("99.97"), D("99.97") - sign * D(n) / 100
             goal = entry + sign * D(3 * n + 7) / 100
-            trade = replace(
-                done.trade, direction=side, entry=entry, first_stop=stop, stop=stop, target=goal
-            )
+            order = Order(entry, stop, goal, D(1), START, START + HOUR_MS, 1)
             for past, ended in ((0, "unknown"), (1, "target")):
                 best = float(goal + sign * D(past) / 100)
                 price = float(entry - sign * D("0.005"))  # wypełnia zlecenie, nie rusza stopu
@@ -230,39 +232,165 @@ def test_price_equal_to_the_target_does_not_pass_it(lived: Lived) -> None:
                 )
                 cand = Candidate("squeeze", side, START - MINUTE_MS, 1.0, 1.0, 1.0, 100)
                 history = History(minutes, minutes, FUNDING)
-                got = lab_result(on_card(cand, replace(done, trade=trade)), history)
+                got = lab_result(on_card(cand, order), order, history)
                 assert got.reason == ended, (side, n, past)
 
 
-@pytest.mark.parametrize(("touched", "ended"), [(59, "stop"), (60, "unfilled")])
-def test_order_waits_an_hour_and_not_a_minute_longer(touched: int, ended: str) -> None:
+@pytest.mark.parametrize(
+    ("touched", "late", "ended"),
+    [(0, 0, "stop"), (0, 1, "unfilled"), (59, 0, "stop"), (59, 1, "stop"), (60, 1, "unfilled")],
+)
+def test_order_lives_from_its_own_minute_to_the_end_of_the_hour(
+    touched: int, late: int, ended: str
+) -> None:
+    """Karta zapisana minutę później nie wypełni się wstecz, ale nie traci końca okna."""
     n = 70
     minutes = pl.DataFrame(
         {
             "ts_ms": START + np.arange(n) * MINUTE_MS,
             "open": np.full(n, 101.0),
             "high": np.full(n, 101.0),
-            "low": np.where(np.arange(n) >= touched, 90.0, 100.5),
+            "low": np.where(np.arange(n) == touched, 90.0, 100.5),
             "close": np.full(n, 101.0),
         }
     )
+    order = Order(D(100), D(95), D(110), D(1), START + late * MINUTE_MS, START + HOUR_MS, 1)
     cand = Candidate("squeeze", "long", START - MINUTE_MS, 100.0, 95.0, 2.0, 5)
-    assert lab_result(cand, History(minutes, minutes, FUNDING)).reason == ended
+    assert lab_result(cand, order, History(minutes, minutes, FUNDING)).reason == ended
 
 
-def test_wrong_price_on_the_desk_is_seen(lived: Lived) -> None:
-    """Biurko, które liczy transakcje o 2% za dobrze, nie przechodzi."""
-    better = [replace(c, net=c.net + abs(c.net) / 50) for c in lived.closed()]
-    r = lived.report(closed=better)
-    assert r["difference"] > 0.01
-    assert r["passed"] is False
-    assert "NIEZGODNE" in text(r)
+# --- co sprawdzian ma zobaczyć -------------------------------------------------------------
+
+
+def failed(r: dict[str, Any], why: str) -> bool:
+    return r["passed"] is False and any(why in p for p in r["problems"]) and why in text(r)
+
+
+def test_result_better_than_the_market_is_seen(lived: Lived) -> None:
+    better = [replace(c, net=c.net + abs(c.net) / 80) for c in lived.closed()]
+    assert failed(lived.report(closed=better), "różnice wyników to 1,2")
+    nearly = [replace(c, net=c.net + abs(c.net) / 125) for c in lived.closed()]
+    assert lived.report(closed=nearly)["passed"] is True  # 0,8%
 
 
 def test_opposite_errors_do_not_cancel_out(lived: Lived) -> None:
-    first, second, *rest = lived.filled()
+    first, second, *rest = lived.closed()
     moved = [replace(first, net=first.net + 50), replace(second, net=second.net - 50), *rest]
-    assert lived.report(closed=moved)["passed"] is False
+    assert failed(lived.report(closed=moved), "różnice wyników")
+
+
+def test_every_lost_trade_is_seen(lived: Lived) -> None:
+    """Karta ze zgodą bez zakończenia, choć w badaniu transakcja dawno się skończyła."""
+    closed = lived.closed()
+    old = [c for c in closed if c.at_ms < lived.to_ms - 12 * MINUTE_MS]
+    assert {c.end for c in old} == {"stop", "target", "expired"}
+    for lost in old:
+        r = lived.report(closed=[c for c in closed if c is not lost])
+        assert failed(r, "na żywo bez końca")
+        assert len(r["problems"]) == 1
+    assert len(lived.report(closed=[])["problems"]) == len(old)
+
+
+def test_desk_gets_ten_minutes_to_write_the_end(lived: Lived) -> None:
+    done = next(c for c in lived.filled() if c.end == "target")
+    key = key_of(done)
+    history = lived.market[key.symbol]
+    brain = replace(lived.brain(), orders={key: lived.brain().orders[key]}, chances=frozenset())
+    for minutes, running in ((9, 1), (10, 0)):
+        last = done.at_ms + minutes * MINUTE_MS
+        cut = replace(history, minutes=history.minutes.filter(pl.col("ts_ms") <= last))
+        r = lived.report({key.symbol: cut}, closed=[], brain=replace(brain, cycles=frozenset()))
+        assert r["running"] == running
+        assert r["passed"] is (None if running else False)
+
+
+@pytest.mark.parametrize("change", ["end", "exit", "entry"])
+def test_same_money_with_another_end_is_not_the_same(lived: Lived, change: str) -> None:
+    first, *rest = lived.filled()
+    opened = first.trade.opened_ms
+    assert opened is not None
+    moved = {
+        "end": replace(first, end="time"),
+        "exit": replace(first, at_ms=first.at_ms + MINUTE_MS),
+        "entry": replace(first, trade=replace(first.trade, opened_ms=opened - MINUTE_MS)),
+    }[change]
+    others = [c for c in lived.closed() if c.price is None]
+    r = lived.report(closed=[moved, *rest, *others])
+    assert r["gaps"] < 1e-6
+    assert failed(r, "inny koniec albo inna minuta")
+
+
+def test_brain_that_misses_chances_fails(lived: Lived) -> None:
+    brain = lived.brain()
+    few = frozenset(sorted(brain.chances)[: len(brain.chances) * 97 // 100])
+    assert failed(lived.report(brain=replace(brain, chances=few)), "wspólnych okazji tylko 9")
+    most = frozenset(sorted(brain.chances)[1:])
+    assert lived.report(brain=replace(brain, chances=most))["passed"] is True
+
+
+def test_disagreement_is_never_called_too_little_data(lived: Lived) -> None:
+    first, *_ = lived.filled()
+    key, brain = key_of(first), lived.brain()
+    only = replace(brain, orders={key: brain.orders[key]})
+    # na żywo nic się nie wypełniło, a w badaniu tak
+    idle = replace(first, end="expired", price=None, net=D(0), costs=D(0))
+    idle = replace(idle, trade=replace(idle.trade, opened_ms=None))
+    assert failed(lived.report(closed=[idle], brain=only), "inny koniec")
+    # badanie nie zna jedynej transakcji
+    odd = replace(first, trade=replace(first.trade, family="breakout"))
+    strange = replace(brain, orders={key_of(odd): brain.orders[key]})
+    assert failed(lived.report(closed=[odd], brain=strange), "badanie nie zna tej okazji")
+    # transakcja bez karty, którą zamknął strażnik
+    flat = replace(first, end="flatten")
+    r = lived.report(closed=[flat], brain=replace(brain, orders={}))
+    assert failed(r, "bez karty ze zgodą strażnika")
+    # a bez żadnej transakcji i bez niezgodności naprawdę nie ma czego ocenić
+    empty = lived.report(closed=[], brain=replace(brain, orders={}))
+    assert empty["passed"] is None
+    assert "nie da się ocenić: żadna transakcja" in text(empty)
+
+
+def test_trades_ended_by_the_guard_are_counted_apart(lived: Lived) -> None:
+    first, second, *rest = lived.filled()
+    others = [c for c in lived.closed() if c.price is None]
+    flat = replace(first, end="flatten", net=D(-500))
+    moved = replace(second, trade=replace(second.trade, tightened=True), net=D(-500))
+    r = lived.report(closed=[flat, moved, *rest, *others])
+    assert r["outside"] == {"flatten": 1, "po anomalii": 1}
+    assert r["trades"] == len(rest)
+    assert r["passed"] is True
+
+
+def test_trades_from_before_the_period_are_counted(lived: Lived) -> None:
+    from_ms = START + 4 * HOUR_MS
+    before = sum(key_of(c).decided_ms < from_ms for c in lived.closed())
+    assert before >= 2
+    brain = seen(lived.bodies(), from_ms, lived.to_ms)
+    r = compare(lived.closed(), brain, lived.market, from_ms, lived.to_ms)
+    assert r["outside"] == {"zaczęte przed okresem": before}
+    assert r["trades"] + r["unfilled"] == len(lived.closed()) - before
+    assert r["passed"] is True
+    assert f"poza porównaniem (zaczęte przed okresem): {before}" in text(r)
+
+
+def test_pair_without_history_is_named_and_not_called_agreement(lived: Lived) -> None:
+    done = lived.filled()[0]
+    symbol = done.trade.symbol
+    rest = {s: h for s, h in lived.market.items() if s != symbol}
+    r = lived.report(rest, missing={symbol: "FeedError: dziura"})
+    assert r["problems"] == []
+    assert r["unchecked"] >= 1
+    assert r["passed"] is None
+    assert f"brak historii {symbol}: FeedError: dziura" in text(r)
+    assert "brakuje historii par" in text(r)
+
+
+def test_two_trades_of_one_card_and_scaled_exits_are_not_passed_over(lived: Lived) -> None:
+    first = lived.filled()[0]
+    assert failed(lived.report(closed=[*lived.closed(), first]), "dwie transakcje z jednej karty")
+    brain, key = lived.brain(), key_of(first)
+    scaled = {**brain.orders, key: replace(brain.orders[key], parts=2)}
+    assert failed(lived.report(brain=replace(brain, orders=scaled)), "wyjścia na raty")
 
 
 def test_other_candles_give_other_chances(lived: Lived) -> None:
@@ -280,6 +408,7 @@ def test_other_candles_give_other_chances(lived: Lived) -> None:
     assert r["only_lab"]
     assert {k.symbol for k in (*r["only_live"], *r["only_lab"])} == {"ETH-USDT"}
     said = text(r)
+    assert any("wspólnych okazji tylko" in p for p in r["problems"])
     assert "okazja tylko na żywo: 2024-10-04T" in said
     assert "okazja tylko na historii: 2024-10-04T" in said
     assert r["passed"] is False  # transakcji, której badanie nie zna, nie wolno przemilczeć
@@ -300,41 +429,6 @@ def test_only_minutes_when_the_brain_worked_are_asked_about(lived: Lived) -> Non
     assert not watched(hour, frozenset({hour.decided_ms // MINUTE_MS + 60}))
 
 
-def test_trade_without_a_card_fails(lived: Lived) -> None:
-    brain = seen(lived.bodies(), START, lived.to_ms)
-    gone = key_of(lived.closed()[0])
-    r = lived.report(brain=replace(brain, accepted=brain.accepted - {gone}))
-    assert r["no_card"] == 1
-    assert r["passed"] is False
-    assert "bez karty ze zgodą strażnika: 1" in text(r)
-
-
-def test_trades_ended_by_the_guard_are_counted_apart(lived: Lived) -> None:
-    first, second, *rest = lived.filled()
-    flat = replace(first, end="flatten", net=D(-500))
-    moved = replace(second, trade=replace(second.trade, tightened=True), net=D(-500))
-    r = lived.report(closed=[flat, moved, *rest])
-    assert r["outside"] == {"flatten": 1, "po anomalii": 1}
-    assert r["trades"] == len(rest)
-    assert r["passed"] is True
-    none = lived.report(closed=[flat])
-    assert none["passed"] is None
-    assert "za mało danych" in text(none)
-
-
-def test_end_before_the_time_limit_is_known_already(lived: Lived) -> None:
-    """Etykieta z limitem trzech dni jest `unknown`, choć stop już padł; nie wolno jej zgubić."""
-    history = lived.market[BTC]
-    found = candidates(BTC, history, START, lived.to_ms)
-    ended = [lab_result(replace(c, max_minutes=10**6), history) for c in found.values()]
-    reasons = {x.reason for x in ended}
-    assert {"stop", "target", "unknown"} <= reasons
-    assert "time" not in reasons  # koniec danych to nie koniec transakcji
-    for x in ended:
-        if x.reason in {"stop", "target"}:
-            assert x.exit_ms < lived.to_ms
-
-
 def test_holes_are_counted() -> None:
     ts = pl.DataFrame({"ts_ms": [0, 1, 2, 5, 6]}) * MINUTE_MS
     assert holes(ts, MINUTE_MS) == 2
@@ -342,35 +436,102 @@ def test_holes_are_counted() -> None:
     assert holes(ts[:0], MINUTE_MS) == 0
 
 
+def test_end_before_the_time_limit_is_known_already(lived: Lived) -> None:
+    """Etykieta z limitem trzech dni jest `unknown`, choć stop już padł; nie wolno jej zgubić."""
+    history = lived.market[BTC]
+    reasons: set[str] = set()
+    for key, c in candidates(BTC, history, START, lived.to_ms).items():
+        start = key.decided_ms + MINUTE_MS
+        order = Order(D(1), D(1), D(1), D(1), start, start + HOUR_MS, 1)
+        x = lab_result(replace(c, max_minutes=10**6), order, history)
+        reasons.add(x.reason)
+        assert x.reason not in {"stop", "target"} or x.exit_ms < lived.to_ms
+    assert {"stop", "target", "unknown"} <= reasons
+    assert "time" not in reasons  # koniec danych to nie koniec transakcji
+
+
 # --- pobieranie i polecenie ---------------------------------------------------------------
+
+FROM = NOW // MINUTE_MS * MINUTE_MS - 2 * DAY_MS
+
+
+def load(fetch: Any) -> History:
+    return asyncio.run(compare_cli.load_history(fetch, BTC, FROM, NOW))
 
 
 def test_history_comes_whole_and_only_closed() -> None:
     ex = Exchange()
-    from_ms = NOW - DAY_MS
-    got = asyncio.run(compare_cli.load_history(ex.fetch, BTC, from_ms, NOW))
-    for frame, width, warm in (
-        (got.minutes, MINUTE_MS, compare_module.WARMUP_MS["1m"]),
-        (got.hours, HOUR_MS, compare_module.WARMUP_MS["1h"]),
-    ):
+    got = load(ex.fetch)
+    for frame, width, warm in ((got.minutes, MINUTE_MS, 1_700), (got.hours, HOUR_MS, 300)):
         ts = frame["ts_ms"].to_list()
-        assert ts[-1] == last_closed(NOW, width)
-        assert ts[0] <= from_ms - warm
-        assert ts == list(range(ts[0], ts[-1] + 1, width))
+        assert ts == list(range(ts[0], last_closed(NOW, width) + 1, width))
+        assert 0 <= FROM - warm * width - ts[0] <= 101 * width
     assert got.funding["ts_ms"].to_list() == [NOW - 9, NOW - 5]  # przyszła stawka odpada
+    assert {p["instId"] for _, p in ex.calls} == {"BTC-USDT-SWAP"}  # kontrakt, nie spot
+    first = next(url for url, _ in ex.calls if url != OKX_FUNDING)
+    assert first == OKX_CANDLES  # najnowsze świece z tego samego adresu co na żywo
 
 
-def test_hole_in_the_exchange_history_is_an_error() -> None:
-    ex = Exchange()
+@pytest.mark.parametrize("broken", ["dziura", "bez końca", "pusta strona", "bez postępu"])
+def test_incomplete_history_is_an_error(broken: str) -> None:
+    ex, pages = Exchange(), [0]
 
     async def fetch(url: str, params: dict[str, str]) -> dict[str, Any]:
         body = await ex.fetch(url, params)
+        if params.get("bar") != "1m":
+            return body
+        if url == OKX_CANDLES and broken == "bez końca":
+            del body["data"][:2]
         if url == OKX_HISTORY:
-            del body["data"][10]
+            pages[0] += 1
+            if pages[0] == 5:
+                if broken == "dziura":
+                    del body["data"][10]
+                if broken == "pusta strona":
+                    body["data"] = []
+                if broken == "bez postępu":
+                    return await ex.fetch(
+                        url, {**params, "after": str(NOW // MINUTE_MS * MINUTE_MS)}
+                    )
         return body
 
-    with pytest.raises(FeedError, match="brakuje"):
-        asyncio.run(compare_cli.load_history(fetch, BTC, NOW - DAY_MS, NOW))
+    said = {
+        "dziura": "brakuje świec: 1$",
+        "bez końca": "brakuje najnowszych",
+        "pusta strona": "za późno",
+        "bez postępu": "bez postępu",
+    }
+    with pytest.raises(FeedError, match=said[broken]):
+        load(fetch)
+
+
+def test_hourly_rates_come_from_many_pages() -> None:
+    hours = [NOW // HOUR_MS * HOUR_MS - i * HOUR_MS for i in range(1_000)]
+    asked: list[dict[str, str]] = []
+
+    async def fetch(_url: str, params: dict[str, str]) -> dict[str, Any]:
+        asked.append(params)
+        older = [t for t in hours if t < int(params.get("after", NOW + 1))][:100]
+        rows = [{"fundingTime": str(t), "fundingRate": "0.0001"} for t in older]
+        return {"code": "0", "data": rows}
+
+    got = asyncio.run(compare_cli.load_funding(fetch, BTC, hours[250], NOW))
+    assert got["ts_ms"].to_list() == hours[:300][::-1]
+    assert len(asked) == 3
+    assert {p["instId"] for p in asked} == {"BTC-USDT-SWAP"}
+
+
+def test_one_broken_pair_does_not_hide_the_rest() -> None:
+    ex = Exchange()
+    ex.fail = {"XRP-USDT-SWAP"}
+    pairs = (BTC, "XRP-USDT", "ETH-USDT")
+    found, missing = asyncio.run(compare_cli.load_all(ex.fetch, pairs, FROM, NOW))
+    assert list(found) == [BTC, "ETH-USDT"]
+    assert list(missing) == ["XRP-USDT"]
+    assert "giełda milczy" in missing["XRP-USDT"]
+    ex.fail |= {"BTC-USDT-SWAP", "ETH-USDT-SWAP"}
+    with pytest.raises(TimeoutError):  # trzy pary to już awaria giełdy, nie jednej monety
+        asyncio.run(compare_cli.load_all(ex.fetch, pairs, FROM, NOW))
 
 
 def test_command_needs_a_database_and_sane_days(
@@ -381,7 +542,7 @@ def test_command_needs_a_database_and_sane_days(
     monkeypatch.setenv(service.URL_VAR, "postgresql://tajny:haslo@127.0.0.1:1/nic")
     assert main(["compare"]) == 2
     assert "tajny" not in capsys.readouterr().err
-    for days in ("0", "8"):
+    for days in ("0", "11"):
         with pytest.raises(SystemExit):
             main(["compare", "--days", days])
 

@@ -1635,6 +1635,9 @@ rozmowa dopisuje na końcu pliku).
 - **Zielony przebieg to dowód tylko wtedy, gdy umie być czerwony (G21a, 29.12.2026).** Pomiar detektora
   wypisywał niespełnione warunki, a kończył się kodem 0, więc bramka zaliczyłaby go bez czytania. Zanim
   przebieg zostanie dowodem, uruchamiamy go na danych, które mają go oblać, i sprawdzamy, czyj kod liczył.
+- **Porównanie musi zacząć od tego, co miało powstać, a nie od tego, co powstało (BA4, 30.12.2026).** Pierwsza
+  wersja sprawdzianu szła po zakończonych transakcjach, więc po usunięciu 6 z 7 nadal mówiła „zgodne”. Zaczynamy
+  od pełnej listy (kart ze zgodą), a wszystko, co wypada z porównania, dostaje liczbę w raporcie.
 
 ## E11: pełna bramka G11 (20–29.12.2026, ścieżka produktu, rozmowa 06)
 

@@ -1291,7 +1291,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     assert week.count("python -m goatcash.brain week") == week.count("python") == 2
     same = remote["inputs.akcja == 'zgodnosc'"]  # drugi kontener: działający mózg liczy dalej
     assert "--profile brain run --rm --no-deps -T brain timeout 1500 nice -n 10 python " in same
-    assert same.count("python -m goatcash.brain compare --days 3") == same.count("python") == 1
+    assert same.count("python -m goatcash.brain compare --days 6") == same.count("python") == 1
     stop = remote["inputs.akcja == 'zatrzymaj'"]
     assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain brain-news")
     assert (

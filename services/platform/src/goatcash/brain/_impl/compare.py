@@ -3,12 +3,17 @@
 Badanie dostaje świece i stawki pobrane jeszcze raz z historii giełdy, sam skaner i etykietę
 laboratorium (`scan`, `label_r`). Z dziennika bierze tylko to, co zdecydował mózg. Dwa pytania:
 - **okazje:** czy w minutach, w których mózg pracował, skaner widzi na historii te same okazje;
-- **transakcje:** czy każda zakończona według planu dałaby w badaniu ten sam koniec i wynik.
+- **transakcje:** czy każda karta ze zgodą strażnika skończyła się tak samo, w tej samej minucie
+  i z tym samym wynikiem. Punktem wyjścia są karty, nie zakończenia: transakcja, którą biurko
+  zgubiło albo trzyma za długo, też jest niezgodnością.
 
-Porównanie liczy badanie na cenach z karty, czyli zaokrąglonych do kroku ceny giełdy. Badania
-rodzin kroku ceny nie znają, a jeden krok potrafi zamienić cel na stop, więc osobno, już bez oceny,
-jest wynik na cenach skanera. Transakcje, które skończył strażnik, zatrzymanie albo dziura w danych,
-nie mają odpowiednika w badaniu: też liczą się osobno. Zgodność nic nie mówi o zysku.
+Porównanie liczy badanie na cenach z karty, czyli zaokrąglonych do kroku ceny giełdy, i od minuty,
+od której karta wolno było wejść. Badania rodzin kroku ceny nie znają, a jeden krok potrafi zamienić
+cel na stop, więc osobno, już bez oceny, jest wynik na cenach skanera. Transakcje, które skończył
+strażnik, zatrzymanie albo dziura w danych, nie mają odpowiednika w badaniu: też liczą się osobno.
+
+Obie strony mają wspólny skaner i stawki kosztów, więc wspólnego błędu to nie wykryje (od tego są
+testy). Zgodność nic nie mówi o zysku.
 """
 
 from __future__ import annotations
@@ -17,21 +22,16 @@ import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any
 
 import numpy as np
 import polars as pl
 
-from goatcash.brain._impl.chances import cycle_of
-from goatcash.brain._impl.decision import ENTRY_VALID_MS
+from goatcash.brain._impl.chances import cycle_of, is_accepted
+from goatcash.brain._impl.decision import ENTRY_VALID_MS, LATENCY_MS
 from goatcash.brain._impl.desk import Closed
-from goatcash.brain._impl.labels import (
-    Candidate,
-    FundingRates,
-    MinuteBars,
-    RLabel,
-    label_r,
-)
+from goatcash.brain._impl.labels import Candidate, FundingRates, MinuteBars, RLabel, label_r
 from goatcash.brain._impl.live import (
     DAY_MS,
     HOUR_MS,
@@ -45,10 +45,12 @@ from goatcash.brain._impl.results import by_strategy
 from goatcash.brain._impl.scanners import HOURLY, ScanParams, scan
 
 MAX_DIFFERENCE = 0.01  # kryterium BA4
-FILL_MINUTES = ENTRY_VALID_MS // MINUTE_MS
+MIN_CHANCES = 0.99  # spóźniona stawka fundingu zmienia pojedyncze okazje `carry`
+OVERDUE_MS = 10 * MINUTE_MS  # tyle biurko ma na zapisanie końca, który badanie już zna
 WORST = 10
 WARMUP_MS = {"1m": MINUTE_ROWS * MINUTE_MS, "1h": HOUR_ROWS * HOUR_MS}
 WIDTH_MS = {"1m": MINUTE_MS, "1h": HOUR_MS}
+_RESULTS = frozenset({"target", "stop", "time"})
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -63,6 +65,23 @@ class Key:
 
 
 @dataclass(frozen=True, slots=True)
+class Order:
+    """Zlecenie z karty, na którą zgodził się strażnik."""
+
+    entry: Decimal
+    stop: Decimal
+    target: Decimal
+    qty: Decimal
+    enter_from_ms: int
+    valid_until_ms: int
+    parts: int  # ile celów ma karta
+
+    @property
+    def fill_minutes(self) -> int:
+        return (self.valid_until_ms - self.enter_from_ms) // MINUTE_MS
+
+
+@dataclass(frozen=True, slots=True)
 class History:
     """Świece i stawki jednej pary pobrane po fakcie; te same kolumny co na żywo."""
 
@@ -73,11 +92,11 @@ class History:
 
 @dataclass(frozen=True, slots=True)
 class Seen:
-    """Co mózg widział: minuty z cyklem decyzji i okazje, które w nich dostał silnik."""
+    """Co mózg widział: minuty z cyklem decyzji, okazje dla silnika i zlecenia ze zgodą."""
 
     cycles: frozenset[int]  # numery minut
     chances: frozenset[Key]
-    accepted: frozenset[Key]
+    orders: Mapping[Key, Order]
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,39 +128,43 @@ class Pair:
         return lab == (self.live_end, self.live_opened_ms, self.live_ms)
 
 
-def key_of(done: Closed) -> Key:
+def _decided(valid_until_ms: int) -> int:
     """Ważność zlecenia liczy się od pełnej minuty po okazji (`decision._enter_from`)."""
+    return valid_until_ms - ENTRY_VALID_MS - MINUTE_MS
+
+
+def key_of(done: Closed) -> Key:
     t = done.trade
-    decided = t.valid_until_ms - ENTRY_VALID_MS - MINUTE_MS
-    return Key(decided, t.symbol, t.family, t.horizon, t.direction)
+    return Key(_decided(t.valid_until_ms), t.symbol, t.family, t.horizon, t.direction)
 
 
 def seen(bodies: Iterable[str], from_ms: int, to_ms: int) -> Seen:
     """Okazje z wpisów cykli, każda raz, choć godzinową skaner powtarza przez całą godzinę."""
     cycles: set[int] = set()
     chances: set[Key] = set()
-    accepted: set[Key] = set()
+    orders: dict[Key, Order] = {}
     for body in bodies:
         cycle = cycle_of(body)
         cycles.add(int(cycle["input"]["now_ms"]) // MINUTE_MS)
         for o in cycle["input"]["opportunities"]:
-            decided = int(o["decided_ms"])
-            if from_ms <= decided < to_ms:
-                chances.add(Key(decided, o["symbol"], o["family"], o["horizon"], o["direction"]))
-        for card in cycle["output"]["cards"]:
-            if card["approval"] is not None and card["approval"]["approved"]:
-                order = card["order"]
-                decided = int(order["valid_until_ms"]) - ENTRY_VALID_MS - MINUTE_MS
-                accepted.add(
-                    Key(
-                        decided,
-                        order["symbol"],
-                        card["family"],
-                        card["horizon"],
-                        order["direction"],
-                    )
+            key = Key(int(o["decided_ms"]), o["symbol"], o["family"], o["horizon"], o["direction"])
+            if from_ms <= key.decided_ms < to_ms:
+                chances.add(key)
+        for card in filter(is_accepted, cycle["output"]["cards"]):
+            o = card["order"]
+            until = int(o["valid_until_ms"])
+            key = Key(_decided(until), o["symbol"], card["family"], card["horizon"], o["direction"])
+            if from_ms <= key.decided_ms < to_ms:
+                orders[key] = Order(
+                    entry=Decimal(o["entry_high"]),
+                    stop=Decimal(o["stop"]),
+                    target=Decimal(o["targets"][-1]),
+                    qty=Decimal(card["approval"]["qty"]),
+                    enter_from_ms=int(card["enter_from_ms"]),
+                    valid_until_ms=until,
+                    parts=len(o["targets"]),
                 )
-    return Seen(frozenset(cycles), frozenset(chances), frozenset(accepted))
+    return Seen(frozenset(cycles), frozenset(chances), orders)
 
 
 def candidates(symbol: str, history: History, from_ms: int, to_ms: int) -> dict[Key, Candidate]:
@@ -170,9 +193,10 @@ def watched(key: Key, cycles: frozenset[int]) -> bool:
     return any(m in cycles for m in range(first, first + WIDTH_MS[key.horizon] // MINUTE_MS))
 
 
-def lab_result(cand: Candidate, history: History) -> RLabel:
-    """Etykieta na świecach do dziś. Gdy limit czasu wypada w przyszłości, etykieta byłaby nieznana
-    (`unknown`), choć stop albo cel mógł już paść: wtedy liczymy do ostatniej znanej świecy."""
+def lab_result(cand: Candidate, order: Order, history: History) -> RLabel:
+    """Etykieta od minuty wejścia z karty, na świecach do dziś. Gdy limit czasu wypada w
+    przyszłości, etykieta byłaby nieznana (`unknown`), choć stop albo cel mógł już paść: wtedy
+    liczymy do ostatniej znanej świecy."""
     m = history.minutes
     bars = MinuteBars(*(m[name].to_numpy() for name in ("ts_ms", "open", "high", "low", "close")))
     # rozliczenie bywa zapisane z milisekundami po pełnej minucie; biurko też liczy je w niej
@@ -182,14 +206,16 @@ def lab_result(cand: Candidate, history: History) -> RLabel:
         .sort("ts_ms")
     )
     paid = FundingRates(rates["ts_ms"].to_numpy(), rates["value"].to_numpy())
+    start = replace(cand, decided_ms=order.enter_from_ms - LATENCY_MS)
 
     def label(minutes: int) -> RLabel:
         return label_r(
             bars,
-            replace(cand, max_minutes=minutes),
+            replace(start, max_minutes=minutes),
             funding=paid,
+            latency_ms=LATENCY_MS,
             entry_mode="limit",
-            fill_minutes=FILL_MINUTES,
+            fill_minutes=order.fill_minutes,
         )
 
     full = label(cand.max_minutes)
@@ -203,74 +229,160 @@ def lab_result(cand: Candidate, history: History) -> RLabel:
     return replace(short, reason="unknown") if short.reason == "time" else short
 
 
-def compare(
+def on_card(cand: Candidate, order: Order) -> Candidate:
+    """Ta sama okazja z cenami karty. Etykieta sama liczy cel z R, a zapis R ma skończoną liczbę
+    cyfr: najbliższa większa liczba stawia cel o ułamek kroku dalej, więc cena równa celowi nadal
+    go nie przechodzi, a następny krok już tak."""
+    reward = abs(order.target - order.entry) / abs(order.entry - order.stop)
+    return replace(
+        cand,
+        reference=float(order.entry),
+        stop=float(order.stop),
+        target_r=math.nextafter(float(reward), math.inf),
+    )
+
+
+@dataclass(slots=True)
+class _Trades:
+    """Karty okresu rozłożone na to, co da się porównać, i na resztę, z której nic nie ginie."""
+
+    pairs: list[Pair]
+    outside: Counter[str]
+    problems: list[str]
+    running: int = 0  # na żywo i w badaniu jeszcze trwa
+    late_entries: int = 0  # karta pozwoliła wejść minutę albo dwie później niż badanie
+    unchecked: int = 0  # brak historii pary
+
+
+def _walk(
+    closed: Sequence[Closed],
+    orders: Mapping[Key, Order],
+    lab: Mapping[Key, Candidate],
+    histories: Mapping[str, History],
+    span: tuple[int, int],
+) -> _Trades:
+    out = _Trades([], Counter(), [])
+    ended = _ended(out, closed, orders, span)
+    for key, order in sorted(orders.items()):
+        done = ended.get(key)
+        if done is not None and done.end != "expired" and not by_strategy(done):
+            out.outside["po anomalii" if done.trade.tightened else done.end] += 1
+        elif key.symbol not in histories:
+            out.unchecked += 1
+        elif order.parts > 1:
+            out.problems.append(f"wyjścia na raty ten sprawdzian nie liczy: {name(key)}")
+        elif done is None:
+            _still_open(out, key, order, lab.get(key), histories[key.symbol])
+        else:
+            pair = _pair(done, key, order, lab.get(key), histories[key.symbol])
+            out.pairs.append(pair)
+            out.late_entries += order.valid_until_ms - order.enter_from_ms < ENTRY_VALID_MS
+            if pair.lab is None:
+                out.problems.append(f"badanie nie zna tej okazji: {name(key)}")
+            elif not pair.same:
+                out.problems.append(f"inny koniec albo inna minuta: {name(key)}")
+    return out
+
+
+def _ended(
+    out: _Trades, closed: Sequence[Closed], orders: Mapping[Key, Order], span: tuple[int, int]
+) -> dict[Key, Closed]:
+    ended: dict[Key, Closed] = {}
+    for done in closed:
+        key = key_of(done)
+        if not span[0] <= key.decided_ms < span[1]:
+            out.outside["zaczęte przed okresem"] += 1
+        elif key in ended:
+            out.problems.append(f"dwie transakcje z jednej karty: {name(key)}")
+        else:
+            ended[key] = done
+            if key not in orders:
+                out.problems.append(f"transakcja bez karty ze zgodą strażnika: {name(key)}")
+    return ended
+
+
+def _still_open(
+    out: _Trades, key: Key, order: Order, cand: Candidate | None, history: History
+) -> None:
+    """Karta bez zakończenia w dzienniku. Jeśli w badaniu dawno się skończyła, biurko ją zgubiło."""
+    if cand is None:
+        out.problems.append(f"badanie nie zna tej okazji: {name(key)}")
+        return
+    found = lab_result(on_card(cand, order), order, history)
+    last = int(history.minutes["ts_ms"][-1])
+    end = found.known_ms if found.reason == "unfilled" else found.exit_ms
+    if found.reason == "unknown" or end > last - OVERDUE_MS:
+        out.running += 1
+    else:
+        out.problems.append(
+            f"w badaniu skończona ({_ENDS[found.reason]}), a na żywo bez końca: {name(key)}"
+        )
+
+
+def compare(  # noqa: PLR0913, PLR0917
     closed: Sequence[Closed],
     brain: Seen,
     histories: Mapping[str, History],
     from_ms: int,
     to_ms: int,
+    missing: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Raport zgodności okazji z [from_ms, to_ms) i transakcji, które z nich powstały."""
+    """Raport zgodności okazji z [from_ms, to_ms) i transakcji, które z nich powstały. `missing` to
+    pary, których historii nie udało się pobrać, z powodem."""
     lab: dict[Key, Candidate] = {}
     for symbol, history in histories.items():
         lab |= candidates(symbol, history, from_ms, to_ms)
     mine = {k for k in brain.chances if k.symbol in histories}
     there = {k for k in lab if watched(k, brain.cycles)}
-    pairs: list[Pair] = []
-    outside: Counter[str] = Counter()
-    no_card = 0
-    for done in closed:
-        key = key_of(done)
-        if not from_ms <= key.decided_ms < to_ms:
-            continue
-        no_card += key not in brain.accepted
-        if done.end != "expired" and not by_strategy(done):
-            outside["po anomalii" if done.trade.tightened else done.end] += 1
-            continue
-        if key.symbol not in histories:
-            outside["brak historii"] += 1
-            continue
-        pairs.append(_pair(done, key, lab.get(key), histories[key.symbol]))
-    live_net = sum(p.live_net for p in pairs)
-    lab_net = sum(p.lab_net for p in pairs)
+    trades = _walk(closed, brain.orders, lab, histories, (from_ms, to_ms))
+    pairs, problems = trades.pairs, trades.problems
     # Suma różnic bez znaku, bo przeciwne błędy dwóch transakcji nie mogą się znosić, a miarą jest
     # wielkość wyników, bo ich suma bywa bliska zera.
     gaps, scale = sum(p.gap for p in pairs), sum(abs(p.lab_net) for p in pairs)
+    if gaps and gaps >= MAX_DIFFERENCE * scale:
+        problems.append(f"różnice wyników to {_percent(gaps, scale)} ich wielkości (limit 1%)")
+    most = max(len(mine), len(there))
+    if most and len(mine & there) < MIN_CHANCES * most:
+        problems.append(f"wspólnych okazji tylko {_percent(len(mine & there), most)} (limit 99%)")
     filled = [p for p in pairs if p.live_opened_ms is not None]
-    difference = gaps / scale if scale else None
     return {
         "from_ms": from_ms,
         "to_ms": to_ms,
         "cycles": len(brain.cycles),
+        "missing": dict(missing or {}),
         "chances_live": len(mine),
         "chances_lab": len(there),
         "chances_both": len(mine & there),
         "only_live": sorted(mine - there),
         "only_lab": sorted(there - mine),
+        "orders": len(brain.orders),
         "trades": len(filled),
         "unfilled": len(pairs) - len(filled),
+        "running": trades.running,
+        "unchecked": trades.unchecked,
+        "late_entries": trades.late_entries,
+        "outside": dict(sorted(trades.outside.items())),
         "same": sum(p.same for p in pairs),
-        "live_net": live_net,
-        "lab_net": lab_net,
-        "gaps": gaps,
+        "live_net": sum(p.live_net for p in pairs),
+        "lab_net": sum(p.lab_net for p in pairs),
         "raw_net": sum(p.raw_net for p in pairs),
+        "gaps": gaps,
         "scale": scale,
-        "difference": difference,
         "worst": sorted((p for p in pairs if not p.same or p.gap), key=lambda p: -p.gap)[:WORST],
-        "outside": dict(sorted(outside.items())),
-        "no_card": no_card,
-        "passed": None
-        if difference is None or not filled
-        else difference < MAX_DIFFERENCE and not no_card,
+        "problems": problems,
+        # niezgodność zawsze wygrywa z brakiem danych
+        "passed": False if problems else None if trades.unchecked or not filled else True,
     }
 
 
-def _pair(done: Closed, key: Key, cand: Candidate | None, history: History) -> Pair:
-    if cand is None:
-        lab = raw = None
-    else:
-        lab, raw = lab_result(on_card(cand, done), history), lab_result(cand, history)
-    qty = float(done.trade.first_qty)
+def _pair(done: Closed, key: Key, order: Order, cand: Candidate | None, history: History) -> Pair:
+    lab = raw = None
+    if cand is not None:
+        lab, raw = (
+            lab_result(on_card(cand, order), order, history),
+            lab_result(cand, order, history),
+        )
+    qty = float(order.qty)
     return Pair(
         key,
         done.end,
@@ -284,23 +396,7 @@ def _pair(done: Closed, key: Key, cand: Candidate | None, history: History) -> P
 
 
 def _net(lab: RLabel | None, qty: float) -> float:
-    if lab is None or lab.reason not in {"target", "stop", "time"}:
-        return 0.0
-    return lab.r_net * lab.risk * qty
-
-
-def on_card(cand: Candidate, done: Closed) -> Candidate:
-    """Ta sama okazja z cenami karty. Etykieta sama liczy cel z R, a zapis R ma skończoną liczbę
-    cyfr: najbliższa większa liczba stawia cel o ułamek kroku dalej, więc cena równa celowi nadal
-    go nie przechodzi, a następny krok już tak."""
-    t = done.trade
-    reward = abs(t.target - t.entry) / abs(t.entry - t.first_stop)
-    return replace(
-        cand,
-        reference=float(t.entry),
-        stop=float(t.first_stop),
-        target_r=math.nextafter(float(reward), math.inf),
-    )
+    return 0.0 if lab is None or lab.reason not in _RESULTS else lab.r_net * lab.risk * qty
 
 
 def holes(frame: pl.DataFrame, width_ms: int) -> int:
@@ -336,32 +432,45 @@ def text(r: Mapping[str, Any]) -> str:
         f"okazje: na żywo {r['chances_live']}, na historii {r['chances_lab']}, "
         f"wspólne {r['chances_both']} "
         f"({_percent(r['chances_both'], max(r['chances_live'], r['chances_lab']))})",
-        f"transakcje według planu: {r['trades']}, zlecenia bez wypełnienia: {r['unfilled']}, "
+        f"karty ze zgodą: {r['orders']}; transakcje według planu: {r['trades']}, zlecenia bez "
+        f"wypełnienia: {r['unfilled']}, jeszcze trwa: {r['running']}",
         f"ten sam koniec w tej samej minucie: {r['same']} z {r['trades'] + r['unfilled']}",
         f"wynik na żywo {r['live_net']:.2f} USD, w badaniu {r['lab_net']:.2f} USD",
         f"różnice transakcji razem {r['gaps']:.2f} USD, czyli {_percent(r['gaps'], r['scale'])} "
         "ich wielkości",
         f"to samo badanie bez kroku ceny giełdy: {r['raw_net']:.2f} USD",
     ]
-    lines += [f"  poza porównaniem ({name}): {n}" for name, n in r["outside"].items()]
-    if r["no_card"]:
-        lines.append(f"  BŁĄD: transakcje bez karty ze zgodą strażnika: {r['no_card']}")
-    for name, keys in (("tylko na żywo", r["only_live"]), ("tylko na historii", r["only_lab"])):
-        lines += [f"  okazja {name}: {_name(k)}" for k in keys[:WORST]]
+    if r["late_entries"]:
+        lines.append(f"  wejście możliwe później niż w badaniu: {r['late_entries']}")
+    lines += [f"  poza porównaniem ({why}): {n}" for why, n in r["outside"].items()]
+    lines += [f"  brak historii {symbol}: {why}" for symbol, why in r["missing"].items()]
+    if r["unchecked"]:
+        lines.append(f"  karty bez historii pary: {r['unchecked']}")
+    for label, keys in (("tylko na żywo", r["only_live"]), ("tylko na historii", r["only_lab"])):
+        lines += [f"  okazja {label}: {name(k)}" for k in keys[:WORST]]
     lines += [
-        f"  {_name(p.key)}: na żywo {_ENDS.get(p.live_end, p.live_end)} {p.live_net:.2f} USD, "
+        f"  {name(p.key)}: na żywo {_ENDS.get(p.live_end, p.live_end)} {p.live_net:.2f} USD, "
         f"w badaniu {'nie ma okazji' if p.lab is None else _ENDS[p.lab.reason]} "
         f"{p.lab_net:.2f} USD"
         for p in r["worst"]
     ]
-    verdict = {
-        None: "za mało danych: żadna transakcja według planu nie skończyła się w tym okresie",
-        True: "zgodne: różnica poniżej 1%",
-        False: "NIEZGODNE: różnica co najmniej 1% albo transakcja bez karty",
-    }[r["passed"]]
-    return "\n".join([*lines, verdict, "To porównanie sposobu liczenia, nie dowód zysku."]) + "\n"
+    lines += [f"  NIEZGODNOŚĆ: {p}" for p in r["problems"][:WORST]]
+    lines.append(_verdict(r))
+    return "\n".join([*lines, "To porównanie sposobu liczenia, nie dowód zysku."]) + "\n"
 
 
-def _name(k: Key) -> str:
+def _verdict(r: Mapping[str, Any]) -> str:
+    if r["passed"] is None:
+        return "nie da się ocenić: " + (
+            "brakuje historii par, na których mózg handlował"
+            if r["unchecked"]
+            else "żadna transakcja według planu nie skończyła się w tym okresie"
+        )
+    if r["passed"]:
+        return "zgodne: każda transakcja tak samo jak w badaniu, różnica wyników poniżej 1%"
+    return f"NIEZGODNE: powodów {len(r['problems'])}"
+
+
+def name(k: Key) -> str:
     when = np.datetime64(k.decided_ms, "ms").astype("datetime64[m]")
     return f"{when} {k.symbol} {k.family}/{k.horizon} {k.side}"

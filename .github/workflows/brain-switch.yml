@@ -5,7 +5,7 @@
 #     pojedynczych okazji i transakcji); osobny kontener z ustawieniami usługi `api`, konto tylko z odczytem;
 #   - `newsy`: ile newsów o naszych walutach przyszło w ostatnich 7 dobach i ile
 #     kosztowałaby ich ocena (bez ponowień i w najgorszym przypadku); z archiwum, bez modelu, bez sieci i bez kluczy;
-#   - `zgodnosc`: czy wirtualne transakcje z ostatnich 3 dób zgadzają się z badaniem na historii
+#   - `zgodnosc`: czy wirtualne transakcje z ostatnich 6 dób zgadzają się z badaniem na historii
 #     pobranej jeszcze raz z OKX (BA4: różnica < 1%); dziennik tylko do odczytu, osobny kontener, ok. 6 min.
 #     Czerwony przebieg = różnica albo za mało transakcji; powód jest w logu;
 #   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usług `brain` i `brain-news`; następne wdrożenia jej nie ruszą;
@@ -75,7 +75,7 @@ jobs:
         if: inputs.akcja == 'zgodnosc'
         run: |
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain run --rm --no-deps -T brain timeout 1500 nice -n 10 python -m goatcash.brain compare --days 3'
+            'cd /srv/goatcash/compose && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain run --rm --no-deps -T brain timeout 1500 nice -n 10 python -m goatcash.brain compare --days 6'
       - name: zatrzymanie mózgu na stałe
         if: inputs.akcja == 'zatrzymaj'
         run: |
