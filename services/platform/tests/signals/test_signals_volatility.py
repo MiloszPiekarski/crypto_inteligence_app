@@ -10,9 +10,9 @@
 
 from __future__ import annotations
 
-import importlib.util
 import math
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 
@@ -43,10 +43,10 @@ CFG = load_volatility()
 
 def _research() -> Any:
     path = ROOT / "ml" / "sygnaly" / "s27b_wahania.py"
-    spec = importlib.util.spec_from_file_location("s27b_wahania_live", path)
+    spec = spec_from_file_location("s27b_wahania_live", path)
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules["s27b_wahania_live"] = mod
     spec.loader.exec_module(mod)
     return mod
