@@ -46,6 +46,7 @@ from goatcash.brain._impl.scanners import HOURLY, ScanParams, scan
 
 MAX_DIFFERENCE = 0.01  # kryterium BA4
 MIN_CHANCES = 0.99  # spóźniona stawka fundingu zmienia pojedyncze okazje `carry`
+LATE_RATE_MS = 10 * MINUTE_MS  # tyle po rozliczeniu mózg może jeszcze nie znać nowej stawki
 OVERDUE_MS = 10 * MINUTE_MS  # tyle biurko ma na zapisanie końca, który badanie już zna
 WORST = 10
 WARMUP_MS = {"1m": MINUTE_ROWS * MINUTE_MS, "1h": HOUR_ROWS * HOUR_MS}
@@ -74,6 +75,7 @@ class Order:
     qty: Decimal
     enter_from_ms: int
     valid_until_ms: int
+    max_minutes: int
     parts: int  # ile celów ma karta
 
     @property
@@ -162,6 +164,7 @@ def seen(bodies: Iterable[str], from_ms: int, to_ms: int) -> Seen:
                     qty=Decimal(card["approval"]["qty"]),
                     enter_from_ms=int(card["enter_from_ms"]),
                     valid_until_ms=until,
+                    max_minutes=int(card["max_minutes"]),
                     parts=len(o["targets"]),
                 )
     return Seen(frozenset(cycles), frozenset(chances), orders)
@@ -251,15 +254,17 @@ class _Trades:
     problems: list[str]
     running: int = 0  # na żywo i w badaniu jeszcze trwa
     late_entries: int = 0  # karta pozwoliła wejść minutę albo dwie później niż badanie
+    late_rates: int = 0  # karta `carry` na stawce sprzed rozliczenia, której mózg jeszcze nie znał
     unchecked: int = 0  # brak historii pary
 
 
-def _walk(
+def _walk(  # noqa: PLR0913, PLR0917
     closed: Sequence[Closed],
     orders: Mapping[Key, Order],
     lab: Mapping[Key, Candidate],
     histories: Mapping[str, History],
     span: tuple[int, int],
+    worked_ms: int,
 ) -> _Trades:
     out = _Trades([], Counter(), [])
     ended = _ended(out, closed, orders, span)
@@ -271,10 +276,16 @@ def _walk(
             out.unchecked += 1
         elif order.parts > 1:
             out.problems.append(f"wyjścia na raty ten sprawdzian nie liczy: {name(key)}")
-        elif done is None:
-            _still_open(out, key, order, lab.get(key), histories[key.symbol])
         else:
-            pair = _pair(done, key, order, lab.get(key), histories[key.symbol])
+            history = histories[key.symbol]
+            cand = lab.get(key)
+            if cand is None and _late_rate(key, history):
+                cand = from_card(key, order)
+                out.late_rates += 1
+            if done is None:
+                _still_open(out, key, order, cand, history, worked_ms)
+                continue
+            pair = _pair(done, key, order, cand, history)
             out.pairs.append(pair)
             out.late_entries += order.valid_until_ms - order.enter_from_ms < ENTRY_VALID_MS
             if pair.lab is None:
@@ -282,6 +293,28 @@ def _walk(
             elif not pair.same:
                 out.problems.append(f"inny koniec albo inna minuta: {name(key)}")
     return out
+
+
+def _late_rate(key: Key, history: History) -> bool:
+    """Okazja `carry` tuż po rozliczeniu: mózg mógł znać tylko starą stawkę, a historia ma nową."""
+    if key.family != "carry":
+        return False
+    age = key.decided_ms - history.funding["ts_ms"] // MINUTE_MS * MINUTE_MS
+    return bool(((age >= 0) & (age < LATE_RATE_MS)).any())
+
+
+def from_card(key: Key, order: Order) -> Candidate:
+    """Okazja odczytana z samej karty: badanie jej nie widzi, ale jej koniec nadal umie policzyć."""
+    reward = abs(order.target - order.entry) / abs(order.entry - order.stop)
+    return Candidate(
+        family=key.family,
+        side="long" if key.side == "long" else "short",
+        decided_ms=key.decided_ms,
+        reference=float(order.entry),
+        stop=float(order.stop),
+        target_r=float(reward),
+        max_minutes=order.max_minutes,
+    )
 
 
 def _ended(
@@ -301,15 +334,21 @@ def _ended(
     return ended
 
 
-def _still_open(
-    out: _Trades, key: Key, order: Order, cand: Candidate | None, history: History
+def _still_open(  # noqa: PLR0913, PLR0917
+    out: _Trades,
+    key: Key,
+    order: Order,
+    cand: Candidate | None,
+    history: History,
+    worked_ms: int,
 ) -> None:
-    """Karta bez zakończenia w dzienniku. Jeśli w badaniu dawno się skończyła, biurko ją zgubiło."""
+    """Karta bez zakończenia w dzienniku. Jeśli w badaniu skończyła się na długo przed ostatnim
+    cyklem mózgu, biurko ją zgubiło; mózg, który stoi, dopisze koniec po starcie."""
     if cand is None:
         out.problems.append(f"badanie nie zna tej okazji: {name(key)}")
         return
     found = lab_result(on_card(cand, order), order, history)
-    last = int(history.minutes["ts_ms"][-1])
+    last = min(int(history.minutes["ts_ms"][-1]), worked_ms)
     end = found.known_ms if found.reason == "unfilled" else found.exit_ms
     if found.reason == "unknown" or end > last - OVERDUE_MS:
         out.running += 1
@@ -334,7 +373,8 @@ def compare(  # noqa: PLR0913, PLR0917
         lab |= candidates(symbol, history, from_ms, to_ms)
     mine = {k for k in brain.chances if k.symbol in histories}
     there = {k for k in lab if watched(k, brain.cycles)}
-    trades = _walk(closed, brain.orders, lab, histories, (from_ms, to_ms))
+    worked_ms = max(brain.cycles, default=0) * MINUTE_MS
+    trades = _walk(closed, brain.orders, lab, histories, (from_ms, to_ms), worked_ms)
     pairs, problems = trades.pairs, trades.problems
     # Suma różnic bez znaku, bo przeciwne błędy dwóch transakcji nie mogą się znosić, a miarą jest
     # wielkość wyników, bo ich suma bywa bliska zera.
@@ -361,6 +401,8 @@ def compare(  # noqa: PLR0913, PLR0917
         "running": trades.running,
         "unchecked": trades.unchecked,
         "late_entries": trades.late_entries,
+        "late_rates": trades.late_rates,
+        "stopped_ms": worked_ms if 0 < worked_ms <= to_ms - OVERDUE_MS else None,
         "outside": dict(sorted(trades.outside.items())),
         "same": sum(p.same for p in pairs),
         "live_net": sum(p.live_net for p in pairs),
@@ -442,6 +484,10 @@ def text(r: Mapping[str, Any]) -> str:
     ]
     if r["late_entries"]:
         lines.append(f"  wejście możliwe później niż w badaniu: {r['late_entries']}")
+    if r["late_rates"]:
+        lines.append(f"  carry na stawce sprzed rozliczenia: {r['late_rates']}")
+    if r["stopped_ms"]:
+        lines.append(f"  mózg nie pracuje od {_when(r['stopped_ms'])} UTC")
     lines += [f"  poza porównaniem ({why}): {n}" for why, n in r["outside"].items()]
     lines += [f"  brak historii {symbol}: {why}" for symbol, why in r["missing"].items()]
     if r["unchecked"]:
@@ -472,5 +518,8 @@ def _verdict(r: Mapping[str, Any]) -> str:
 
 
 def name(k: Key) -> str:
-    when = np.datetime64(k.decided_ms, "ms").astype("datetime64[m]")
-    return f"{when} {k.symbol} {k.family}/{k.horizon} {k.side}"
+    return f"{_when(k.decided_ms)} {k.symbol} {k.family}/{k.horizon} {k.side}"
+
+
+def _when(ts_ms: int) -> str:
+    return str(np.datetime64(ts_ms, "ms").astype("datetime64[m]"))

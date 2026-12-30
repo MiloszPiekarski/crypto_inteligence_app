@@ -37,9 +37,20 @@ from goatcash.brain._impl.feed import (
     parse_funding,
 )
 from goatcash.brain._impl.ledger import Row
-from goatcash.brain._impl.live import DAY_MS, HOUR_MS, MINUTE_MS, last_closed
+from goatcash.brain._impl.live import (
+    DAY_MS,
+    FUNDING_MAX_AGE_MS,
+    HOUR_MS,
+    MINUTE_MS,
+    last_closed,
+)
 from goatcash.brain._impl.results import closed_trades
-from goatcash.brain._impl.service import DB_OPTIONS, URL_VAR, wall_clock_ms
+from goatcash.brain._impl.service import (
+    CLOSE_GRACE_MS,
+    DB_OPTIONS,
+    URL_VAR,
+    wall_clock_ms,
+)
 from goatcash.brain._impl.week import entries
 
 # Najdłuższa transakcja trwa 73 h, więc z sześciu dób trzy pierwsze mają komplet zakończeń.
@@ -105,6 +116,11 @@ async def load_funding(fetch: Fetch, symbol: str, from_ms: int, now_ms: int) -> 
             break
         after = str(page[0][0])
     known = [r for r in rows if r[0] <= now_ms]
+    # rozliczenie jest co 8 h albo częściej; bez stawek zniknęłyby okazje `carry` i opłaty
+    if not known or min(known)[0] > from_ms + 8 * HOUR_MS:
+        raise FeedError("historia stawek zaczyna się za późno")
+    if max(known)[0] < now_ms - FUNDING_MAX_AGE_MS:
+        raise FeedError("brakuje najnowszych stawek")
     return pl.DataFrame(known, schema=FUNDING_SCHEMA, orient="row").unique("ts_ms").sort("ts_ms")
 
 
@@ -151,7 +167,7 @@ def compare_from_args(argv: Sequence[str]) -> int:
     if not url:
         sys.stderr.write(f"brak zmiennej {URL_VAR}\n")
         return 2
-    now = wall_clock_ms()
+    now = wall_clock_ms() - CLOSE_GRACE_MS  # świeżo zamknięta świeca może jeszcze nie być gotowa
     to_ms = now // MINUTE_MS * MINUTE_MS
     from_ms = to_ms - days * DAY_MS
     try:

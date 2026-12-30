@@ -494,9 +494,11 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
   - „Zgodne” wymaga trzech rzeczy naraz. Każda transakcja kończy się tak samo i w tej samej minucie. Suma różnic
     bez znaku jest mniejsza niż 1% wielkości wyników w badaniu (suma wyników bywa bliska zera, a przeciwne błędy
     nie mogą się znosić). Co najmniej 99% okazji jest wspólnych, liczonych tylko w minutach pracy mózgu; 1%
-    zostaje na spóźnione stawki fundingu.
+    zostaje na spóźnione stawki fundingu. Gdy mózg stoi, brakujące zakończenia liczymy do jego ostatniego cyklu.
   - Niezgodnością jest też transakcja bez karty, dwie transakcje z jednej karty i okazja nieznana badaniu.
-    „Nie da się ocenić” pada tylko bez żadnej niezgodności.
+    Wyjątek: `carry` z decyzją do 10 minut po rozliczeniu, bo mózg mógł znać tylko poprzednią stawkę; koniec
+    takiej transakcji liczymy z samej karty, a ich liczba jest w raporcie. „Nie da się ocenić” pada tylko bez
+    żadnej niezgodności: gdy nic się nie skończyło albo gdy choć jedna karta nie ma historii swojej pary.
   - Badanie liczy na cenach z karty, czyli po zaokrągleniu do kroku ceny giełdy. Badania rodzin tego kroku nie
     znają, a na sztucznych danych jeden krok potrafił zamienić cel na stop (raz 26% różnicy przy ośmiu
     transakcjach). Wynik na cenach skanera jest więc w raporcie osobno i też bez progu.

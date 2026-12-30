@@ -51,8 +51,9 @@ def server(
     times([(r.seq, moment(r)) for r in lived.rows])
 
     async def download(_symbols: Sequence[str], from_ms: int, now_ms: int) -> Loaded:
+        assert now_ms % MINUTE_MS == 3_000  # 5 s po minucie bez 2 s zapasu na zamknięcie świecy
         assert now_ms - from_ms >= DAY_MS
-        return lived.market, {}
+        return lived.market, {"SOL-USDT": "FeedError: dziura"}
 
     monkeypatch.setattr(compare_cli, "_download", download)
     monkeypatch.setattr(compare_cli, "wall_clock_ms", lambda: lived.to_ms + 5_000)
@@ -78,6 +79,7 @@ def test_command_reads_the_journal_and_agrees(
     assert f"na żywo {known['chances_live']}, na historii {known['chances_lab']}, " in said
     assert f"transakcje według planu: {known['trades']}, " in said
     assert "\nzgodne: " in said
+    assert "brak historii SOL-USDT: FeedError: dziura" in said
 
     # ten sam dziennik, ale wynik jednej transakcji poprawiony po fakcie
     row = next(r for r in server.rows if r.kind == "prices" and '"closed":[]' not in r.body)

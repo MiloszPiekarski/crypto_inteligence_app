@@ -216,7 +216,7 @@ def test_price_equal_to_the_target_does_not_pass_it() -> None:
         for n in range(1, 60):
             entry, stop = D("99.97"), D("99.97") - sign * D(n) / 100
             goal = entry + sign * D(3 * n + 7) / 100
-            order = Order(entry, stop, goal, D(1), START, START + HOUR_MS, 1)
+            order = Order(entry, stop, goal, D(1), START, START + HOUR_MS, 60, 1)
             for past, ended in ((0, "unknown"), (1, "target")):
                 best = float(goal + sign * D(past) / 100)
                 price = float(entry - sign * D("0.005"))  # wypełnia zlecenie, nie rusza stopu
@@ -254,7 +254,7 @@ def test_order_lives_from_its_own_minute_to_the_end_of_the_hour(
             "close": np.full(n, 101.0),
         }
     )
-    order = Order(D(100), D(95), D(110), D(1), START + late * MINUTE_MS, START + HOUR_MS, 1)
+    order = Order(D(100), D(95), D(110), D(1), START + late * MINUTE_MS, START + HOUR_MS, 60, 1)
     cand = Candidate("squeeze", "long", START - MINUTE_MS, 100.0, 95.0, 2.0, 5)
     assert lab_result(cand, order, History(minutes, minutes, FUNDING)).reason == ended
 
@@ -296,12 +296,76 @@ def test_desk_gets_ten_minutes_to_write_the_end(lived: Lived) -> None:
     key = key_of(done)
     history = lived.market[key.symbol]
     brain = replace(lived.brain(), orders={key: lived.brain().orders[key]}, chances=frozenset())
+    later = frozenset({lived.to_ms // MINUTE_MS + 100})  # mózg pracuje, okazji nie porównujemy
     for minutes, running in ((9, 1), (10, 0)):
         last = done.at_ms + minutes * MINUTE_MS
         cut = replace(history, minutes=history.minutes.filter(pl.col("ts_ms") <= last))
-        r = lived.report({key.symbol: cut}, closed=[], brain=replace(brain, cycles=frozenset()))
+        r = lived.report({key.symbol: cut}, closed=[], brain=replace(brain, cycles=later))
         assert r["running"] == running
         assert r["passed"] is (None if running else False)
+        # świece są całe, ale mózg stanął: sam dopisze koniec po starcie
+        stopped = replace(brain, cycles=frozenset({last // MINUTE_MS}))
+        r = lived.report({key.symbol: history}, closed=[], brain=stopped)
+        assert r["running"] == running
+        assert r["stopped_ms"] == last
+        assert "mózg nie pracuje od 2024-10-04T" in text(r)
+    assert lived.report()["stopped_ms"] is None
+
+
+def test_order_that_just_expired_is_not_lost_yet(lived: Lived) -> None:
+    done = next(c for c in lived.closed() if c.end == "expired")
+    key, brain = key_of(done), lived.brain()
+    history = lived.market[key.symbol]
+    until = brain.orders[key].valid_until_ms
+    later = frozenset({lived.to_ms // MINUTE_MS + 100})
+    only = replace(brain, orders={key: brain.orders[key]}, chances=frozenset(), cycles=later)
+    for minutes, running in ((5, 1), (12, 0)):
+        last = until + minutes * MINUTE_MS
+        cut = replace(history, minutes=history.minutes.filter(pl.col("ts_ms") <= last))
+        assert lived.report({key.symbol: cut}, closed=[], brain=only)["running"] == running
+
+
+def test_open_card_unknown_to_the_study_is_named(lived: Lived) -> None:
+    first, *_ = lived.filled()
+    brain = lived.brain()
+    odd = replace(key_of(first), family="breakout")
+    orders = {odd: brain.orders[key_of(first)]}
+    r = lived.report(closed=[], brain=replace(brain, orders=orders))
+    assert failed(r, "badanie nie zna tej okazji")
+
+
+def test_carry_on_the_rate_from_before_the_settlement_is_still_checked(lived: Lived) -> None:
+    """Giełda rozlicza o pełnej godzinie, a mózg poznaje stawkę chwilę później: badanie takiej
+    okazji nie widzi, ale koniec transakcji umie policzyć z samej karty."""
+    first = next(c for c in lived.filled() if key_of(c).decided_ms % HOUR_MS == 0)
+    after = next(c for c in lived.filled() if key_of(c).decided_ms % HOUR_MS == 20 * MINUTE_MS)
+    brain = lived.brain()
+
+    def as_carry(done: Closed) -> tuple[Closed, Seen]:
+        moved = replace(done, trade=replace(done.trade, family="carry"))
+        return moved, replace(brain, orders={key_of(moved): brain.orders[key_of(done)]})
+
+    done, only = as_carry(first)
+    r = lived.report(closed=[done], brain=only)
+    assert (r["late_rates"], r["same"], r["trades"], r["passed"]) == (1, 1, 1, True)
+    assert r["gaps"] < 1e-6
+    assert "carry na stawce sprzed rozliczenia: 1" in text(r)
+    wrong = replace(done, net=done.net + 5)
+    assert failed(lived.report(closed=[wrong], brain=only), "różnice wyników")
+    assert failed(lived.report(closed=[], brain=only), "na żywo bez końca")
+    done, only = as_carry(after)
+    assert failed(lived.report(closed=[done], brain=only), "badanie nie zna tej okazji")
+
+
+def test_card_that_came_late_is_counted(lived: Lived) -> None:
+    done = lived.filled()[0]
+    key, brain = key_of(done), lived.brain()
+    order = brain.orders[key]
+    late = replace(order, enter_from_ms=order.enter_from_ms + MINUTE_MS)
+    r = lived.report(brain=replace(brain, orders={**brain.orders, key: late}))
+    assert r["late_entries"] == 1
+    assert "wejście możliwe później niż w badaniu: 1" in text(r)
+    assert lived.report()["late_entries"] == 0
 
 
 @pytest.mark.parametrize("change", ["end", "exit", "entry"])
@@ -442,7 +506,7 @@ def test_end_before_the_time_limit_is_known_already(lived: Lived) -> None:
     reasons: set[str] = set()
     for key, c in candidates(BTC, history, START, lived.to_ms).items():
         start = key.decided_ms + MINUTE_MS
-        order = Order(D(1), D(1), D(1), D(1), start, start + HOUR_MS, 1)
+        order = Order(D(1), D(1), D(1), D(1), start, start + HOUR_MS, 60, 1)
         x = lab_result(replace(c, max_minutes=10**6), order, history)
         reasons.add(x.reason)
         assert x.reason not in {"stop", "target"} or x.exit_ms < lived.to_ms
@@ -455,18 +519,35 @@ def test_end_before_the_time_limit_is_known_already(lived: Lived) -> None:
 FROM = NOW // MINUTE_MS * MINUTE_MS - 2 * DAY_MS
 
 
+RATES = [NOW - 5 - i * HOUR_MS for i in range(600)]
+
+
+class Rates(Exchange):
+    """Atrapa z pełną historią stawek co godzinę, najnowsze najpierw, jak na OKX."""
+
+    def _okx(self, url: str, params: dict[str, str]) -> list[Any]:
+        if url != OKX_FUNDING:
+            return super()._okx(url, params)
+        known = [NOW + 1, *RATES]  # pierwsza jeszcze nieznana
+        older = [t for t in known if t < int(params.get("after", NOW + 2))]
+        return [{"fundingTime": str(t), "fundingRate": "0.0001"} for t in older[:100]]
+
+
 def load(fetch: Any) -> History:
     return asyncio.run(compare_cli.load_history(fetch, BTC, FROM, NOW))
 
 
 def test_history_comes_whole_and_only_closed() -> None:
-    ex = Exchange()
+    ex = Rates()
+    ex.now = NOW + 3 * MINUTE_MS  # pobieranie trwa: nowsze minuty nie należą do okresu
     got = load(ex.fetch)
     for frame, width, warm in ((got.minutes, MINUTE_MS, 1_700), (got.hours, HOUR_MS, 300)):
         ts = frame["ts_ms"].to_list()
         assert ts == list(range(ts[0], last_closed(NOW, width) + 1, width))
         assert 0 <= FROM - warm * width - ts[0] <= 101 * width
-    assert got.funding["ts_ms"].to_list() == [NOW - 9, NOW - 5]  # przyszła stawka odpada
+    rates = got.funding["ts_ms"].to_list()
+    assert rates[-1] == NOW - 5  # przyszła stawka odpada
+    assert rates[0] <= FROM - 300 * HOUR_MS  # skaner godzinowy zaczyna 300 h wcześniej
     assert {p["instId"] for _, p in ex.calls} == {"BTC-USDT-SWAP"}  # kontrakt, nie spot
     first = next(url for url, _ in ex.calls if url != OKX_FUNDING)
     assert first == OKX_CANDLES  # najnowsze świece z tego samego adresu co na żywo
@@ -474,7 +555,7 @@ def test_history_comes_whole_and_only_closed() -> None:
 
 @pytest.mark.parametrize("broken", ["dziura", "bez końca", "pusta strona", "bez postępu"])
 def test_incomplete_history_is_an_error(broken: str) -> None:
-    ex, pages = Exchange(), [0]
+    ex, pages = Rates(), [0]
 
     async def fetch(url: str, params: dict[str, str]) -> dict[str, Any]:
         body = await ex.fetch(url, params)
@@ -521,8 +602,27 @@ def test_hourly_rates_come_from_many_pages() -> None:
     assert {p["instId"] for p in asked} == {"BTC-USDT-SWAP"}
 
 
+@pytest.mark.parametrize(
+    ("rates", "said"),
+    [
+        ([], "za późno"),
+        ([1, 9], "za późno"),  # stawki tylko z ostatnich godzin
+        ([10, *range(18, 250, 8)], "brakuje najnowszych stawek"),
+    ],
+)
+def test_missing_rates_are_an_error(rates: list[int], said: str) -> None:
+    """Bez stawek zniknęłyby okazje carry i opłaty, a raport obwiniałby skaner."""
+
+    async def fetch(_url: str, _params: dict[str, str]) -> dict[str, Any]:
+        rows = [{"fundingTime": str(NOW - h * HOUR_MS), "fundingRate": "0.0001"} for h in rates]
+        return {"code": "0", "data": rows}
+
+    with pytest.raises(FeedError, match=said):
+        asyncio.run(compare_cli.load_funding(fetch, BTC, NOW - 200 * HOUR_MS, NOW))
+
+
 def test_one_broken_pair_does_not_hide_the_rest() -> None:
-    ex = Exchange()
+    ex = Rates()
     ex.fail = {"XRP-USDT-SWAP"}
     pairs = (BTC, "XRP-USDT", "ETH-USDT")
     found, missing = asyncio.run(compare_cli.load_all(ex.fetch, pairs, FROM, NOW))
@@ -542,6 +642,7 @@ def test_command_needs_a_database_and_sane_days(
     monkeypatch.setenv(service.URL_VAR, "postgresql://tajny:haslo@127.0.0.1:1/nic")
     assert main(["compare"]) == 2
     assert "tajny" not in capsys.readouterr().err
+    assert compare_cli.REQUESTS_PER_S <= 5  # działający mózg ma ten sam limit giełdy na adres
     for days in ("0", "11"):
         with pytest.raises(SystemExit):
             main(["compare", "--days", days])

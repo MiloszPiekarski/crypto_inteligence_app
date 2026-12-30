@@ -6,8 +6,8 @@
 #   - `newsy`: ile newsów o naszych walutach przyszło w ostatnich 7 dobach i ile
 #     kosztowałaby ich ocena (bez ponowień i w najgorszym przypadku); z archiwum, bez modelu, bez sieci i bez kluczy;
 #   - `zgodnosc`: czy wirtualne transakcje z ostatnich 6 dób zgadzają się z badaniem na historii
-#     pobranej jeszcze raz z OKX (BA4: różnica < 1%); dziennik tylko do odczytu, osobny kontener, ok. 6 min.
-#     Czerwony przebieg = różnica albo za mało transakcji; powód jest w logu;
+#     pobranej jeszcze raz z OKX (BA4: różnica < 1%); dziennik tylko do odczytu, osobny kontener, ok. 10 min.
+#     Czerwony przebieg = niezgodność, brak danych do oceny albo awaria bazy lub giełdy; powód jest w logu;
 #   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usług `brain` i `brain-news`; następne wdrożenia jej nie ruszą;
 #   - `wlacz`: usunięcie pliku i zwykły start przez brain-up.sh (po zmianie obrazu z dziennikiem
 #     sprawdzonym przez stary obraz).
