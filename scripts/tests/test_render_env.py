@@ -3,12 +3,12 @@ dowiązaniem podstawionym przez użytkownika deploy ani dopisać zmiennej przez 
 
 from __future__ import annotations
 
-import importlib.machinery
-import importlib.util
 import json
 import os
 import subprocess
 from collections.abc import Mapping
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -26,10 +26,10 @@ SECRETS = {
 
 
 def load(root: Path, secrets: Mapping[str, object], monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    loader = importlib.machinery.SourceFileLoader("goatcash_render_env", str(SCRIPT))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
+    loader = SourceFileLoader("goatcash_render_env", str(SCRIPT))
+    spec = spec_from_loader(loader.name, loader)
     assert spec is not None
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     loader.exec_module(mod)
     (root / "compose").mkdir(parents=True)
     (root / "tls").mkdir()

@@ -4,7 +4,7 @@
 `regime` (pomiar detektora stanu rynku na historii), `live` (pętla decyzji co minutę) i `replay`
 (odtworzenie dziennika decyzji z bazy), `engine` (wersja silnika),
 `detector` (czy ma zaliczony pomiar), `owner` (stan, zatrzymanie i wznowienie przez
-właściciela), `week` (raport tygodnia z dziennika)."""
+właściciela), `news` (usługa analityka newsów), `week` (raport tygodnia z dziennika)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from goatcash.brain.api import (
     detector_from_args,
     engine_from_args,
     live_from_args,
+    news_from_args,
     owner_from_args,
     plans_from_args,
     regime_from_args,
@@ -37,6 +38,7 @@ USAGE = (
     "        python -m goatcash.brain engine\n"
     "        python -m goatcash.brain detector\n"
     "        python -m goatcash.brain owner status|stop|restart|limits\n"
+    "        python -m goatcash.brain news [--check | --count ARCHIWUM]\n"
     "        python -m goatcash.brain week [--back N]\n"
 )
 
@@ -53,6 +55,7 @@ COMMANDS = {
     "engine": engine_from_args,
     "detector": detector_from_args,
     "owner": owner_from_args,
+    "news": news_from_args,
     "week": week_from_args,
 }
 

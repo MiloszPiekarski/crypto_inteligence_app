@@ -231,12 +231,12 @@ def test_news_and_daily_data_are_silent_when_old_or_missing() -> None:
     def heard(**change: Any) -> dict[str, Reading | Missing]:
         return by_agent(readings(sources(**change), ETH))
 
-    off = "analiza newsów wyłączona: brak rekordów z ostatniej doby"
+    off = "brak ocenionych newsów z ostatniej doby"
     old, future = (told(3, "down", published_ms=NOW + d) for d in (-24 * HOUR_MS, 1))
     assert heard(news=(old, future))["news"] == Missing("news", off)
     quiet = value(heard(news=(told(3, "down", coins=("SOL-USDT",)),))["news"])
     assert (quiet.value, quiet.lean) == (0, "none")
-    assert quiet.text == "W ostatniej dobie nie było newsa o tej walucie."
+    assert quiet.text == "W ostatniej dobie nie oceniono newsa o tej walucie."
 
     for daily in ({}, {"fng": {DAY + 1: 50.0}, "stable_usd": {DAY + 1: 1.0}}):
         got = heard(daily=daily)

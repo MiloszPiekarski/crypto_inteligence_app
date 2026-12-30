@@ -578,12 +578,17 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert remote.index('docker compose logs --no-color --since 24h worker api > "$f"') < five
     assert five < remote.index('rm -f "$f"; g=')
     assert 'baza niedostępna: " "$f" | tail -n 40' in remote
+    # start procesów uvicorna: dowód liczby procesów api (`WEB_CONCURRENCY`, #572; prośba 09)
+    assert "Started server process|Started parent process|Uvicorn running on" in remote
+    assert remote.index("start procesów uvicorna") < remote.index('rm -f "$f"; g=')
     assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
-    assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
+    assert "docker compose --profile brain logs --no-color --since 24h brain brain-news;" in remote
     # cykl z nową pozycją jest raz na godziny, a okno 30 cykli to pół godziny: rano 28.12.2026
     # biurko miało pełny limit pozycji i w logach nie było widać, kiedy powstały
     assert 'grep "mózg: wpis" "$b" | grep -v ", zgody 0," | tail -n 40' in remote
+    # analityk newsów osobno, żeby jego linie nie wypchnęły zdarzeń mózgu
+    assert 'grep -E "^brain-news" "$b" | tail -n 40' in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
     assert "postgres-exporter valkey-exporter otel-collector" in remote
@@ -620,6 +625,7 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
                 "odbierz-admina",
                 "top-zapytan",
                 "reset-statystyk-zapytan",
+                "procesy-api",
             ],
             "default": "uprawnienia-logow",
         }
@@ -699,6 +705,48 @@ def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
     assert "zostało członkostwo poza pg_read_all_stats" in run
     for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
         assert forbidden not in run
+
+
+def test_staging_admin_api_processes_read_only_fixed() -> None:
+    """Dowód liczby procesów api i przyczyny 503 backtestów (E15, uwaga 01 z 30.12.2026): akcja
+    tylko z listy, bez wejścia w poleceniu zdalnym, tylko odczyt (`docker compose top`, logi,
+    `pg_stat_activity` jako `pg_monitor` bez tekstu zapytań i adresów).
+    SQL na Postgresie: test_staging_admin_db.py."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    step = next(
+        s for s in steps if s.get("name") == "procesy api, połączenia według roli i 503 backtestów"
+    )
+    assert step["if"] == "inputs.akcja == 'procesy-api'"
+    assert "env" not in step  # nic z wejścia workflow
+    run = str(step["run"])
+    assert 'GOATCASH_IMAGE_TAG="$t" docker compose top api' in run
+    assert "docker compose exec -T postgres psql -X -q -U postgres -d postgres -f -" in run
+    assert "logs --no-color --timestamps --since 24h api" in run
+    assert '"POST /v1/backtests[^\\"]*\\" 503 ' in run
+    assert "backtest .* przekroczył limit" in run
+    assert "SET ROLE pg_monitor;" in run
+    assert run.index("SET ROLE pg_monitor;") < run.index("FROM pg_stat_activity")
+    assert "SET search_path = pg_catalog;" in run
+    assert "backend_type = 'client backend'" in run
+    assert 'grep -q "== koniec procesy-api"' in run
+    for forbidden in (
+        "query",
+        "client_addr",
+        "pg_terminate",
+        "pg_cancel",
+        "ALTER",
+        "GRANT",
+        "CREATE",
+        "DROP",
+        "docker compose restart",
+        "docker compose up",
+        "docker compose stop",
+        "secrets.",
+        "set -x",
+    ):
+        assert forbidden not in run, forbidden
 
 
 def _staging_admin_role_run() -> str:
@@ -1119,7 +1167,10 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     assert brain["volumes"] == ["brainmetrics:/data/metrics", "streamstatus:/data/status:ro"]
     command = cast(list[str], brain["command"])
     assert command[command.index("--stream-status-dir") + 1] == "/data/status"
-    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {"brain"}
+    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {
+        "brain",
+        "brain-news",
+    }
     assert cast(int, brain["cpu_shares"]) < 1024  # aplikacja ma domyślne 1024
     assert brain["env_file"] == ["./env/brain-db.env"]
     assert brain["environment"] == {
@@ -1129,6 +1180,36 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     for name, other in services.items():
         nets = set(cast(list[str], other["networks"]))
         assert ("brain-egress" in nets) == (name == "brain"), name
+
+
+def test_news_analyst_is_apart_from_the_brain_and_hardened() -> None:
+    """E21b (BA6): czyta obcy tekst i ma klucz modelu, więc nie dzieli z mózgiem konta ani sieci."""
+    compose = yaml.safe_load(COMPOSE.read_text("utf-8"))
+    services = cast(dict[str, dict[str, object]], compose["services"])
+    news = services["brain-news"]
+    assert news["read_only"] is True
+    assert news["cap_drop"] == ["ALL"]
+    assert news["security_opt"] == ["no-new-privileges:true"]
+    assert news["pids_limit"] == 64
+    assert news["stop_grace_period"] == "60s"
+    assert "mem_limit" in news
+    assert "ports" not in news
+    assert news["volumes"] == ["streamstatus:/data/status:ro"]
+    assert news["env_file"] == [
+        {"path": "./env/news-db.env"},
+        {"path": "./env/llm.env", "required": False},
+    ]
+    assert news["environment"] == {
+        "GOATCASH_DATABASE_URL": "postgresql://goatcash_news@postgres:5432/postgres",
+        "GOATCASH_VALKEY_URL": "redis://valkey:6379/0",
+    }
+    assert news["networks"] == ["backend", "news-egress"]
+    for name, other in services.items():
+        nets = set(cast(list[str], other["networks"]))
+        assert ("news-egress" in nets) == (name == "brain-news"), name
+    assert "llm.env" not in str(services["brain"])
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    assert "\ndb_secret env/news-db.env news\n" in deploy
 
 
 def test_deploy_keeps_brain_state_files() -> None:
@@ -1155,8 +1236,9 @@ def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
     assert "::warning" in run
     limit = re.search(r"\| timeout (\d+) ssh ", run)
     assert limit
-    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s)
-    worst = 3 * 60 + 840 + 300 + 30
+    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s),
+    # a dla analityka newsów: zatrzymanie, pytanie obrazu i start
+    worst = 3 * 60 + 840 + 300 + 30 + 60 + 120 + 180
     assert worst < int(limit[1])
     wait = re.search(
         r"\$\{WAIT_MAX_SECONDS:-(\d+)\}",
@@ -1177,7 +1259,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
     assert set(on) == {"workflow_dispatch"}
     akcja = on["workflow_dispatch"]["inputs"]["akcja"]
-    assert akcja["options"] == ["obciazenie", "raport", "zatrzymaj", "wlacz"]
+    assert akcja["options"] == ["obciazenie", "raport", "newsy", "zatrzymaj", "wlacz"]
     assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
     assert wf["permissions"] == {}
     job = job_by_name(wf, "brain-switch")
@@ -1190,21 +1272,26 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
         commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
         assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
-    load = remote["inputs.akcja == 'obciazenie'"]
-    for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
-        assert flag in load
-    assert load.count(" -v ") == 1
-    assert "-v goatcash_streamdata:/data/stream:ro " in load
+    for name in ("obciazenie", "newsy"):  # same odczyty archiwum: bez sieci, zapisu i kluczy
+        read = remote[f"inputs.akcja == '{name}'"]
+        for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
+            assert flag in read
+        assert read.count(" -v ") == 1
+        assert "-v goatcash_streamdata:/data/stream:ro " in read
+        assert "env" not in read
     week = remote["inputs.akcja == 'raport'"]  # osobny kontener: nie zabiera pamięci procesowi api
     assert week.count("docker compose run --rm --no-deps -T api timeout 300 ") == 2
     assert week.count("python -m goatcash.brain week") == week.count("python") == 2
     stop = remote["inputs.akcja == 'zatrzymaj'"]
-    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain")
-    assert "flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo" in stop
+    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain brain-news")
+    assert (
+        "flock -w 1920 .brain-lock docker compose --profile brain stop brain brain-news && echo"
+        in stop
+    )
     group = str(cast(dict[str, object], wf["concurrency"])["group"])
     assert group == "brain-switch-${{ inputs.akcja }}"  # stop nie czeka na pomiar ani start
     start = remote["inputs.akcja == 'wlacz'"]
-    assert "rm -f .brain-off && timeout 1500 ./brain-up.sh" in start
+    assert "rm -f .brain-off && timeout 1860 ./brain-up.sh" in start
     assert steps[-1].get("if") == "always()"
     assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
     for forbidden in ("SOPS_AGE_KEY", "psql", " exec ", "deploy.sh", "rsync", " rm brain", "down"):

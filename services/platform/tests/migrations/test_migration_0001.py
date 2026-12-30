@@ -4,9 +4,9 @@ Wymaga Dockera (testcontainers). Uruchomienie: `make db-migration-test`. W zwykÅ
 `make test` pomijane markerem `migration` (pyproject: -m "not migration").
 """
 
-import importlib.util
 import os
 from collections.abc import Iterator
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 
@@ -91,10 +91,10 @@ BOT_TABLES = {
 
 
 def load_migration() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("v0001", MIGRATION)
+    spec = spec_from_file_location("v0001", MIGRATION)
     assert spec
     assert spec.loader
-    module = importlib.util.module_from_spec(spec)
+    module = module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
