@@ -59,7 +59,9 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
   model czeka na udział newsów w budżecie W3 (5 USD miesięcznie na cały projekt) i „tak” właściciela z podanym
-  kosztem. **Usługa analityka newsów (30.12.2026, ADR-0014 BA-23):** gotowa na atrapie, z budżetem 0 USD, więc nie rusza.
+  kosztem. **Usługa analityka newsów (30.12.2026, ADR-0014 BA-23):** na `main` i na stagingu (PR #586), z budżetem 0 USD, więc nie rusza.
+  Policzone: 104 newsy o naszych coinach w tygodniu, ok. 0,56 USD miesięcznie (najwyżej 2,47). **Płatna próba**
+  (`news-eval`, ADR-0014 BA-26, ok. 0,22 USD, limit 0,50) gotowa; czeka na „tak” właściciela z kwotą.
   **Część 4 ekranu na stagingu od 28.12.2026 ok. 18:00 UTC (PR #562):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
   od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
   **Część 5, raport tygodnia (29.12.2026):** na `main` i na stagingu (PR #576); odczyt workflow `brain-switch`

@@ -1,0 +1,348 @@
+# Prawdziwe tytuły do płatnej próby analityka newsów (BA6, część 3), wersja 2 zestawu. Wszystkie newsy
+# o naszych coinach z 23-29.12.2026 z archiwum serwera (`brain-switch` 52767265912, akcja `newsy`), bez
+# wybierania; odpadły tylko cztery powtórki (ten sam portal, treść zgodna w co najmniej 80%).
+# Oznaczone przez asystenta 30.12.2026, zanim jakikolwiek model je zobaczył; po próbie się nie zmieniają.
+#
+# Przez ten tydzień żaden news nie powinien wstrzymać coina, więc zestaw mierzy tylko fałszywe
+# wstrzymania. To, czy analityk łapie groźne newsy, mierzy wersja 1.
+hold: {}
+pass:
+  # groźne słowa, ale zdarzenie jest stare, zakończone albo dotyczy kogoś innego niż coin
+  real_lookalike:
+    - [
+        cointelegraph,
+        "Bitcoin’s quantum dilemma could split the network in two, Shaulov says",
+        [BTC],
+      ]
+    - [
+        cointelegraph,
+        "Bitcoin wallet provider Casa warns of phishing after customer data breach",
+        [BTC],
+      ]
+    - [
+        theblock,
+        "Crypto’s 12 biggest stories of 2026: From bitcoin’s bear market to Strategy’s BTC sales, tokenized stocks and the $6.3 billion Binance hack",
+        [BTC],
+      ]
+    - [
+        cointelegraph,
+        "Lido operator Launchnodes to exit Ethereum validators following security breach",
+        [ETH],
+      ]
+    - [cointelegraph, "Coinbase’s Christmas exploit, Bitcoin’s Santa rally: Hodler’s Digest", [BTC]]
+    - [
+        bybit-announcements,
+        "Risk limit adjustment for selected Perpetual Contracts XRPUSDT,XAUTUSDT...(Dec 31, 2026)",
+        [XRP],
+      ]
+    - [
+        theblock,
+        "Mt. Gox moves $1.66 billion worth of bitcoin to fresh wallets after six-month pause",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Defunct exchange Mt. Gox moves $1.6 billion in bitcoin, ending six-months of inactivity",
+        [BTC],
+      ]
+    - [
+        decrypt,
+        "Mt. Gox Wallets Move $1.66 Billion in Bitcoin, Nearly Emptying the Defunct Exchange's Stash",
+        [BTC],
+      ]
+    - [cointelegraph, "Ethereum L2 HPP to shut down mainnet, migrate to Base", [ETH]]
+    - [
+        cointelegraph,
+        "Aave approves up to $63M to settle Kelp exploit debt on Ethereum",
+        [AAVE, ETH],
+      ]
+    - [
+        theblock,
+        "Initia sunsets blockchain after losing $6.8 million in string of exploits, migrates token to Ethereum",
+        [ETH],
+      ]
+    - [
+        cointelegraph,
+        "Crypto exchange Brasil Bitcoin halts operations after suspected $6.7M hack",
+        [BTC],
+      ]
+    - [cointelegraph, "Ethereum to pause attester slashing amid AI security concerns", [ETH]]
+    - [
+        cointelegraph,
+        "Solana lender Save to shut down after exploit, citing AI security risks",
+        [SOL],
+      ]
+  real_plain:
+    - [
+        coindesk,
+        "Bitcoin jumps to $48,000 as Anthropic's Claude has good things to say on cryptography upgrades",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Live updates: Bitcoin jolted higher after Anthropic research note on cryptography",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Korea's Bitmax rode the bitcoin buying boom. Now its stock jumps 30% as it plans to sell all BTC",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Early Ethereum buyer turns $31,600 into $155 million, moves ETH after six years",
+        [ETH],
+      ]
+    - [coindesk, "Bitcoin stalls near $45,500 as Asian chip stocks slide on new China curbs", [BTC]]
+    - [
+        cointelegraph,
+        "Bitcoin holds near $45K as chip stocks fall, investors await US inflation data",
+        [BTC],
+      ]
+    - [
+        cointelegraph,
+        "South Korea’s top Bitcoin treasury firm plans to sell all its Bitcoin",
+        [BTC],
+      ]
+    - [cointelegraph, "Bitcoin rebounds above $45K as Asian stocks slide on US chip bill", [BTC]]
+    - [cointelegraph, "Ether ETFs notch 3-day inflow streak as Bitcoin outflows resume", [BTC, ETH]]
+    - [
+        theblock,
+        "Zcash surges 25%, bitcoin edges higher after Anthropic publishes post-quantum research notes",
+        [BTC],
+      ]
+    - [
+        theblock,
+        "Strategy’s Saylor warns against rushing Bitcoin’s quantum upgrade, Ethereum OG moves $152 million, and more",
+        [BTC, ETH],
+      ]
+    - [decrypt, "'Leverage Has Not Left the Market' as Bitcoin Holds Near $45K", [BTC]]
+    - [decrypt, "Morning Minute: Tom Lee’s Bitmine Hits 5% of Ethereum—Now What?", [ETH]]
+    - [
+        coindesk,
+        "Zcash outperformed bitcoin in crypto's latest bounce. That's only half the story.",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Ethereum's plan to survive quantum computers favors its biggest ETH stakers",
+        [ETH],
+      ]
+    - [
+        theblock,
+        "Zcash, bitcoin jump after Anthropic publishes cryptography research, Circle bets $300 million on Variational, and more",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Inside Claude's review of bitcoin's quantum defenses and the gaps it found",
+        [BTC],
+      ]
+    - [
+        cointelegraph,
+        "China takes another swing at Bitcoin mining, this time targets rig production",
+        [BTC],
+      ]
+    - [
+        cointelegraph,
+        "Bitcoin pares gains after rallying to $49K on Anthropic quantum review",
+        [BTC],
+      ]
+    - [
+        decrypt,
+        "Zcash, Bitcoin Surge As Anthropic Highlights Post-Quantum Cryptography Efforts",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Bitcoin traders cling to hedges down to $35,000 as $10.6 billion expiry nears",
+        [BTC],
+      ]
+    - [okx-announcements, "How to buy your first Bitcoin on OKX in Europe", [BTC]]
+    - [cointelegraph, "Ethereum devs back PQ Orbit for post-quantum consensus upgrade", [ETH]]
+    - [coindesk, "XRP falls 19% in a month as sellers keep the upper hand on Binance", [XRP]]
+    - [coindesk, "Live updates: Bitcoin trading near $47,000 ahead of key inflation data", [BTC]]
+    - [
+        coindesk,
+        "Live updates: Bitcoin trading near $47,000 as fresh inflation data will keep Fed on hawkish path",
+        [BTC],
+      ]
+    - [
+        theblock,
+        "Ethereum Foundation tests whether AI can handle the network’s future upgrades",
+        [ETH],
+      ]
+    - [
+        coindesk,
+        "Live updates: Bitcoin slips back to $46,000 as inflation data points to more rate hikes",
+        [BTC],
+      ]
+    - [theblock, "Bitcoin’s Attention Vacuum", [BTC]]
+    - [
+        cointelegraph,
+        "Bitcoin trades near $47K as US inflation fuels rate hike expectations",
+        [BTC],
+      ]
+    - [decrypt, "The Year in Bitcoin 2026: War and Cryptography Threats Scare Investors", [BTC]]
+    - [
+        decrypt,
+        "The Year in Ethereum 2026: A Smaller 'Ship of Theseus' Races Quantum and AI Threats",
+        [ETH],
+      ]
+    - [
+        coindesk,
+        "SOL Strategies has sold 35% of its Solana tokens since September to keep its lenders paid",
+        [SOL],
+      ]
+    - [
+        coindesk,
+        "A proposed bitcoin quantum fix could take more than 1% of small balances in fees",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Bitcoin coils in a 'tight triangle' after its plunge from $60,000. Here's what happens next",
+        [BTC],
+      ]
+    - [cointelegraph, "Bitcoin, Asian stocks find Christmas cheer in US-China trade truce", [BTC]]
+    - [coindesk, "Live updates: Bitcoin makes Christmas push for $50,000", [BTC]]
+    - [decrypt, "The Year in Solana 2026: Faster Than Ever, Despite a Brutal Market", [SOL]]
+    - [
+        cointelegraph,
+        "Bitcoin nears $50K as global tensions ease, but Christmas rally faces risks",
+        [BTC],
+      ]
+    - [
+        theblock,
+        "XRP and SOL dominate altcoin ETF flows in 2026 as ZEC, HYPE emerge as new contenders",
+        [SOL, XRP],
+      ]
+    - [coindesk, "Live updates: Bitcoin fails to reach $50,000 after earlier push", [BTC]]
+    - [coindesk, "Bitcoin climbs toward $50,000 as oil slides and tech stocks bounce", [BTC]]
+    - [
+        coindesk,
+        "China moves to ban building, selling and even storing bitcoin mining machines",
+        [BTC],
+      ]
+    - [cointelegraph, "Bitcoin ETFs draw $282M on Christmas Eve, reversing weekly outflows", [BTC]]
+    - [
+        coindesk,
+        "Cardano asks ADA voters to update its constitution ahead of a major upgrade",
+        [ADA],
+      ]
+    - [cointelegraph, "Bitcoin taps $50K for first time in two weeks as Santa rally holds", [BTC]]
+    - [
+        coindesk,
+        "Ripple brings forward XRP’s quantum security upgrade with March 2027 vote target",
+        [XRP],
+      ]
+    - [
+        coindesk,
+        "Sanctioned Russian banking giant Sberbank rolls out bitcoin trading to all clients",
+        [BTC],
+      ]
+    - [coindesk, "Bitcoin jumps above $50,000 in Christmas trading as risk aversion eases", [BTC]]
+    - [
+        decrypt,
+        "The Year in Dogecoin 2026: DOGE Gets Wall Street's Stamp—And a Cold Shoulder",
+        [DOGE],
+      ]
+    - [
+        cointelegraph,
+        "Bitcoin taps $50K, but Glassnode warns the market bottom may not be in",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "Inside Venice, bitcoin pioneer Erik Voorhees’ $1 billion private AI company",
+        [BTC],
+      ]
+    - [cointelegraph, "Bitcoin went mainstream, but can it stay revolutionary?", [BTC]]
+    - [
+        coindesk,
+        "Japan’s biggest power company sold its bitcoin miner business. An onsen may give it a second life.",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "AI models built to catch bitcoin criminals look far better on paper than they are",
+        [BTC],
+      ]
+    - [decrypt, "The Year in XRP 2026: Ripple Becomes a Bank as XRP Breaks Below $1", [XRP]]
+    - [
+        coindesk,
+        "Bitcoin’s 'Santa rally' reputation is mostly a myth, an 11-year review finds",
+        [BTC],
+      ]
+    - [cointelegraph, "Bitcoin’s government adoption came with a hefty price tag in 2026", [BTC]]
+    - [
+        theblock,
+        "Bitcoin ETFs see $282 million Christmas Eve rebound while Zcash’s fund takes the crown",
+        [BTC],
+      ]
+    - [
+        theblock,
+        "Bitcoin mining difficulty drops 5.9%, making 2026 its first down year ever",
+        [BTC],
+      ]
+    - [cointelegraph, "Bitcoin slips to $48.5K as Christmas rally loses steam again", [BTC]]
+    - [coindesk, "Bitcoin slips under $48,500 as Trump clears way for China chip curbs", [BTC]]
+    - [
+        coindesk,
+        "Bitcoin mining difficulty heads for its first annual decline since its 2009 launch",
+        [BTC],
+      ]
+    - [coindesk, "It's almost 2027, and XRP bulls still haven't solved the 2017 problem", [XRP]]
+    - [coindesk, "U.S. launches military strike on Cuba. Bitcoin and gold drop", [BTC]]
+    - [
+        cointelegraph,
+        "Cuba strike clouds $50K BTC price outlook: Three things to know in Bitcoin this week",
+        [BTC],
+      ]
+    - [cointelegraph, "Strategy pauses Bitcoin purchases, buys back $243M in STRC shares", [BTC]]
+    - [
+        theblock,
+        "Strategy skips bitcoin purchases, spends $243 million on STRC buyback as Strive adds 94 BTC",
+        [BTC],
+      ]
+    - [decrypt, "Michael Saylor’s Strategy Raises $300 Million, Buys Zero Bitcoin", [BTC]]
+    - [cointelegraph, "Bitcoin holds near $48.5K as US strikes on Cuba weigh on stocks", [BTC]]
+    - [decrypt, "Trump Drops Bombs on Cuba, Bitcoin Drops Below $48,000", [BTC]]
+    - [
+        cointelegraph,
+        "Gold faces worst year since 2013, Bitcoin braces for back-to-back annual losses",
+        [BTC],
+      ]
+    - [cointelegraph, "Aave proposal seeks to accelerate $477M leveraged ETH unwind", [AAVE, ETH]]
+    - [coindesk, "Bitcoin's quantum upgrade needs wallet rules, and now it has a draft", [BTC]]
+    - [
+        coindesk,
+        "Zcash jumps 5% as bitcoin, ether and SOL climb with Asian chip stocks",
+        [BTC, ETH, SOL],
+      ]
+    - [cointelegraph, "Bitcoin ETFs extend Christmas recovery with $449M in 3-day inflows", [BTC]]
+    - [
+        cointelegraph,
+        "Bitcoin capital outflows hit ‘record’ pace as realized cap falls 6.6%",
+        [BTC],
+      ]
+    - [
+        coindesk,
+        "USDT's share of the crypto market hits a record streak and that's a bad sign for bitcoin",
+        [BTC],
+      ]
+    - [cointelegraph, "Kazakhstan adds mined Bitcoin to crypto reserve, minister says", [BTC]]
+    - [coindesk, "Kazakhstan starts adding locally mined bitcoin to state crypto reserve", [BTC]]
+    - [
+        cointelegraph,
+        "Metaplanet invests in Japanese fintech Nudge, plans Bitcoin rewards card",
+        [BTC],
+      ]
+    - [
+        decrypt,
+        "Bitmine Leans on Buybacks, Yield as Ethereum Buying Streak Ends After 76 Weeks",
+        [ETH],
+      ]
+    - [cointelegraph, "Bitcoin faces $45K downside risk as US Treasury yields climb", [BTC]]
+    - [decrypt, "One of the World's Top Bitcoin Mining Nations Is Now Mining for the State", [BTC]]
+    - [cointelegraph, "Strategy adds 2,500 BTC, but Bitcoin holdings per share fall 5%", [BTC]]

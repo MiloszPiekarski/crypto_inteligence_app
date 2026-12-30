@@ -147,6 +147,10 @@ działa” nie dotyczy mózgu. Zatrzymanie samego analityka do następnego wdro�
 docker compose --profile brain stop brain-news
 ```
 
+**Płatna próba** (`news-eval`, tylko ręcznie i po „tak” właściciela z kwotą): ok. 0,22 USD, limit 0,50 USD. Kod 0:
+progi spełnione, 1: niespełnione, 2: próba niepełna, bez oceny. „W3: … była już płatna próba” znaczy, że budżet prób
+na ten miesiąc jest zużyty.
+
 Wdrożenie, po którym mózg nie działa, zostawia analityka zatrzymanego. Na stałe: `news: 0` w `brain/config/news.yaml` i wdrożenie.
 
 ## Wyłączenie procesu do następnego wdrożenia

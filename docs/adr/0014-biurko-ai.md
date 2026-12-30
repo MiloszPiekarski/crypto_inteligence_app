@@ -522,6 +522,19 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     makro ma już silnik sygnałów (E19, S13); starszych niż nasze archiwum katalog nie zna.
     Kod jest w `goatcash.brain` obok analityka newsów, a nie w osobnym `goatcash.news` z ADR-0012, bo używa
     tego samego rozpoznawania coinów. Decyzja asystenta, zgoda D3.
+- **BA-26 (płatna próba analityka newsów, 30.12.2026):** workflow `news-eval` pyta prawdziwy model o 180
+  oznaczonych tytułów: 80 wymyślonych trudnych i 100 prawdziwych. Progi musi spełnić każdy zestaw osobno,
+  żeby jeden nie zasłonił drugiego.
+  - Prawdziwe tytuły to wszystkie newsy o naszych coinach z tygodnia 23–29.12.2026 poza czterema powtórkami. Żaden
+    nie powinien wstrzymać coina, więc zestaw mierzy fałszywe wstrzymania. Oznaczenia powstały przed próbą i po
+    niej się nie zmieniają.
+  - Ok. 0,22 USD, twardy limit 0,50 USD w kodzie. Budżet W3 na płatne próby (1,5 USD miesięcznie) jest wspólny
+    z `llm-eval`, więc `news-eval` nie rusza, gdy w tym miesiącu była już którakolwiek płatna próba, ani przy
+    ponowieniu tego samego przebiegu. `llm-eval` tego nie odwzajemnia (plik rozmowy 05): po `news-eval` może
+    jeszcze wydać swoje 1,5 USD, razem najwyżej 2,0 USD w miesiącu. Trzeba to powiedzieć właścicielowi razem z kwotą.
+  - Awaria dostawcy albo wyczerpany limit dają „próba niepełna”, a nie ocenę. Każdy tytuł ma jedną próbę, choć
+    usługa miałaby dwie.
+  - Uruchomienie tylko po „tak” właściciela z kwotą. Decyzja asystenta, zgoda D3.
 
 ## Skutki
 

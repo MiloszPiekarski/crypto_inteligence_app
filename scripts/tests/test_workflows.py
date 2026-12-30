@@ -2380,3 +2380,78 @@ def test_llm_eval_blocks_second_paid_run_in_month() -> None:
     assert "exit 1" in script
     assert "ANTHROPIC_API_KEY" not in str(steps[guard])  # klucz tylko w płatnym kroku
     assert "--cap-usd 1.5" in str(steps[paid]["run"])
+
+
+def _w3_step(tmp_path: Path, paid: dict[str, str], attempt: str = "1") -> int:
+    """Krok „limit W3” z `news-eval.yml` z podstawionym `gh`: `paid` to wynik płatnego kroku
+    w przebiegach tego miesiąca, kluczem jest plik workflow."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("news-eval.yml"), "news-eval")["steps"]
+    )
+    script = str(steps[0]["run"])
+    if shutil.which("jq") is None:  # pragma: no cover
+        pytest.skip("brak jq")
+    fake = tmp_path / "gh"
+    data = tmp_path / "data"
+    data.mkdir()
+    for n, (wf, result) in enumerate(paid.items(), start=1):
+        (data / f"{wf}.json").write_text(json.dumps({"workflow_runs": [{"id": n}, {"id": 99}]}))
+        step = {"name": "ewaluacja na prawdziwym modelu (x)", "conclusion": result or None}
+        (data / f"{n}.json").write_text(json.dumps({"jobs": [{"steps": [step]}]}))
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        'name="$(echo "$2" | sed -E "s#.*(workflows|actions/runs)/([^/]+)/.*#\\2#")"\n'
+        f'exec jq -r "$4" "{data}/$name.json"\n'
+    )
+    fake.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "REPO": "o/r", "RUN_ID": "99"}
+    return subprocess.run(  # noqa: S603 (skrypt z workflow)
+        ["/bin/bash", "-e", "-c", script],
+        env={**env, "ATTEMPT": attempt},
+        capture_output=True,
+        check=False,
+    ).returncode
+
+
+@pytest.mark.parametrize(
+    ("llm", "news", "code"),
+    [
+        ("skipped", "skipped", 0),
+        ("success", "skipped", 1),
+        ("skipped", "failure", 1),
+        ("skipped", "cancelled", 1),
+        ("", "skipped", 1),  # jeszcze trwa
+    ],
+)
+def test_news_eval_pays_at_most_once_a_month(
+    tmp_path: Path, llm: str, news: str, code: int
+) -> None:
+    assert _w3_step(tmp_path, {"llm-eval.yml": llm, "news-eval.yml": news}) == code
+
+
+def test_news_eval_does_not_pay_when_github_is_silent_or_run_is_repeated(tmp_path: Path) -> None:
+    free = {"llm-eval.yml": "skipped", "news-eval.yml": "skipped"}
+    (tmp_path / "a").mkdir()
+    assert _w3_step(tmp_path / "a", free, attempt="2") == 1
+    (tmp_path / "b").mkdir()
+    assert _w3_step(tmp_path / "b", {"llm-eval.yml": "skipped"}) != 0  # brak odpowiedzi API
+
+
+def test_news_eval_is_manual_and_shows_the_key_only_to_the_paid_step() -> None:
+    wf = load_wf("news-eval.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    assert cast(dict[str, object], wf["concurrency"])["group"] == "llm-eval"
+    job = job_by_name(wf, "news-eval")
+    assert job["permissions"] == {"actions": "read"}
+    assert job["environment"] == "staging"
+    assert "env" not in job
+    steps = cast(list[dict[str, object]], job["steps"])
+    (paid,) = [i for i, s in enumerate(steps) if "ANTHROPIC_API_KEY" in str(s)]
+    assert str(steps[paid]["name"]).startswith("ewaluacja na prawdziwym modelu")
+    assert str(steps[0]["name"]).startswith("limit W3")
+    assert paid > 0
+    assert all(
+        "continue-on-error" not in s and ("if" not in s or i > paid) for i, s in enumerate(steps)
+    )
+    assert "--cap-usd 0.5 " in str(steps[paid]["run"])

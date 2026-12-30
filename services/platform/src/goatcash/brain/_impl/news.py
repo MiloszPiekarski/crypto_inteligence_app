@@ -65,7 +65,7 @@ TRUST: Mapping[str, Trust] = MappingProxyType(
 )
 # Nazwy, pod którymi prasa pisze o coinie, a których nie ma na liście par.
 ALSO: Mapping[str, tuple[str, ...]] = MappingProxyType(
-    {"ATOM": ("Cosmos",), "XRP": ("Ripple", "XRPL")}
+    {"ATOM": ("Cosmos",), "ETH": ("Ether",), "XRP": ("Ripple", "XRPL")}
 )
 # skróty, które w tytułach znaczą też co innego: grupy hakerów „APT”, urząd „DOT”
 UNCLEAR = frozenset({"APT", "DOT"})

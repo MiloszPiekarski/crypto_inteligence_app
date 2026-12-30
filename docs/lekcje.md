@@ -1656,3 +1656,6 @@ rozmowa dopisuje na końcu pliku).
 - **Nowe bramki w `gate-next` pojawiają się w trakcie PR-a** (G16 doszło na `main`, gdy #564
   czekał): po aktualizacji względem `main` sprawdzamy listę czerwonych jobów jeszcze raz
   i opisujemy tylko nowe, jednym komentarzem.
+- 30.12.2026, analityk newsów: 80 wymyślonych tytułów nie pokazało, że kod nie zna słowa „Ether”, bo ich autor
+  pisał „Ethereum”. Pokazał to dopiero pierwszy tydzień prawdziwych tytułów. Zestaw pisany z głowy sprawdza tylko
+  to, o czym autor pomyślał; prawdziwe dane trzeba obejrzeć przed płatną próbą.
