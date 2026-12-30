@@ -1455,7 +1455,7 @@ rozmowa dopisuje na końcu pliku).
 - **Pętla scalania liczy tylko wymagane checki** (`ci-ok`, `gate-guard`, CodeQL); czerwony
   job `gate-next` (G12, G20a) zatrzymał pętlę 01 bez powodu.
 
-## Kolejka i wydajność stagingu (25–29.12.2026, rozmowa koordynacyjna ścieżki produktu)
+## Kolejka i wydajność stagingu (25–30.12.2026, rozmowa koordynacyjna ścieżki produktu)
 
 - **Pętla kolejki ginie razem z kontenerem sesji, etykiety zostają.** 28.12 przegląd Dependabota
   i rozmowy 06, 09 oraz Mózg AI straciły pętle przy wymianie kontenera; `czeka-scalanie` na ich
@@ -1470,6 +1470,21 @@ rozmowa dopisuje na końcu pliku).
   został jeden proces api (#572, dwa procesy).
 - **Zewnętrzna usługa w bramce potrzebuje zapasu.** 26.12 Ansible Galaxy zwracało 503 przez kilka
   godzin i G3 padała w każdym PR; #551 instaluje te same wersje z GitHuba (commity tagów).
+- **Przy wąskim gardle w CPU api pomógł cache w procesie, a nie kolejne procesy.** Po #572 (dwa
+  procesy) czwarta beta10 dała 282 req/s, ale p95 nadal 775 ms; profil z okna (`procesy-api`,
+  #583) wskazał ocenę, perspektywę i sygnał (ok. 45% CPU). Po #584 (cache 15 s w procesie) piąta
+  beta10: 485 req/s i p95 71 ms. Kolejność „pomiar w oknie → jedna poprawka → pomiar” dała
+  wynik w trzech PR-ach.
+- **Okno na stagingu zaczyna się po zielonym wdrożeniu, nie po scaleniu.** Wdrożenie #584 czekało
+  ok. 85 min na `ci-ok` `main`, które czekało na kolejkę runnerów macOS; zamrożenie scaleń
+  trwało przez to ok. 2 h 45 min zamiast 40 min. Zapowiadając okno, liczymy czas pełnego CI
+  `main` razem z macOS.
+- **Fałszywy błąd pyright na macOS wrócił (19379de) i zatrzymał wdrożenie,** więc zamiast
+  powtarzać zadanie zmieniliśmy formę importu: `from importlib.util import …` w 18 plikach
+  testów (#585). Flaka, który drugi raz blokuje wdrożenie, usuwamy u źródła.
+- **Testy złapały prawdziwy błąd dzierżawy (#572).** Czerwone G6p: miejsce w Valkey nie wracało
+  przy podwójnym anulowaniu zadania (`asyncio.to_thread`); poprawka `run_in_executor`, test
+  15/15. Czerwony test w PR najpierw odtwarzamy, a dopiero potem uznajemy za niestabilny.
 
 ## Dzień dowodu G20a (24.12.2026, rozmowa koordynacyjna ścieżki produktu)
 
