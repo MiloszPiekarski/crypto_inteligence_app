@@ -140,10 +140,12 @@ def test_every_collected_source_has_a_trust_level() -> None:
         ("OKX WILL DELIST NEARUSDT AND $LINK", ["LINK", "NEAR"]),
         ("BTCUSD slides, XRPL validators vote", ["BTC", "XRP"]),
         ("Fed holds rates", []),
-        # prawdziwe tytuły z 23 i 29.12.2026: prasa pisze „Ether” równie często jak „Ethereum”
+        # prawdziwe tytuły z 23 i 29.12.2026: prasa pisze też „Ether”
         ("Ether ETFs notch 3-day inflow streak as Bitcoin outflows resume", ["BTC", "ETH"]),
         ("Zcash jumps 5% as bitcoin, ether and SOL climb", ["BTC", "ETH", "SOL"]),
         ("Tether freezes wallets, Etherscan down", []),
+        ("Ether.fi loses $40M in exploit, ether-fi token falls", []),
+        ("Ether.", ["ETH"]),
     ],
 )
 def test_coins_named_in_the_title(title: str, coins: list[str]) -> None:

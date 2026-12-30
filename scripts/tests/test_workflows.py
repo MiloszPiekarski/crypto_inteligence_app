@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -2382,9 +2383,21 @@ def test_llm_eval_blocks_second_paid_run_in_month() -> None:
     assert "--cap-usd 1.5" in str(steps[paid]["run"])
 
 
-def _w3_step(tmp_path: Path, paid: dict[str, str], attempt: str = "1") -> int:
-    """Krok „limit W3” z `news-eval.yml` z podstawionym `gh`: `paid` to wynik płatnego kroku
-    w przebiegach tego miesiąca, kluczem jest plik workflow."""
+NOW_MONTH = datetime.now(UTC).strftime("%Y-%m")
+
+
+def _w3_step(  # noqa: PLR0913
+    tmp_path: Path,
+    paid: dict[str, str],
+    attempt: str = "1",
+    *,
+    created: str = NOW_MONTH + "-01",
+    started: str | None = NOW_MONTH + "-01T00:00:05Z",
+    rerun: bool = False,
+) -> int:
+    """Krok „limit W3” z `news-eval.yml` z podstawionym `gh`, który jak GitHub filtruje po `created`
+    i pokazuje tylko ostatnią próbę, gdy nie ma `filter=all`. `paid`: plik workflow → wynik płatnego
+    kroku; `rerun`: po nim przebieg ponowiono i ostatnia próba nic nie zapłaciła."""
     steps = cast(
         list[dict[str, object]], job_by_name(load_wf("news-eval.yml"), "news-eval")["steps"]
     )
@@ -2395,13 +2408,27 @@ def _w3_step(tmp_path: Path, paid: dict[str, str], attempt: str = "1") -> int:
     data = tmp_path / "data"
     data.mkdir()
     for n, (wf, result) in enumerate(paid.items(), start=1):
-        (data / f"{wf}.json").write_text(json.dumps({"workflow_runs": [{"id": n}, {"id": 99}]}))
-        step = {"name": "ewaluacja na prawdziwym modelu (x)", "conclusion": result or None}
-        (data / f"{n}.json").write_text(json.dumps({"jobs": [{"steps": [step]}]}))
+        runs = [{"id": n, "created_at": created}, {"id": 99, "created_at": created}]
+        (data / f"{wf}.json").write_text(json.dumps({"workflow_runs": runs}))
+        step = {
+            "name": "ewaluacja na prawdziwym modelu (x)",
+            "conclusion": result or None,
+            "started_at": started,
+        }
+        jobs = [{"steps": [step]}]
+        if rerun:
+            jobs.append({"steps": [{**step, "conclusion": "skipped"}]})
+        (data / f"{n}.json").write_text(json.dumps({"jobs": jobs}))
     fake.write_text(
         "#!/usr/bin/env bash\n"
         'name="$(echo "$2" | sed -E "s#.*(workflows|actions/runs)/([^/]+)/.*#\\2#")"\n'
-        f'exec jq -r "$4" "{data}/$name.json"\n'
+        'case "$2" in\n'
+        '*workflows*) from="$(echo "$2" | sed -nE "s#.*created=%3E%3D([0-9-]+).*#\\1#p")"\n'
+        '  pre=".workflow_runs |= map(select(.created_at >= \\"${from:-9}\\"))" ;;\n'
+        "*filter=all*) pre=. ;;\n"
+        '*) pre=".jobs |= [last]" ;;\n'
+        "esac\n"
+        f'exec jq -r "$pre | $4" "{data}/$name.json"\n'
     )
     fake.chmod(0o755)
     env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "REPO": "o/r", "RUN_ID": "99"}
@@ -2429,6 +2456,22 @@ def test_news_eval_pays_at_most_once_a_month(
     assert _w3_step(tmp_path, {"llm-eval.yml": llm, "news-eval.yml": news}) == code
 
 
+def test_news_eval_counts_the_month_of_paying(tmp_path: Path) -> None:
+    paid = {"llm-eval.yml": "success", "news-eval.yml": "skipped"}
+    now = datetime.now(UTC)
+    old = (now - timedelta(days=32)).strftime("%Y-%m-%d")
+    cases: list[tuple[dict[str, object], int]] = [
+        ({"rerun": True}, 1),  # zapłacony, potem ponowiony bez płacenia
+        ({"created": old}, 1),  # stary przebieg ponowiony i zapłacony w tym miesiącu
+        ({"created": old, "started": old + "T10:00:00Z"}, 0),  # zapłacony w zeszłym miesiącu
+        ({"started": None}, 1),  # brak daty: raczej nie płacić
+    ]
+    for n, (how, code) in enumerate(cases):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        assert _w3_step(folder, paid, **how) == code, how  # pyright: ignore[reportArgumentType]
+
+
 def test_news_eval_does_not_pay_when_github_is_silent_or_run_is_repeated(tmp_path: Path) -> None:
     free = {"llm-eval.yml": "skipped", "news-eval.yml": "skipped"}
     (tmp_path / "a").mkdir()
@@ -2441,7 +2484,7 @@ def test_news_eval_is_manual_and_shows_the_key_only_to_the_paid_step() -> None:
     wf = load_wf("news-eval.yml")
     assert wf["on"] == {"workflow_dispatch": None}
     assert wf["permissions"] == {}
-    assert cast(dict[str, object], wf["concurrency"])["group"] == "llm-eval"
+    assert wf["concurrency"] == {"group": "llm-eval", "cancel-in-progress": False}
     job = job_by_name(wf, "news-eval")
     assert job["permissions"] == {"actions": "read"}
     assert job["environment"] == "staging"

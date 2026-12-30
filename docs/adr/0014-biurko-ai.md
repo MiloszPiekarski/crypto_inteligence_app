@@ -525,16 +525,24 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
 - **BA-26 (płatna próba analityka newsów, 30.12.2026):** workflow `news-eval` pyta prawdziwy model o 180
   oznaczonych tytułów: 80 wymyślonych trudnych i 100 prawdziwych. Progi musi spełnić każdy zestaw osobno,
   żeby jeden nie zasłonił drugiego.
-  - Prawdziwe tytuły to wszystkie newsy o naszych coinach z tygodnia 23–29.12.2026 poza czterema powtórkami. Żaden
+  - Prawdziwe tytuły to newsy z tygodnia 23–29.12.2026, w których ówczesny kod znalazł nasz coin (bez tytułów
+    z samym „Ether”), poza czterema powtórkami. Żaden
     nie powinien wstrzymać coina, więc zestaw mierzy fałszywe wstrzymania. Oznaczenia powstały przed próbą i po
     niej się nie zmieniają.
   - Ok. 0,22 USD, twardy limit 0,50 USD w kodzie. Budżet W3 na płatne próby (1,5 USD miesięcznie) jest wspólny
-    z `llm-eval`, więc `news-eval` nie rusza, gdy w tym miesiącu była już którakolwiek płatna próba, ani przy
-    ponowieniu tego samego przebiegu. `llm-eval` tego nie odwzajemnia (plik rozmowy 05): po `news-eval` może
-    jeszcze wydać swoje 1,5 USD, razem najwyżej 2,0 USD w miesiącu. Trzeba to powiedzieć właścicielowi razem z kwotą.
-  - Awaria dostawcy albo wyczerpany limit dają „próba niepełna”, a nie ocenę. Każdy tytuł ma jedną próbę, choć
-    usługa miałaby dwie.
-  - Uruchomienie tylko po „tak” właściciela z kwotą. Decyzja asystenta, zgoda D3.
+    z `llm-eval`, więc `news-eval` nie rusza, gdy w tym miesiącu zapłaciła już którakolwiek z nich, ani przy
+    ponowieniu tego samego przebiegu. W grudniu 2026 płatne przebiegi `llm-eval` już były, więc **pierwszy możliwy
+    termin to 1.01.2027**, o ile `llm-eval` nie ruszy w styczniu pierwszy.
+  - Otwarte, do uzgodnienia z rozmową 05: `llm-eval` nie sprawdza `news-eval` ani ponowienia własnego przebiegu. Po
+    `news-eval` może więc wydać jeszcze 1,5 USD, a po ponowieniu kolejne. To więcej niż 1,5 USD na próby i razem
+    z serwerami (3,5 USD) więcej niż zatwierdzone 5 USD. Naprawa: ten sam krok „limit W3” w obu plikach. Do tego
+    czasu obie próby w jednym miesiącu wymagają osobnego „tak” właściciela.
+  - Awaria dostawcy, 45 minut albo wyczerpany limit dają „próba niepełna”, a nie ocenę. Odpowiedzi są zapisywane po
+    każdym tytule, więc przerwany przebieg ich nie traci. Każdy tytuł ma jedną próbę, choć usługa miałaby dwie.
+  - „Ether.fi” to osobna firma: kod nie liczy jej jako Ethereum. Trwający atak na aplikację wstrzymuje coin jej
+    sieci, a zapowiedź zamknięcia firmy po dawnym ataku nie (zasada spisana w zestawie przed próbą).
+  - Uruchomienie tylko po „tak” właściciela z kwotą. To zasada, a nie blokada: GitHub pozwoli na to każdemu
+    z prawem zapisu. Recenzja: `docs/recenzje/mozg-ai-ba6-proba.md`. Decyzja asystenta, zgoda D3.
 
 ## Skutki
 

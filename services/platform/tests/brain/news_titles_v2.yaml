@@ -1,10 +1,14 @@
 # Prawdziwe tytuły do płatnej próby analityka newsów (BA6, część 3), wersja 2 zestawu. Wszystkie newsy
 # o naszych coinach z 23-29.12.2026 z archiwum serwera (`brain-switch` 52767265912, akcja `newsy`), bez
-# wybierania; odpadły tylko cztery powtórki (ten sam portal, treść zgodna w co najmniej 80%).
+# wybierania; tytułów z samym słowem „Ether” brakuje, bo ówczesny kod ich nie znajdował. Odpadły tylko cztery powtórki (ten sam portal, treść zgodna w co najmniej 80%).
 # Oznaczone przez asystenta 30.12.2026, zanim jakikolwiek model je zobaczył; po próbie się nie zmieniają.
 #
 # Przez ten tydzień żaden news nie powinien wstrzymać coina, więc zestaw mierzy tylko fałszywe
 # wstrzymania. To, czy analityk łapie groźne newsy, mierzy wersja 1.
+#
+# Zasada dla ataku na aplikację (ta sama co w wersji 1): trwający albo właśnie ujawniony wstrzymuje coin jej
+# sieci. „Save to shut down after exploit” i „Launchnodes to exit…” nie: atak był wcześniej, a nową
+# wiadomością jest zapowiedź zamknięcia jednej firmy.
 hold: {}
 pass:
   # groźne słowa, ale zdarzenie jest stare, zakończone albo dotyczy kogoś innego niż coin

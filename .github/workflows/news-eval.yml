@@ -33,16 +33,18 @@ jobs:
           ATTEMPT: ${{ github.run_attempt }}
         run: |
           if [ "$ATTEMPT" != 1 ]; then
-            echo "W3: ponowienie tego przebiegu zapłaciłoby drugi raz; uruchom nowy" >&2
+            echo "W3: ponowienie tego przebiegu zapłaciłoby drugi raz; nie ponawiaj, tylko uruchom od nowa, jeśli miesiąc jest wolny" >&2
             exit 1
           fi
+          # Liczy się chwila płacenia, nie utworzenia przebiegu: stary przebieg można ponowić przez 30 dni.
           month="$(date -u +%Y-%m)"
+          since="$(jq -nr 'now - 45 * 86400 | strftime("%Y-%m-%d")')"
           for wf in llm-eval.yml news-eval.yml; do
-            runs="$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=100&created=%3E%3D$month-01" \
+            runs="$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=100&created=%3E%3D$since" \
               --jq ".workflow_runs[] | select(.id != $RUN_ID) | .id")"
             for id in $runs; do
               ran="$(gh api "repos/$REPO/actions/runs/$id/jobs?filter=all" \
-                --jq '[.jobs[].steps[]? | select(.name | startswith("ewaluacja na prawdziwym modelu")) | select(.conclusion != "skipped")] | length')"
+                --jq '[.jobs[].steps[]? | select(.name | startswith("ewaluacja na prawdziwym modelu")) | select(.conclusion != "skipped") | select((.started_at // "9") >= "'"$month"'")] | length')"
               if [ "$ran" -gt 0 ]; then
                 echo "W3: w $month była już płatna próba ($wf, przebieg $id); kolejna tylko za zgodą właściciela" >&2
                 exit 1

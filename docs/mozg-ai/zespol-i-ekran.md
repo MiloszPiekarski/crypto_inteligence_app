@@ -198,7 +198,7 @@ z podaną kwotą (budżet ewaluacji 1,5 USD miesięcznie jest wspólny z rozmow�
 23–29.12, bez wybierania. Żaden nie powinien niczego wstrzymać, choć wiele brzmi groźnie („Crypto exchange Brasil
 Bitcoin halts operations after suspected $6.7M hack” dotyczy giełdy o takiej nazwie, nie Bitcoina). Próba przechodzi,
 gdy każdy zestaw osobno spełnia progi. Uruchamia ją workflow `news-eval`: ok. 0,22 USD, twardy limit 0,50 USD,
-najwyżej raz w miesiącu (ADR-0014 BA-26).
+najwyżej raz w miesiącu, najwcześniej w styczniu 2027 (ADR-0014 BA-26).
 
 **Ile newsów przychodzi i ile to kosztuje** (`brain-switch` 52767265912, akcja `newsy`, 23–29.12.2026): 389 newsów,
 z tego 104 o naszych walutach, od 3 do 36 dziennie. Ocena wszystkich: 0,56 USD na 30 dni, w najgorszym przypadku

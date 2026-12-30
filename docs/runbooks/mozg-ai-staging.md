@@ -149,7 +149,8 @@ docker compose --profile brain stop brain-news
 
 **Płatna próba** (`news-eval`, tylko ręcznie i po „tak” właściciela z kwotą): ok. 0,22 USD, limit 0,50 USD. Kod 0:
 progi spełnione, 1: niespełnione, 2: próba niepełna, bez oceny. „W3: … była już płatna próba” znaczy, że budżet prób
-na ten miesiąc jest zużyty.
+na ten miesiąc jest zużyty. Przebiegu nie ponawia się przyciskiem „Re-run”. Odpowiedzi są w artefakcie `news-eval`,
+także po przerwaniu.
 
 Wdrożenie, po którym mózg nie działa, zostawia analityka zatrzymanego. Na stałe: `news: 0` w `brain/config/news.yaml` i wdrożenie.
 

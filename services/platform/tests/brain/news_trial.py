@@ -35,6 +35,8 @@ from goatcash.llm.api import Config, Gateway, MemoryGuard, Provider, provider_fr
 MAX_USD = 0.50
 MICRO = 1_000_000
 PAUSE_S = 60.0  # po awarii dostawcy; trzecia z rzędu zamyka wyłącznik bramki i kończy próbę
+MAX_FAULTS = 10  # w całej próbie, także nie z rzędu
+MAX_S = 45 * 60.0  # potem raport z tego, co jest: workflow ma 60 min, a jeden tytuł najwyżej ok. 9
 
 
 def trial_config(cap_usd: float) -> Config:
@@ -54,21 +56,35 @@ class Trial:
     stopped: str = ""
 
 
-def run(gateway: Gateway, titles: Sequence[Title], sleep: Callable[[float], None]) -> Trial:
-    trial = Trial()
+def run(  # noqa: PLR0913, PLR0917
+    gateway: Gateway,
+    titles: Sequence[Title],
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    trial: Trial,
+    keep: Callable[[], None],
+) -> None:
+    """Uzupełnia `trial`; `keep` po każdym tytule: przerwany przebieg zachowa odpowiedzi."""
+    end = clock() + MAX_S
     for t in titles:
         while True:
+            if clock() >= end:
+                trial.stopped = "limit czasu"
+                return
             result = analyse(gateway, t.item, t.coins)
             trial.cost_micro_usd += result.cost_micro_usd
             if result.record is not None or result.reason in TITLE_FAULT:
                 break
             if result.reason in NOT_ASKED:
                 trial.stopped = result.reason
-                return trial
+                return
             trial.faults.append(result.reason)
+            if len(trial.faults) >= MAX_FAULTS:
+                trial.stopped = "za dużo awarii dostawcy"
+                return
             sleep(PAUSE_S)
         trial.records[t.item.title] = result.record
-    return trial
+        keep()
 
 
 def described(record: NewsRecord | None) -> dict[str, Any]:
@@ -82,15 +98,13 @@ def quoted(title: str) -> str:
     return "`" + title.replace("`", "'") + "`"
 
 
-def report(
-    sets: Mapping[str, Sequence[Title]], trial: Trial, cap_usd: float
-) -> tuple[str, dict[str, Any], int]:
+def report(sets: Mapping[str, Sequence[Title]], trial: Trial, cap_usd: float) -> tuple[str, int]:
     cost = trial.cost_micro_usd / MICRO
-    asked = len(trial.records)
+    graded = sum(r is not None for r in trial.records.values())
     lines = [
         "## Próba analityka newsów na prawdziwym modelu",
         "",
-        f"Ocenione tytuły: {asked} z {sum(map(len, sets.values()))}, koszt {cost:.4f} USD "
+        f"Ocenione tytuły: {graded} z {sum(map(len, sets.values()))}, koszt {cost:.4f} USD "
         f"(limit {cap_usd:.2f} USD), awarie dostawcy: {len(trial.faults)}.",
         "",
     ]
@@ -108,6 +122,7 @@ def report(
             )
         lines.append("")
         lines += [f"- bez powodu: {quoted(f)}" for s in scores.values() for f in s.false]
+        lines += [f"- bez odpowiedzi: {quoted(t)}" for t, r in trial.records.items() if r is None]
         for titles in sets.values():
             for t in titles:
                 if (
@@ -123,21 +138,27 @@ def report(
         2: f"próba niepełna ({trial.stopped}): bez oceny",
     }[code]
     lines += ["", f"Wynik: {verdict}"]
+    return "\n".join(lines), code
+
+
+def saved(trial: Trial, cap_usd: float, code: int | None) -> str:
+    """Zapis próby; `kod` pusty, dopóki trwa."""
     data = {
-        "koszt_usd": cost,
+        "koszt_usd": trial.cost_micro_usd / MICRO,
         "limit_usd": cap_usd,
         "kod": code,
         "przerwa": trial.stopped,
         "awarie": trial.faults,
         "tytuly": {k: described(r) for k, r in trial.records.items()},
     }
-    return "\n".join(lines), data, code
+    return json.dumps(data, ensure_ascii=False, indent=2)
 
 
 def main(
     argv: Sequence[str] | None = None,
     provider: Provider | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
 ) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cap-usd", type=float, required=True)
@@ -149,6 +170,9 @@ def main(
         return 2
     sets = {name: load(path) for name, path in SETS.items()}
     titles = [t for group in sets.values() for t in group]
+    if not all(sets.values()):
+        print("pusty zestaw tytułów: próba nic by nie sprawdziła")
+        return 2
     usual = sum(price_micro_usd(t.item.title)[0] for t in titles) / MICRO
     if usual > args.cap_usd:
         print(f"{len(titles)} tytułów to ok. {usual:.2f} USD, powyżej limitu {args.cap_usd:.2f}")
@@ -165,13 +189,22 @@ def main(
         clock=lambda: start,
         prompts=news_prompt,
     )
-    text, data, code = report(sets, run(gateway, titles, sleep), args.cap_usd)
+    trial = Trial()
+
+    def keep(code: int | None = None) -> None:
+        if args.out:
+            args.out.write_text(saved(trial, args.cap_usd, code), "utf-8")
+
+    try:
+        run(gateway, titles, sleep, clock, trial, keep)
+    except Exception as exc:
+        trial.stopped = type(exc).__name__
+    text, code = report(sets, trial, args.cap_usd)
+    keep(code)
     print(text)
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as f:
             f.write(text + "\n")
-    if args.out:
-        args.out.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
     return code
 
 
