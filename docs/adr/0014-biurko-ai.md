@@ -477,8 +477,14 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
   - Rusza tylko wtedy, gdy obraz ma dzienny budżet roli większy od zera, a serwer klucz modelu. Dziś budżet to
     0 USD, więc wdrożenie niczego nie włącza. Podniesienie kwoty to osobna zmiana: po uzgodnieniu
     udziału z rozmową 05 (W3, 5 USD miesięcznie na cały projekt) i po „tak” właściciela z podanym kosztem.
-  - Za jeden news płacimy raz. Nieudany ocenia się najwyżej dwa razy, a po błędzie dostawcy usługa
-    czeka 15 min: wyłącznik awaryjny modeli jest wspólny z Narratorem i czatem, więc jej błędy nie mogą go otworzyć.
+  - Za oceniony news płacimy raz. Nieudany ocenia się najwyżej dwa razy na jedno uruchomienie usługi (licznik jest
+    w pamięci), a twardą granicą są budżet dnia i miesiąca. Po błędzie dostawcy usługa czeka 15 min: wyłącznik
+    awaryjny modeli jest wspólny z Narratorem i czatem, więc sama go nie otworzy (może dołożyć jeden błąd do cudzych).
+  - Licznik miesiąca też jest wspólny, więc udział newsów trzeba dobrać tak, żeby nie wyciszyć Narratora i czatu.
+  - Każde wdrożenie najpierw zatrzymuje starą usługę. Bez działającego mózgu analityk nie pracuje, a wyłączony
+    budżet działa także wtedy, gdy start mózgu się nie uda.
+  - Plik z tytułami trzyma 28 ostatnich wpisów na źródło (było 40 razem): po restarcie zbierania ogłoszenia
+    jednej giełdy wypierały całą prasę.
   - Błąd usługi nie jest błędem mózgu ani wdrożenia. Decyzja asystenta, zgoda D3.
 
 ## Skutki

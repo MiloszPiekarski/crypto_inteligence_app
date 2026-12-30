@@ -584,6 +584,8 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     # cykl z nową pozycją jest raz na godziny, a okno 30 cykli to pół godziny: rano 28.12.2026
     # biurko miało pełny limit pozycji i w logach nie było widać, kiedy powstały
     assert 'grep "mózg: wpis" "$b" | grep -v ", zgody 0," | tail -n 40' in remote
+    # analityk newsów osobno, żeby jego linie nie wypchnęły zdarzeń mózgu
+    assert 'grep -E "^brain-news" "$b" | tail -n 40' in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
     assert "postgres-exporter valkey-exporter otel-collector" in remote
@@ -1143,6 +1145,7 @@ def test_news_analyst_is_apart_from_the_brain_and_hardened() -> None:
     assert news["cap_drop"] == ["ALL"]
     assert news["security_opt"] == ["no-new-privileges:true"]
     assert news["pids_limit"] == 64
+    assert news["stop_grace_period"] == "60s"
     assert "mem_limit" in news
     assert "ports" not in news
     assert news["volumes"] == ["streamstatus:/data/status:ro"]
@@ -1188,8 +1191,8 @@ def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
     limit = re.search(r"\| timeout (\d+) ssh ", run)
     assert limit
     # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s),
-    # a po mózgu analityk newsów: pytanie obrazu i start
-    worst = 3 * 60 + 840 + 300 + 30 + 30 + 60
+    # a dla analityka newsów: zatrzymanie, pytanie obrazu i start
+    worst = 3 * 60 + 840 + 300 + 30 + 60 + 120 + 180
     assert worst < int(limit[1])
     wait = re.search(
         r"\$\{WAIT_MAX_SECONDS:-(\d+)\}",
@@ -1236,13 +1239,13 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     stop = remote["inputs.akcja == 'zatrzymaj'"]
     assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain brain-news")
     assert (
-        "flock -w 1680 .brain-lock docker compose --profile brain stop brain brain-news && echo"
+        "flock -w 1920 .brain-lock docker compose --profile brain stop brain brain-news && echo"
         in stop
     )
     group = str(cast(dict[str, object], wf["concurrency"])["group"])
     assert group == "brain-switch-${{ inputs.akcja }}"  # stop nie czeka na pomiar ani start
     start = remote["inputs.akcja == 'wlacz'"]
-    assert "rm -f .brain-off && timeout 1620 ./brain-up.sh" in start
+    assert "rm -f .brain-off && timeout 1860 ./brain-up.sh" in start
     assert steps[-1].get("if") == "always()"
     assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
     for forbidden in ("SOPS_AGE_KEY", "psql", " exec ", "deploy.sh", "rsync", " rm brain", "down"):

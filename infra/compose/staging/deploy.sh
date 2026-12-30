@@ -294,7 +294,7 @@ restore_if_empty() {
     echo "== pusty wolumen bazy, kopia w repozytorium: odtwarzam z kopii"
     # Cofnięty dziennik mózgu trzeba sprawdzić, zanim ktoś do niego dopisze (ADR-0014 BA-17).
     : > .brain-blocked
-    compose "$1" --profile brain stop brain
+    compose "$1" --profile brain stop brain brain-news
     "${pg[@]}" pgbackrest postgres --stanza=goatcash restore
     echo "odtworzenie z kopii: OK"
   else

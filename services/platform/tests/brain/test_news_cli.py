@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -18,9 +19,12 @@ from goatcash.brain.__main__ import main
 from goatcash.brain._impl import news_cli, news_model
 from goatcash.brain._impl.news import RUNS, Answer, NewsItem, NewsRecord
 from goatcash.brain._impl.news_cli import count, run_loop, why_off
-from goatcash.brain._impl.news_model import DAY_MS, MAX_TRIES, REST_MS, Analyst
+from goatcash.brain._impl.news_model import DAY_MS, MAX_TRIES, REST_MS, Analyst, news_config
+from goatcash.brain._impl.service import URL_VAR
 from goatcash.llm._impl.guard import FAILURE_WINDOW_S
 from goatcash.llm.api import (
+    MAX_ATTEMPTS,
+    SDK_RETRIES,
     Completion,
     Gateway,
     MemoryGuard,
@@ -261,6 +265,41 @@ def test_stop_ends_the_pass_before_the_next_news(db: Db, tmp_path: Path) -> None
     assert (len(db.rows), len(provider.requests)) == (1, RUNS)
 
 
+def test_sign_of_life_before_every_news_not_only_every_pass(db: Db, tmp_path: Path) -> None:
+    beat, stop = tmp_path / "puls", threading.Event()
+    seen: list[bool] = []
+
+    def reply(request: Request) -> Completion:
+        if len(seen) % RUNS == 0:  # pierwsze pytanie o każdy news: znak życia jest świeży
+            seen.append(beat.exists())
+        else:
+            seen.append(True)
+        beat.unlink(missing_ok=True)
+        if len(seen) == 2 * RUNS:
+            stop.set()
+        return said(request)
+
+    a, _, _ = analyst(reply)
+    run_loop(
+        a,
+        lambda: cast("psycopg.Connection", Conn()),
+        news=write(tmp_path, "Ethereum 1", "Ethereum 2"),
+        heartbeat=beat,
+        stop=stop,
+        clock=lambda: NOW,
+        pause_s=0,
+    )
+    assert seen == [True] * 2 * RUNS
+
+
+def test_slowest_possible_news_is_still_healthy() -> None:
+    compose = Path(__file__).resolve().parents[4] / "infra/compose/staging/compose.yaml"
+    limit = re.search(r"brain-news-heartbeat'\) < (\d+)", compose.read_text("utf-8"))
+    assert limit
+    slowest = RUNS * MAX_ATTEMPTS * (SDK_RETRIES + 1) * news_config().role("news").timeout_s
+    assert slowest < int(limit[1])
+
+
 # --- polecenie ------------------------------------------------------------------------------
 
 
@@ -284,7 +323,7 @@ def test_service_needs_a_key_in_the_right_format(
     monkeypatch.setenv(KEY, "sk-ant-x")
     assert main(["news", "--check"]) == 0
     assert "sk-ant" not in capsys.readouterr().out
-    monkeypatch.delenv(news_cli.URL_VAR, raising=False)
+    monkeypatch.delenv(URL_VAR, raising=False)
     assert main(["news"]) == 2
 
 
@@ -317,8 +356,9 @@ def test_count_reads_the_archive_and_asks_nobody(tmp_path: Path) -> None:
         "newsów 1, o naszych walutach 1",
         "newsów 3, o naszych walutach 1",
     ]
-    assert lines[2].startswith("ocena bez ponowień: najwyżej 0.00")
-    assert [line.split(" ", 2)[2] for line in lines[3:]] == [
+    usual, worst = [float(re.findall(r"([\d.]+) USD na dobę", line)[0]) for line in lines[2:4]]
+    assert 0 < 4 * usual < worst < 6 * usual  # ponowienie każdej odpowiedzi i druga próba newsa
+    assert [line.split(" ", 2)[2] for line in lines[4:]] == [
         "theblock: Solana halts",
         "theblock: Ethereum [error] hacked",
     ]
@@ -329,4 +369,4 @@ def test_estimate_is_not_below_what_the_gateway_reserves_per_answer(db: Db) -> N
     a, _, guard = analyst(broken("server"))
     a.run(cast("psycopg.Connection", None), [item()], lambda: NOW, lambda: True)
     (reserved,) = {v for (group, _), v in guard.budgets.items() if group == "news"}
-    assert news_cli.most_expensive_micro_usd(item().title) >= RUNS * reserved // 3
+    assert news_cli.price_micro_usd(item().title)[0] >= RUNS * reserved // 3

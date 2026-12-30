@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from goatcash.brain._impl.news import RUNS, NewsItem, coin_finder, parse_item, read_items
+from goatcash.brain._impl.service import DB_OPTIONS, URL_VAR
 from goatcash.brain._impl.tape import TapeError
 from goatcash.stream.api import NEWS_FILE, iter_archive
 
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
     from goatcash.llm.api import Gateway
 
 LOG = logging.getLogger("goatcash.brain")
-URL_VAR, VALKEY_VAR = "GOATCASH_DATABASE_URL", "GOATCASH_VALKEY_URL"
+VALKEY_VAR = "GOATCASH_VALKEY_URL"
 HEARTBEAT = Path("/tmp/brain-news-heartbeat")  # noqa: S108 (tmpfs kontenera)
 PASS_S = 60.0
 DAY_MS = 86_400_000
@@ -119,23 +120,33 @@ def archived(root: Path, since_ms: int, now_ms: int) -> Iterator[NewsItem]:
         day += timedelta(days=1)
 
 
-def most_expensive_micro_usd(title: str) -> int:
-    """Górna granica: najdłuższa odpowiedź każdej z pięciu prób, bez ponowień."""
+def price_micro_usd(title: str) -> tuple[int, int]:
+    """Koszt newsa: gdy każda z pięciu odpowiedzi jest dobra (ale najdłuższa) i najgorszy, gdy każda
+    wymaga ponowienia, a cały news drugiej próby."""
     from goatcash.brain._impl.news import Answer  # noqa: PLC0415
-    from goatcash.brain._impl.news_model import ROLE, news_config, news_prompt  # noqa: PLC0415
+    from goatcash.brain._impl.news_model import (  # noqa: PLC0415
+        MAX_TRIES,
+        ROLE,
+        news_config,
+        news_prompt,
+    )
     from goatcash.llm.api import json_schema  # noqa: PLC0415
 
     role = news_config().role(ROLE)
     prompt = news_prompt(ROLE, role.prompt_version)
     chars = len(prompt.system) + len(json.dumps(json_schema(Answer))) + len(title) + 200
-    return RUNS * role.worst_case_micro_usd(chars)
+    usual = RUNS * role.worst_case_micro_usd(chars)
+    # ponowienie niesie poprzednią odpowiedź (najwyżej `max_tokens`) i listę uwag
+    again = RUNS * role.worst_case_micro_usd(chars + len(prompt.retry) + 4 * role.max_tokens + 500)
+    return usual, MAX_TRIES * (usual + again)
 
 
 def count(root: Path, days: int, now_ms: int) -> str:
     """Newsy z ostatnich pełnych dób: ile, ile o naszych walutach, ile kosztowałaby ocena."""
     today = now_ms // DAY_MS * DAY_MS
     find = finder()
-    every, ours, cost = Counter[str](), Counter[str](), 0
+    every, ours = Counter[str](), Counter[str]()
+    usual = worst = 0
     titles: list[str] = []
     for item in archived(root, today - days * DAY_MS, now_ms):
         if item.received_ms >= today:
@@ -146,15 +157,15 @@ def count(root: Path, days: int, now_ms: int) -> str:
         if item.received_ms - item.published_ms >= DAY_MS or not find(item.title):
             continue
         ours[day] += 1
-        cost += most_expensive_micro_usd(item.title)
+        a, b = price_micro_usd(item.title)
+        usual, worst = usual + a, worst + b
         # „##” zaczyna polecenie dziennika GitHub Actions, a tytuł to obcy tekst
         titles.append(f"- {day} {item.source}: {item.title.replace('#', '')}")
     lines = [f"{day}: newsów {every[day]}, o naszych walutach {ours[day]}" for day in sorted(every)]
     if every:
-        a_day = cost / len(every) / 1_000_000
-        lines.append(
-            f"ocena bez ponowień: najwyżej {a_day:.4f} USD na dobę, {a_day * 30:.2f} USD na 30 dni"
-        )
+        for name, cost in (("bez ponowień", usual), ("najgorszy przypadek", worst)):
+            a_day = cost / len(every) / 1_000_000
+            lines.append(f"ocena, {name}: {a_day:.4f} USD na dobę, {a_day * 30:.2f} USD na 30 dni")
     return "\n".join([*lines, *titles]) or "archiwum bez newsów"
 
 
@@ -194,6 +205,8 @@ def news_from_args(argv: Sequence[str]) -> int:
         sys.stdout.write(f"analiza newsów wyłączona: {off}\n" if off else "analiza newsów gotowa\n")
         return SWITCHED_OFF if off else 0
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    for chatty in ("httpx", "goatcash.llm"):  # linia na każdą odpowiedź; sumę podaje przebieg
+        logging.getLogger(chatty).setLevel(logging.WARNING)
     url = os.environ.get(URL_VAR, "").replace("postgresql+psycopg://", "postgresql://", 1)
     if not url or not os.environ.get(VALKEY_VAR):
         LOG.error("newsy: brak zmiennej %s albo %s", URL_VAR, VALKEY_VAR)
@@ -209,7 +222,7 @@ def news_from_args(argv: Sequence[str]) -> int:
         signal.signal(sig, end)
     run_loop(
         Analyst(_gateway(os.environ), finder()),
-        lambda: psycopg.connect(url, autocommit=True, connect_timeout=5),
+        lambda: psycopg.connect(url, autocommit=True, connect_timeout=5, options=DB_OPTIONS),
         news=args.stream_status_dir / NEWS_FILE,
         heartbeat=args.heartbeat,
         stop=stop,

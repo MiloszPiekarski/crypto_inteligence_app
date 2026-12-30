@@ -164,13 +164,15 @@ miesięcznie (W3, 29.12.2026, ADR-0012), a udział newsów trzeba dopiero ustali
 
 - co minutę czyta plik z tytułami i ocenia nowe, od najnowszego; starszych niż doba nie, bo nic już nie zmienią;
 - pyta bazę, zanim zapyta model, więc awaria bazy nic nie kosztuje, a restart nie płaci drugi raz;
-- news, którego nie udało się ocenić, próbuje najwyżej dwa razy; po błędzie dostawcy albo braku budżetu
-  czeka 15 min. To dłużej, niż wyłącznik modeli liczy błędy, więc usługa sama nie wyłączy Narratora i czatu;
+- news, którego nie udało się ocenić, próbuje najwyżej dwa razy na jedno uruchomienie; po błędzie dostawcy albo
+  braku budżetu czeka 15 min. To dłużej, niż wyłącznik modeli liczy błędy, więc sama nie wyłączy Narratora i czatu;
 - konto `goatcash_news` sprawdza, czy news już jest, i dopisuje nowy. Nie czyta ocen ani dziennika,
   niczego nie zmienia i nie usuwa;
 - startuje ją `brain-up.sh` po mózgu i tylko wtedy, gdy nowy obraz ma budżet, a serwer klucz. Wyłącznik
-  `.brain-off` zatrzymuje obie usługi, a błąd analityka nie jest błędem mózgu;
-- ile newsów o naszych walutach przychodzi i ile najwyżej kosztowałaby ich ocena, liczy z archiwum workflow
+  `.brain-off` zatrzymuje obie usługi, a błąd analityka nie jest błędem mózgu. Każde wdrożenie zatrzymuje
+  starego analityka od razu, więc bez działającego mózgu nie pracuje i nie płaci;
+- ile newsów o naszych walutach przychodzi i ile kosztowałaby ich ocena (bez ponowień i w najgorszym
+  przypadku), liczy z archiwum workflow
   `brain-switch` (akcja `newsy`), bez modelu i za darmo.
 
 Fałszywy tytuł może więc najwyżej wstrzymać na 6 h nowe pozycje na pięciu coinach. Nie może otworzyć,

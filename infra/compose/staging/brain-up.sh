@@ -7,6 +7,7 @@
 #      a nowy obraz i tak nie umie policzyć tamtych decyzji. Niezgodny dziennik = stop i blokada;
 #   3. start i czekanie na pierwszy zapisany cykl;
 #   4. analityk newsów (usługa brain-news), gdy ma budżet i klucz; jego błąd nie jest błędem mózgu.
+#      Stary staje na samym początku, więc bez działającego mózgu nie pracuje.
 # Pusty dziennik zaczyna tylko obraz, którego detektor stanu rynku ma zaliczony pomiar
 # (ADR-0014 BA-17, BA-19). Bez tego skrypt kończy się sukcesem, a mózg czeka na następne wdrożenie.
 # Sprawdzanie ścisłe (mózg stoi i rusza tylko po sprawdzeniu wszystkiego): nowe reguły silnika,
@@ -45,6 +46,9 @@ engine() {
 }
 
 stop_if_off
+# Od razu, a nie po starcie mózgu: przy każdym wcześniejszym wyjściu stary analityk newsów płaciłby
+# dalej według starego budżetu, także po jego wyłączeniu.
+compose "$TAG" rm -sf brain-news
 ./ensure-writer-role.sh brain "$TAG"
 
 strict=0
@@ -140,14 +144,14 @@ echo "mózg: działa ($TAG)"
 # polecenie z `&&`, bo w funkcji wołanej z `||` powłoka nie pilnuje błędów.
 news_up() {
   local code=0
-  compose "$TAG" run --rm --no-deps -T brain-news timeout 30 python -m goatcash.brain news --check || code=$?
+  compose "$TAG" run --rm --no-deps -T brain-news timeout 120 python -m goatcash.brain news --check || code=$?
   case "$code" in
     0)
       ./ensure-writer-role.sh news "$TAG" \
-        && compose "$TAG" up -d --no-deps --wait --wait-timeout 60 brain-news \
+        && compose "$TAG" up -d --no-deps --wait --wait-timeout 180 brain-news \
         && echo "newsy: analityk działa"
       ;;
-    5) compose "$TAG" rm -sf brain-news ;;
+    5) ;;
     *) return 1 ;;
   esac
 }

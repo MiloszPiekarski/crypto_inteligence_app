@@ -20,8 +20,9 @@ from testcontainers.community.postgres import PostgresContainer
 
 from goatcash.brain._impl.decision import MAX_HOLD_MS, NewsHold
 from goatcash.brain._impl.news import RUNS, Answer, choose_holds
-from goatcash.brain._impl.news_cli import URL_VAR, finder, run_loop
+from goatcash.brain._impl.news_cli import finder, run_loop
 from goatcash.brain._impl.news_model import Analyst, news_prompt
+from goatcash.brain._impl.service import URL_VAR
 from goatcash.brain._impl.store import recent_news
 from goatcash.llm.api import Completion, Gateway, MemoryGuard, QueueProvider, parse_config
 

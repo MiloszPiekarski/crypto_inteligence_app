@@ -3,8 +3,8 @@
 #     (mediana, p95, minuty ≥ 70%); tylko odczyt, bez sieci, z niskim priorytetem;
 #   - `raport`: raport tego i poprzedniego tygodnia z dziennika, te same sumy co na ekranie (bez
 #     pojedynczych okazji i transakcji); osobny kontener z ustawieniami usługi `api`, konto tylko z odczytem;
-#   - `newsy`: ile newsów o naszych walutach przyszło w ostatnich 7 dobach i ile najwyżej
-#     kosztowałaby ich ocena; z archiwum, bez modelu, bez sieci i bez kluczy;
+#   - `newsy`: ile newsów o naszych walutach przyszło w ostatnich 7 dobach i ile
+#     kosztowałaby ich ocena (bez ponowień i w najgorszym przypadku); z archiwum, bez modelu, bez sieci i bez kluczy;
 #   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usług `brain` i `brain-news`; następne wdrożenia jej nie ruszą;
 #   - `wlacz`: usunięcie pliku i zwykły start przez brain-up.sh (po zmianie obrazu z dziennikiem
 #     sprawdzonym przez stary obraz).
@@ -74,12 +74,12 @@ jobs:
           # Najpierw plik i stop od razu, potem drugi stop pod blokadą brain-up.sh: gdy trwa wdrożenie
           # i zerwie się jego ssh, start mógłby wejść już po pierwszym zatrzymaniu (recenzja).
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && : > .brain-off && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain stop brain brain-news && flock -w 1680 .brain-lock docker compose --profile brain stop brain brain-news && echo "mózg: wyłączony (.brain-off)"'
+            'cd /srv/goatcash/compose && : > .brain-off && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain stop brain brain-news && flock -w 1920 .brain-lock docker compose --profile brain stop brain brain-news && echo "mózg: wyłączony (.brain-off)"'
       - name: włączenie mózgu
         if: inputs.akcja == 'wlacz'
         run: |
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && rm -f .brain-off && timeout 1620 ./brain-up.sh "$(cat .image-tag)"'
+            'cd /srv/goatcash/compose && rm -f .brain-off && timeout 1860 ./brain-up.sh "$(cat .image-tag)"'
       - name: usunięcie klucza SSH
         if: always()
         run: rm -f ~/.ssh/id_ed25519

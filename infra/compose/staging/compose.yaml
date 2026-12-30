@@ -610,9 +610,10 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 384m
-    cpus: 0.25
+    cpus: 0.5 # przy 0,25 sam import modułów trwał ok. 17 s (x86)
     cpu_shares: 256
     pids_limit: 64
+    stop_grace_period: 60s # dokończ zaczęty news: jego odpowiedzi są już zapłacone
     healthcheck:
       # Znak życia przed każdym przebiegiem i newsem; jeden news to najwyżej pięć pytań do modelu.
       test:

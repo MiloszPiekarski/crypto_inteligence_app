@@ -103,6 +103,7 @@ def test_first_start(server: Server) -> None:
     done = server.up()
     assert done.returncode == 0, done.stdout + done.stderr
     assert server.log == [
+        f"{NEW} compose --profile brain rm -sf brain-news",
         f"konto brain {NEW}",
         f"{NEW} compose --profile brain stop brain",
         f"{NEW} compose --profile brain run --rm --no-deps -T brain timeout 840 "
@@ -110,9 +111,8 @@ def test_first_start(server: Server) -> None:
         f"{NEW} compose --profile brain run --rm --no-deps -T brain timeout 60 "
         "python -m goatcash.brain detector",
         f"{NEW} compose --profile brain up -d --no-deps --wait --wait-timeout 300 brain",
-        f"{NEW} compose --profile brain run --rm --no-deps -T brain-news timeout 30 "
+        f"{NEW} compose --profile brain run --rm --no-deps -T brain-news timeout 120 "
         "python -m goatcash.brain news --check",
-        f"{NEW} compose --profile brain rm -sf brain-news",
     ]
     assert server.state(".brain-tag") == NEW
 
@@ -339,7 +339,7 @@ def test_every_call_has_a_time_limit(server: Server) -> None:
     server.up(OLD)
     server.up()
     limits = [line.split(" timeout ")[1].split()[0] for line in server.did(" run ")]
-    assert limits == ["60", "60", "840", "60", "30"]
+    assert limits == ["60", "60", "840", "60", "120"]
 
 
 @pytest.mark.parametrize(
@@ -460,10 +460,10 @@ def test_news_analyst_starts_only_when_the_new_image_says_so(server: Server) -> 
     assert done.returncode == 0, done.stdout + done.stderr
     assert "newsy: analityk działa" in done.stdout
     assert server.log[-3:] == [
-        f"{NEW} compose --profile brain run --rm --no-deps -T brain-news timeout 30 "
+        f"{NEW} compose --profile brain run --rm --no-deps -T brain-news timeout 120 "
         "python -m goatcash.brain news --check",
         f"konto news {NEW}",
-        f"{NEW} compose --profile brain up -d --no-deps --wait --wait-timeout 60 brain-news",
+        f"{NEW} compose --profile brain up -d --no-deps --wait --wait-timeout 180 brain-news",
     ]
 
 
@@ -478,7 +478,7 @@ def test_broken_news_analyst_never_fails_the_brain(server: Server, broken: str) 
     assert done.returncode == 0, done.stdout + done.stderr
     assert "::warning title=Analityk newsów nie działa::" in done.stdout
     assert "newsy: analityk działa" not in done.stdout
-    assert bool(server.did(" up -d --no-deps --wait --wait-timeout 60 ")) == (broken == "newsup")
+    assert bool(server.did(" up -d --no-deps --wait --wait-timeout 180 ")) == (broken == "newsup")
     assert server.state(".brain-tag") == NEW
 
 
@@ -487,3 +487,23 @@ def test_switch_off_while_the_news_analyst_starts_stops_both(server: Server) -> 
     (server.fake / f"{NEW}.newsup.wylacz").touch()
     assert server.up().returncode == 0
     assert server.log[-1].endswith(" stop brain brain-news")
+
+
+@pytest.mark.parametrize(
+    ("what", "text", "code"),
+    [
+        ("detector", "bez zaliczonego pomiaru\n", 5),
+        ("replay", "NIEZGODNY: wpis 3\n", 1),
+        ("up", "", 1),
+        ("news", "", 124),
+    ],
+)
+def test_old_news_analyst_never_outlives_a_deploy(
+    server: Server, what: str, text: str, code: int
+) -> None:
+    """Stary analityk płaciłby według starego budżetu przy każdym wcześniejszym wyjściu skryptu."""
+    server.says(NEW, "news", "analiza newsów gotowa\n")
+    server.says(NEW, what, text, code)
+    server.up()
+    assert server.log[0] == f"{NEW} compose --profile brain rm -sf brain-news"
+    assert not server.did(" up -d --no-deps --wait --wait-timeout 180 ")
