@@ -45,8 +45,13 @@ class CountingAssessments:
         self.inner = inner
         self.calls = 0
 
+        self.during: Any = None
+
     def latest(self, *args: Any, **kwargs: Any) -> Any:
         self.calls += 1
+        if self.during is not None:  # zdarzenie w trakcie liczenia odpowiedzi (wyścig)
+            hook, self.during = self.during, None
+            hook()
         return self.inner.latest(*args, **kwargs)
 
     def __getattr__(self, name: str) -> Any:
@@ -170,7 +175,46 @@ def test_local_responses_bounds() -> None:
     assert local.size == (2, 6)
     local.put("big", b"x" * 11, 100.0)  # większe niż cały limit: pominięte
     assert local.get("big", 1.0) is None
+    assert local.size == (2, 6)
     assert local.get("c", 100.0) is None  # wygasło
     assert local.size == (1, 5)
     local.put("a", b"123", 100.0)  # nadpisanie liczy bajty od nowa
     assert local.size == (1, 3)
+
+
+def test_short_race_response_computed_before_event_is_never_served(env: Env) -> None:
+    """Recenzja: ocena policzona przed `assessment.updated`, a zapisana po nim, nie jest
+    podawana (wersje odczytane przed liczeniem)."""
+    counting = _assessments(env)
+
+    def event_arrives() -> None:
+        env.valkey.xadd_assessment("BTC")
+        env.inv.poll(block_ms=0)
+
+    counting.during = event_arrives
+    url = f"/v1/assets/{BTC}/assessment"
+    env.get(url)
+    assert state(env.get(url)) == "goatcash; fwd=miss"
+    assert counting.calls == 2
+
+
+def test_repeated_parameter_order_is_a_different_entry(env: Env) -> None:
+    """Recenzja N1: aplikacja bierze ostatnią wartość powtórzonego parametru, więc odwrócona
+    kolejność to inna odpowiedź i inny klucz; kolejność różnych parametrów nie ma znaczenia."""
+    base = f"/v1/assets/{BTC}/candles"
+    a = env.get(f"{base}?timeframe=1h&limit=2&limit=3")
+    b = env.get(f"{base}?timeframe=1h&limit=3&limit=2")
+    assert state(b) == "goatcash; fwd=miss"
+    assert len(a.json()["items"]) == 3
+    assert len(b.json()["items"]) == 2
+    assert state(env.get(f"{base}?limit=3&limit=2&timeframe=1h")) == "goatcash; hit"
+
+
+def test_non_canonical_uuid_bypasses_cache(env: Env) -> None:
+    """Recenzja N4: inny zapis UUID (myślniki gdzie indziej) omija cache, bo jego klucza wersji
+    `candle.closed` nie podbija."""
+    hexed = BTC.hex
+    odd = f"{hexed[:4]}-{hexed[4:8]}-{hexed[8:12]}-{hexed[12:16]}-{hexed[16:]}"
+    assert len(odd) == 36
+    response = env.get(f"/v1/assets/{odd}/candles", params={"timeframe": "1h", "limit": 3})
+    assert "cache-status" not in response.headers

@@ -36,7 +36,12 @@
   następne sprawdzenie), więc nie idą do Valkey; w procesie są trzymane krótko
   (`SHORT_TTL_S`, 15 s) pod wersją globalną, aktywa i przeglądu (`assessment.updated`
   i `candle.closed` unieważniają od razu). Nowy sygnał z workera (bez zdarzenia) pojawia się
-  najwyżej 15 s później; granice wieku oceny przesuwają się najwyżej o 15 s. Odpowiedzi nie
+  najwyżej 15 s później, a sygnał wygasły (`entry_valid_until`) albo rozliczony bez nowego
+  zdarzenia bywa jeszcze do 15 s pokazany jako aktywny, z `next_check` sprzed tej chwili
+  (tylko wyświetlanie: bot papierowy i E14 nie czytają tego endpointu; recenzja N3); granice
+  wieku oceny przesuwają się najwyżej o 15 s. Kopia w procesie zależy od słuchacza własnego
+  procesu: zdarzenie widzi on najpóźniej po `STALE_AFTER_S`, inaczej jest niezdrowy, a cache
+  omijany (recenzja N2). Odpowiedzi nie
   zależą od konta ani nagłówków (endpointy publiczne, bez zależności od użytkownika).
 """
 
@@ -72,12 +77,15 @@ PERIOD_S = {"1h": HOUR_S, "4h": 4 * HOUR_S, "1d": 24 * HOUR_S}
 MAX_TTL_S = 24 * HOUR_S
 BLOCK_MS = 5000  # XREAD BLOCK; słuchacz zdrowy, gdy ostatnie XREAD skończyło się niedawno
 STALE_AFTER_S = 3 * BLOCK_MS / 1000
-CACHED = re.compile(r"^/v1/(assets(/[0-9a-fA-F-]{36}(/(candles|indicators))?)?|market/overview)$")
-SHORT = re.compile(r"^/v1/assets/[0-9a-fA-F-]{36}/(assessment|outlook|signal)$")
+# Tylko kanoniczny zapis UUID (recenzja N4): inny zapis tego samego aktywa omija cache, zamiast
+# trafić pod klucz wersji, którego `candle.closed` nie podbija.
+UUID_RE = r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
+CACHED = re.compile(rf"^/v1/(assets(/{UUID_RE}(/(candles|indicators))?)?|market/overview)$")
+SHORT = re.compile(rf"^/v1/assets/{UUID_RE}/(assessment|outlook|signal)$")
 SHORT_TTL_S = 15
 LOCAL_MAX_BYTES = 32 * 1024 * 1024
 LOCAL_MAX_ENTRIES = 4096
-ASSET_IN_PATH = re.compile(r"^/v1/assets/([0-9a-fA-F-]{36})")
+ASSET_IN_PATH = re.compile(rf"^/v1/assets/({UUID_RE})")
 
 
 class Valkey(Protocol):
@@ -344,8 +352,7 @@ class ResponseCache:
     @staticmethod
     def _key(client: Valkey, path: str, query: list[tuple[str, str]]) -> str:
         versions = [_id(v) if v is not None else "0" for v in client.mget(_version_keys(path))]
-        # Wszystkie pary (także powtórzone parametry), posortowane: inne zapytanie = inny klucz.
-        canonical = json.dumps([path, sorted(query)], separators=(",", ":"))
+        canonical = json.dumps([path, _canonical(query)], separators=(",", ":"))
         digest = hashlib.sha256(canonical.encode()).hexdigest()
         return f"{PREFIX}:resp:{versions[0]}:{versions[1]}:{digest}"
 
@@ -391,7 +398,14 @@ def _local_key(
     """Klucz kopii w procesie: wersje lokalne (przy ocenie, perspektywie i sygnale także
     przeglądu, bo podbija ją `assessment.updated`), ścieżka i posortowane parametry."""
     keys = _version_keys(path) + ([OVERVIEW] if short else [])
-    return (inv.local_versions(tuple(keys)), path, tuple(sorted(query)))
+    return (inv.local_versions(tuple(keys)), path, tuple(_canonical(query)))
+
+
+def _canonical(query: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Pary posortowane po nazwie, a powtórzenia jednej nazwy w kolejności z adresu (sortowanie
+    stabilne): `?h=1d&h=4h` i `?h=4h&h=1d` to różne klucze, bo aplikacja bierze ostatnią
+    wartość (recenzja N1); inna kolejność różnych parametrów daje ten sam klucz."""
+    return sorted(query, key=lambda pair: pair[0])
 
 
 def _query(scope: Scope) -> list[tuple[str, str]]:
