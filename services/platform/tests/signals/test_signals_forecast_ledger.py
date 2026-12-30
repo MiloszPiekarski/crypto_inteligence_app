@@ -7,10 +7,10 @@ z przyrostów SPRT ręcznie, zapis = dokładnie prognozy z `confident` (te same 
 
 from __future__ import annotations
 
-import importlib.util
 import math
 import random
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from statistics import NormalDist
 from typing import Any
@@ -65,12 +65,10 @@ def _experiment() -> Any:
     folder = Path(__file__).resolve().parents[4] / "ml" / "sygnaly"
     sys.path.insert(0, str(folder))
     try:
-        spec = importlib.util.spec_from_file_location(
-            "pasma_conformal", folder / "pasma_conformal.py"
-        )
+        spec = spec_from_file_location("pasma_conformal", folder / "pasma_conformal.py")
         assert spec is not None
         assert spec.loader is not None
-        mod: Any = importlib.util.module_from_spec(spec)
+        mod: Any = module_from_spec(spec)
         spec.loader.exec_module(mod)
     finally:
         sys.path.remove(str(folder))

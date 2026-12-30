@@ -10,11 +10,11 @@
 
 from __future__ import annotations
 
-import importlib.util
 import itertools
 import math
 import sys
 from datetime import UTC, date, datetime, timedelta
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 
@@ -26,10 +26,10 @@ ROOT = Path(__file__).resolve().parents[4]
 
 def _load() -> Any:
     path = ROOT / "ml" / "sygnaly" / "s22_dvol.py"
-    spec = importlib.util.spec_from_file_location("s22_dvol", path)
+    spec = spec_from_file_location("s22_dvol", path)
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules["s22_dvol"] = mod
     spec.loader.exec_module(mod)
     return mod
