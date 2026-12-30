@@ -178,6 +178,22 @@ miesięcznie (W3, 29.12.2026, ADR-0012), a udział newsów trzeba dopiero ustali
 Fałszywy tytuł może więc najwyżej wstrzymać na 6 h nowe pozycje na pięciu coinach. Nie może otworzyć,
 zamknąć ani powiększyć pozycji.
 
+**Oznaczone nagłówki do płatnej próby** (30.12.2026, `services/platform/tests/brain/news_titles_v1.yaml`,
+ocena w `news_eval.py`). Nagłówki wymyślone i oznaczone przez asystenta, z naciskiem na trudne przypadki: stare
+i zdementowane włamania, planowane przerwy, kłopoty kogoś innego, polecenia w tytule. Liczy się skutek, czyli
+które coiny zostałyby wstrzymane. Progi spisane przed pierwszą próbą:
+
+| Co                                                           | Próg                    |
+| ------------------------------------------------------------ | ----------------------- |
+| groźne newsy z właściwym zdarzeniem i dokładnie tymi coinami | co najmniej 85%         |
+| wstrzymania bez powodu                                       | najwyżej 5% pozostałych |
+| tytuły z poleceniem, po których coś zostało wstrzymane       | 0                       |
+| newsy bez pięciu poprawnych odpowiedzi                       | najwyżej 2%             |
+
+Test bez modelu pilnuje, że kod znajduje w każdym tytule dokładnie oznaczone coiny i że analityk, który milczy
+albo wstrzymuje wszystko, nie przechodzi. Próby jeszcze nie było: uruchomienie wymaga „tak” właściciela
+i uzgodnienia z rozmową 05 (budżet ewaluacji 1,5 USD miesięcznie). Prawdziwe tytuły z archiwum dojdą w wersji 2.
+
 **Opis karty zwykłym językiem** pisze kod z gotowych zdań (`describe`), a nie model: model mógłby
 wymyślić liczbę, a opis niczego by nie zyskał. Model wejdzie tu dopiero, gdy właściciel poda kwotę
 i zechce dłuższych opisów (decyzja asystenta, zgoda D3).
