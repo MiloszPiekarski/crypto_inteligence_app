@@ -54,9 +54,13 @@ from typing import Protocol
 
 from goatcash.features._impl.definitions import (
     FS_1P,
+    WINDOW_BLOCK_MS,
+    WINDOW_WARMUP_MS,
     FeatureDef,
     definition_hash,
     feature_set_definition,
+    window_definition,
+    window_since,
 )
 from goatcash.features._impl.types import HOUR_MS, FeatureStatus, Pair
 
@@ -173,19 +177,10 @@ FUNDING_Z_DAYS = 30
 FUNDING_Z_MIN_N = 30
 FUNDING_BASIS_H = 8  # stopa przeliczona na 8 h
 
-# Okno zakotwiczone `fs-1` (E5-5): cechy świecowe godziny L liczone ze świec od
-# `początek bloku L − rozgrzewka`, bloki co 30 dni od 1970-01-01. Na żywo i w pełnym
-# przeliczeniu to dokładnie te same świece, więc wynik jest identyczny bit w bit, a koszt
-# liczenia nie rośnie z długością historii (historia od 2019 r. to ok. 61 tys. godzin na parę).
-# Rozgrzewka 60 dni: waga startu rekurencji EMA 50 i Wildera 14 to < 1e-25, okna kroczące
-# (najdłuższe 168 h) liczą się w całości.
-FS1_BLOCK_MS = 720 * HOUR_MS
-FS1_WARMUP_MS = 1440 * HOUR_MS
-
-
-def fs1_window_since(last_bar_ts_ms: int) -> int:
-    """Początek okna świec dla godziny `last_bar_ts_ms` (okno zakotwiczone `fs-1`)."""
-    return last_bar_ts_ms - last_bar_ts_ms % FS1_BLOCK_MS - FS1_WARMUP_MS
+# Okno zakotwiczone `fs-1` (E5-5): od 29.12.2026 wspólne z `fs-1p` (`definitions`).
+FS1_BLOCK_MS = WINDOW_BLOCK_MS
+FS1_WARMUP_MS = WINDOW_WARMUP_MS
+fs1_window_since = window_since
 
 
 def _src(key: str) -> str:
@@ -521,7 +516,7 @@ def fs1_definition() -> dict[str, object]:
         "name": FS1_NAME,
         "features": [f.as_json() for f in FS_1],
         "point_in_time": point_in_time_rules(),
-        "window": {"anchor": "epoch_blocks", "block_ms": FS1_BLOCK_MS, "warmup_ms": FS1_WARMUP_MS},
+        "window": window_definition(),
     }
 
 

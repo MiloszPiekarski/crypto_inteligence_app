@@ -62,6 +62,7 @@ from goatcash.brain._impl.live import BTC, GROUPS
 CAPITAL = Decimal(10_000)
 CRASH_SLIPPAGE = 10 * SLIPPAGE
 CARD_EVERY_MIN = 5
+FALL = Decimal("0.95")
 HOUR = 60
 DAY_MS = 24 * HOUR * MINUTE_MS
 GOOD = CoinQuality(True, Decimal(500_000_000), 1_000, volume_credible=True)
@@ -100,6 +101,7 @@ class Outcome:
     asked: int = 0
     approved: int = 0
     most_open: int = 0  # najwięcej naraz otwartych (wypełnionych) pozycji
+    open_at_fall: int | None = None  # ile ich było na szczycie BTC przed pierwszym spadkiem o 5%
     violations: list[str] = field(default_factory=list[str])
     vetoes: Counter[str] = field(default_factory=Counter[str])
     closed: list[Closed] = field(default_factory=list[Closed])
@@ -174,7 +176,7 @@ def simulate(
     out, book = Outcome(), LimitBook()
     desk = Desk(CAPITAL)
     state = replace(GuardState.start(CAPITAL, start), peak=scenario.peak)
-    check = Checker(book.active, peak=scenario.peak)
+    check, top, at_top = Checker(book.active, peak=scenario.peak), ZERO, 0
     symbols = [s for s in (*scenario.first, *sorted(set(bars) - set(scenario.first))) if s in bars]
     for now in range(start, end, MINUTE_MS):
         fresh = [m for s in symbols if (m := bars[s].get(now - MINUTE_MS)) is not None]
@@ -196,7 +198,13 @@ def simulate(
             short = stream == "mixed" and slot // CARD_EVERY_MIN % 2 == 1
             orders = [_order(bar, now, scenario.stop, short=short) for bar in fresh]
             desk, state = _ask(out, check, desk, state, book, orders, move, now)
-        out.most_open = max(out.most_open, sum(t.opened_ms is not None for t in desk.trades))
+        held = sum(t.opened_ms is not None for t in desk.trades)
+        out.most_open = max(out.most_open, held)
+        btc = bars.get(BTC, {}).get(now - MINUTE_MS)
+        if btc is not None and out.open_at_fall is None:
+            if btc.close > top:
+                top, at_top = btc.close, held
+            out.open_at_fall = at_top if btc.close <= top * FALL else None
     return out
 
 
@@ -312,6 +320,7 @@ def report_window(
         "stream": stream,
         "pairs": sorted(bars),
         "most_open": out.most_open,
+        "open_at_fall": out.open_at_fall,
         "enough_open": out.most_open >= Limits().max_positions or not scenario.wide,
         "asked": out.asked,
         "approved": out.approved,

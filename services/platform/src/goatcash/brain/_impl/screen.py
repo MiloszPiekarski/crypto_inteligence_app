@@ -302,7 +302,7 @@ class DeskScreen:
 
     @contextmanager
     def _one_search(self) -> Generator[None]:
-        """Konto ma 4 połączenia, wspólne z przyciskiem „Zatrzymaj”, więc szuka się pojedynczo."""
+        """Konto ma po 3 połączenia na proces api, też dla „Zatrzymaj”: szuka się pojedynczo."""
         if not self._search.acquire(timeout=SEARCH_WAIT_S):
             raise SearchBusyError
         try:
