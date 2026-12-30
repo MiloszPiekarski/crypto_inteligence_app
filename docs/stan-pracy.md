@@ -1039,6 +1039,22 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   Czekają na właściciela: sekcje SOPS `alerts` i `telegram` (08,
   `docs/runbooks/alerty-staging.md`), klucz Helius (11), hosting W4 (10, #441), budżet LLM W3
   (05), DNS Resend, próg G4 (03).
+- **25–30.12.2026 (wydajność stagingu, beta10):** kolejka scaliła m.in. #529, #547, #548 (pula,
+  cache, indeks), #572 (dwa procesy api, recenzja `produkt-02-dwa-procesy-api-recenzja.md`),
+  #573 (03: backfill `fs-1p`, cykl 26,9 s → 1,8 s), #578 (W3 w `CLAUDE.md` i ADR-0012), #580
+  (05: twardy limit W3), #582, #583 (`procesy-api` w `staging-admin.yml`), #584 (cache odpowiedzi
+  w procesie, ok. 45% CPU api) i #585 (importy `importlib.util` bez fałszywego błędu pyright na
+  macOS). **Piąta beta10 (09, 30.12 11:17–11:30 UTC, przebieg 52738797006, staging 71bc144):
+  wszystkie progi zielone** (p95 71 ms z cache przy progu 300, 65 ms bez cache przy 1000,
+  485 req/s, 0×5xx, 0×429, backtest 50/50); czwarta (01:30) miała jeszcze p95 775 ms i 1,51 s.
+  Wdrożenie #584 czekało ok. 85 min na kolejkę macOS w CI `main`, okno ruszyło po nim. Dalej:
+  soak 24 h (09, okno bez wdrożeń, raczej w nocy), G7 najwcześniej w raporcie 09.01.2027 (04),
+  `G11.passed.json` po dowodach G5 i G9 (06; potem PR 01 z mapą E11 → [G11] i recenzentem).
+  Czekają na właściciela: limit 5 USD w konsoli Anthropic (05), wpis „age staging”
+  w Bitwardenie (11), serwer W4 i dostęp do registry.terraform.io (10), `ml-model.yml` na 4h/7d
+  (04), nazwy pakietów 6 alertów bezpieczeństwa (E9; API alertów zwraca 403 dla integracji),
+  dane księgi zleceń (M43) albo test świec 4 h (Mózg AI), SOPS `alerts`/`telegram`, DNS Resend,
+  próg G4, retencja E5-3, R2.
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
