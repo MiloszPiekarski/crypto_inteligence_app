@@ -247,6 +247,20 @@ p95 każdego endpointu osobno (nowe wpisy w `tests/k6/beta10.js`, #582): aktywa 
 66 ms, świece 65 ms, ocena 65 ms, prognoza 64 ms, sygnał 64 ms. Mediana wszystkich żądań 7,5 ms,
 najdłuższe 1,15 s (poprzednio 2,88 s).
 
+Diagnostyka od rozmowy 02 po KONIEC (okno jak wyżej):
+
+1. Top zapytań (`staging-admin` 52741011105): czas api w bazie łącznie ok. 0,92 s (czwarta
+   beta10: ok. 36 s, ok. 40 razy mniej). Najdroższe: `candles_ref` z `assets` 50 × (348 ms
+   łącznie), `futures_basis` 864 × (179 ms; było 69 284 i 12,0 s), `assessment` 639 × (103 ms;
+   było 69 284 i 9,8 s), świece `date_bin` 9 × (103 ms), `assets` EXISTS 1166 × (93 ms; było
+   103 991 i 6,4 s). Pierwsze miejsce zajmuje sonda eksportera `pg_stat_user_tables` (16 × 461 ms),
+   nie ruch użytkowników.
+2. Procesy api (52741029858): rodzic uvicorna i 2 procesy robocze (start 11:06), czas CPU 4:41
+   i 5:09 w ok. 25 min; połączenia `goatcash_api` 24 bezczynne (limit roli 34), razem 41 ze 120.
+3. Logi (52741013694): jedyne 5xx w 24 h to 45 × 503 `POST /v1/backtests`, czyli zamierzone
+   odbicia limitu 2 równoczesnych backtestów z `Retry-After` (przekroczeń limitu czasu: 0);
+   „baza niedostępna”: 0; wszystkie kontenery zdrowe, Postgres 12 h bez restartu.
+
 **Wniosek:** profil beta × 10 mieści się w NF-02 z dużym zapasem (p95 ok. 4–15 razy poniżej
 progów) przy 72% większej przepustowości i niższym zużyciu CPU niż rano. Zgodnie z profilem
 py-spy największy zysk dała pamięć całych odpowiedzi: ocena, prognoza i sygnał przestały
