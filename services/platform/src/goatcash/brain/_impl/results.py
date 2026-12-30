@@ -38,9 +38,10 @@ def by_strategy(done: Closed) -> bool:
     return done.end in {"target", "stop", "time"} and not done.trade.tightened
 
 
-def closed_trades(rows: Iterable[Row]) -> list[Closed]:
+def closed_trades(rows: Iterable[Row], *, partial: bool = False) -> list[Closed]:
     """Zakończone zlecenia z dziennika (wcześniej sprawdzonego przez `ledger.verify`), z fundingiem
-    poznanym po zamknięciu."""
+    poznanym po zamknięciu. `partial` = wpisy nie od początku: korekty wcześniejszych transakcji
+    są wtedy pomijane, a w całym dzienniku korekta bez transakcji to błąd."""
     out: dict[int, Closed] = {}
     for row in rows:
         if KINDS.get(row.kind) is not Prices:
@@ -49,6 +50,8 @@ def closed_trades(rows: Iterable[Row]) -> list[Closed]:
         for done in (decode(Closed, c) for c in body["closed"]):
             out[done.trade.number] = done
         for late in (decode(Late, x) for x in body["late"]):
+            if partial and late.number not in out:
+                continue
             done = out[late.number]
             out[late.number] = replace(
                 done,

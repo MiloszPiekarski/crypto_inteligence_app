@@ -159,7 +159,7 @@ class Days:
     def read(self, conn: psycopg.Connection[Any], day_ms: int, now_ms: int) -> DayPart:
         if day_ms in self._known:
             return self._known[day_ms]
-        part = day_part(_entries(conn, day_ms - BEFORE_MS, day_ms + DAY_MS + AFTER_MS), day_ms)
+        part = day_part(entries(conn, day_ms - BEFORE_MS, day_ms + DAY_MS + AFTER_MS), day_ms)
         if day_ms + DAY_MS + SETTLED_MS <= now_ms:
             self._known[day_ms] = part
             while len(self._known) > KEEP_DAYS:
@@ -167,7 +167,7 @@ class Days:
         return part
 
 
-def _entries(conn: psycopg.Connection[Any], from_ms: int, to_ms: int) -> Iterator[Entry]:
+def entries(conn: psycopg.Connection[Any], from_ms: int, to_ms: int) -> Iterator[Entry]:
     for start in range(from_ms, to_ms, PART_MS):
         span = (start / 1000, min(start + PART_MS, to_ms) / 1000)
         yield from sorted(conn.execute(_PART, span).fetchall(), key=lambda r: r[0])

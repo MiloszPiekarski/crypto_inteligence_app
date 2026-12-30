@@ -15,6 +15,8 @@ import yaml
 from goatcash.brain._impl.news import NewsItem, NewsRecord, hold_event
 
 TITLES = Path(__file__).with_name("news_titles_v1.yaml")
+# próba przechodzi, gdy każdy zestaw osobno spełnia progi: wymyślone trudne i prawdziwe z tygodnia
+SETS = {"v1": TITLES, "v2": Path(__file__).with_name("news_titles_v2.yaml")}
 MIN_CAUGHT = 0.85  # przeoczony news zostawia mózg takim, jaki jest bez analityka
 MAX_FALSE = 0.05  # fałszywe wstrzymanie zabiera okazje na 6 h
 MAX_MISSING = 0.02  # newsy bez pięciu poprawnych odpowiedzi

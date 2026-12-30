@@ -1650,6 +1650,9 @@ rozmowa dopisuje na końcu pliku).
 - **Zielony przebieg to dowód tylko wtedy, gdy umie być czerwony (G21a, 29.12.2026).** Pomiar detektora
   wypisywał niespełnione warunki, a kończył się kodem 0, więc bramka zaliczyłaby go bez czytania. Zanim
   przebieg zostanie dowodem, uruchamiamy go na danych, które mają go oblać, i sprawdzamy, czyj kod liczył.
+- **Porównanie musi zacząć od tego, co miało powstać, a nie od tego, co powstało (BA4, 30.12.2026).** Pierwsza
+  wersja sprawdzianu szła po zakończonych transakcjach, więc po usunięciu 6 z 7 nadal mówiła „zgodne”. Zaczynamy
+  od pełnej listy (kart ze zgodą), a wszystko, co wypada z porównania, dostaje liczbę w raporcie.
 
 ## E11: pełna bramka G11 (20–29.12.2026, ścieżka produktu, rozmowa 06)
 
@@ -1668,3 +1671,6 @@ rozmowa dopisuje na końcu pliku).
 - **Nowe bramki w `gate-next` pojawiają się w trakcie PR-a** (G16 doszło na `main`, gdy #564
   czekał): po aktualizacji względem `main` sprawdzamy listę czerwonych jobów jeszcze raz
   i opisujemy tylko nowe, jednym komentarzem.
+- 30.12.2026, analityk newsów: 80 wymyślonych tytułów nie pokazało, że kod nie zna słowa „Ether”, bo ich autor
+  pisał „Ethereum”. Pokazał to dopiero pierwszy tydzień prawdziwych tytułów. Zestaw pisany z głowy sprawdza tylko
+  to, o czym autor pomyślał; prawdziwe dane trzeba obejrzeć przed płatną próbą.
