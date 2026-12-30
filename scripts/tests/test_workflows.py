@@ -514,6 +514,9 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert remote.index('docker compose logs --no-color --since 24h worker api > "$f"') < five
     assert five < remote.index('rm -f "$f"; g=')
     assert 'baza niedostępna: " "$f" | tail -n 40' in remote
+    # start procesów uvicorna: dowód liczby procesów api (`WEB_CONCURRENCY`, #572; prośba 09)
+    assert "Started server process|Started parent process|Uvicorn running on" in remote
+    assert remote.index("start procesów uvicorna") < remote.index('rm -f "$f"; g=')
     assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
     assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
