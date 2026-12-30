@@ -181,6 +181,24 @@ JSON, cache odpowiedzi tam, gdzie dane zmieniają się rzadko) albo więcej rdze
 właściciela; A1 Always Free pozwala do 4 OCPU) albo jawne obniżenie profilu docelowego.
 Soak 24 h ma sens dopiero na profilu, który przechodzi beta10.
 
+Najdroższe zapytania i logi w oknie testu (rozmowa 02: `staging-admin top-zapytan` 52657081702
+i `staging-logs` 52657083958; okno statystyk 01:30:22–ok. 01:46):
+
+1. Rola `goatcash_api` ma w top 20 łącznie ok. 35,9 s czasu bazy na ok. 12,6 min testu
+   (28.12: ok. 49 s, przed #547: ok. 800 s). Na proces to ok. 2–3% czasu, więc api nie czeka na
+   bazę; jego CPU idzie na Pythona (obsługa żądań, serializacja).
+2. Najwięcej wywołań: `futures_basis` przez `DISTINCT ON (contract)` (69 284 × 0,17 ms = 12 s)
+   i ocena z tablicą dowodów (69 284 × 0,14 ms = 9,8 s), czyli dwa zapytania na każde wywołanie
+   przeglądu rynku i oceny, oraz `assets … EXISTS instruments` (103 991 × 0,06 ms). Każde jest
+   tanie; kandydatem jest krótki cache odpowiedzi tych widoków (dane zmieniają się co minuty),
+   który zdejmie też koszt serializacji.
+3. Zapytanie workera `candles_ref` (28.12 nr 1, 103 s) w tym oknie nie wystąpiło, zgodnie
+   z bezczynnym workerem w `docker stats`. Najcięższe pojedyncze zapytanie to eksporter
+   monitoringu (`pg_stat_user_tables`, 15 × 541 ms).
+4. `staging-logs` za 24 h: jedyne 5xx to 14 × 503 `POST /v1/backtests` (celowa odmowa przy
+   pełnym limicie, z `Retry-After`), bez znaczników czasu; k6 nie widział żadnej 5xx, więc
+   pochodzą spoza testu. „Baza niedostępna”: 0; Postgres bez restartu w teście.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
