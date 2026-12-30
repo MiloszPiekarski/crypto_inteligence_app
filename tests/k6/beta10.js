@@ -93,6 +93,13 @@ export const options = {
     limited_429: ["count==0"],
     backtest_done: [`count==${P.backtests}`],
     checks: ["rate==1.0"],
+    // bez progu: wpisy tylko po to, żeby summary.json miało p95 każdego endpointu osobno
+    ...Object.fromEntries(
+      ["aktywa", "przeglad", "swiece", "ocena", "prognoza", "sygnal"].map((n) => [
+        `http_req_duration{name:${n}}`,
+        ["p(95)<600000"],
+      ]),
+    ),
   },
 };
 
