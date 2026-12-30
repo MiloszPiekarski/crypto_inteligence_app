@@ -21,9 +21,23 @@
   kilka minut po świecy (worker: cechy, agenci, ocena). Słuchacz czyta też
   `ev:assessment.updated`; to zdarzenie i `candle.closed` podbijają wersję przeglądu
   (`ver:overview`), więc przegląd nie pokazuje starej oceny do końca godziny.
-  `/v1/assets/{id}/assessment` nie jest buforowany.
+  `/v1/assets/{id}/assessment` nie jest buforowany w Valkey (krótko w procesie, niżej).
 - Status DQ w przeglądzie zmienia się bez zdarzenia; jego opóźnienie ogranicza TTL przeglądu
   (koniec bieżącej godziny).
+- **Kopia w procesie (E15, profil py-spy rozmowy 09 z 30.12.2026):** trafienie w Valkey to dwa
+  synchroniczne polecenia (MGET wersji i GET) w pętli zdarzeń; ResponseCache z redis-py dawał
+  ok. 24% czasu CPU api pod beta10. Słuchacz każdej instancji widzi każde zdarzenie, więc trzyma
+  też wersje w pamięci procesu (podbijane razem z INCR w Valkey i przy każdym połączeniu).
+  Odpowiedź zapisana w Valkey albo odczytana z niego trafia też do kopii w procesie pod
+  wersjami lokalnymi odczytanymi **przed** zapytaniem (ta sama zasada co przy Valkey: odpowiedź
+  sprzed zdarzenia ląduje pod starą wersją). Trafienie w kopii nie wysyła nic do Valkey.
+  Ten sam warunek zdrowego słuchacza, TTL jak w Valkey, limit `LOCAL_MAX_BYTES` na proces.
+- **Ocena, perspektywa i sygnał aktywa (E15):** zależą od zegara (wiek oceny, ważność sygnału,
+  następne sprawdzenie), więc nie idą do Valkey; w procesie są trzymane krótko
+  (`SHORT_TTL_S`, 15 s) pod wersją globalną, aktywa i przeglądu (`assessment.updated`
+  i `candle.closed` unieważniają od razu). Nowy sygnał z workera (bez zdarzenia) pojawia się
+  najwyżej 15 s później; granice wieku oceny przesuwają się najwyżej o 15 s. Odpowiedzi nie
+  zależą od konta ani nagłówków (endpointy publiczne, bez zależności od użytkownika).
 """
 
 from __future__ import annotations
@@ -34,7 +48,8 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections import OrderedDict
+from collections.abc import Callable, Hashable
 from typing import Any, Protocol, cast
 from urllib.parse import parse_qsl
 from uuid import UUID
@@ -58,6 +73,10 @@ MAX_TTL_S = 24 * HOUR_S
 BLOCK_MS = 5000  # XREAD BLOCK; słuchacz zdrowy, gdy ostatnie XREAD skończyło się niedawno
 STALE_AFTER_S = 3 * BLOCK_MS / 1000
 CACHED = re.compile(r"^/v1/(assets(/[0-9a-fA-F-]{36}(/(candles|indicators))?)?|market/overview)$")
+SHORT = re.compile(r"^/v1/assets/[0-9a-fA-F-]{36}/(assessment|outlook|signal)$")
+SHORT_TTL_S = 15
+LOCAL_MAX_BYTES = 32 * 1024 * 1024
+LOCAL_MAX_ENTRIES = 4096
 ASSET_IN_PATH = re.compile(r"^/v1/assets/([0-9a-fA-F-]{36})")
 
 
@@ -112,10 +131,21 @@ class Invalidator:
         # Pokolenie danych świec dla cache w procesie (`datacache.CachedMarketReader`): rośnie
         # przy każdym `candle.closed` i każdym (ponownym) połączeniu (mogły przepaść zdarzenia).
         self._generation = 0
+        # Wersje w pamięci procesu (kopia odpowiedzi w procesie): te same klucze co w Valkey,
+        # podbijane razem z nimi; odczyt bez polecenia do Valkey.
+        self._local: dict[str, int] = {}
 
     @property
     def generation(self) -> int:
         return self._generation
+
+    def local_versions(self, keys: tuple[str, ...]) -> tuple[int, ...]:
+        """Wersje kluczy w pamięci procesu (0 = jeszcze nie podbita)."""
+        local = self._local
+        return tuple(local.get(k, 0) for k in keys)
+
+    def _bump(self, key: str) -> None:
+        self._local[key] = self._local.get(key, 0) + 1
 
     def healthy(self) -> bool:
         last = self._last_ok
@@ -130,6 +160,7 @@ class Invalidator:
             last[stream] = _id(newest[0][0]) if newest else "0-0"
         self._last_ids = last
         self._client.incr(GLOBAL)
+        self._bump(GLOBAL)
         self._generation += 1
         self._last_ok = self._clock()
 
@@ -149,9 +180,12 @@ class Invalidator:
                 for entry_id, fields in entries:
                     if name == CANDLE_STREAM:
                         asset = asset_from_event(fields)
-                        self._client.incr(GLOBAL if asset is None else asset_version_key(asset))
+                        key = GLOBAL if asset is None else asset_version_key(asset)
+                        self._client.incr(key)
+                        self._bump(key)
                         self._generation += 1
                     self._client.incr(OVERVIEW)
+                    self._bump(OVERVIEW)
                     last[name] = _id(entry_id)
                     handled += 1
         except Exception:
@@ -185,8 +219,55 @@ def _id(value: Any) -> str:
     return value.decode() if isinstance(value, bytes) else str(value)
 
 
+class LocalResponses:
+    """Kopia odpowiedzi w pamięci procesu: klucz z wersjami lokalnymi, wygaśnięcie, limit bajtów
+    i wpisów (najstarsze użycie wypada pierwsze)."""
+
+    def __init__(
+        self, max_bytes: int = LOCAL_MAX_BYTES, max_entries: int = LOCAL_MAX_ENTRIES
+    ) -> None:
+        self._max_bytes = max_bytes
+        self._max_entries = max_entries
+        self._data: OrderedDict[Hashable, tuple[float, bytes]] = OrderedDict()
+        self._bytes = 0
+        self._mu = threading.Lock()
+
+    def get(self, key: Hashable, now: float) -> bytes | None:
+        with self._mu:
+            found = self._data.get(key)
+            if found is None:
+                return None
+            if found[0] <= now:
+                self._drop(key)
+                return None
+            self._data.move_to_end(key)
+            return found[1]
+
+    def put(self, key: Hashable, body: bytes, expires_at: float) -> None:
+        if len(body) > self._max_bytes:
+            return
+        with self._mu:
+            if key in self._data:
+                self._drop(key)
+            self._data[key] = (expires_at, body)
+            self._bytes += len(body)
+            while self._bytes > self._max_bytes or len(self._data) > self._max_entries:
+                self._drop(next(iter(self._data)))
+
+    def _drop(self, key: Hashable) -> None:
+        _, body = self._data.pop(key)
+        self._bytes -= len(body)
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """(wpisy, bajty) do testów."""
+        with self._mu:
+            return len(self._data), self._bytes
+
+
 class ResponseCache:
-    """Middleware ASGI cache odpowiedzi 200 dla GET endpointów rynkowych."""
+    """Middleware ASGI cache odpowiedzi 200 dla GET endpointów rynkowych (Valkey i kopia
+    w procesie) oraz krótkiej kopii w procesie dla oceny, perspektywy i sygnału aktywa."""
 
     def __init__(
         self,
@@ -194,15 +275,19 @@ class ResponseCache:
         client: Valkey | None,
         invalidator: Invalidator | None,
         now: Callable[[], float] = time.time,
+        local: LocalResponses | None = None,
     ) -> None:
         self.app = app
         self._client = client
         self._invalidator = invalidator
         self._now = now
+        self._local = local if local is not None else LocalResponses()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
-        if scope["type"] != "http" or scope.get("method") != "GET" or not CACHED.match(path):
+        get = scope["type"] == "http" and scope.get("method") == "GET"
+        short = get and SHORT.match(path) is not None
+        if not short and not (get and CACHED.match(path)):
             await self.app(scope, receive, send)
             return
         client, inv = self._client, self._invalidator
@@ -210,31 +295,55 @@ class ResponseCache:
             await self._forward(scope, receive, send, "bypass")
             return
         query = _query(scope)
+        # Wersje lokalne przed jakimkolwiek odczytem: odpowiedź sprzed zdarzenia, zapisana po
+        # nim, trafia pod starą wersję i nie zostanie odczytana.
+        local_key = _local_key(inv, path, query, short=short)
+        now = self._now()
+        hit = self._local.get(local_key, now)
+        if hit is not None:
+            await _send_cached(send, hit)
+        elif short:
+            body = await self._forward(scope, receive, send, "miss")
+            if body is not None:
+                self._local.put(local_key, body, now + SHORT_TTL_S)
+        else:
+            await self._shared(client, (scope, receive, send), local_key, query, now)
+
+    async def _shared(
+        self,
+        client: Valkey,
+        asgi: tuple[Scope, Receive, Send],
+        local_key: Hashable,
+        query: list[tuple[str, str]],
+        now: float,
+    ) -> None:
+        """Odpowiedź z Valkey albo policzona i zapisana w Valkey; w obu razach też w procesie."""
+        scope, receive, send = asgi
+        path = scope.get("path", "")
+        ttl = ttl_seconds(path, query, now)
         try:
             key = self._key(client, path, query)
-            hit = client.get(key)
+            stored = client.get(key)
         except Exception as exc:
             log.warning("cache: odczyt nieudany (%s)", type(exc).__name__)
             await self._forward(scope, receive, send, "bypass")
             return
-        if hit is not None:
-            await _send_cached(send, hit if isinstance(hit, bytes) else str(hit).encode())
+        if stored is not None:
+            body = stored if isinstance(stored, bytes) else str(stored).encode()
+            self._local.put(local_key, body, now + ttl)
+            await _send_cached(send, body)
             return
         body = await self._forward(scope, receive, send, "miss")
         if body is not None:
+            self._local.put(local_key, body, now + ttl)
             try:
-                client.set(key, body, ex=ttl_seconds(path, query, self._now()))
+                client.set(key, body, ex=ttl)
             except Exception as exc:
                 log.warning("cache: zapis nieudany (%s)", type(exc).__name__)
 
     @staticmethod
     def _key(client: Valkey, path: str, query: list[tuple[str, str]]) -> str:
-        match = ASSET_IN_PATH.match(path)
-        if match:
-            asset_key = asset_version_key(match.group(1))
-        else:
-            asset_key = OVERVIEW if path == OVERVIEW_PATH else f"{PREFIX}:ver:none"
-        versions = [_id(v) if v is not None else "0" for v in client.mget([GLOBAL, asset_key])]
+        versions = [_id(v) if v is not None else "0" for v in client.mget(_version_keys(path))]
         # Wszystkie pary (także powtórzone parametry), posortowane: inne zapytanie = inny klucz.
         canonical = json.dumps([path, sorted(query)], separators=(",", ":"))
         digest = hashlib.sha256(canonical.encode()).hexdigest()
@@ -266,6 +375,23 @@ class ResponseCache:
             if state == "miss" and state_box["status"] == OK and state_box["json"]
             else None
         )
+
+
+def _version_keys(path: str) -> list[str]:
+    """Klucze wersji odpowiedzi: globalna i aktywa (albo przeglądu, albo żadna)."""
+    match = ASSET_IN_PATH.match(path)
+    if match:
+        return [GLOBAL, asset_version_key(match.group(1))]
+    return [GLOBAL, OVERVIEW if path == OVERVIEW_PATH else f"{PREFIX}:ver:none"]
+
+
+def _local_key(
+    inv: Invalidator, path: str, query: list[tuple[str, str]], *, short: bool
+) -> Hashable:
+    """Klucz kopii w procesie: wersje lokalne (przy ocenie, perspektywie i sygnale także
+    przeglądu, bo podbija ją `assessment.updated`), ścieżka i posortowane parametry."""
+    keys = _version_keys(path) + ([OVERVIEW] if short else [])
+    return (inv.local_versions(tuple(keys)), path, tuple(sorted(query)))
 
 
 def _query(scope: Scope) -> list[tuple[str, str]]:
