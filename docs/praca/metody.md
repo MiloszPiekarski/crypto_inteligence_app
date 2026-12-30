@@ -124,7 +124,12 @@ z samym BTC, decyzja właściciela 27.11.2026) i `undefined` (zero w mianowniku:
 albo zerowy wolumen w oknie; odchylenie standardowe względnie mniejsze niż 1e-12 średniej
 traktowane jak zero).
 
-**Cechy `fs-1p` (19; wersja = pierwsze 16 znaków SHA-256 definicji, `66ce07b92a443614`).**
+**Cechy `fs-1p` (19; wersja = pierwsze 16 znaków SHA-256 definicji, `206e598fceff78bc`;
+do 29.12.2026 `66ce07b92a443614`, liczona z pełnej historii).** Od 29.12.2026 cechy świecowe
+godziny L liczone są z okna zakotwiczonego, jak w `fs-1`: świece od początku 30-dniowego bloku
+L (bloki od 1970-01-01) minus 60 dni rozgrzewki, na żywo i w pełnym przeliczeniu te same, więc
+wynik jest identyczny bit w bit, a koszt nie rośnie z długością historii. Różnica względem
+pełnej historii: start rekurencji EMA i Wildera (waga < 1e-25) i ostatnie bity sum kroczących.
 EMA_n: rekurencja y_t = y_{t-1} + α (x_t − y_{t-1}), α = 2 / (n + 1), start od średniej
 prostej pierwszych n wartości (jak w TA-Lib). Wygładzanie Wildera: to samo z α = 1 / n.
 

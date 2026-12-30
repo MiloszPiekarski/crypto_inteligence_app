@@ -1,0 +1,68 @@
+# Bramka G21a (E21a, Mózg AI krok M4 „Stan rynku, decyzja, strażnik ryzyka”, ADR-0012 i ADR-0014).
+# Kryteria: docs/dokumentacja/testy.md, sekcja 3c (wiersz G21a). Uruchomienie: make gate G=21a.
+#
+# Część w CI: strażnik ryzyka (każda reguła równo na limicie i ponad, 1000 losowych kart i cen),
+# silnik decyzji z kontraktem JSON karty, detektor stanu rynku z jawnych reguł (BA-19), biurko
+# papierowe jak w laboratorium, strażnik i cały mózg w sztucznych krachach, dziennik w bazie:
+# 100 losowych decyzji policzonych od nowa. Dockera nie ma na runnerach macOS, więc dziennik
+# w bazie sprawdza tam tylko Linux.
+# Część na serwerze (blok `evidence`, typ mixed jak G20a–G20c): przebiegi na main, które padają,
+# gdy raport nie spełnia warunków: `brain-regime.yml` (pomiar detektora na historii)
+# i `brain-crash.yml` (pięć krachów na prawdziwych cenach). Raport trafia do docs/gates/G21a.md.
+# Zaliczenie dopiero po G20c (test kolejności dowodów).
+gate: G21a
+stage: E21a
+criteria: >-
+  Każda reguła strażnika na przypadkach brzegowych: 100% zgodnych; Hypothesis: żaden ciąg
+  ≥ 1000 losowych kart i ruchów cen nie łamie niezmienników; wyłącznik anomalii blokuje nowe
+  pozycje w tym samym cyklu; zmniejszenie ryzyka od razu, zwiększenie limitów po 24 h; strażnik
+  nie importuje brain, ml, signals, llm ani news; każda karta przez bot_core.api.approve; pięć
+  krachów (03.2020, 05.2021, 05.2022, 11.2022, 08.2024) przez cały potok i przez strażnika
+  z wymuszonymi kartami, poślizg ×10: 0 naruszeń, obsunięcie raportowane, lista par dla każdej
+  daty; detektor: nazwa = definicja, warunki pomiaru spełnione; ¼ Kelly = przeliczenie do 1e-9;
+  karta zgodna ze schematem JSON w 100%; 100 losowych decyzji z dziennika odtworzonych. Pełne
+  kryteria: docs/dokumentacja/testy.md, sekcja 3c
+checks:
+  - id: guard
+    name: "strażnik ryzyka i limity: każda reguła równo na limicie i ponad, losowe ciągi 1000 kart i cen, wyłącznik anomalii w tym samym cyklu, zatrzaski, zwiększenie limitów po 24 h, ¼ Kelly"
+    run: make -s brain-guard-test
+  - id: classes
+    name: "karta A/B tylko dla rodziny z dowodem przewagi (część ekonomiczna G20c)"
+    run: make -s brain-class-test
+  - id: decision
+    name: "silnik decyzji (wzorzec 400 cykli, 400 losowych cykli), karta = schemat JSON, każda zgoda przez bot_core.api.approve, łańcuch dziennika, detektor: nazwa = definicja"
+    run: make -s brain-decision-test
+  - id: live
+    name: "praca na żywo: okazje jak w laboratorium, brak zaglądania w przyszłość, awaria giełdy i stare dane, warunki pomiaru detektora przeliczone ręcznie"
+    run: make -s brain-live-test
+  - id: desk
+    name: "biurko papierowe = silnik M2 co do grosza, koszty ×2, strażnik i cały mózg w sztucznych krachach (poślizg ×10), sprawdzian widzi każdy usunięty limit"
+    run: make -s brain-desk-test
+  - id: critic
+    name: "krytyk strat: wstrzyknięta przyczyna znaleziona, szum bez poprawek, granice prób"
+    run: make -s brain-critic-test
+  - id: idea
+    name: "pomysł na koncie papierowym: zlecenia godzina po godzinie = zlecenia backtestu"
+    run: make -s brain-idea-test
+  - id: imports
+    name: "import-linter: strażnik (goatcash.bot_core) nie importuje brain, ml, signals, llm ani news"
+    run: make -s brain-imports-test
+  - id: store
+    name: "dziennik w prawdziwej bazie: tylko dopisywanie, wykryta podmiana, konto bez zbędnych praw, 100 losowych decyzji policzonych od nowa co do cyfry"
+    run: make -s brain-store-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+reports:
+  - docs/gates/G21a.md
+evidence:
+  # Przebiegi workflow na main (te pliki, workflow_dispatch, sukces przebiegu i joba, commit nie
+  # starszy niż commit części `ci` dowodu).
+  workflows:
+    brain-regime:
+      workflow: .github/workflows/brain-regime.yml
+      job: report
+      events: [workflow_dispatch]
+    brain-crash:
+      workflow: .github/workflows/brain-crash.yml
+      job: report
+      events: [workflow_dispatch]

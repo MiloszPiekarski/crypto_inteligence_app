@@ -289,9 +289,9 @@ brain-signal-test: ## Mózg AI M3: szum bez kart A/B na 300 przebiegach, przewag
 brain-study-test: ## Mózg AI M3: okna z embargiem, cechy w chwili decyzji, badanie rodziny, zamrożony okres (G20c)
 	uv run pytest --no-cov services/platform/tests/brain/test_study.py services/platform/tests/brain/test_cli.py
 
-# Mózg AI, krok M4 (E21a, ADR-0014): część bramki G21a (testy.md 3c). Plik gates/G21a.yaml
-# powstanie z ostatnią częścią M4, żeby niepełna bramka nie dała się zaliczyć.
-.PHONY: brain-guard-test brain-class-test brain-decision-test brain-live-test brain-store-test brain-desk-test brain-critic-test brain-idea-test
+# Mózg AI, krok M4 (E21a, ADR-0014): bramka G21a (testy.md 3c); część na serwerze: dowody
+# z workflow brain-regime.yml i brain-crash.yml (gates/G21a.yaml).
+.PHONY: brain-guard-test brain-class-test brain-decision-test brain-live-test brain-store-test brain-desk-test brain-critic-test brain-idea-test brain-imports-test
 brain-guard-test: ## Mózg AI M4: strażnik ryzyka i limity (równo na limicie i ponad, 1000 losowych ciągów kart i cen, zatrzaski, 24 h) (G21a)
 	uv run pytest --no-cov services/platform/tests/bot_core/test_guard.py services/platform/tests/bot_core/test_guard_sequences.py services/platform/tests/bot_core/test_limits.py
 
@@ -313,9 +313,12 @@ brain-critic-test: ## Mózg AI BA5: krytyk: wstrzyknięta przyczyna strat, szum,
 brain-idea-test: ## Mózg AI BA7: pomysł na koncie papierowym, zlecenia godzina po godzinie = zlecenia backtestu (G21a)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_paper.py services/platform/tests/api/test_api_paper.py
 
-brain-store-test: ## Mózg AI M4: dziennik w bazie, porównaj i zamień, tylko dopisywanie, polecenie replay, konto goatcash_brain (Docker) (G21a)
+brain-imports-test: ## Mózg AI M4: strażnik ryzyka nie zależy od modeli ani od Mózgu AI (import-linter) (G21a)
+	uv run lint-imports
+
+brain-store-test: ## Mózg AI M4: dziennik w bazie, 100 losowych decyzji policzonych od nowa, porównaj i zamień, tylko dopisywanie, polecenie replay, konto goatcash_brain (Docker) (G21a)
 	uv run pytest --no-cov -m migration services/platform/tests/migrations/test_migration_0031.py
-	uv run pytest --no-cov -m db services/platform/tests/brain/test_brain_role_db.py
+	uv run pytest --no-cov -m db services/platform/tests/brain/test_brain_role_db.py services/platform/tests/brain/test_replay_db.py
 
 .PHONY: brain-owner-test
 brain-owner-test: ## Mózg AI BA8: prośby z panelu, „zatrzymaj” przed cyklem, wznowienie tylko na serwerze, konta bazy (Docker) (G21b)
