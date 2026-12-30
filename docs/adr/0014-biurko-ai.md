@@ -486,6 +486,19 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
   - Plik z tytułami trzyma 28 ostatnich wpisów na źródło (było 40 razem): po restarcie zbierania ogłoszenia
     jednej giełdy wypierały całą prasę.
   - Błąd usługi nie jest błędem mózgu ani wdrożenia. Decyzja asystenta, zgoda D3.
+- **BA-24 (zgodność biurka z badaniem < 1%, BA4, 30.12.2026):** polecenie `brain compare` pobiera świece
+  i funding ostatnich dni jeszcze raz z historii giełdy i na nich, kodem laboratorium (`scan`, `label_r`), liczy
+  od nowa okazje i transakcje z dziennika.
+  - Miara: suma różnic bez znaku podzielona przez sumę wielkości wyników w badaniu. Suma wyników bywa bliska
+    zera, a przeciwne błędy dwóch transakcji nie mogą się znosić. Transakcja, której badanie nie zna, liczy się
+    jako różnica. Transakcja bez karty ze zgodą strażnika to zawsze niezgodność.
+  - Okazje porównujemy tylko w minutach, w których mózg pracował. Ich zgodność jest w raporcie, bez progu:
+    kryterium BA4 mówi o wyniku.
+  - Badanie liczy na cenach z karty, czyli po zaokrągleniu do kroku ceny giełdy. Badania rodzin tego kroku nie
+    znają, a na sztucznych danych jeden krok potrafił zamienić cel na stop (raz 26% różnicy przy ośmiu
+    transakcjach). Wynik na cenach skanera jest więc w raporcie osobno i też bez progu.
+  - Transakcje zakończone przez strażnika, zatrzymanie albo brak danych są poza porównaniem i podane z liczbą.
+  - Zgodność nie jest dowodem przewagi. Decyzja asystenta, zgoda D2 i D3.
 
 ## Skutki
 

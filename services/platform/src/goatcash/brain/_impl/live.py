@@ -153,7 +153,7 @@ def market_state(snap: Snapshot, since_ms: int) -> MarketState:
 # --- okazje -------------------------------------------------------------------------------
 
 
-def _hour_as_minutes(frame: pl.DataFrame) -> pl.DataFrame:
+def hour_as_minutes(frame: pl.DataFrame) -> pl.DataFrame:
     """Świece 1 h w postaci, którą skaner złoży z powrotem w te same godziny: znacznik ostatniej
     minuty godziny, więc chwila poznania zostaje prawdziwa."""
     return frame.with_columns(pl.col("ts_ms") + (HOUR_MS - MINUTE_MS))
@@ -175,7 +175,7 @@ def _candidates(snap: Snapshot, inst: LiveInstrument) -> Iterable[tuple[Horizon,
     if minutes is not None and _is_fresh(minutes, snap.now_ms, MINUTE_MS):
         sources.append(("1m", minutes.tail(MINUTE_ROWS), ScanParams()))
     if hours is not None and _is_fresh(hours, snap.now_ms, HOUR_MS):
-        sources.append(("1h", _hour_as_minutes(after_hole(hours).tail(HOUR_ROWS)), HOURLY))
+        sources.append(("1h", hour_as_minutes(after_hole(hours).tail(HOUR_ROWS)), HOURLY))
     for horizon, frame, params in sources:
         if int(frame["known_at_ms"][-1]) > snap.now_ms:
             continue

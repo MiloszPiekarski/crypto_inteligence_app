@@ -1259,7 +1259,14 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
     assert set(on) == {"workflow_dispatch"}
     akcja = on["workflow_dispatch"]["inputs"]["akcja"]
-    assert akcja["options"] == ["obciazenie", "raport", "newsy", "zatrzymaj", "wlacz"]
+    assert akcja["options"] == [
+        "obciazenie",
+        "raport",
+        "newsy",
+        "zgodnosc",
+        "zatrzymaj",
+        "wlacz",
+    ]
     assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
     assert wf["permissions"] == {}
     job = job_by_name(wf, "brain-switch")
@@ -1282,6 +1289,9 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     week = remote["inputs.akcja == 'raport'"]  # osobny kontener: nie zabiera pamięci procesowi api
     assert week.count("docker compose run --rm --no-deps -T api timeout 300 ") == 2
     assert week.count("python -m goatcash.brain week") == week.count("python") == 2
+    same = remote["inputs.akcja == 'zgodnosc'"]  # drugi kontener: działający mózg liczy dalej
+    assert "--profile brain run --rm --no-deps -T brain timeout 1500 nice -n 10 python " in same
+    assert same.count("python -m goatcash.brain compare --days 3") == same.count("python") == 1
     stop = remote["inputs.akcja == 'zatrzymaj'"]
     assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain brain-news")
     assert (

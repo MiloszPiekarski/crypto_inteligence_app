@@ -9,6 +9,7 @@ from goatcash.brain._impl.classes import (
     auc,
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
+from goatcash.brain._impl.compare_cli import compare_from_args
 from goatcash.brain._impl.crash import crash_from_args
 from goatcash.brain._impl.crash_live import crash_live_from_args
 from goatcash.brain._impl.critic_cli import critic_from_args
@@ -212,6 +213,7 @@ __all__ = [
     "bootstrap_p_value",
     "chosen_periods",
     "closed_trades",
+    "compare_from_args",
     "crash_from_args",
     "crash_live_from_args",
     "critic_from_args",

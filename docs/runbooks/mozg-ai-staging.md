@@ -39,6 +39,22 @@ docker compose run --rm --no-deps -T api python -m goatcash.brain week
 
 `--back 1` to poprzedni tydzień. Polecenie tylko czyta.
 
+## Czy transakcje zgadzają się z badaniem
+
+`brain-switch` z akcją `zgodnosc`: pobiera z OKX historię ostatnich 3 dób i liczy na niej transakcje mózgu od
+nowa (ADR-0014 BA-24). Trwa ok. 6 minut, bo zapytania idą powoli; dziennik jest tylko czytany. Na serwerze:
+
+```bash
+docker compose --profile brain run --rm --no-deps -T brain python -m goatcash.brain compare --days 3
+```
+
+| Kod | Znaczenie                                                                        |
+| --- | -------------------------------------------------------------------------------- |
+| 0   | zgodne: różnica poniżej 1%                                                       |
+| 1   | różnica co najmniej 1% albo transakcja bez karty; najgorsze transakcje są w logu |
+| 2   | brak bazy albo historii giełdy (albo dziura w historii)                          |
+| 4   | żadna transakcja według planu nie skończyła się w tym okresie                    |
+
 ## Przebieg wdrożenia ma ostrzeżenie „Mózg AI nie działa”
 
 Aplikacja działa, nie działa tylko mózg. Przyczynę podaje linia nad ostrzeżeniem:
