@@ -18,6 +18,7 @@ from goatcash.brain.api import (
     critic_from_args,
     detector_from_args,
     engine_from_args,
+    events_from_args,
     live_from_args,
     news_from_args,
     owner_from_args,
@@ -43,6 +44,7 @@ USAGE = (
     "        python -m goatcash.brain news [--check | --count ARCHIWUM]\n"
     "        python -m goatcash.brain week [--back N]\n"
     "        python -m goatcash.brain compare [--days N]\n"
+    "        python -m goatcash.brain events ARCHIWUM [--days N]\n"
 )
 
 
@@ -61,6 +63,7 @@ COMMANDS = {
     "news": news_from_args,
     "week": week_from_args,
     "compare": compare_from_args,
+    "events": events_from_args,
 }
 
 

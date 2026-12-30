@@ -120,6 +120,9 @@ GitHub → Actions → `brain-switch` → Run workflow (bez logowania na serwer)
   waha się bardziej niż tydzień, więc spójrz też na medianę i starsze wiersze. Nie uruchamiaj w tym czasie ciężkich badań. p95 po starcie powyżej 70% = `zatrzymaj`;
 - `newsy`: ile newsów o naszych walutach przyszło w ostatnich 7 dobach i ile kosztowałaby ich
   ocena (bez ponowień i w najgorszym przypadku); bez modelu i bez kosztów;
+- `zdarzenia`: jak ceny zmieniły się po newsach z ostatnich 14 dób (po 1 h, 24 h i 7 dniach, także względem
+  BTC); bez modelu i bez kosztów, najwyżej ok. 17 minut. Nie uruchamiaj razem z `zgodnosc`, bo obie pytają
+  tę samą giełdę co mózg;
 - `zatrzymaj`: mózg i analityk newsów stają i **nie ruszą przy następnych wdrożeniach** (plik `.brain-off`);
 - `wlacz`: usuwa plik i startuje, a gdy w czasie przerwy zmienił się obraz, stary najpierw sprawdza dziennik.
 

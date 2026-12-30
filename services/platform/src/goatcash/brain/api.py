@@ -81,6 +81,7 @@ from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.owner import owner_from_args
 from goatcash.brain._impl.plans import plans_from_args
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
+from goatcash.brain._impl.reactions_cli import events_from_args
 from goatcash.brain._impl.regime import (
     Observations,
     current_regime,
@@ -228,6 +229,7 @@ __all__ = [
     "engine_from_args",
     "episodes",
     "evaluate_episodes",
+    "events_from_args",
     "families_evidence",
     "family_episodes",
     "holm_decisions",

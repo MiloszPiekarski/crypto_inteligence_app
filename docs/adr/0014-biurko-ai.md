@@ -508,6 +508,20 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
   - Czego to nie sprawdzi: błędu we wspólnym skanerze albo stałych kosztów (od tego są testy) i wielkości
     pozycji, bo ilość pochodzi z dziennika. Wyjść na raty (BA-18, wyłączone) nie liczy i mówi to wprost.
   - Zgodność nie jest dowodem przewagi. Decyzja asystenta, zgoda D2 i D3.
+- **BA-25 (katalog zdarzeń, M5, 30.12.2026):** polecenie `brain events` liczy z archiwum newsów, o ile zmieniła
+  się cena coina po 1 h, 24 h i 7 dniach, sama i względem BTC. Bez modelu, bazy i kluczy.
+  - Zegar rusza w chwili, w której news do nas dotarł, a nie w chwili publikacji (podaje ją wydawca). Cena
+    wyjścia to zamknięcie ostatniej minuty przed dotarciem. News, który dotarł ponad godzinę po publikacji,
+    nie mówi już o reakcji i odpada. Osobno podajemy ruch w godzinie przed newsem: czy rynek wiedział wcześniej.
+  - Rodzaj zdarzenia podaje dział, w którym giełda sama je ogłosiła (wycofanie, wejście, przerwa, inne);
+    artykuły prasowe to jeden rodzaj. Dokładniejszy podział (hack, regulacje) da dopiero rekord z modelu (W3).
+  - W podsumowaniu ten sam coin liczy się raz na okno, bo dziesięć artykułów o jednym zdarzeniu to jedno
+    zdarzenie. Różne coiny mogą reagować na to samo, więc liczba zdarzeń i tak zawyża siłę wniosku.
+  - Brak ceny zostaje brakiem i jest policzony w raporcie. Tytułów raport nie pokazuje (obcy tekst w logu).
+  - To opis przeszłości, nie prognoza: decyzje mózgu go nie czytają, a na ekranie jeszcze go nie ma. Zdarzenia
+    makro ma już silnik sygnałów (E19, S13); starszych niż nasze archiwum katalog nie zna.
+    Kod jest w `goatcash.brain` obok analityka newsów, a nie w osobnym `goatcash.news` z ADR-0012, bo używa
+    tego samego rozpoznawania coinów. Decyzja asystenta, zgoda D3.
 
 ## Skutki
 

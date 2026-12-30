@@ -1263,6 +1263,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
         "obciazenie",
         "raport",
         "newsy",
+        "zdarzenia",
         "zgodnosc",
         "zatrzymaj",
         "wlacz",
@@ -1279,9 +1280,12 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
         commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
         assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
-    for name in ("obciazenie", "newsy"):  # same odczyty archiwum: bez sieci, zapisu i kluczy
+    for name in ("obciazenie", "newsy", "zdarzenia"):  # odczyty archiwum: bez zapisu i kluczy
         read = remote[f"inputs.akcja == '{name}'"]
-        for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
+        # tylko katalog zdarzeń pobiera coś z sieci: publiczne ceny
+        assert ("--network none" in read) == (name != "zdarzenia")
+        assert "--network" not in read.replace("--network none", "")
+        for flag in ("--read-only", "--cap-drop ALL", "--pull never", "--rm"):
             assert flag in read
         assert read.count(" -v ") == 1
         assert "-v goatcash_streamdata:/data/stream:ro " in read

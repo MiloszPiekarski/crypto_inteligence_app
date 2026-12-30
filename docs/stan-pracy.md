@@ -66,6 +66,8 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   (akcja `raport`). Pierwsze liczby w `biurko-ai.md`: 39 wirtualnych transakcji, −286,88 USD z 10 000.
   **Zgodność z badaniem (BA4, 30.12.2026, ADR-0014 BA-24):** polecenie `brain compare` gotowe; pomiar na serwerze
   (`brain-switch`, akcja `zgodnosc`) dopiero po wdrożeniu.
+  **Katalog zdarzeń (M5, 30.12.2026, ADR-0014 BA-25):** polecenie `brain events` (reakcja cen na newsy po 1 h, 24 h,
+  7 dniach) gotowe; pierwszy raport (`brain-switch`, akcja `zdarzenia`) dopiero po wdrożeniu.
   **Bramka G21a (29.12.2026):** `gates/G21a.yaml` w `gate-next`, na `main` od 30.12.2026 (PR #581), ADR-0014 BA-22. Do zaliczenia: `brain-regime`
   i `brain-crash` na serwerze po wdrożeniu (ciężkie, okno od rozmowy 01 albo zgoda właściciela), raport
   `docs/gates/G21a.md` i wcześniej G20c.
