@@ -37,3 +37,9 @@ Werdykt: W1–W4, S1 i S3 zamknięte, fałszywego „zgodne” nie udało się j
 Z mutacji recenzenta testy pierwszej wersji nie złapały 23 z 33. Testy przepisano, wynik ponownych mutacji jest w
 opisie PR. Recenzent nie sprawdził prawdziwych odpowiedzi OKX ani przebiegu na serwerze; to pokaże pierwszy
 przebieg akcji `zgodnosc`.
+
+## Pierwszy przebieg na serwerze (30.12.2026, `brain-switch` 52848038826)
+
+N4 zmierzone: wspólnych jest 3374 z 3375 okazji (99,97%), próg 99% zostaje bez zmian. Brakującą okazję (NEAR-USDT,
+28.12.2026 15:37) widać tylko na historii. Czy to brak świecy na żywo, nie ustalono: raport tego nie rozróżnia,
+a jedna minuta na ponad 4000 nie zmienia oceny.
