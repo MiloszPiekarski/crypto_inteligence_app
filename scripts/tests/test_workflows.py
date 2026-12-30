@@ -15,6 +15,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
+import grimp
 import pg_checksums
 import pytest
 import yaml
@@ -52,7 +53,70 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G20a:stream-report",
         "G20b:lab-report",
         "G20c:brain-frozen",
+        "G21a:brain-regime",
+        "G21a:brain-crash",
     } <= set(evidence_rules())
+
+
+MEASURED = ("brain-regime", "brain-crash")
+
+
+@pytest.mark.parametrize("name", MEASURED)
+def test_measurement_proves_the_code_of_its_own_commit(name: str) -> None:
+    """Recenzja G21a, uwaga 2: dowód wskazuje commit, a pomiar liczy obraz z serwera."""
+    job = job_by_name(load_wf(f"{name}.yml"), "report")
+    runs = [str(s.get("run", "")) for s in cast(list[dict[str, object]], job["steps"])]
+    check = next(i for i, r in enumerate(runs) if "scripts/ci/measured-code.sh" in r)
+    (measure,) = [i for i, r in enumerate(runs) if "docker run" in r]
+    assert check < measure
+    assert '"tag=$TAG;"' in runs[measure]
+    assert "goatcash-platform:$tag" in runs[measure]
+    assert ".image-tag" not in runs[measure]  # sprawdzony i zmierzony obraz to ten sam
+    assert "set -o pipefail" in runs[measure]
+
+
+def test_measured_code_covers_every_module_the_measurements_use(tmp_path: Path) -> None:
+    script = ROOT / "scripts/ci/measured-code.sh"
+    found = re.search(r"^modules=\((.+)\)$", script.read_text(encoding="utf-8"), re.M)
+    assert found is not None
+    graph = grimp.build_graph("goatcash")
+    used: set[str] = {"brain"}
+    for module in ("regime_cli", "crash", "crash_live"):
+        needed = graph.find_upstream_modules(f"goatcash.brain._impl.{module}")
+        used |= {m.split(".")[1] for m in needed if "." in m}
+    assert used <= set(found.group(1).split())
+
+    who = {f"GIT_{r}_{k}": "t" for r in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ, **who}
+        return subprocess.run(  # noqa: S603 (stałe polecenia testu)
+            args, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+
+    def commit(path: str) -> str:
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(path, encoding="utf-8")
+        assert run("git", "add", "-A").returncode == 0
+        assert run("git", "-c", "commit.gpgsign=false", "commit", "-qm", path).returncode == 0
+        return run("git", "rev-parse", "HEAD").stdout.strip()
+
+    def same(tag: str, sha: str) -> bool:
+        return run(str(script), tag, sha).returncode == 0
+
+    run("git", "init", "-q")
+    first = commit("services/platform/src/goatcash/brain/a.py")
+    docs = commit("docs/a.md")
+    code = commit("services/platform/src/goatcash/bot_core/a.py")
+    assert same(f"sha-{first}", first)
+    assert same(f"sha-{first}", docs)
+    assert not same(f"sha-{first}", code)
+    libraries = commit("uv.lock")
+    assert not same(f"sha-{code}", libraries)
+    assert same(f"sha-{libraries}", commit("README.md"))
+    for bad in ("", first, "sha-" + "0" * 40, f"sha-{first}\nTAG=x", "sha-;id"):
+        assert not same(bad, first)
 
 
 def job_by_name(wf: dict[str, object], name: str) -> dict[str, object]:
@@ -514,6 +578,9 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert remote.index('docker compose logs --no-color --since 24h worker api > "$f"') < five
     assert five < remote.index('rm -f "$f"; g=')
     assert 'baza niedostępna: " "$f" | tail -n 40' in remote
+    # start procesów uvicorna: dowód liczby procesów api (`WEB_CONCURRENCY`, #572; prośba 09)
+    assert "Started server process|Started parent process|Uvicorn running on" in remote
+    assert remote.index("start procesów uvicorna") < remote.index('rm -f "$f"; g=')
     assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
     assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
@@ -556,6 +623,7 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
                 "odbierz-admina",
                 "top-zapytan",
                 "reset-statystyk-zapytan",
+                "procesy-api",
             ],
             "default": "uprawnienia-logow",
         }
@@ -635,6 +703,48 @@ def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
     assert "zostało członkostwo poza pg_read_all_stats" in run
     for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
         assert forbidden not in run
+
+
+def test_staging_admin_api_processes_read_only_fixed() -> None:
+    """Dowód liczby procesów api i przyczyny 503 backtestów (E15, uwaga 01 z 30.12.2026): akcja
+    tylko z listy, bez wejścia w poleceniu zdalnym, tylko odczyt (`docker compose top`, logi,
+    `pg_stat_activity` jako `pg_monitor` bez tekstu zapytań i adresów).
+    SQL na Postgresie: test_staging_admin_db.py."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    step = next(
+        s for s in steps if s.get("name") == "procesy api, połączenia według roli i 503 backtestów"
+    )
+    assert step["if"] == "inputs.akcja == 'procesy-api'"
+    assert "env" not in step  # nic z wejścia workflow
+    run = str(step["run"])
+    assert 'GOATCASH_IMAGE_TAG="$t" docker compose top api' in run
+    assert "docker compose exec -T postgres psql -X -q -U postgres -d postgres -f -" in run
+    assert "logs --no-color --timestamps --since 24h api" in run
+    assert '"POST /v1/backtests[^\\"]*\\" 503 ' in run
+    assert "backtest .* przekroczył limit" in run
+    assert "SET ROLE pg_monitor;" in run
+    assert run.index("SET ROLE pg_monitor;") < run.index("FROM pg_stat_activity")
+    assert "SET search_path = pg_catalog;" in run
+    assert "backend_type = 'client backend'" in run
+    assert 'grep -q "== koniec procesy-api"' in run
+    for forbidden in (
+        "query",
+        "client_addr",
+        "pg_terminate",
+        "pg_cancel",
+        "ALTER",
+        "GRANT",
+        "CREATE",
+        "DROP",
+        "docker compose restart",
+        "docker compose up",
+        "docker compose stop",
+        "secrets.",
+        "set -x",
+    ):
+        assert forbidden not in run, forbidden
 
 
 def _staging_admin_role_run() -> str:
@@ -1992,7 +2102,9 @@ def test_brain_reports_only_read_history(command: str) -> None:
     assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
     job = job_by_name(wf, "report")
     assert job["environment"] == "staging"
-    assert job["permissions"] == {"id-token": "write"}
+    # dowody G21a porównują kod z obrazem na serwerze, więc pobierają repozytorium (tylko odczyt)
+    evidence = f"brain-{command}" in MEASURED
+    assert job["permissions"] == {"id-token": "write"} | ({"contents": "read"} if evidence else {})
     steps = cast(list[dict[str, object]], job["steps"])
     runs = "\n".join(str(s.get("run", "")) for s in steps)
     for flag in (
@@ -2008,8 +2120,11 @@ def test_brain_reports_only_read_history(command: str) -> None:
         "set -o pipefail",
         f"python -m goatcash.brain {command}",
     ):
-        assert runs.count(flag) >= (2 if command == "crash" else 1)  # `crash` i `crash-live`
-    assert runs.count(" -v ") == (1 if command == "regime" else 2)
+        assert flag in runs
+    assert runs.count("docker run") == 1
+    assert ("python -m goatcash.brain crash-live " in runs) == (command == "crash")
+    assert runs.count("python -m goatcash.brain ") == (2 if command == "crash" else 1)
+    assert runs.count(" -v ") == (1 if command in {"regime", "crash"} else 2)
     assert ("-v goatcash_labdata:/data/lab " in runs) == (command in {"critic", "plans"})
     assert runs.count("-v goatcash_streamdata:/data/stream:ro") == runs.count("docker run")
     assert "${{" not in runs

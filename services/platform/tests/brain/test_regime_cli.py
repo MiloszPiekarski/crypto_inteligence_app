@@ -393,7 +393,7 @@ def test_command_writes_the_report(
     monkeypatch.setattr(cli, "load", load)
     out = tmp_path / "plik.json"
     args = ["regime", "--history-root", str(tmp_path), "--out", str(out)]
-    assert main(args) == 0
+    assert main(args) == 1  # raport jest, ale zielony kod znaczyłby spełnione warunki
     assert ends == [FROZEN_FROM_MS]
     report = json.loads(out.read_text(encoding="utf-8"))
     whole = {
@@ -412,6 +412,9 @@ def test_command_writes_the_report(
     }
     assert len(report["problems"]) == 9
     assert "żadna nazwa ponad 80% odczytów" in capsys.readouterr().out
+    monkeypatch.setattr(cli, "problems", lambda _report: [])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    assert main(args) == 0
+    assert "detektor: warunki spełnione" in capsys.readouterr().out
     history = fake_history(5)
     assert main(args) == 1
     monkeypatch.undo()

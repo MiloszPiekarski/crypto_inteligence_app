@@ -120,9 +120,9 @@ def _regime(regime: dict[str, Any] | None, now_ms: int) -> tuple[Light, str]:
 
 def _exchange(ok: bool | None, refusals: dict[str, str]) -> tuple[Light, str]:
     if ok is None:
-        return "bad", "Nie wiadomo, czy OKX działa: nie przyszła żadna odpowiedź."
+        return "bad", "Nie wiadomo, czy OKX działa: brak pełnej odpowiedzi giełdy."
     if "exchange" in refusals:
-        return "bad", "OKX nie podaje świeżych świec większości par."
+        return "bad", "OKX ogłasza przerwę w handlu albo nie podaje świeżych świec."
     return "ok", "OKX odpowiada."
 
 

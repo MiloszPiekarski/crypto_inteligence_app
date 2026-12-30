@@ -353,3 +353,45 @@ def test_compose_preload_is_image_default_plus_stats(db: Db) -> None:
         assert default == "timescaledb,pg_textsearch"
     assert f"shared_preload_libraries={default},pg_stat_statements" in args
     assert "pg_stat_statements.track_utility=off" in args
+
+
+def processes_sql() -> str:
+    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    steps = wf["jobs"]["staging-admin"]["steps"]
+    run = next(
+        str(s["run"])
+        for s in steps
+        if s.get("name") == "procesy api, połączenia według roli i 503 backtestów"
+    )
+    found = re.search(r"cat <<'SQL'\n(.*?)\nSQL\n", run, re.S)
+    assert found, "brak skryptu SQL w kroku procesów api"
+    return found.group(1) + "\n"
+
+
+def test_processes_counts_connections_by_role_without_query_text(db: Db) -> None:
+    """`procesy-api` (E15, uwaga 01 z 30.12.2026): połączenia klientów według roli i stanu jako
+    `pg_monitor`, bez tekstu zapytań i adresów; skrypt przechodzi bez błędu jako superużytkownik
+    (jak `-U postgres` na serwerze) i liczy także otwarte w tej chwili połączenie testu."""
+    if db.container:
+        cmd = ["docker", "exec", "-i", db.container, "psql", "-U", "test", "-d", "test"]
+    else:
+        psql = shutil.which("psql")
+        assert psql, "bez Dockera test wymaga psql w PATH"
+        cmd = [psql, "-d", db.url]
+    with psycopg.connect(db.url, autocommit=True) as held:
+        held.execute("SELECT 1")
+        out = subprocess.run(  # noqa: S603 (stała lista argumentów, bez powłoki)
+            [*cmd, "-X", "-q", "-f", "-"],
+            input=processes_sql(),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    text = out.stdout
+    assert "rola" in text
+    assert "polaczenia" in text
+    assert "max_connections" in text
+    (user,) = db.sql("SELECT current_user")[0]
+    assert re.search(rf"^\s*{re.escape(str(user))}\s*\|\s*idle\s*\|\s*[1-9]", text, re.M), text
+    assert "SELECT 1" not in text  # bez tekstu zapytań
+    assert "ERROR" not in out.stderr
