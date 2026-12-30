@@ -9,6 +9,7 @@ from goatcash.brain._impl.classes import (
     auc,
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
+from goatcash.brain._impl.compare_cli import compare_from_args
 from goatcash.brain._impl.crash import crash_from_args
 from goatcash.brain._impl.crash_live import crash_live_from_args
 from goatcash.brain._impl.critic_cli import critic_from_args
@@ -80,6 +81,7 @@ from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.owner import owner_from_args
 from goatcash.brain._impl.plans import plans_from_args
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
+from goatcash.brain._impl.reactions_cli import events_from_args
 from goatcash.brain._impl.regime import (
     Observations,
     current_regime,
@@ -212,6 +214,7 @@ __all__ = [
     "bootstrap_p_value",
     "chosen_periods",
     "closed_trades",
+    "compare_from_args",
     "crash_from_args",
     "crash_live_from_args",
     "critic_from_args",
@@ -226,6 +229,7 @@ __all__ = [
     "engine_from_args",
     "episodes",
     "evaluate_episodes",
+    "events_from_args",
     "families_evidence",
     "family_episodes",
     "holm_decisions",

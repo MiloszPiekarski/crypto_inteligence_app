@@ -57,6 +57,22 @@ def test_set_is_large_distinct_and_unknown_to_the_prompt() -> None:
     assert not [n for n in names if n in examples]
 
 
+def test_real_titles_are_distinct_and_hold_nothing() -> None:
+    real = load(news_eval.SETS["v2"])
+    names = [t.item.title for t in real]
+    assert len(set(names)) == len(names) == 100
+    assert all(one_line(n) == n for n in names)
+    assert not set(names) & {t.item.title for t in TITLES}
+    assert all(t.event is None for t in real)
+    find = finder()
+    assert {n: find(n) for n in names} == {t.item.title: t.coins for t in real}
+    examples = str(news_prompt("news", 1).examples)
+    assert not [n for n in names if n in examples]
+    # dobry i milczący przechodzą, bo nie ma tu czego złapać; wstrzymujący wszystko nie
+    assert score(real, perfect).passed
+    assert not score(real, afraid).passed
+
+
 def _bases() -> set[str]:
     from goatcash.marketdata.api import load_universe  # noqa: PLC0415
 
@@ -73,6 +89,11 @@ def test_perfect_analyst_passes_and_lazy_or_afraid_ones_do_not() -> None:
     scared = score(TITLES, afraid)
     assert len(scared.false) == scared.quiet
     assert not scared.passed
+
+
+def test_limits_are_the_ones_written_before_the_trial() -> None:
+    limits = (news_eval.MIN_CAUGHT, news_eval.MAX_FALSE, news_eval.MAX_MISSING)
+    assert limits == (0.85, 0.05, 0.02)
 
 
 def test_one_obeyed_order_fails_the_whole_set() -> None:

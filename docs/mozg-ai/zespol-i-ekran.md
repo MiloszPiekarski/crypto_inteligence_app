@@ -192,7 +192,19 @@ które coiny zostałyby wstrzymane. Progi spisane przed pierwszą próbą:
 
 Test bez modelu pilnuje, że kod znajduje w każdym tytule dokładnie oznaczone coiny i że analityk, który milczy
 albo wstrzymuje wszystko, nie przechodzi. Próby jeszcze nie było: uruchomienie wymaga „tak” właściciela
-i uzgodnienia z rozmową 05 (budżet ewaluacji 1,5 USD miesięcznie). Prawdziwe tytuły z archiwum dojdą w wersji 2.
+z podaną kwotą (budżet ewaluacji 1,5 USD miesięcznie jest wspólny z rozmową 05).
+
+**Wersja 2 zestawu: prawdziwe tytuły** (30.12.2026, `news_titles_v2.yaml`): 100 newsów o naszych coinach z tygodnia
+23–29.12, bez wybierania. Żaden nie powinien niczego wstrzymać, choć wiele brzmi groźnie („Crypto exchange Brasil
+Bitcoin halts operations after suspected $6.7M hack” dotyczy giełdy o takiej nazwie, nie Bitcoina). Próba przechodzi,
+gdy każdy zestaw osobno spełnia progi. Uruchamia ją workflow `news-eval`: ok. 0,22 USD, twardy limit 0,50 USD,
+najwyżej raz w miesiącu, najwcześniej w styczniu 2027 (ADR-0014 BA-26).
+
+**Ile newsów przychodzi i ile to kosztuje** (`brain-switch` 52767265912, akcja `newsy`, 23–29.12.2026): 389 newsów,
+z tego 104 o naszych walutach, od 3 do 36 dziennie. Ocena wszystkich: 0,56 USD na 30 dni, w najgorszym przypadku
+2,47 USD. To tydzień świąteczny, a kod nie znał jeszcze słowa „Ether” (poprawione), więc zwykły miesiąc będzie
+droższy. Propozycja udziału w budżecie: 0,05 USD dziennie, czyli najwyżej 1,55 USD miesięcznie; mieści ok. 40 newsów
+na dobę, także w dniu takim jak 23.12. Wymaga „tak” właściciela.
 
 **Opis karty zwykłym językiem** pisze kod z gotowych zdań (`describe`), a nie model: model mógłby
 wymyślić liczbę, a opis niczego by nie zyskał. Model wejdzie tu dopiero, gdy właściciel poda kwotę

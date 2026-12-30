@@ -486,6 +486,63 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
   - Plik z tytułami trzyma 28 ostatnich wpisów na źródło (było 40 razem): po restarcie zbierania ogłoszenia
     jednej giełdy wypierały całą prasę.
   - Błąd usługi nie jest błędem mózgu ani wdrożenia. Decyzja asystenta, zgoda D3.
+- **BA-24 (zgodność biurka z badaniem < 1%, BA4, 30.12.2026):** polecenie `brain compare` pobiera świece
+  i funding ostatnich dni jeszcze raz z historii giełdy i na nich, kodem laboratorium (`scan`, `label_r`), liczy
+  od nowa okazje i transakcje z dziennika.
+  - Punktem wyjścia jest każda karta ze zgodą strażnika, a nie zakończenia z dziennika: transakcja, którą
+    biurko zgubiło albo trzyma ponad 10 minut za długo, też jest niezgodnością.
+  - „Zgodne” wymaga trzech rzeczy naraz. Każda transakcja kończy się tak samo i w tej samej minucie. Suma różnic
+    bez znaku jest mniejsza niż 1% wielkości wyników w badaniu (suma wyników bywa bliska zera, a przeciwne błędy
+    nie mogą się znosić). Co najmniej 99% okazji jest wspólnych, liczonych tylko w minutach pracy mózgu; 1%
+    zostaje na spóźnione stawki fundingu. Gdy mózg stoi, brakujące zakończenia liczymy do jego ostatniego cyklu.
+  - Niezgodnością jest też transakcja bez karty, dwie transakcje z jednej karty i okazja nieznana badaniu.
+    Wyjątek: `carry` z decyzją do 10 minut po rozliczeniu, bo mózg mógł znać tylko poprzednią stawkę; koniec
+    takiej transakcji liczymy z samej karty, a ich liczba jest w raporcie. „Nie da się ocenić” pada tylko bez
+    żadnej niezgodności: gdy nic się nie skończyło albo gdy choć jedna karta nie ma historii swojej pary.
+  - Badanie liczy na cenach z karty, czyli po zaokrągleniu do kroku ceny giełdy. Badania rodzin tego kroku nie
+    znają, a na sztucznych danych jeden krok potrafił zamienić cel na stop (raz 26% różnicy przy ośmiu
+    transakcjach). Wynik na cenach skanera jest więc w raporcie osobno i też bez progu.
+  - Poza porównaniem, ale z liczbą w raporcie: transakcje zakończone przez strażnika, zatrzymanie albo brak
+    danych, zaczęte przed okresem i te bez historii pary. Domyślnie okres ma 6 dób, bo najdłuższa transakcja
+    trwa 73 h: z pierwszych trzech dób każda zdążyła się skończyć.
+  - Czego to nie sprawdzi: błędu we wspólnym skanerze albo stałych kosztów (od tego są testy) i wielkości
+    pozycji, bo ilość pochodzi z dziennika. Wyjść na raty (BA-18, wyłączone) nie liczy i mówi to wprost.
+  - Zgodność nie jest dowodem przewagi. Decyzja asystenta, zgoda D2 i D3.
+- **BA-25 (katalog zdarzeń, M5, 30.12.2026):** polecenie `brain events` liczy z archiwum newsów, o ile zmieniła
+  się cena coina po 1 h, 24 h i 7 dniach, sama i względem BTC. Bez modelu, bazy i kluczy.
+  - Zegar rusza w chwili, w której news do nas dotarł, a nie w chwili publikacji (podaje ją wydawca). Cena
+    wyjścia to zamknięcie ostatniej minuty przed dotarciem. News, który dotarł ponad godzinę po publikacji,
+    nie mówi już o reakcji i odpada. Osobno podajemy ruch w godzinie przed newsem: czy rynek wiedział wcześniej.
+  - Rodzaj zdarzenia podaje dział, w którym giełda sama je ogłosiła (wycofanie, wejście, przerwa, inne);
+    artykuły prasowe to jeden rodzaj. Dokładniejszy podział (hack, regulacje) da dopiero rekord z modelu (W3).
+  - W podsumowaniu ten sam coin liczy się raz na okno, bo dziesięć artykułów o jednym zdarzeniu to jedno
+    zdarzenie. Różne coiny mogą reagować na to samo, więc liczba zdarzeń i tak zawyża siłę wniosku.
+  - Brak ceny zostaje brakiem i jest policzony w raporcie. Tytułów raport nie pokazuje (obcy tekst w logu).
+  - To opis przeszłości, nie prognoza: decyzje mózgu go nie czytają, a na ekranie jeszcze go nie ma. Zdarzenia
+    makro ma już silnik sygnałów (E19, S13); starszych niż nasze archiwum katalog nie zna.
+    Kod jest w `goatcash.brain` obok analityka newsów, a nie w osobnym `goatcash.news` z ADR-0012, bo używa
+    tego samego rozpoznawania coinów. Decyzja asystenta, zgoda D3.
+- **BA-26 (płatna próba analityka newsów, 30.12.2026):** workflow `news-eval` pyta prawdziwy model o 180
+  oznaczonych tytułów: 80 wymyślonych trudnych i 100 prawdziwych. Progi musi spełnić każdy zestaw osobno,
+  żeby jeden nie zasłonił drugiego.
+  - Prawdziwe tytuły to newsy z tygodnia 23–29.12.2026, w których ówczesny kod znalazł nasz coin (bez tytułów
+    z samym „Ether”), poza czterema powtórkami. Żaden
+    nie powinien wstrzymać coina, więc zestaw mierzy fałszywe wstrzymania. Oznaczenia powstały przed próbą i po
+    niej się nie zmieniają.
+  - Ok. 0,22 USD, twardy limit 0,50 USD w kodzie. Budżet W3 na płatne próby (1,5 USD miesięcznie) jest wspólny
+    z `llm-eval`, więc `news-eval` nie rusza, gdy w tym miesiącu zapłaciła już którakolwiek z nich, ani przy
+    ponowieniu tego samego przebiegu. W grudniu 2026 płatne przebiegi `llm-eval` już były, więc **pierwszy możliwy
+    termin to 1.01.2027**, o ile `llm-eval` nie ruszy w styczniu pierwszy.
+  - Otwarte, do uzgodnienia z rozmową 05: `llm-eval` nie sprawdza `news-eval` ani ponowienia własnego przebiegu. Po
+    `news-eval` może więc wydać jeszcze 1,5 USD, a po ponowieniu kolejne. To więcej niż 1,5 USD na próby i razem
+    z serwerami (3,5 USD) więcej niż zatwierdzone 5 USD. Naprawa: ten sam krok „limit W3” w obu plikach. Do tego
+    czasu obie próby w jednym miesiącu wymagają osobnego „tak” właściciela.
+  - Awaria dostawcy, 45 minut albo wyczerpany limit dają „próba niepełna”, a nie ocenę. Odpowiedzi są zapisywane po
+    każdym tytule, więc przerwany przebieg ich nie traci. Każdy tytuł ma jedną próbę, choć usługa miałaby dwie.
+  - „Ether.fi” to osobna firma: kod nie liczy jej jako Ethereum. Trwający atak na aplikację wstrzymuje coin jej
+    sieci, a zapowiedź zamknięcia firmy po dawnym ataku nie (zasada spisana w zestawie przed próbą).
+  - Uruchomienie tylko po „tak” właściciela z kwotą. To zasada, a nie blokada: GitHub pozwoli na to każdemu
+    z prawem zapisu. Recenzja: `docs/recenzje/mozg-ai-ba6-proba.md`. Decyzja asystenta, zgoda D3.
 
 ## Skutki
 

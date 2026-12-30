@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -1259,7 +1260,15 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
     assert set(on) == {"workflow_dispatch"}
     akcja = on["workflow_dispatch"]["inputs"]["akcja"]
-    assert akcja["options"] == ["obciazenie", "raport", "newsy", "zatrzymaj", "wlacz"]
+    assert akcja["options"] == [
+        "obciazenie",
+        "raport",
+        "newsy",
+        "zdarzenia",
+        "zgodnosc",
+        "zatrzymaj",
+        "wlacz",
+    ]
     assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
     assert wf["permissions"] == {}
     job = job_by_name(wf, "brain-switch")
@@ -1272,9 +1281,12 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
         commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
         assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
-    for name in ("obciazenie", "newsy"):  # same odczyty archiwum: bez sieci, zapisu i kluczy
+    for name in ("obciazenie", "newsy", "zdarzenia"):  # odczyty archiwum: bez zapisu i kluczy
         read = remote[f"inputs.akcja == '{name}'"]
-        for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
+        # tylko katalog zdarzeń pobiera coś z sieci: publiczne ceny
+        assert ("--network none" in read) == (name != "zdarzenia")
+        assert "--network" not in read.replace("--network none", "")
+        for flag in ("--read-only", "--cap-drop ALL", "--pull never", "--rm"):
             assert flag in read
         assert read.count(" -v ") == 1
         assert "-v goatcash_streamdata:/data/stream:ro " in read
@@ -1282,6 +1294,9 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     week = remote["inputs.akcja == 'raport'"]  # osobny kontener: nie zabiera pamięci procesowi api
     assert week.count("docker compose run --rm --no-deps -T api timeout 300 ") == 2
     assert week.count("python -m goatcash.brain week") == week.count("python") == 2
+    same = remote["inputs.akcja == 'zgodnosc'"]  # drugi kontener: działający mózg liczy dalej
+    assert "--profile brain run --rm --no-deps -T brain timeout 1500 nice -n 10 python " in same
+    assert same.count("python -m goatcash.brain compare --days 6") == same.count("python") == 1
     stop = remote["inputs.akcja == 'zatrzymaj'"]
     assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain brain-news")
     assert (
@@ -2395,3 +2410,120 @@ def test_llm_eval_blocks_second_paid_run_in_month() -> None:
     assert "exit 1" in script
     assert "ANTHROPIC_API_KEY" not in str(steps[guard])  # klucz tylko w płatnym kroku
     assert "--cap-usd 1.5" in str(steps[paid]["run"])
+
+
+NOW_MONTH = datetime.now(UTC).strftime("%Y-%m")
+
+
+def _w3_step(  # noqa: PLR0913
+    tmp_path: Path,
+    paid: dict[str, str],
+    attempt: str = "1",
+    *,
+    created: str = NOW_MONTH + "-01",
+    started: str | None = NOW_MONTH + "-01T00:00:05Z",
+    rerun: bool = False,
+) -> int:
+    """Krok „limit W3” z `news-eval.yml` z podstawionym `gh`, który jak GitHub filtruje po `created`
+    i pokazuje tylko ostatnią próbę, gdy nie ma `filter=all`. `paid`: plik workflow → wynik płatnego
+    kroku; `rerun`: po nim przebieg ponowiono i ostatnia próba nic nie zapłaciła."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("news-eval.yml"), "news-eval")["steps"]
+    )
+    script = str(steps[0]["run"])
+    if shutil.which("jq") is None:  # pragma: no cover
+        pytest.skip("brak jq")
+    fake = tmp_path / "gh"
+    data = tmp_path / "data"
+    data.mkdir()
+    for n, (wf, result) in enumerate(paid.items(), start=1):
+        runs = [{"id": n, "created_at": created}, {"id": 99, "created_at": created}]
+        (data / f"{wf}.json").write_text(json.dumps({"workflow_runs": runs}))
+        step = {
+            "name": "ewaluacja na prawdziwym modelu (x)",
+            "conclusion": result or None,
+            "started_at": started,
+        }
+        jobs = [{"steps": [step]}]
+        if rerun:
+            jobs.append({"steps": [{**step, "conclusion": "skipped"}]})
+        (data / f"{n}.json").write_text(json.dumps({"jobs": jobs}))
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        'name="$(echo "$2" | sed -E "s#.*(workflows|actions/runs)/([^/]+)/.*#\\2#")"\n'
+        'case "$2" in\n'
+        '*workflows*) from="$(echo "$2" | sed -nE "s#.*created=%3E%3D([0-9-]+).*#\\1#p")"\n'
+        '  pre=".workflow_runs |= map(select(.created_at >= \\"${from:-9}\\"))" ;;\n'
+        "*filter=all*) pre=. ;;\n"
+        '*) pre=".jobs |= [last]" ;;\n'
+        "esac\n"
+        f'exec jq -r "$pre | $4" "{data}/$name.json"\n'
+    )
+    fake.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "REPO": "o/r", "RUN_ID": "99"}
+    return subprocess.run(  # noqa: S603 (skrypt z workflow)
+        ["/bin/bash", "-e", "-c", script],
+        env={**env, "ATTEMPT": attempt},
+        capture_output=True,
+        check=False,
+    ).returncode
+
+
+@pytest.mark.parametrize(
+    ("llm", "news", "code"),
+    [
+        ("skipped", "skipped", 0),
+        ("success", "skipped", 1),
+        ("skipped", "failure", 1),
+        ("skipped", "cancelled", 1),
+        ("", "skipped", 1),  # jeszcze trwa
+    ],
+)
+def test_news_eval_pays_at_most_once_a_month(
+    tmp_path: Path, llm: str, news: str, code: int
+) -> None:
+    assert _w3_step(tmp_path, {"llm-eval.yml": llm, "news-eval.yml": news}) == code
+
+
+def test_news_eval_counts_the_month_of_paying(tmp_path: Path) -> None:
+    paid = {"llm-eval.yml": "success", "news-eval.yml": "skipped"}
+    now = datetime.now(UTC)
+    old = (now - timedelta(days=32)).strftime("%Y-%m-%d")
+    cases: list[tuple[dict[str, object], int]] = [
+        ({"rerun": True}, 1),  # zapłacony, potem ponowiony bez płacenia
+        ({"created": old}, 1),  # stary przebieg ponowiony i zapłacony w tym miesiącu
+        ({"created": old, "started": old + "T10:00:00Z"}, 0),  # zapłacony w zeszłym miesiącu
+        ({"started": None}, 1),  # brak daty: raczej nie płacić
+    ]
+    for n, (how, code) in enumerate(cases):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        assert _w3_step(folder, paid, **how) == code, how  # pyright: ignore[reportArgumentType]
+
+
+def test_news_eval_does_not_pay_when_github_is_silent_or_run_is_repeated(tmp_path: Path) -> None:
+    free = {"llm-eval.yml": "skipped", "news-eval.yml": "skipped"}
+    (tmp_path / "a").mkdir()
+    assert _w3_step(tmp_path / "a", free, attempt="2") == 1
+    (tmp_path / "b").mkdir()
+    assert _w3_step(tmp_path / "b", {"llm-eval.yml": "skipped"}) != 0  # brak odpowiedzi API
+
+
+def test_news_eval_is_manual_and_shows_the_key_only_to_the_paid_step() -> None:
+    wf = load_wf("news-eval.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    assert wf["concurrency"] == {"group": "llm-eval", "cancel-in-progress": False}
+    job = job_by_name(wf, "news-eval")
+    assert job["permissions"] == {"actions": "read"}
+    assert job["environment"] == "staging"
+    assert "env" not in job
+    steps = cast(list[dict[str, object]], job["steps"])
+    (paid,) = [i for i, s in enumerate(steps) if "ANTHROPIC_API_KEY" in str(s)]
+    assert str(steps[paid]["name"]).startswith("ewaluacja na prawdziwym modelu")
+    assert str(steps[0]["name"]).startswith("limit W3")
+    assert paid > 0
+    assert all(
+        "continue-on-error" not in s and ("if" not in s or i > paid) for i, s in enumerate(steps)
+    )
+    assert "--cap-usd 0.5 " in str(steps[paid]["run"])
