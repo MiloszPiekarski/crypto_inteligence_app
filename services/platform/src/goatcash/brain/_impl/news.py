@@ -125,13 +125,14 @@ def read_items(path: Path, now_ms: int) -> tuple[NewsItem, ...]:
         raise TapeError("zepsuty plik z newsami") from exc
     found: dict[str, NewsItem] = {}
     for row in rows[:MAX_ITEMS]:
-        item = _item(row, now_ms)
+        item = parse_item(row, now_ms)
         if item is not None:
             found.setdefault(item.key, item)
     return tuple(found.values())
 
 
-def _item(row: Any, now_ms: int) -> NewsItem | None:
+def parse_item(row: Any, now_ms: int) -> NewsItem | None:
+    """Wpis z pliku stanu albo z archiwum; `None`, gdy nie da się mu ufać."""
     if type(row) is not dict:
         return None
     doc = cast("dict[str, Any]", row)

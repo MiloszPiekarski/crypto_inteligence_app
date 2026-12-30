@@ -58,12 +58,13 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   `docs/mozg-ai/zespol-i-ekran.md`.
   **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
-  model czeka na kwotę właściciela (W3).
+  model czeka na udział newsów w budżecie W3 (5 USD miesięcznie na cały projekt) i „tak” właściciela z podanym
+  kosztem. **Usługa analityka newsów (30.12.2026, ADR-0014 BA-23):** gotowa na atrapie, z budżetem 0 USD, więc nie rusza.
   **Część 4 ekranu na stagingu od 28.12.2026 ok. 18:00 UTC (PR #562):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
   od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
   **Część 5, raport tygodnia (29.12.2026):** na `main` i na stagingu (PR #576); odczyt workflow `brain-switch`
   (akcja `raport`). Pierwsze liczby w `biurko-ai.md`: 39 wirtualnych transakcji, −286,88 USD z 10 000.
-  **Bramka G21a (29.12.2026):** `gates/G21a.yaml` w `gate-next`, ADR-0014 BA-22. Do zaliczenia: `brain-regime`
+  **Bramka G21a (29.12.2026):** `gates/G21a.yaml` w `gate-next`, na `main` od 30.12.2026 (PR #581), ADR-0014 BA-22. Do zaliczenia: `brain-regime`
   i `brain-crash` na serwerze po wdrożeniu (ciężkie, okno od rozmowy 01 albo zgoda właściciela), raport
   `docs/gates/G21a.md` i wcześniej G20c.
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy

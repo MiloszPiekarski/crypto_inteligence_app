@@ -225,6 +225,50 @@ bazy jak w #547 to ok. 10%. Warstwy HTTP (ok. 40%) cache nie zmniejszy, więc na
 CPU o 30–40% serwer 2 OCPU zostaje blisko granicy. Poprawkę robi rozmowa 02 (właściciel
 `http_api`), rozmowa 09 mierzy ją piątą beta10.
 
+## Piąta powtórka beta10 30.12.2026 (staging `71bc144`: kopia odpowiedzi w procesie przed Valkey i 15 s cache oceny, prognozy i sygnału #584)
+
+[52738797006](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/52738797006),
+k6 11:17:55–11:30:14 UTC, statystyki zapytań zresetowane o 11:15:46 (rozmowa 02, przebieg
+`staging-admin` 52738475035). Okno od rozmowy 01: scalenia do `main` zamrożone od zielonego
+wdrożenia 71bc144 (koniec ok. 11:10) do meldunku KONIEC, kolejka deploy-staging pusta przy starcie.
+
+|                  | 30.12 rano (`78e7d98`)                                    | 30.12 południe (`71bc144`)                             | Próg     |
+| ---------------- | --------------------------------------------------------- | ------------------------------------------------------ | -------- |
+| p95 z cache      | 775 ms ❌                                                 | **71 ms** ✅                                           | ≤ 300 ms |
+| p95 bez cache    | 1,51 s ❌                                                 | **65 ms** ✅                                           | ≤ 1 s    |
+| żądania/s        | 282                                                       | **485**                                                |          |
+| 5xx / 429        | 0 / 0                                                     | **0 / 0** ✅                                           | 0        |
+| sprawdzenia      | 100% z 207 902                                            | **100% z 356 948** ✅                                  | 100%     |
+| backtest         | 50 z 50                                                   | 50 z 50 ✅ (45 odbić 503 „zajęty”, ponowione)          |          |
+| CPU średnio/maks | api 122/139%, postgres 14/18%, stream 16/35%, valkey 6/9% | api 80/103%, stream 18/33%, valkey 7/9%, postgres 1/4% |          |
+| loadavg          | 0,31 → 7,31                                               | 0,31 → 5,05                                            |          |
+
+p95 każdego endpointu osobno (nowe wpisy w `tests/k6/beta10.js`, #582): aktywa 81 ms, przegląd
+66 ms, świece 65 ms, ocena 65 ms, prognoza 64 ms, sygnał 64 ms. Mediana wszystkich żądań 7,5 ms,
+najdłuższe 1,15 s (poprzednio 2,88 s).
+
+Diagnostyka od rozmowy 02 po KONIEC (okno jak wyżej):
+
+1. Top zapytań (`staging-admin` 52741011105): czas api w bazie łącznie ok. 0,92 s (czwarta
+   beta10: ok. 36 s, ok. 40 razy mniej). Najdroższe: `candles_ref` z `assets` 50 × (348 ms
+   łącznie), `futures_basis` 864 × (179 ms; było 69 284 i 12,0 s), `assessment` 639 × (103 ms;
+   było 69 284 i 9,8 s), świece `date_bin` 9 × (103 ms), `assets` EXISTS 1166 × (93 ms; było
+   103 991 i 6,4 s). Pierwsze miejsce zajmuje sonda eksportera `pg_stat_user_tables` (16 × 461 ms),
+   nie ruch użytkowników.
+2. Procesy api (52741029858): rodzic uvicorna i 2 procesy robocze (start 11:06), czas CPU 4:41
+   i 5:09 w ok. 25 min; połączenia `goatcash_api` 24 bezczynne (limit roli 34), razem 41 ze 120.
+3. Logi (52741013694): jedyne 5xx w 24 h to 45 × 503 `POST /v1/backtests`, czyli zamierzone
+   odbicia limitu 2 równoczesnych backtestów z `Retry-After` (przekroczeń limitu czasu: 0);
+   „baza niedostępna”: 0; wszystkie kontenery zdrowe, Postgres 12 h bez restartu.
+
+**Wniosek:** profil beta × 10 mieści się w NF-02 z dużym zapasem (p95 ok. 4–15 razy poniżej
+progów) przy 72% większej przepustowości i niższym zużyciu CPU niż rano. Zgodnie z profilem
+py-spy największy zysk dała pamięć całych odpowiedzi: ocena, prognoza i sygnał przestały
+liczyć się przy każdym żądaniu, a kopia w procesie zdjęła większość pracy z redis-py i Valkey.
+Na obecnym serwerze (2 OCPU) beta10 przechodzi, więc decyzja W4 nie jest już warunkiem NF-02;
+pozostaje argumentem zapasu na produkcję. Następny krok: soak 24 h na tym samym profilu,
+w oknie bez wdrożeń.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do

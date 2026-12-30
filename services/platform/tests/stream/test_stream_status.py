@@ -17,6 +17,7 @@ from typing import Any, cast
 
 import pytest
 
+from goatcash.brain._impl.news import MAX_ITEMS as MAX_ROWS_READ_BY_BRAIN
 from goatcash.brain._impl.tape import TapeError, read_tape
 from goatcash.stream._impl import news as news_mod
 from goatcash.stream._impl.archive import DiskUsage, RawArchive
@@ -285,8 +286,10 @@ def test_status_write_is_atomic_and_tolerates_disk_errors(tmp_path: Path) -> Non
 
 def test_news_status_lists_recent_items_newest_first(tmp_path: Path) -> None:
     rss = b"""<?xml version="1.0"?><rss version="2.0"><channel>
-    <item><title>Pierwszy</title><link>https://a/1</link><guid>1</guid></item>
-    <item><title>Drugi</title><link>https://a/2</link><guid>2</guid></item>
+    <item><title>Pierwszy</title><link>https://a/1</link><guid>1</guid>
+    <pubDate>Thu, 01 Jan 1970 00:00:01 GMT</pubDate></item>
+    <item><title>Drugi</title><link>https://a/2</link><guid>2</guid>
+    <pubDate>Thu, 01 Jan 1970 00:00:02 GMT</pubDate></item>
     </channel></rss>"""
 
     async def fetch(_url: str, _params: dict[str, str]) -> bytes:
@@ -298,7 +301,7 @@ def test_news_status_lists_recent_items_newest_first(tmp_path: Path) -> None:
 
     async def once() -> None:
         task = asyncio.create_task(
-            keep_news(collector, fetch, stop=stop, now_ms=lambda: 1_000, interval_s=60)
+            keep_news(collector, fetch, stop=stop, now_ms=lambda: 5_000, interval_s=60)
         )
         await asyncio.sleep(0.05)
         stop.set()
@@ -309,6 +312,44 @@ def test_news_status_lists_recent_items_newest_first(tmp_path: Path) -> None:
     assert [i["title"] for i in status["recent"]] == ["Drugi", "Pierwszy"]
     assert status["recent"][0]["url"] == "https://a/2"
     assert status["new_items"] == {"wydawca": 2}
+
+
+def test_restart_does_not_push_fresh_press_news_out_of_the_status(tmp_path: Path) -> None:
+    """Recenzja analityka newsów, uwaga 2: po restarcie wszystkie wpisy są nowe, a 50 ogłoszeń
+    ostatniej giełdy wypierało z pliku całą prasę i własny najnowszy wpis."""
+    now = 1_800_000_000_000
+
+    def many(count: int, step_ms: int) -> Any:  # wołane jak parsery źródeł
+        def parse(data: bytes, source: str, received_at_ms: int) -> list[NewsItem]:
+            del data
+            at = received_at_ms
+            return [  # jak w źródłach: najnowszy pierwszy
+                NewsItem(source, str(i), f"{source} {i}", "", at - i * step_ms, "", "", at)
+                for i in range(count)
+            ]
+
+        return parse
+
+    async def fetch(_url: str, _params: dict[str, str]) -> bytes:
+        return b""
+
+    kept = dict(news_mod.PARSERS)
+    news_mod.PARSERS.update(rss=many(30, 60_000), bybit=many(50, 1_000))
+    try:
+        sources = (NewsSource("prasa", "rss", ""), NewsSource("gielda", "bybit", ""))
+        archive = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+        collector = NewsCollector(archive, sources)
+        for _ in range(3):
+            asyncio.run(collector.poll(fetch, lambda: now))
+    finally:
+        news_mod.PARSERS.update(kept)
+    rows = collector.latest()
+    for source in ("prasa", "gielda"):
+        titles = [r["title"] for r in rows if r["source"] == source]
+        assert titles == [f"{source} {i}" for i in range(news_mod.RECENT_PER_SOURCE)]
+    ages = [now - cast(int, r["published_ms"]) for r in rows]
+    assert ages == sorted(ages)
+    assert len(news_mod.SOURCES) * news_mod.RECENT_PER_SOURCE <= MAX_ROWS_READ_BY_BRAIN
 
 
 def test_lone_surrogate_in_title_does_not_stop_news(tmp_path: Path) -> None:
