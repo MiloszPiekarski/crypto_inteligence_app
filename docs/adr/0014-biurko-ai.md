@@ -472,6 +472,14 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
     pozycji naraz (warunek), a raport podaje, ile ich było na szczycie BTC przed pierwszym spadkiem o 5%.
     Strażnik sam ogranicza pozycje, więc dokładnie pięciu w wybranej minucie nie da się zażądać.
     Decyzja asystenta, zgoda ogólna właściciela 16.12.2026.
+- **BA-23 (usługa analityka newsów, D3, 30.12.2026):** osobna usługa `brain-news` i konto bazy
+  `goatcash_news`, które umie tylko dopisać rekord newsa. Opis: `docs/mozg-ai/zespol-i-ekran.md`.
+  - Rusza tylko wtedy, gdy obraz ma dzienny budżet roli większy od zera, a serwer klucz modelu. Dziś budżet to
+    0 USD, więc wdrożenie niczego nie włącza. Podniesienie kwoty to osobna zmiana: po uzgodnieniu
+    udziału z rozmową 05 (W3, 5 USD miesięcznie na cały projekt) i po „tak” właściciela z podanym kosztem.
+  - Za jeden news płacimy raz. Nieudany ocenia się najwyżej dwa razy, a po błędzie dostawcy usługa
+    czeka 15 min: wyłącznik awaryjny modeli jest wspólny z Narratorem i czatem, więc jej błędy nie mogą go otworzyć.
+  - Błąd usługi nie jest błędem mózgu ani wdrożenia. Decyzja asystenta, zgoda D3.
 
 ## Skutki
 

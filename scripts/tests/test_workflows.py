@@ -580,7 +580,7 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert 'baza niedostępna: " "$f" | tail -n 40' in remote
     assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
-    assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
+    assert "docker compose --profile brain logs --no-color --since 24h brain brain-news;" in remote
     # cykl z nową pozycją jest raz na godziny, a okno 30 cykli to pół godziny: rano 28.12.2026
     # biurko miało pełny limit pozycji i w logach nie było widać, kiedy powstały
     assert 'grep "mózg: wpis" "$b" | grep -v ", zgody 0," | tail -n 40' in remote
@@ -1119,7 +1119,10 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     assert brain["volumes"] == ["brainmetrics:/data/metrics", "streamstatus:/data/status:ro"]
     command = cast(list[str], brain["command"])
     assert command[command.index("--stream-status-dir") + 1] == "/data/status"
-    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {"brain"}
+    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {
+        "brain",
+        "brain-news",
+    }
     assert cast(int, brain["cpu_shares"]) < 1024  # aplikacja ma domyślne 1024
     assert brain["env_file"] == ["./env/brain-db.env"]
     assert brain["environment"] == {
@@ -1129,6 +1132,35 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     for name, other in services.items():
         nets = set(cast(list[str], other["networks"]))
         assert ("brain-egress" in nets) == (name == "brain"), name
+
+
+def test_news_analyst_is_apart_from_the_brain_and_hardened() -> None:
+    """E21b (BA6): czyta obcy tekst i ma klucz modelu, więc nie dzieli z mózgiem konta ani sieci."""
+    compose = yaml.safe_load(COMPOSE.read_text("utf-8"))
+    services = cast(dict[str, dict[str, object]], compose["services"])
+    news = services["brain-news"]
+    assert news["read_only"] is True
+    assert news["cap_drop"] == ["ALL"]
+    assert news["security_opt"] == ["no-new-privileges:true"]
+    assert news["pids_limit"] == 64
+    assert "mem_limit" in news
+    assert "ports" not in news
+    assert news["volumes"] == ["streamstatus:/data/status:ro"]
+    assert news["env_file"] == [
+        {"path": "./env/news-db.env"},
+        {"path": "./env/llm.env", "required": False},
+    ]
+    assert news["environment"] == {
+        "GOATCASH_DATABASE_URL": "postgresql://goatcash_news@postgres:5432/postgres",
+        "GOATCASH_VALKEY_URL": "redis://valkey:6379/0",
+    }
+    assert news["networks"] == ["backend", "news-egress"]
+    for name, other in services.items():
+        nets = set(cast(list[str], other["networks"]))
+        assert ("news-egress" in nets) == (name == "brain-news"), name
+    assert "llm.env" not in str(services["brain"])
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    assert "\ndb_secret env/news-db.env news\n" in deploy
 
 
 def test_deploy_keeps_brain_state_files() -> None:
@@ -1155,8 +1187,9 @@ def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
     assert "::warning" in run
     limit = re.search(r"\| timeout (\d+) ssh ", run)
     assert limit
-    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s)
-    worst = 3 * 60 + 840 + 300 + 30
+    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s),
+    # a po mózgu analityk newsów: pytanie obrazu i start
+    worst = 3 * 60 + 840 + 300 + 30 + 30 + 60
     assert worst < int(limit[1])
     wait = re.search(
         r"\$\{WAIT_MAX_SECONDS:-(\d+)\}",
@@ -1177,7 +1210,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
     assert set(on) == {"workflow_dispatch"}
     akcja = on["workflow_dispatch"]["inputs"]["akcja"]
-    assert akcja["options"] == ["obciazenie", "raport", "zatrzymaj", "wlacz"]
+    assert akcja["options"] == ["obciazenie", "raport", "newsy", "zatrzymaj", "wlacz"]
     assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
     assert wf["permissions"] == {}
     job = job_by_name(wf, "brain-switch")
@@ -1190,21 +1223,26 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
         commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
         assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
-    load = remote["inputs.akcja == 'obciazenie'"]
-    for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
-        assert flag in load
-    assert load.count(" -v ") == 1
-    assert "-v goatcash_streamdata:/data/stream:ro " in load
+    for name in ("obciazenie", "newsy"):  # same odczyty archiwum: bez sieci, zapisu i kluczy
+        read = remote[f"inputs.akcja == '{name}'"]
+        for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
+            assert flag in read
+        assert read.count(" -v ") == 1
+        assert "-v goatcash_streamdata:/data/stream:ro " in read
+        assert "env" not in read
     week = remote["inputs.akcja == 'raport'"]  # osobny kontener: nie zabiera pamięci procesowi api
     assert week.count("docker compose run --rm --no-deps -T api timeout 300 ") == 2
     assert week.count("python -m goatcash.brain week") == week.count("python") == 2
     stop = remote["inputs.akcja == 'zatrzymaj'"]
-    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain")
-    assert "flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo" in stop
+    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain brain-news")
+    assert (
+        "flock -w 1680 .brain-lock docker compose --profile brain stop brain brain-news && echo"
+        in stop
+    )
     group = str(cast(dict[str, object], wf["concurrency"])["group"])
     assert group == "brain-switch-${{ inputs.akcja }}"  # stop nie czeka na pomiar ani start
     start = remote["inputs.akcja == 'wlacz'"]
-    assert "rm -f .brain-off && timeout 1500 ./brain-up.sh" in start
+    assert "rm -f .brain-off && timeout 1620 ./brain-up.sh" in start
     assert steps[-1].get("if") == "always()"
     assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
     for forbidden in ("SOPS_AGE_KEY", "psql", " exec ", "deploy.sh", "rsync", " rm brain", "down"):

@@ -18,6 +18,7 @@ BASH = shutil.which("bash") or "/bin/bash"
 OLD, NEW = "sha-stary", "sha-nowy"
 SUM, SUM2 = "a" * 64, "b" * 64
 RULES, RULES2 = "be-2-0123456789ab\n", "be-3-ba9876543210\n"
+OFF = "analiza newsów wyłączona: budżet roli to 0 USD\n"
 EMPTY = "dziennik pusty: nie ma czego sprawdzić\n"
 
 # Odpowiedzi atrapy: plik `<obraz>.<polecenie>` (treść) i `<obraz>.<polecenie>.kod` (kod wyjścia).
@@ -28,6 +29,8 @@ case "$*" in
   *"goatcash.brain engine"*) name=engine ;;
   *"goatcash.brain replay"*) name=replay ;;
   *"goatcash.brain detector"*) name=detector ;;
+  *"goatcash.brain news --check"*) name=news ;;
+  *" up "*" brain-news"*) name=newsup ;;
   *" up "*) name=up ;;
   *" stop "*) name=stop ;;
 esac
@@ -82,7 +85,8 @@ def server(tmp_path: Path) -> Server:
     shutil.copy2(STAGING / "brain-up.sh", work)
     for name, text in {
         "bin/docker": FAKE_DOCKER,
-        "ensure-writer-role.sh": '#!/bin/bash\necho "konto $*" >> "$FAKE/log"\n',
+        "ensure-writer-role.sh": '#!/bin/bash\necho "konto $*" >> "$FAKE/log"\n'
+        '[ ! -f "$FAKE/konto.$1.kod" ] || exit "$(cat "$FAKE/konto.$1.kod")"\n',
     }.items():
         (work / name).write_text(text, encoding="utf-8")
         (work / name).chmod(0o755)
@@ -91,6 +95,7 @@ def server(tmp_path: Path) -> Server:
     s.says(NEW, "engine", RULES)
     for tag in (OLD, NEW):
         s.says(tag, "replay", EMPTY, 4)
+        s.says(tag, "news", OFF, 5)
     return s
 
 
@@ -105,6 +110,9 @@ def test_first_start(server: Server) -> None:
         f"{NEW} compose --profile brain run --rm --no-deps -T brain timeout 60 "
         "python -m goatcash.brain detector",
         f"{NEW} compose --profile brain up -d --no-deps --wait --wait-timeout 300 brain",
+        f"{NEW} compose --profile brain run --rm --no-deps -T brain-news timeout 30 "
+        "python -m goatcash.brain news --check",
+        f"{NEW} compose --profile brain rm -sf brain-news",
     ]
     assert server.state(".brain-tag") == NEW
 
@@ -330,8 +338,8 @@ def test_every_call_has_a_time_limit(server: Server) -> None:
     """Suma limitów mieści się w limicie kroku deploy-staging.yml (test_workflows.py)."""
     server.up(OLD)
     server.up()
-    limits = [line.split("brain timeout ")[1].split()[0] for line in server.did(" run ")]
-    assert limits == ["60", "60", "840", "60"]
+    limits = [line.split(" timeout ")[1].split()[0] for line in server.did(" run ")]
+    assert limits == ["60", "60", "840", "60", "30"]
 
 
 @pytest.mark.parametrize(
@@ -411,7 +419,7 @@ def test_switched_off_brain_stays_off_after_every_deploy(server: Server) -> None
         done = server.up(tag)
         assert done.returncode == 0, done.stdout + done.stderr
         assert "::notice title=Mózg AI wyłączony::" in done.stdout
-        assert server.log == [f"{tag} compose --profile brain stop brain"]
+        assert server.log == [f"{tag} compose --profile brain stop brain brain-news"]
     assert server.state(".brain-tag") == OLD  # nowy obraz niczego nie zapisał
     (server.dir / ".brain-off").unlink()
     server.says(OLD, "replay", f"ZGODNY\nostatnia suma {SUM}\n")
@@ -425,7 +433,7 @@ def test_switch_off_during_the_start_still_stops(server: Server, code: int) -> N
     server.says(NEW, "up", "", code)
     (server.fake / f"{NEW}.up.wylacz").touch()
     assert server.up().returncode == 0
-    assert "stop brain" in server.log[-1]
+    assert server.log[-1].endswith(" stop brain brain-news")
 
 
 def test_switch_off_during_the_check_prevents_the_start(server: Server) -> None:
@@ -444,3 +452,38 @@ def test_failed_stop_of_a_switched_off_brain_is_an_error(server: Server) -> None
 def test_failed_start_is_an_error(server: Server) -> None:
     server.says(NEW, "up", "", 1)
     assert server.up().returncode == 1
+
+
+def test_news_analyst_starts_only_when_the_new_image_says_so(server: Server) -> None:
+    server.says(NEW, "news", "analiza newsów gotowa\n")
+    done = server.up()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "newsy: analityk działa" in done.stdout
+    assert server.log[-3:] == [
+        f"{NEW} compose --profile brain run --rm --no-deps -T brain-news timeout 30 "
+        "python -m goatcash.brain news --check",
+        f"konto news {NEW}",
+        f"{NEW} compose --profile brain up -d --no-deps --wait --wait-timeout 60 brain-news",
+    ]
+
+
+@pytest.mark.parametrize("broken", ["news", "newsup", "konto.news"])
+def test_broken_news_analyst_never_fails_the_brain(server: Server, broken: str) -> None:
+    server.says(NEW, "news", "analiza newsów gotowa\n")
+    if broken == "konto.news":
+        (server.fake / "konto.news.kod").write_text("1", encoding="utf-8")
+    else:
+        server.says(NEW, broken, "", 1)
+    done = server.up()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "::warning title=Analityk newsów nie działa::" in done.stdout
+    assert "newsy: analityk działa" not in done.stdout
+    assert bool(server.did(" up -d --no-deps --wait --wait-timeout 60 ")) == (broken == "newsup")
+    assert server.state(".brain-tag") == NEW
+
+
+def test_switch_off_while_the_news_analyst_starts_stops_both(server: Server) -> None:
+    server.says(NEW, "news", "analiza newsów gotowa\n")
+    (server.fake / f"{NEW}.newsup.wylacz").touch()
+    assert server.up().returncode == 0
+    assert server.log[-1].endswith(" stop brain brain-news")

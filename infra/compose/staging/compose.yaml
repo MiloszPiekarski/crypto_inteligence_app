@@ -586,6 +586,48 @@ services:
       start_period: 180s
     logging: *logging
 
+  brain-news:
+    # Analityk newsów (E21b, BA6, część 3): tytuły z pliku procesu stream-history → pięć odpowiedzi
+    # modelu → rekord w `brain_news`. Czyta obcy tekst i ma klucz modelu, więc jest osobno od mózgu:
+    # konto bazy umie tylko dopisać newsa, a rekord najwyżej wstrzyma na 6 h nowe pozycje na coinie.
+    # Startuje go brain-up.sh i tylko wtedy, gdy obraz ma budżet większy od zera (W3), a serwer klucz.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    profiles: [brain]
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.brain", "news", "--stream-status-dir", "/data/status"]
+    env_file:
+      - path: ./env/news-db.env
+      - path: ./env/llm.env # opcjonalny plik z SOPS, jak w compose.ai.yaml
+        required: false
+    environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_news@postgres:5432/postgres
+      GOATCASH_VALKEY_URL: redis://valkey:6379/0 # licznik budżetu, wspólny z Narratorem i czatem
+    volumes:
+      - streamstatus:/data/status:ro
+    networks: [backend, news-egress]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 0.25
+    cpu_shares: 256
+    pids_limit: 64
+    healthcheck:
+      # Znak życia przed każdym przebiegiem i newsem; jeden news to najwyżej pięć pytań do modelu.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/brain-news-heartbeat') < 1800 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
   caddy:
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     restart: unless-stopped
@@ -722,6 +764,8 @@ networks:
     internal: true
   # E21a (ADR-0014 BA-17): wyjście mózgu do publicznego API OKX, bez innych usług w sieci
   brain-egress: {}
+  # E21b (BA6, część 3): wyjście analityka newsów do API modelu, bez innych usług w sieci
+  news-egress: {}
   # E18 (rozmowa 11): wyjście api do dostawcy RPC Solany (nakładka compose.solana.yaml)
   solana-egress: {}
 

@@ -323,6 +323,7 @@ def test_role_limits_fit_compose_max_connections() -> None:
         "alerts",
         "learning",
         "brain",
+        "news",
         "desk",
     }
     compose = (staging / "compose.yaml").read_text()
