@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import statistics
 import struct
@@ -44,6 +45,7 @@ from goatcash.features._impl.exogenous import (
     us_holidays,
 )
 from goatcash.features.api import (
+    FEATURE_NAMES,
     InMemoryRefSource,
     MarketView,
     feature_set_version,
@@ -277,7 +279,7 @@ def test_point_in_time_rules_are_part_of_the_version(monkeypatch: pytest.MonkeyP
     assert fs1_version() != before
 
 
-# --- okno zakotwiczone fs-1 (E5-5) ---
+# --- okno zakotwiczone fs-1 (E5-5) i fs-1p (od 29.12.2026) ---
 
 LONG_N = 6000  # ok. 8 bloków po 30 dni, więcej niż okno 90 dni
 _LONG_GAPS = {1500, 1501, 1502, 2879, 4320}  # luka, granica bloku, środek historii
@@ -291,6 +293,7 @@ def _long_refs() -> InMemoryRefSource:
 
 _LONG = _long_refs()
 _LONG_FULL = recompute_history(_LONG, until_ms=T0 + LONG_N * H, exo=InMemoryExoSource())
+_LONG_FULL_P = recompute_history(_LONG, until_ms=T0 + LONG_N * H)
 
 
 def _block_edges() -> list[int]:
@@ -308,13 +311,14 @@ def _block_edges() -> list[int]:
     )
 )
 def test_anchored_live_equals_full_recomputation_bit_for_bit(as_of: int) -> None:
-    for pair in (BTC, ETH):
-        live = features_at(MarketView(_LONG, as_of), pair, InMemoryExoSource())
-        rows = _LONG_FULL.filter((_LONG_FULL["base"] == pair.base) & (_LONG_FULL["as_of"] == as_of))
+    sets = ((InMemoryExoSource(), _LONG_FULL, FS1_NAMES), (None, _LONG_FULL_P, FEATURE_NAMES))
+    for (exo, full, names), pair in itertools.product(sets, (BTC, ETH)):
+        live = features_at(MarketView(_LONG, as_of), pair, exo)
+        rows = full.filter((full["base"] == pair.base) & (full["as_of"] == as_of))
         if live.data_cutoff_ms is None:
             assert rows.is_empty()
             continue
-        assert rows.height == len(FS1_NAMES)
+        assert rows.height == len(names)
         for feature, value, status in rows.select("feature", "value", "status").iter_rows():
             assert live.statuses[feature] == status, (pair, as_of, feature)
             assert struct.pack("<d", value) == struct.pack("<d", live.values[feature]), (
@@ -324,7 +328,8 @@ def test_anchored_live_equals_full_recomputation_bit_for_bit(as_of: int) -> None
             )
 
 
-def test_live_reads_only_the_anchored_window() -> None:
+@pytest.mark.parametrize("exo", [InMemoryExoSource(), None], ids=["fs-1", "fs-1p"])
+def test_live_reads_only_the_anchored_window(exo: InMemoryExoSource | None) -> None:
     seen: list[int] = []
 
     class Spy(InMemoryRefSource):
@@ -336,7 +341,7 @@ def test_live_reads_only_the_anchored_window() -> None:
 
     spy = Spy({BTC: gbm_bars(LONG_N, seed=11), ETH: gbm_bars(LONG_N, seed=12)})
     as_of = T0 + LONG_N * H
-    features_at(MarketView(spy, as_of), ETH, InMemoryExoSource())
+    features_at(MarketView(spy, as_of), ETH, exo)
     last = as_of - H
     want = last - last % exogenous.FS1_BLOCK_MS - exogenous.FS1_WARMUP_MS
     assert seen == [want, want]  # para i BTC, oba od początku okna

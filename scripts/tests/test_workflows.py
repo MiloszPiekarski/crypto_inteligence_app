@@ -15,6 +15,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
+import grimp
 import pg_checksums
 import pytest
 import yaml
@@ -52,7 +53,70 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G20a:stream-report",
         "G20b:lab-report",
         "G20c:brain-frozen",
+        "G21a:brain-regime",
+        "G21a:brain-crash",
     } <= set(evidence_rules())
+
+
+MEASURED = ("brain-regime", "brain-crash")
+
+
+@pytest.mark.parametrize("name", MEASURED)
+def test_measurement_proves_the_code_of_its_own_commit(name: str) -> None:
+    """Recenzja G21a, uwaga 2: dowód wskazuje commit, a pomiar liczy obraz z serwera."""
+    job = job_by_name(load_wf(f"{name}.yml"), "report")
+    runs = [str(s.get("run", "")) for s in cast(list[dict[str, object]], job["steps"])]
+    check = next(i for i, r in enumerate(runs) if "scripts/ci/measured-code.sh" in r)
+    (measure,) = [i for i, r in enumerate(runs) if "docker run" in r]
+    assert check < measure
+    assert '"tag=$TAG;"' in runs[measure]
+    assert "goatcash-platform:$tag" in runs[measure]
+    assert ".image-tag" not in runs[measure]  # sprawdzony i zmierzony obraz to ten sam
+    assert "set -o pipefail" in runs[measure]
+
+
+def test_measured_code_covers_every_module_the_measurements_use(tmp_path: Path) -> None:
+    script = ROOT / "scripts/ci/measured-code.sh"
+    found = re.search(r"^modules=\((.+)\)$", script.read_text(encoding="utf-8"), re.M)
+    assert found is not None
+    graph = grimp.build_graph("goatcash")
+    used: set[str] = {"brain"}
+    for module in ("regime_cli", "crash", "crash_live"):
+        needed = graph.find_upstream_modules(f"goatcash.brain._impl.{module}")
+        used |= {m.split(".")[1] for m in needed if "." in m}
+    assert used <= set(found.group(1).split())
+
+    who = {f"GIT_{r}_{k}": "t" for r in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ, **who}
+        return subprocess.run(  # noqa: S603 (stałe polecenia testu)
+            args, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+
+    def commit(path: str) -> str:
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(path, encoding="utf-8")
+        assert run("git", "add", "-A").returncode == 0
+        assert run("git", "-c", "commit.gpgsign=false", "commit", "-qm", path).returncode == 0
+        return run("git", "rev-parse", "HEAD").stdout.strip()
+
+    def same(tag: str, sha: str) -> bool:
+        return run(str(script), tag, sha).returncode == 0
+
+    run("git", "init", "-q")
+    first = commit("services/platform/src/goatcash/brain/a.py")
+    docs = commit("docs/a.md")
+    code = commit("services/platform/src/goatcash/bot_core/a.py")
+    assert same(f"sha-{first}", first)
+    assert same(f"sha-{first}", docs)
+    assert not same(f"sha-{first}", code)
+    libraries = commit("uv.lock")
+    assert not same(f"sha-{code}", libraries)
+    assert same(f"sha-{libraries}", commit("README.md"))
+    for bad in ("", first, "sha-" + "0" * 40, f"sha-{first}\nTAG=x", "sha-;id"):
+        assert not same(bad, first)
 
 
 def job_by_name(wf: dict[str, object], name: str) -> dict[str, object]:
@@ -2038,7 +2102,9 @@ def test_brain_reports_only_read_history(command: str) -> None:
     assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
     job = job_by_name(wf, "report")
     assert job["environment"] == "staging"
-    assert job["permissions"] == {"id-token": "write"}
+    # dowody G21a porównują kod z obrazem na serwerze, więc pobierają repozytorium (tylko odczyt)
+    evidence = f"brain-{command}" in MEASURED
+    assert job["permissions"] == {"id-token": "write"} | ({"contents": "read"} if evidence else {})
     steps = cast(list[dict[str, object]], job["steps"])
     runs = "\n".join(str(s.get("run", "")) for s in steps)
     for flag in (
@@ -2054,8 +2120,11 @@ def test_brain_reports_only_read_history(command: str) -> None:
         "set -o pipefail",
         f"python -m goatcash.brain {command}",
     ):
-        assert runs.count(flag) >= (2 if command == "crash" else 1)  # `crash` i `crash-live`
-    assert runs.count(" -v ") == (1 if command == "regime" else 2)
+        assert flag in runs
+    assert runs.count("docker run") == 1
+    assert ("python -m goatcash.brain crash-live " in runs) == (command == "crash")
+    assert runs.count("python -m goatcash.brain ") == (2 if command == "crash" else 1)
+    assert runs.count(" -v ") == (1 if command in {"regime", "crash"} else 2)
     assert ("-v goatcash_labdata:/data/lab " in runs) == (command in {"critic", "plans"})
     assert runs.count("-v goatcash_streamdata:/data/stream:ro") == runs.count("docker run")
     assert "${{" not in runs

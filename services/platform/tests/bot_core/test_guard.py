@@ -7,8 +7,10 @@ i NaN w każdym polu. Ciągi losowych kart, ruchów cen i zmian limitów: `test_
 from __future__ import annotations
 
 import ast
+import random
 from dataclasses import fields, replace
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -226,8 +228,8 @@ def test_size_rounds_down_and_respects_the_exchange_minimum() -> None:
         (replace(CALM, data_age_ms=-1), "data_age"),
         (replace(CALM, data_age_ms=None), "data_age"),
         (replace(CALM, btc_move_15m=D("0.05")), None),
-        (replace(CALM, btc_move_15m=D("0.0501")), "btc_move"),
-        (replace(CALM, btc_move_15m=D("-0.0501")), "btc_move"),
+        (replace(CALM, btc_move_15m=D("0.050001")), "btc_move"),
+        (replace(CALM, btc_move_15m=D("-0.050001")), "btc_move"),
         (replace(CALM, btc_move_15m=None), "market_unknown"),
         (replace(CALM, stablecoin_price=D("0.99")), None),
         (replace(CALM, stablecoin_price=D("0.9899")), "depeg"),
@@ -343,7 +345,7 @@ def test_loss_during_downtime_counts_towards_the_new_day() -> None:
 
 def test_drawdown_stop_waits_for_the_owner() -> None:
     s = replace(START, day_start=D(8_501), equity=D(8_501))
-    assert not on_equity(s, D(8_501), NOW, BOOK).observation
+    assert not on_equity(s, D("8500.01"), NOW, BOOK).observation
     hit = on_equity(s, D(8_500), NOW, BOOK)  # równo 15% od szczytu
     assert codes(ask(state=hit)) == {"drawdown"}
     next_day = on_equity(hit, D(9_900), NOW + DAY, BOOK)
@@ -526,6 +528,12 @@ def test_no_capital_means_no_trading() -> None:
 def test_quarter_kelly_by_hand() -> None:
     assert quarter_kelly(D("0.2"), D(1)) == D("0.05")  # ¼ × 0,2 / 1²
     assert quarter_kelly(D("0.2"), D(2)) == D("0.0125")  # większy rozrzut = mniej
+    rng = random.Random(4)
+    for _ in range(300):  # niezależnie: ułamki zwykłe zamiast Decimal
+        edge, spread = rng.randint(1, 5_000), rng.randint(100, 5_000)
+        want = Fraction(edge, 1_000) / Fraction(spread, 1_000) ** 2 / 4
+        got = Fraction(quarter_kelly(D(edge) / 1_000, D(spread) / 1_000))
+        assert abs(got - want) <= Fraction(1, 10**9)
     for lower, std in (
         ("0", "1"),
         ("-0.1", "1"),
