@@ -958,6 +958,19 @@ function trasaAdmina(metoda, url, cialo, sub, amr) {
       cialo: { entries: strona, next: wiersze.length > 6 ? strona[5].seq : null },
     };
   }
+  // Raport tygodnia (część 5): dwa tygodnie z prawdziwego silnika, wcześniej mózgu nie było
+  if (s === "/v1/admin/brain/week" && metoda === "GET") {
+    const wstecz = Number(url.searchParams.get("back") ?? 0);
+    if (!(Number.isInteger(wstecz) && wstecz >= 0 && wstecz <= 520))
+      return problem(
+        422,
+        wstecz > 520 ? "back: wartość najwyżej 520" : "back: wartość co najmniej 0",
+      );
+    return {
+      status: 200,
+      cialo: { ...plik("brain-week")[Math.min(wstecz, 2)], weeks_ago: wstecz },
+    };
+  }
   const decyzja = s.match(/^\/v1\/admin\/brain\/decisions\/(\d+)$/);
   if (decyzja && metoda === "GET") {
     const wpis = plik("brain-decision");

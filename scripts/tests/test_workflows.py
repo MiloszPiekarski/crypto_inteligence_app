@@ -465,6 +465,14 @@ def test_agents_continuity_is_manual_readonly_one_off() -> None:
         assert forbidden not in text
 
 
+def test_tool_downloads_outlast_a_short_outage() -> None:
+    """28.12.2026: trzy ponowienia co 3 s dwa razy nie przeczekały awarii GitHuba (przebiegi
+    52274568424 i 52313578863). Stały odstęp wyłącza rosnące przerwy curl."""
+    text = (ROOT / "scripts/ci/install-tools.sh").read_text(encoding="utf-8")
+    assert "curl -sSfL --retry 6 --retry-all-errors -o" in text
+    assert "--retry-delay " not in text
+
+
 def test_staging_logs_is_manual_and_readonly() -> None:
     """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
     polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
@@ -500,8 +508,18 @@ def test_staging_logs_is_manual_and_readonly() -> None:
         assert event in remote
     assert 'grep "history_month" | tail -n 12' in remote
     assert remote.count('exit "$s"') == 5
+    # 5xx api według kodu i ścieżki oraz przyczyna 503 (beta10, 28.12.2026); tylko z pliku
+    # logów worker i api, przed jego usunięciem
+    five = remote.index("odpowiedzi 5xx (24 h)")
+    assert remote.index('docker compose logs --no-color --since 24h worker api > "$f"') < five
+    assert five < remote.index('rm -f "$f"; g=')
+    assert 'baza niedostępna: " "$f" | tail -n 40' in remote
+    assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
     assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
+    # cykl z nową pozycją jest raz na godziny, a okno 30 cykli to pół godziny: rano 28.12.2026
+    # biurko miało pełny limit pozycji i w logach nie było widać, kiedy powstały
+    assert 'grep "mózg: wpis" "$b" | grep -v ", zgody 0," | tail -n 40' in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
     assert "postgres-exporter valkey-exporter otel-collector" in remote
@@ -801,6 +819,51 @@ def test_report_jobs_pin_uv_version(job_name: str) -> None:
     assert version == image.group(1)
 
 
+def _uv_images() -> dict[str, tuple[str, str]]:
+    """Wersja i skrót obrazu uv w każdym `Dockerfile` usług
+    (`FROM ghcr.io/astral-sh/uv:…@sha256:…`)."""
+    images: dict[str, tuple[str, str]] = {}
+    for dockerfile in sorted((ROOT / "services").glob("*/Dockerfile")):
+        text = dockerfile.read_text(encoding="utf-8")
+        found = re.findall(
+            r"^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@(sha256:[0-9a-f]{64})\b",
+            text,
+            re.M,
+        )
+        if found:
+            assert len(found) == 1, (dockerfile, found)
+            images[str(dockerfile.relative_to(ROOT))] = found[0]
+    return images
+
+
+def test_uv_pins_agree_everywhere() -> None:
+    """Każde przypięcie uv w repo ma tę samą wersję (luka z drugiego audytu E9, D7: test
+    wyżej sprawdzał tylko `ml-report.yml`, a uv 0.13.13 stał też w `llm-eval.yml`,
+    `marketdata-contract.yml` i `ml-horizons.yml`). Obrazy uv w obu `Dockerfile` mają tę samą
+    wersję i ten sam skrót, a każdy krok `setup-uv` z `with.version` w workflow ma tę wersję.
+    Aktualizacja uv w jednym miejscu (np. PR Dependabota dla jednego katalogu) daje czerwony
+    test; uv podbija się jednym PR-em we wszystkich miejscach."""
+    images = _uv_images()
+    assert set(images) == {"services/executor/Dockerfile", "services/platform/Dockerfile"}, images
+    assert len(set(images.values())) == 1, images
+    (version, _digest) = next(iter(images.values()))
+    pinned: dict[str, str] = {}
+    for path in sorted(WF.glob("*.yml")):
+        wf = load_wf(path.name)
+        for job_id, job in cast(dict[str, dict[str, object]], wf.get("jobs", {})).items():
+            for i, step in enumerate(cast(list[dict[str, object]], job.get("steps", []))):
+                if "astral-sh/setup-uv@" not in str(step.get("uses", "")):
+                    continue
+                with_ = cast(dict[str, object], step.get("with") or {})
+                if "version" in with_:
+                    pinned[f"{path.name}:{job_id}:{i}"] = str(with_["version"])
+    files = {key.split(":", 1)[0] for key in pinned}
+    # test nie może stać się pusty po zmianie nazw: te workflow przypinają uv celowo
+    assert {"ml-report.yml", "llm-eval.yml", "marketdata-contract.yml", "ml-horizons.yml"} <= files
+    wrong = {key: v for key, v in pinned.items() if v != version}
+    assert not wrong, f"uv {version} w obrazach, a w workflow: {wrong}"
+
+
 def test_worker_mounts_models_read_only() -> None:
     """Audyt E8 (D5, M38): worker czyta artefakty modelu ML tylko do odczytu; zapisuje je
     wyłącznie install-model.sh (po weryfikacji), nie proces workera."""
@@ -1050,7 +1113,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
     assert set(on) == {"workflow_dispatch"}
     akcja = on["workflow_dispatch"]["inputs"]["akcja"]
-    assert akcja["options"] == ["obciazenie", "zatrzymaj", "wlacz"]
+    assert akcja["options"] == ["obciazenie", "raport", "zatrzymaj", "wlacz"]
     assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
     assert wf["permissions"] == {}
     job = job_by_name(wf, "brain-switch")
@@ -1059,7 +1122,7 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     steps = cast(list[dict[str, object]], job["steps"])
     assert all("${{" not in str(s.get("run", "")) for s in steps)
     remote = {str(s["if"]): str(s["run"]) for s in steps if "goatcash-staging" in str(s.get("run"))}
-    assert set(remote) == {f"inputs.akcja == '{a}'" for a in ("obciazenie", "zatrzymaj", "wlacz")}
+    assert set(remote) == {f"inputs.akcja == '{a}'" for a in cast(list[str], akcja["options"])}
     for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
         commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
         assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
@@ -1068,6 +1131,9 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
         assert flag in load
     assert load.count(" -v ") == 1
     assert "-v goatcash_streamdata:/data/stream:ro " in load
+    week = remote["inputs.akcja == 'raport'"]  # osobny kontener: nie zabiera pamięci procesowi api
+    assert week.count("docker compose run --rm --no-deps -T api timeout 300 ") == 2
+    assert week.count("python -m goatcash.brain week") == week.count("python") == 2
     stop = remote["inputs.akcja == 'zatrzymaj'"]
     assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain")
     assert "flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo" in stop
@@ -1213,6 +1279,63 @@ def test_telegram_overlay_is_minimal() -> None:
         assert "telegram-egress" not in cast(list[str], service["networks"]), name
 
 
+def test_solana_overlay_is_minimal() -> None:
+    """Skaner Solana (E18): adres RPC z kluczem tylko dla api, własna sieć wyjścia zdefiniowana
+    w compose.yaml bez żadnej usługi (jak ai-egress); bez procesu strumienia premier."""
+    assert _overlay("compose.solana.yaml") == {
+        "api": {"env_file": ["./env/solana.env"], "networks": ["front", "backend", "solana-egress"]}
+    }
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["solana-egress"] == {}
+    for name, service in _services().items():
+        assert "solana-egress" not in cast(list[str], service["networks"]), name
+        env_files = cast(list[str], service.get("env_file", []))
+        assert "./env/solana.env" not in env_files, name
+
+
+def _solana_rpc_regex() -> str:
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    m = re.search(r"has_format env/solana\.env GOATCASH_SOLANA_RPC_URL '([^']+)'", deploy)
+    assert m, "brak warunku skanera Solana w deploy.sh"
+    return m.group(1)
+
+
+@pytest.mark.parametrize(
+    ("url", "accepted"),
+    [
+        ("https://mainnet.helius-rpc.com/?api-key=atrapa-helius", True),
+        ("https://x.solana-mainnet.quiknode.pro/abc123/", True),
+        ("https://solana-mainnet.g.alchemy.com/v2/abcDEF_123", True),
+        ("http://mainnet.helius-rpc.com/?api-key=x", False),
+        ("https://mainnet.helius-rpc.com", False),
+        ("https://a.com/?k=$HOME", False),
+        ("https://a.com/${X}", False),
+        ("https://a.com/ x", False),
+        ("https://a.com/#x", False),
+        ("https://a.com/'x'", False),
+        ('https://a.com/"x"', False),
+        ("https://user@a.com/", False),
+        ("https://a.com:8899/", False),
+        ("https://A.com/", False),
+        ("https://127.0.0.1/", False),
+        ("https://a.com/\nX=1", False),
+        ("https://a.com/x;id", False),
+        ("https://a.com/`id`", False),
+    ],
+)
+def test_deploy_solana_rpc_regex(url: str, accepted: bool) -> None:
+    """Wyrażenie z deploy.sh w bashu (tak jak w has_format): tylko https, nazwa hosta bez portu
+    i użytkownika, znaki adresu bez `$`, spacji, cudzysłowów i `#`, więc wartość nie zostanie
+    podstawiona jako zmienna w env_file Compose (recenzja E18 PR 4, D3)."""
+    bash = shutil.which("bash")
+    assert bash
+    test = 'v="$1" re="$2"; [[ "$v" =~ $re ]]'
+    done = subprocess.run(  # noqa: S603 - stała lista argumentów
+        [bash, "-c", test, "_", url, _solana_rpc_regex()], check=False
+    )
+    assert (done.returncode == 0) is accepted, url
+
+
 def test_mail_overlay_is_minimal() -> None:
     """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
     web-egress z compose.login.yaml)."""
@@ -1298,7 +1421,17 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
         "  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then\n"
         "  FILES+=(-f compose.telegram.yaml)"
     ) in code
-    assert code.count("FILES+=") == 7
+    # skaner Solana tylko przy logowaniu (skan wyłącznie dla zalogowanych; recenzja E18 PR 4, D2)
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/solana.env GOATCASH_SOLANA_RPC_URL "
+        "'^https://[a-z0-9.-]+\\.[a-z]{2,}/[A-Za-z0-9._~/?=&-]*$'; then\n"
+        "  FILES+=(-f compose.solana.yaml)"
+    ) in code
+    assert code.index("FILES+=(-f compose.solana.yaml)") > code.index(
+        "FILES+=(-f compose.login.yaml)"
+    )
+    assert code.count("FILES+=") == 8
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
@@ -2043,6 +2176,7 @@ def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
     bench = next(str(s["run"]) for s in steps if "goatcash.features bench" in str(s.get("run", "")))
     assert "set -o pipefail" in bench
     assert "docker compose run --rm --no-deps -T worker python -m goatcash.features bench" in bench
+    assert "df -h /srv/goatcash" in bench  # zapas miejsca przed ciężkim zapisem (#573)
     assert "${{" not in bench
     for forbidden in (
         "SOPS_AGE_KEY",
@@ -2056,3 +2190,23 @@ def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
         "readonly",
     ):
         assert forbidden not in text
+
+
+def test_llm_eval_blocks_second_paid_run_in_month() -> None:
+    """Budżet W3 (decyzja właściciela 29.12.2026, 5 USD/mies., z tego 1,5 USD na ewaluacje):
+    przed płatnym krokiem `llm-eval` sprawdza, czy w miesiącu była już ewaluacja; limit
+    przebiegu 1,5 USD; tylko odczyt Actions (bez zapisu i bez innych uprawnień)."""
+    wf = load_wf("llm-eval.yml")
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "llm-eval")
+    assert job["permissions"] == {"actions": "read"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    names = [str(s.get("name", "")) for s in steps]
+    guard = next(i for i, n in enumerate(names) if n.startswith("limit W3"))
+    paid = next(i for i, n in enumerate(names) if n.startswith("ewaluacja na prawdziwym modelu"))
+    assert guard < paid
+    script = str(steps[guard]["run"])
+    assert "ewaluacja na prawdziwym modelu" in script  # ta sama nazwa kroku co płatny
+    assert "exit 1" in script
+    assert "ANTHROPIC_API_KEY" not in str(steps[guard])  # klucz tylko w płatnym kroku
+    assert "--cap-usd 1.5" in str(steps[paid]["run"])

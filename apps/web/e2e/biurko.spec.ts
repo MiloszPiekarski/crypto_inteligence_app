@@ -232,6 +232,35 @@ test("dziennik: zły dzień, zła waluta, brak wpisu", async ({ page }) => {
   await expect(page.locator("#biurko-wpis")).toContainText("Nie ma decyzji z tym numerem");
 });
 
+test("raport tygodnia: pyta dopiero po otwarciu, liczby z dziennika", async ({ page }) => {
+  await administrator(page);
+  await page.goto("/mozg");
+  const panel = page.locator('section[aria-labelledby="biurko-tydzien"]');
+  await expect(panel.getByRole("link", { name: "Poprzedni tydzień" })).toBeVisible();
+  const pytania = async () =>
+    (await zadaniaApi()).filter((z) => z.sciezka.startsWith("/v1/admin/brain/week"));
+  expect(await pytania()).toHaveLength(0);
+  await panel.getByRole("link", { name: "Poprzedni tydzień" }).click();
+  await expect(page.getByTestId("tydzien-zdania")).toContainText(
+    "Znalezione okazje: 7. Przyjęte 1, odrzucone 6, zauważone za późno 0.",
+  );
+  await expect(panel).toContainText(
+    "Najlepsza transakcja: ETH na wzrost, wybicie (koniec: cel), wynik ▲ 49,79",
+  );
+  await expect(page.getByTestId("tydzien-strategie").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByTestId("tydzien-odmowy")).toContainText("stan rynku nieznany");
+  await panel.locator("summary").click();
+  await expect(page.getByTestId("tydzien-agenci").locator("tbody tr")).toHaveCount(15);
+  await stanWidoku(page, "tydzien");
+  await panel.getByRole("link", { name: "Ten tydzień" }).click();
+  await expect(panel).toContainText("tydzień jeszcze trwa");
+  await expect(panel).toContainText("Polecenia właściciela: zatrzymania 1.");
+  await page.goto("/mozg?tydzien=5");
+  await expect(panel).toContainText("W tym tygodniu mózg nie pracował.");
+  await panel.getByRole("link", { name: "Zamknij raport" }).click();
+  await expect(page.getByTestId("tydzien-zdania")).toHaveCount(0);
+});
+
 test("telefon 390 px: bez przewijania w poziomie", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await administrator(page);
@@ -246,6 +275,10 @@ test("telefon 390 px: bez przewijania w poziomie", async ({ page }) => {
     }));
     expect(szer).toBeLessThanOrEqual(okno);
   };
+  await miesciSie();
+  await page.goto("/mozg?tydzien=1");
+  await page.locator('section[aria-labelledby="biurko-tydzien"] summary').click();
+  await expect(page.getByTestId("tydzien-agenci")).toBeVisible();
   await miesciSie();
   await page.goto("/mozg?dzien=2026-12-05&pokaz=all&wpis=2");
   await expect(page.getByTestId("biurko-wpis")).toBeVisible();

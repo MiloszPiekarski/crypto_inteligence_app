@@ -16,6 +16,7 @@ from llm_fake import responder
 
 from goatcash.llm.api import (
     FAILURES_TO_OPEN,
+    MONTH_GROUP,
     SDK_RETRIES,
     Completion,
     Config,
@@ -152,7 +153,8 @@ class SpyGuard(MemoryGuard):
         self.reserved: list[int] = []
 
     def reserve(self, group: str, day: str, micro_usd: int, limit_micro_usd: int) -> bool:
-        self.reserved.append(micro_usd)
+        if group != MONTH_GROUP:  # rezerwacje ról; miesięczna (W3) ma osobne testy
+            self.reserved.append(micro_usd)
         return super().reserve(group, day, micro_usd, limit_micro_usd)
 
 

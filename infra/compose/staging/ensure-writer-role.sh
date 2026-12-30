@@ -73,10 +73,10 @@
 # modelu sygnałów przy włączonym typie), a obok niego
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
-# (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel i od E13 alerts po 10,
-# worker 20, od E11a learning 3: proces uczenia trzyma 1 połączenie, od E21 brain i desk po 4) jest
-# mniejsza niż max_connections obrazu Postgresa minus połączenia zastrzeżone dla superużytkownika
-# (test bazy test_worker_narrates_within_role_connection_limit, ten sam obraz co staging).
+# (lekcje 08.12.2026). Suma limitów kont (api 34 od drugiego procesu api, ingest, users, panel
+# i od E13 alerts po 10, worker 20, od E11a learning 3: proces uczenia trzyma 1 połączenie, od E21
+# brain 4 i desk 6) jest mniejsza niż max_connections z compose.yaml (120) minus połączenia
+# zastrzeżone dla superużytkownika (test bazy test_worker_narrates_within_role_connection_limit).
 #
 # Hasło z ./env/<konto>-db.env (PGPASSWORD; tworzy je deploy.sh na serwerze), nie z repo.
 # Plik czytany bez wykonywania (sed, nie `.`), hasło idzie do psql przez stdin (`\set`), nie
@@ -282,9 +282,10 @@ case "$KIND" in
     ;;
   desk)
     # Ekran biurka (E21b, BA8; proces api): odczyt dziennika, głosów i próśb oraz dopisanie prośby.
+    # Limit 6: każdy z 2 procesów api (E15 N3) trzyma odczyt, wyszukiwanie i prośbę.
     # Osobne od goatcash_api, żeby błąd w publicznych zapytaniach rynkowych nie dawał dostępu do
     # dziennika. Konto nie umie wznowić handlu, zmienić limitu ani oznaczyć prośby jako wykonanej.
-    CONNLIMIT=4
+    CONNLIMIT=6
     GRANTS="brain_ledger=SELECT;brain_evidence=SELECT;brain_team=SELECT"
     GRANTS+=";brain_requests=SELECT,INSERT(kind|requested_by)"
     ;;

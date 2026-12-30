@@ -26,6 +26,27 @@ const PROFILE = __ENV.PROFILE || "smoke";
 const ASSET = __ENV.ASSET_ID;
 const server5xx = new Rate("server_5xx");
 const limited = new Counter("limited_429");
+// Rozbicie 5xx na kody (beta10 28.12.2026: 67 odpowiedzi 5xx bez rozróżnienia, czy to
+// obsłużone 503 z Retry-After przy wyczerpanej puli, czy 500/502/504): osobny licznik na klasę,
+// bo podsumowanie k6 nie pokazuje tagów bez progów.
+const kody5xx = {
+  "503_z_retry_after": new Counter("http_503_z_retry_after"),
+  "503_bez_retry_after": new Counter("http_503_bez_retry_after"),
+  500: new Counter("http_500"),
+  502: new Counter("http_502"),
+  504: new Counter("http_504"),
+  inne: new Counter("http_5xx_inne"),
+};
+
+function count5xx(res) {
+  if (res.status < 500) return;
+  if (res.status === 503) {
+    const ra = Number(res.headers["Retry-After"]) >= 1;
+    kody5xx[ra ? "503_z_retry_after" : "503_bez_retry_after"].add(1);
+  } else {
+    (kody5xx[res.status] || kody5xx.inne).add(1);
+  }
+}
 // Backtest: najwyżej 2 naraz w procesie api, kolejne od razu 503 z Retry-After
 // (`http_api/backtests.py`, MAX_CONCURRENT); API nie ma kolejki, więc „50 backtestów
 // w kolejce” odtwarza klient: ponawia po Retry-After. Takie 503 to zamierzone odrzucenie
@@ -84,6 +105,7 @@ function get(name, path, cached, headers) {
   const tags = { cache: cached ? "tak" : "nie", name };
   const res = http.get(`${BASE}${path}`, { headers, tags });
   server5xx.add(res.status >= 500);
+  count5xx(res);
   if (res.status === 429) limited.add(1);
   check(res, { [`${name} 200`]: (r) => r.status === 200 });
   return res;
@@ -117,6 +139,7 @@ export function backtest() {
       continue;
     }
     server5xx.add(res.status >= 500);
+    count5xx(res);
     if (check(res, { "backtest 200": (r) => r.status === 200 })) done.add(1);
     return;
   }

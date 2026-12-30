@@ -7,7 +7,7 @@ import gzip
 import json
 import os
 import threading
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -218,16 +218,28 @@ def test_book_message_detection_and_percentile() -> None:
 
 
 class FakeWs:
-    def __init__(self, script: list[str], sent: list[str]) -> None:
+    """Atrapa połączenia: „PAUZA:s” czeka s sekund, „CZEKAJ” czeka na `gate()` (do 30 s)."""
+
+    def __init__(
+        self, script: list[str], sent: list[str], gate: Callable[[], bool] | None = None
+    ) -> None:
         self.script = script
         self.sent = sent
+        self.gate = gate
 
     async def send(self, text: str) -> None:
         self.sent.append(text)
 
     async def recv(self, timeout_s: float) -> str | None:
-        while self.script and self.script[0].startswith("PAUZA:"):
-            await asyncio.sleep(float(self.script.pop(0).split(":")[1]))
+        while self.script and self.script[0].startswith(("PAUZA:", "CZEKAJ")):
+            step = self.script.pop(0)
+            if step == "CZEKAJ":
+                assert self.gate is not None
+                deadline = asyncio.get_running_loop().time() + 30
+                while not self.gate() and asyncio.get_running_loop().time() < deadline:
+                    await asyncio.sleep(0.005)
+            else:
+                await asyncio.sleep(float(step.split(":")[1]))
         if self.script:
             await asyncio.sleep(0)
             return self.script.pop(0)
@@ -253,6 +265,24 @@ def book(action: str, seq: int, prev: int, ts: int) -> str:
     )
 
 
+class BookSpyArchive(RawArchive):
+    """Archiwum liczące migawki arkusza, żeby atrapa giełdy czekała na zdarzenie, nie na czas."""
+
+    books: int = 0
+
+    def add_book(  # noqa: PLR0913, PLR0917
+        self,
+        exchange: str,
+        symbol: str,
+        exchange_ts_ms: int,
+        received_at_ms: int,
+        bids: list[tuple[str, str]],
+        asks: list[tuple[str, str]],
+    ) -> None:
+        super().add_book(exchange, symbol, exchange_ts_ms, received_at_ms, bids, asks)
+        self.books += 1
+
+
 def test_run_archives_messages_book_snapshots_and_resubscribes(tmp_path: Path) -> None:
     """Cały proces na atrapie: surowe wiadomości w archiwum (bez arkusza), migawki arkusza,
     prośba o ponowną subskrypcję po luce wysłana tym samym połączeniem."""
@@ -264,8 +294,11 @@ def test_run_archives_messages_book_snapshots_and_resubscribes(tmp_path: Path) -
         }
     )
     scripts = {
-        # migawka, czas na migawkę archiwum, potem luka w numeracji
-        OKX_PUB: [book("snapshot", 1, -1, 1_000), "PAUZA:0.1", book("update", 5, 3, 1_100)],
+        # migawka, czekanie na migawkę arkusza w archiwum, potem luka w numeracji. Zdarzenie,
+        # nie czas: „PAUZA:0.1” nie wystarczała, gdy wolny zapis (`fsync` w wątku) opóźniał
+        # takt, a luka unieważniała arkusz przed migawką (PR #558, `assert snaps`; odtworzone
+        # z `fsync` opóźnionym o 0,15 s)
+        OKX_PUB: [book("snapshot", 1, -1, 1_000), "CZEKAJ", book("update", 5, 3, 1_100)],
         OKX_BIZ: [trade],
     }
     clock = {"t": 0}
@@ -274,13 +307,14 @@ def test_run_archives_messages_book_snapshots_and_resubscribes(tmp_path: Path) -
         clock["t"] += 700
         return clock["t"]
 
+    arch = BookSpyArchive(tmp_path / "arch", disk_usage=plenty)
+
     @asynccontextmanager
     async def connector(url: str) -> AsyncGenerator[FakeWs]:
-        yield FakeWs(scripts.get(url, []), sent.setdefault(url, []))
+        yield FakeWs(scripts.get(url, []), sent.setdefault(url, []), gate=lambda: arch.books > 0)
 
     async def main() -> None:
         stop = asyncio.Event()
-        arch = RawArchive(tmp_path / "arch", disk_usage=plenty)
         task = asyncio.create_task(
             run(
                 Feed(symbols=("BTC-USDT",), exchanges=("okx",)),

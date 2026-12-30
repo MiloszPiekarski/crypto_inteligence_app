@@ -119,8 +119,8 @@ api-security-test: ## Nagłówki bezpieczeństwa na każdej odpowiedzi i CORS ty
 api-data-test: ## Endpointy rynkowe: świece = candles_ref, 4h/1d vs niezależne przeliczenie, paginacja, błędy (G6p)
 	uv run pytest --no-cov services/platform/tests/api/test_api_market.py services/platform/tests/test_http_api.py
 
-api-db-test: ## API na Postgresie z Timescale i Valkey: baza = pamięć, prawdziwy ensure-api-role.sh, Schemathesis, cache XREAD (Docker; G6p)
-	uv run pytest --no-cov -m db services/platform/tests/api/test_api_db.py services/platform/tests/api/test_api_overview_plan_db.py services/platform/tests/api/test_api_role_script.py services/platform/tests/api/test_api_cache_valkey.py
+api-db-test: ## API na Postgresie z Timescale i Valkey: baza = pamięć, prawdziwy ensure-api-role.sh, Schemathesis, cache XREAD, miejsca strumienia dla kilku procesów (Docker; G6p)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_db.py services/platform/tests/api/test_api_overview_plan_db.py services/platform/tests/api/test_api_role_script.py services/platform/tests/api/test_api_cache_valkey.py services/platform/tests/api/test_api_stream_ws_valkey.py
 
 api-cache-test: ## Cache Valkey (atrapa): trafienie, unieważnianie po candle.closed, wyścig, brak Valkey, TTL (G6p)
 	uv run pytest --no-cov services/platform/tests/api/test_api_cache.py
@@ -605,8 +605,9 @@ events-calibration-test: ## [C] kalibracja prognoz reakcji walk-forward (G10a, F
 events-extraction-test: ## [C] ekstraktor LLM na 300 zdarzeniach (G10a, F-21; czeka na budżet W3)
 	@echo "G10a: ekstraktor LLM i zbiór 300 zdarzeń czekają na budżet LLM właściciela (W3)" >&2; exit 1
 
-events-persons-test: ## [C] zasady wobec osób na 50 zdarzeniach i przegląd ręczny (G10a, F-21; jeszcze nie zrobione)
-	@echo "G10a: zbiór 50 zdarzeń o osobach i przegląd ręczny jeszcze nie powstały (dziś 5 przypadków w events-verifier)" >&2; exit 1
+events-persons-test: ## [C] zasady wobec osób na 50 zdarzeniach i przegląd ręczny (G10a, F-21)
+	uv run pytest --no-cov services/platform/tests/events/test_events_persons.py
+	@grep -q '^Przegląd ręczny: zaliczony' docs/gates/G10a-osoby.md || { echo "G10a: przegląd ręczny 50 kart (docs/gates/G10a-osoby.md) czeka na właściciela" >&2; exit 1; }
 
 events-latency-test: ## [C] opóźnienie p95 ≤ 5 min (G10a, F-21; staging, jeszcze nie zrobione)
 	@echo "G10a: pomiar opóźnienia wymaga potoku zdarzeń na stagingu (po M5 i tygodniu pomiaru G20a)" >&2; exit 1

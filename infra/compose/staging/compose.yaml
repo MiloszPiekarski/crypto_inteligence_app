@@ -61,6 +61,10 @@ services:
       - shared_preload_libraries=timescaledb,pg_textsearch,pg_stat_statements
       - -c
       - pg_stat_statements.track_utility=off
+      # Suma CONNECTION LIMIT kont (107 od drugiego procesu api, E15 N3) < max_connections minus
+      # połączenia zastrzeżone (3); test_agent_assessment_db.py czyta tę wartość stąd.
+      - -c
+      - max_connections=120
     shm_size: 256mb
     volumes:
       - pgdata:/home/postgres/pgdata
@@ -105,8 +109,8 @@ services:
         "--forwarded-allow-ips",
         "*",
         # WebSocket /v1/stream (E6-8) jest jednokierunkowy: ramka od klienta najwyżej 4 KiB
-        # i kolejka 1 (domyślnie 16 MiB i 32; recenzja W3). Jeden proces (bez --workers):
-        # limity połączeń strumienia są w pamięci procesu (recenzja N3).
+        # i kolejka 1 (domyślnie 16 MiB i 32; recenzja W3). Liczbę procesów ustawia
+        # WEB_CONCURRENCY (niżej); limity połączeń strumienia są wspólne w Valkey (recenzja N3).
         "--ws-max-size",
         "4096",
         "--ws-max-queue",
@@ -132,6 +136,12 @@ services:
       # Mózg AI (M39): pliki stanu zbierania danych (procesy stream i stream-history) dla
       # GET /v1/brain/data-status; osobny wolumen tylko do odczytu, bez archiwum surowego.
       GOATCASH_STREAM_STATUS_DIR: /data/status
+      # E15 N3 (28.12.2026, beta10: jeden proces api nasycał rdzeń przy 170 żądaniach/s): dwa
+      # procesy uvicorn (`--workers` domyślnie z WEB_CONCURRENCY); ta sama zmienna dzieli w api
+      # limity w pamięci procesu (backtesty synchroniczne, skaner onchain, zapasowe limity
+      # strumienia bez Valkey). Budżet połączeń konta goatcash_api (34) liczy oba procesy
+      # (test_read_pool.py), konta goatcash_desk (6) też.
+      WEB_CONCURRENCY: "2"
     volumes:
       - streamstatus:/data/status:ro
     depends_on:
@@ -712,6 +722,8 @@ networks:
     internal: true
   # E21a (ADR-0014 BA-17): wyjście mózgu do publicznego API OKX, bez innych usług w sieci
   brain-egress: {}
+  # E18 (rozmowa 11): wyjście api do dostawcy RPC Solany (nakładka compose.solana.yaml)
+  solana-egress: {}
 
 volumes:
   pgdata: {}

@@ -1565,7 +1565,7 @@ Newsy, komunikaty, on-chain → detektor (klastry) → weryfikator → ekstrakto
 
 ## E11. Backtesting i ocena strategii
 
-**Status:** ✅ zakres pracy (G11p zaliczona 05.12.2026, dowód `docs/gates/G11p.passed.json`, raport `docs/gates/G11p.md`; PR-y #186 `35c1964`, #188 `66ad0e9`, #189 `a11709b`, #190 `d38df19`, #200 `f6fc7ad` (poprawki drugiego audytu); dowód: CI 47556780827) · ⏳ reszta w produkcie: rozmowa 06 od 20.12.2026 (pełny DSL, szablony, raport per reżim, CSV, cache, fuzzing; `gates/G11.yaml` w `gate-next`; decyzje i stan w `docs/produkt/stan/06.md`); pełna bramka G11 niezaliczona (F-36: DSR i PBO czekają na M3)
+**Status:** ✅ zakres pracy (G11p zaliczona 05.12.2026, dowód `docs/gates/G11p.passed.json`, raport `docs/gates/G11p.md`; PR-y #186 `35c1964`, #188 `66ad0e9`, #189 `a11709b`, #190 `d38df19`, #200 `f6fc7ad` (poprawki drugiego audytu); dowód: CI 47556780827) · ⏳ pełna bramka G11: wszystkie sprawdzenia zielone na `main` 29.12.2026 (ścieżka produktu, rozmowa 06: przebieg 52448972789 na `c6399f4`, raport `docs/gates/G11.md`, PR #436, #457, #524, #525, #564); dowód `G11.passed.json` dopiero po dowodach G5 i G9 (pełny wpis `E11: [G5, G9]`; kolejność dowodów, ADR-0013 „Zmiany”, recenzja przyspieszenia R1, test `test_stage_gate_not_before_its_targets`); poza bramką (decyzje w `docs/produkt/stan/06.md`): jedno aktywo na backtest (uniwersum wielu aktywów osobno), bez trybu wektorowego (pomiar), funding, poślizg i walk-forward w Mózgu AI
 
 Etap kończy się, gdy silnik backtestów daje wyniki zgodne z ręcznie przeliczonymi strategiami referencyjnymi, uruchamia ten sam kod agentów co produkcja i ostrzega użytkownika przed przeuczeniem.
 
