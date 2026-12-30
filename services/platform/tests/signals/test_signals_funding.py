@@ -6,12 +6,12 @@ w przyszłość."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import random
 import sys
 from dataclasses import replace
 from importlib.resources import files
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 
@@ -51,10 +51,10 @@ def _rule(level: float, e: dict[str, Any]) -> bool:
 
 def _script() -> Any:
     path = ROOT / "ml" / "sygnaly" / "funding_prognoza.py"
-    spec = importlib.util.spec_from_file_location("funding_prognoza", path)
+    spec = spec_from_file_location("funding_prognoza", path)
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules["funding_prognoza"] = mod
     spec.loader.exec_module(mod)
     return mod

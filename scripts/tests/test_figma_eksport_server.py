@@ -7,9 +7,9 @@ wtyczki), limit rozmiaru, zapis wyłącznie w katalogu eksportu.
 from __future__ import annotations
 
 import http.client
-import importlib.util
 import threading
 from collections.abc import Iterator
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 
@@ -20,10 +20,10 @@ SERVER = cg.ROOT / "docs" / "praca" / "gui" / "narzedzia" / "figma-wtyczka" / "s
 
 
 def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("figma_eksport_server", SERVER)
+    spec = spec_from_file_location("figma_eksport_server", SERVER)
     assert spec is not None
     assert spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 

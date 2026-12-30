@@ -504,7 +504,7 @@ def news(sources: Sources, symbol: str) -> Reading:
     now = sources.snap.now_ms
     known = [k for k in sources.news if now - DAY_MS < k.published_ms <= now]
     if not known:
-        raise NoDataError("analiza newsów wyłączona: brak rekordów z ostatniej doby")
+        raise NoDataError("brak ocenionych newsów z ostatniej doby")
     ours = [k.record for k in known if symbol in k.record.coins]
     good = sum(r.strength for r in ours if r.lean == "up")
     bad = sum(r.strength for r in ours if r.lean == "down")
@@ -520,7 +520,7 @@ def news(sources: Sources, symbol: str) -> Reading:
         max(k.published_ms for k in known),
         f"Newsy o tej walucie z ostatniej doby: {len(ours)}, {who}."
         if ours
-        else "W ostatniej dobie nie było newsa o tej walucie.",
+        else "W ostatniej dobie nie oceniono newsa o tej walucie.",
     )
 
 
