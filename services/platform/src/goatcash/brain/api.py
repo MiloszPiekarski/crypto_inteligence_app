@@ -75,6 +75,7 @@ from goatcash.brain._impl.ledger import (
     Verified,
     verify,
 )
+from goatcash.brain._impl.news_cli import news_from_args
 from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.owner import owner_from_args
 from goatcash.brain._impl.plans import plans_from_args
@@ -238,6 +239,7 @@ __all__ = [
     "lower_bound",
     "measure_dependence",
     "measure_model",
+    "news_from_args",
     "observations",
     "owner_from_args",
     "plans_from_args",

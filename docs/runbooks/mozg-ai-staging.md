@@ -53,7 +53,7 @@ Aplikacja działa, nie działa tylko mózg. Przyczynę podaje linia nad ostrzeż
   uruchomienie liczy ok. 5 dni wpisów, więc po dłuższej przerwie we wdrożeniach trzeba kilku;
 - **„nie podał wersji silnika”**: starego obrazu nie ma już na serwerze ani w rejestrze. Pobierz go
   (`docker pull`) albo zbuduj z tamtego commitu; bez niego jego wpisów nie da się sprawdzić;
-- **„brain-up.sh już działa”**: trwa poprzednie uruchomienie, poczekaj do 25 minut;
+- **„brain-up.sh już działa”**: trwa poprzednie uruchomienie, poczekaj do 31 minut;
 - **kontener `brain` „unhealthy”**: zobacz logi. „Cykl niezapisany” = baza, „nieudane zapytania” =
   giełda (cykle powstają dalej, strażnik odmawia z powodu starych danych).
 
@@ -101,10 +101,33 @@ GitHub → Actions → `brain-switch` → Run workflow (bez logowania na serwer)
 - `obciazenie`: procesor serwera doba po dobie, licząc wstecz od chwili uruchomienia. Uruchom ją
   24 godziny po starcie mózgu: wtedy górny wiersz to doba po starcie, a drugi doba przed nim. Jedna doba
   waha się bardziej niż tydzień, więc spójrz też na medianę i starsze wiersze. Nie uruchamiaj w tym czasie ciężkich badań. p95 po starcie powyżej 70% = `zatrzymaj`;
-- `zatrzymaj`: mózg staje i **nie ruszy przy następnych wdrożeniach** (plik `.brain-off`);
+- `newsy`: ile newsów o naszych walutach przyszło w ostatnich 7 dobach i ile kosztowałaby ich
+  ocena (bez ponowień i w najgorszym przypadku); bez modelu i bez kosztów;
+- `zatrzymaj`: mózg i analityk newsów stają i **nie ruszą przy następnych wdrożeniach** (plik `.brain-off`);
 - `wlacz`: usuwa plik i startuje, a gdy w czasie przerwy zmienił się obraz, stary najpierw sprawdza dziennik.
 
 Nowy serwer nie zna pliku `.brain-off`. Jeśli mózg ma na nim stać, wyłącz go ponownie po wdrożeniu.
+
+## Analityk newsów (`brain-news`)
+
+Osobna usługa: czyta tytuły zebrane przez `stream-history`, pyta model językowy i dopisuje rekordy, po
+których mózg może wstrzymać coina na najwyżej 6 h. Rusza tylko wtedy, gdy `brain/config/news.yaml` ma budżet
+większy od zera, a `env/llm.env` klucz. Czy to prawda dla obrazu na serwerze:
+
+```bash
+docker compose --profile brain run --rm --no-deps -T brain-news python -m goatcash.brain news --check
+```
+
+Kod 5 i „analiza newsów wyłączona” z powodem to nie błąd. W logu usługi po każdym przebiegu z nowymi newsami
+jest liczba zapisanych, nieudanych i koszt; „przerwa: budget” znaczy wyczerpany budżet dnia albo miesiąca, inny
+powód po „przerwa” to błąd dostawcy. Następna próba po 15 min. Ostrzeżenie wdrożenia „Analityk newsów nie
+działa” nie dotyczy mózgu. Zatrzymanie samego analityka do następnego wdrożenia:
+
+```bash
+docker compose --profile brain stop brain-news
+```
+
+Wdrożenie, po którym mózg nie działa, zostawia analityka zatrzymanego. Na stałe: `news: 0` w `brain/config/news.yaml` i wdrożenie.
 
 ## Wyłączenie procesu do następnego wdrożenia
 
