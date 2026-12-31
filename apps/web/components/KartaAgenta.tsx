@@ -1,15 +1,22 @@
 import { StanBrakDanych } from "@/components/Stany";
-import { AGENCI, agent as etykietaAgenta, rezim } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
 import { czas, liczba, procent, szansa } from "@/lib/format";
-import { zwrotProsty } from "@/lib/ocena";
+import type { Jezyk } from "@/lib/jezyk";
 import {
-  AGENCI_Z_PRZEWAGA,
-  BEZ_POTWIERDZONEJ_PRZEWAGI,
-  BEZ_PRZEWAGI,
-  szansaAgentaDoPokazania,
-} from "@/lib/sygnaly";
+  agentN,
+  type NapisyAktywa,
+  type NapisyEtykiet,
+  opisAgentaN,
+  rezimN,
+  wstaw,
+  wstawElementy,
+} from "@/lib/napisy";
+import { zwrotProsty } from "@/lib/ocena";
+import { AGENCI_Z_PRZEWAGA, szansaAgentaDoPokazania } from "@/lib/sygnaly";
 import type { Agent, AgentMetrics, Evidence, MetricsBlock } from "@/lib/typy";
+import pl from "@/messages/pl.json";
+
+type NapisyKarty = NapisyAktywa["agent"];
 
 /** Blok metryk do plakietki „eksperymentalny”: test historyczny (walk-forward, duża próba),
  * a gdy go nie ma albo ma za mało prognoz, rozliczenia na żywo z Ledgera. */
@@ -41,21 +48,29 @@ export function blokiTrafnosci(m: AgentMetrics | null): ZrodloTrafnosci[] {
  * o 2,1%” (niżej = lepiej). Tabela Metod podaje różnicę bezwzględną tymi samymi słowami.
  * Punkt odniesienia 0 albo wartość nieskończona: bez porównania zamiast błędu strony
  * (drugi audyt E12b, U8). */
-export function porownanieBriera(brier: number, odniesienie: number): string {
+export function porownanieBriera(
+  brier: number,
+  odniesienie: number,
+  n: NapisyKarty = pl.aktywo.agent,
+): string {
   if (!Number.isFinite(brier) || !Number.isFinite(odniesienie) || !(odniesienie > 0)) {
-    return "porównanie niedostępne";
+    return n.porownanieNiedostepne;
   }
   const roznica = (odniesienie - brier) / odniesienie;
   const tekst = procent(Math.abs(roznica), 1);
-  if (tekst === "0,0%") return "tak samo jak punkt odniesienia";
-  return roznica > 0 ? `Brier niższy o ${tekst}` : `Brier wyższy o ${tekst}`;
+  if (tekst === "0,0%") return n.takSamo;
+  return wstaw(roznica > 0 ? n.brierNizszy : n.brierWyzszy, { o: tekst });
 }
 
 /** Trafność po ludzku (poprawki interfejsu 10.12.2026, punkt 7): jak agent wypadł na tle
  * zwykłej częstości wzrostów, bez nazw metryk. Ta sama różnica Briera co w szczegółach. */
 export const PROG_TAK_SAMO = 0.01;
-export function trafnoscPoLudzku(blok: MetricsBlock, naZywo = false): string | null {
-  const kiedy = naZywo ? "W prognozach sprawdzonych na żywo" : "W historii";
+export function trafnoscPoLudzku(
+  blok: MetricsBlock,
+  naZywo = false,
+  n: NapisyKarty = pl.aktywo.agent,
+): string | null {
+  const kiedy = naZywo ? n.kiedyZywo : n.kiedyHistoria;
   if (blok.brier !== null && blok.brier_baseline_freq !== null) {
     const b = blok.brier;
     const o = blok.brier_baseline_freq;
@@ -63,65 +78,75 @@ export function trafnoscPoLudzku(blok: MetricsBlock, naZywo = false): string | n
     const roznica = (o - b) / o;
     // poniżej 1% różnicy względnej Briera mówimy „tak samo” (różnica w granicach szumu
     // dużej próby; liczby są w szczegółach)
-    if (Math.abs(roznica) < PROG_TAK_SAMO)
-      return `${kiedy} ten agent zgadywał kierunek tak samo jak zwykła częstość wzrostów, czyli nie lepiej niż rzut monetą.`;
-    if (roznica < 0)
-      return `${kiedy} ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.`;
+    if (Math.abs(roznica) < PROG_TAK_SAMO) return wstaw(n.trafnoscTakSamo, { kiedy });
+    if (roznica < 0) return wstaw(n.trafnoscGorzej, { kiedy });
     // S47 (audyt planu 19.12.2026, W 2.1): „lepiej” tylko z testem istotności po dniach, którego
     // panel nie ma, więc bez tego słowa; liczby są w szczegółach
-    return `${kiedy} nie wykazano, że ten agent zgaduje kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o ${procent(roznica, 1)}, bez testu istotności).`;
+    return wstaw(n.trafnoscNieWykazano, { kiedy, o: procent(roznica, 1) });
   }
   if (blok.coverage_90 !== null && Number.isFinite(blok.coverage_90)) {
-    return `${kiedy} w jego zakresie „9 na 10” mieściło się ${procent(blok.coverage_90, 0)} wyników (cel: ok. 90%).`;
+    return wstaw(n.trafnoscPokrycie, { kiedy, procent: procent(blok.coverage_90, 0) });
   }
   return null;
 }
 
-function JednaTrafnosc({ t }: { t: ZrodloTrafnosci }) {
-  const { blok, zrodlo, nazwa } = t;
-  const opis = `${nazwa} (${zrodlo}, n = ${liczba(blok.n, 0, true)})`;
+const HISTORIA = "test historyczny";
+
+function JednaTrafnosc({ t, n }: { t: ZrodloTrafnosci; n: NapisyKarty }) {
+  const { blok } = t;
+  const historia = t.zrodlo === HISTORIA;
+  const opis = wstaw(n.opisBloku, {
+    nazwa: historia ? n.nazwaHistoria : n.nazwaZywo,
+    zrodlo: historia ? n.zrodloHistoria : n.zrodloZywo,
+    n: liczba(blok.n, 0, true),
+  });
   if (blok.brier !== null && blok.brier_baseline_freq !== null) {
     return (
       <p className="drugorzedny">
-        {opis}: Brier <span className="liczby">{liczba(blok.brier, 3)}</span> (punkt odniesienia{" "}
-        <span className="liczby">{liczba(blok.brier_baseline_freq, 3)}</span>,{" "}
-        {porownanieBriera(blok.brier, blok.brier_baseline_freq)}; niżej = lepiej).
+        {wstawElementy(n.brier, {
+          opis,
+          brier: <span className="liczby">{liczba(blok.brier, 3)}</span>,
+          odniesienie: <span className="liczby">{liczba(blok.brier_baseline_freq, 3)}</span>,
+          porownanie: porownanieBriera(blok.brier, blok.brier_baseline_freq, n),
+        })}
       </p>
     );
   }
   if (blok.coverage_90 !== null) {
     return (
       <p className="drugorzedny">
-        {opis}: w przedziale 90% mieściło się{" "}
-        <span className="liczby">{procent(blok.coverage_90, 1)}</span> wyników.
+        {wstawElementy(n.pokrycie90, {
+          opis,
+          procent: <span className="liczby">{procent(blok.coverage_90, 1)}</span>,
+        })}
       </p>
     );
   }
-  return <p className="drugorzedny">{opis}: brak miary dla tego agenta.</p>;
+  return <p className="drugorzedny">{wstaw(n.brakMiary, { opis })}</p>;
 }
 
-function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
+function Trafnosc({ metryki, n }: { metryki: AgentMetrics | null; n: NapisyKarty }) {
   const bloki = blokiTrafnosci(metryki);
   if (bloki.length === 0) {
-    const n = metryki?.live.n ?? 0;
+    const liczbaRozliczonych = metryki?.live.n ?? 0;
     const min = metryki?.min_settled ?? 30;
     return (
       <p className="drugorzedny">
-        Za mało sprawdzonych prognoz, żeby ocenić trafność ({n} z {min}).
+        {wstaw(n.zaMalo, { n: String(liczbaRozliczonych), min: String(min) })}
       </p>
     );
   }
   const zdania = bloki
-    .map((t) => trafnoscPoLudzku(t.blok, t.zrodlo !== "test historyczny"))
+    .map((t) => trafnoscPoLudzku(t.blok, t.zrodlo !== HISTORIA, n))
     .filter((z): z is string => z !== null);
   return (
     <div className="stos-maly" data-testid="trafnosc">
       {zdania.length > 0 ? <p data-testid="trafnosc-po-ludzku">{zdania.join(" ")}</p> : null}
       <details className="szczegoly-zaawansowane">
-        <summary>Szczegóły dla zaawansowanych</summary>
+        <summary>{n.szczegoly}</summary>
         <div className="stos-maly">
           {bloki.map((t) => (
-            <JednaTrafnosc key={t.zrodlo} t={t} />
+            <JednaTrafnosc key={t.zrodlo} t={t} n={n} />
           ))}
         </div>
       </details>
@@ -138,39 +163,50 @@ export function pokryciaZakresu(m: AgentMetrics | null): number[] {
 
 /** S47 (audyt planu 19.12.2026, poz. 10–12): „9 na 10” tylko, gdy każde zmierzone pokrycie
  * zakresu 90% mieści się w 87–93%; inaczej zakres pod nazwą, z tym, co naprawdę obejmował. */
-export function opisZakresu(pokrycie: number[]): string {
-  if (pokrycie.length === 0) return "Zakres modelu na 24 h (pokrycia jeszcze nie zmierzono):";
+export function opisZakresu(pokrycie: number[], n: NapisyKarty = pl.aktywo.agent): string {
+  if (pokrycie.length === 0) return n.zakresNiezmierzony;
   const najgorsze = pokrycie.reduce((a, b) => (Math.abs(b - 0.9) > Math.abs(a - 0.9) ? b : a));
-  if (pokrycie.every((c) => c >= 0.87 && c <= 0.93))
-    return "Zmiana ceny w 24 h w 9 na 10 przypadków:";
-  return `Zakres modelu na 24 h (miał obejmować 9 na 10 wyników, a obejmował ${procent(najgorsze, 0)}):`;
+  if (pokrycie.every((c) => c >= 0.87 && c <= 0.93)) return n.zakres9na10;
+  return wstaw(n.zakresInny, { procent: procent(najgorsze, 0) });
 }
 
-function Wniosek({ d, pokrycie }: { d: Evidence; pokrycie: number[] }) {
+function Wniosek({
+  d,
+  pokrycie,
+  n,
+  e,
+}: {
+  d: Evidence;
+  pokrycie: number[];
+  n: NapisyKarty;
+  e: NapisyEtykiet;
+}) {
   return (
     <div className="stos-maly">
       {/* recenzja S26, B1: liczba tylko dla agenta z potwierdzoną przewagą (dziś żaden) */}
       {d.p_up !== null && szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
         <p>
-          Szansa wzrostu w 24 h: <strong className="liczby">{szansa(d.p_up)}</strong>.
+          {n.szansa24} <strong className="liczby">{szansa(d.p_up)}</strong>.
         </p>
       ) : null}
       {d.p_up !== null && !szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
         <p data-testid="agent-bez-przewagi">
-          Kierunek w 24 h:{" "}
-          {AGENCI_Z_PRZEWAGA.has(d.agent.name) ? BEZ_PRZEWAGI : BEZ_POTWIERDZONEJ_PRZEWAGI}.
+          {n.kierunek24}{" "}
+          {AGENCI_Z_PRZEWAGA.has(d.agent.name) ? e.bezPrzewagi : e.bezPotwierdzonejPrzewagi}.
         </p>
       ) : null}
       {d.quantiles ? (
         <p data-testid="agent-zakres">
-          {opisZakresu(pokrycie)} od{" "}
-          <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1)}</span> do{" "}
-          <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1)}</span>.
+          {wstawElementy(n.zakresOdDo, {
+            opis: opisZakresu(pokrycie, n),
+            od: <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1)}</span>,
+            do: <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1)}</span>,
+          })}
         </p>
       ) : null}
-      {d.regime_view ? <p>Rozpoznany stan rynku: {rezim(d.regime_view)}.</p> : null}
+      {d.regime_view ? <p>{wstaw(n.stanRynku, { stan: rezimN(e, d.regime_view) })}</p> : null}
       {d.p_up === null && !d.quantiles && !d.regime_view ? (
-        <p className="drugorzedny">Agent nie podał oceny w tej godzinie.</p>
+        <p className="drugorzedny">{n.brakOceny}</p>
       ) : null}
     </div>
   );
@@ -182,16 +218,23 @@ export function KartaAgenta({
   dowod,
   metryki,
   strefa,
+  napisy: n = pl.aktywo.agent,
+  etykiety: e = pl.etykiety,
+  jezyk = "pl",
 }: {
   nazwa: string;
   opis: Agent | null;
   dowod: Evidence | null;
   metryki: AgentMetrics | null;
   strefa?: string;
+  napisy?: NapisyKarty;
+  etykiety?: NapisyEtykiet;
+  jezyk?: Jezyk;
 }) {
+  const o = opisAgentaN(e, nazwa);
   const eksperymentalny =
     opis?.status === "experimental" || blokTrafnosci(metryki)?.blok.experimental === true;
-  const fakty = dowod ? opisaneFakty(dowod.facts, strefa, nazwa) : null;
+  const fakty = dowod ? opisaneFakty(dowod.facts, strefa, nazwa, jezyk) : null;
   return (
     <article
       className="karta karta-agenta stos"
@@ -200,68 +243,74 @@ export function KartaAgenta({
     >
       <div className="stos-maly">
         <h3>
-          {etykietaAgenta(nazwa)}{" "}
-          {eksperymentalny ? <span className="plakietka">eksperymentalny</span> : null}
+          {agentN(e, nazwa)}{" "}
+          {eksperymentalny ? <span className="plakietka">{n.eksperymentalny}</span> : null}
         </h3>
         <p className="drugorzedny">
-          {AGENCI[nazwa]?.poLudzku ??
-            `Metoda: ${AGENCI[nazwa]?.krotko ?? "opis w zakładce Trafność modeli"}.`}
+          {o?.poLudzku ?? wstaw(n.metoda, { metoda: o?.krotko ?? n.opisWTrafnosci })}
         </p>
       </div>
       {dowod === null ? (
-        <StanBrakDanych
-          tytul="Brak dowodu"
-          powod="Ten agent nie wydał jeszcze dowodu dla tego aktywa."
-        />
+        <StanBrakDanych tytul={n.brakDowoduTytul} powod={n.brakDowodu} />
       ) : dowod.status !== "active" ? (
         <StanBrakDanych
-          tytul="Brak aktualnego dowodu"
-          powod={`Ostatni dowód: ${czas(dowod.as_of, strefa)}, ${dowod.status === "expired" ? "wygasł" : dowod.status === "invalidated" ? "unieważniony" : "rozliczony"}.`}
+          tytul={n.brakAktualnegoTytul}
+          powod={wstaw(n.ostatniDowod, {
+            czas: czas(dowod.as_of, strefa),
+            stan:
+              dowod.status === "expired"
+                ? n.wygasl
+                : dowod.status === "invalidated"
+                  ? n.uniewazniony
+                  : n.rozliczony,
+          })}
         />
       ) : (
         <>
-          <Wniosek d={dowod} pokrycie={pokryciaZakresu(metryki)} />
-          <Trafnosc metryki={metryki} />
+          <Wniosek d={dowod} pokrycie={pokryciaZakresu(metryki)} n={n} e={e} />
+          <Trafnosc metryki={metryki} n={n} />
           <details>
-            <summary>Na czym opiera się ta ocena</summary>
+            <summary>{n.naCzym}</summary>
             <div className="stos">
-              {AGENCI[nazwa]?.poLudzku ? (
-                <p className="drugorzedny">Metoda: {AGENCI[nazwa]?.krotko}.</p>
+              {o?.poLudzku ? (
+                <p className="drugorzedny">{wstaw(n.metoda, { metoda: o.krotko })}</p>
               ) : null}
               {fakty && fakty.glowne.length > 0 ? (
                 <dl className="fakty">
                   {fakty.glowne.map((f) => (
                     <div key={f.klucz}>
                       <dt>{f.opis}</dt>
-                      <dd>{f.wartosc}</dd>
+                      <dd data-z-api={f.klucz === "model" ? "" : undefined}>{f.wartosc}</dd>
                     </div>
                   ))}
                 </dl>
               ) : null}
-              <p className="drugorzedny">Kiedy dowód traci ważność: {dowod.invalidation}</p>
+              <p className="drugorzedny">
+                {n.traciWaznosc} <span data-z-api="">{dowod.invalidation}</span>
+              </p>
               <dl className="fakty">
                 <div>
-                  <dt>Czas oceny</dt>
+                  <dt>{n.czasOceny}</dt>
                   <dd>{czas(dowod.as_of, strefa)}</dd>
                 </div>
                 <div>
-                  <dt>Dane do</dt>
+                  <dt>{n.daneDo}</dt>
                   <dd>{czas(dowod.data_cutoff, strefa)}</dd>
                 </div>
                 <div>
-                  <dt>Wersja agenta</dt>
+                  <dt>{n.wersjaAgenta}</dt>
                   <dd className="mono">{dowod.agent.version}</dd>
                 </div>
                 {dowod.model_version ? (
                   <div>
-                    <dt>Wersja modelu</dt>
+                    <dt>{n.wersjaModelu}</dt>
                     <dd className="mono">{dowod.model_version}</dd>
                   </div>
                 ) : null}
               </dl>
               {fakty && fakty.techniczne.length > 0 ? (
                 <details>
-                  <summary>Szczegóły techniczne</summary>
+                  <summary>{n.techniczne}</summary>
                   <dl className="fakty">
                     {fakty.techniczne.map((f) => (
                       <div key={f.klucz}>

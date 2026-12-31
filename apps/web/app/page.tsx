@@ -14,7 +14,7 @@ import { pageTitle } from "@/lib/brand";
 import { TOKEN_RYZYKA } from "@/lib/etykiety";
 import { cena, cenaZLiczby, czas, koniecSwiecy, procent, zmiana } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
-import { type NapisyEtykiet, rezimN, ryzykoN, wstaw } from "@/lib/napisy";
+import { type NapisyEtykiet, napisyBiura, rezimN, ryzykoN, wstaw } from "@/lib/napisy";
 import {
   pary,
   paryKarty,
@@ -338,6 +338,7 @@ export default async function StronaGlowna({
           </h2>
           <WirtualneBiuro
             aktywo={przyklad ? { id: przyklad.id, symbol: przyklad.symbol } : undefined}
+            napisy={napisyBiura(s)}
           />
         </section>
 
@@ -434,7 +435,7 @@ export default async function StronaGlowna({
               </p>
             </div>
             <div className={`kino-start__obraz kino-start__obraz--${x.obraz}`}>
-              <Pokaz typ={x.obraz} />
+              <Pokaz typ={x.obraz} napisy={n.pokazy[x.obraz]} />
             </div>
           </section>
         ))}

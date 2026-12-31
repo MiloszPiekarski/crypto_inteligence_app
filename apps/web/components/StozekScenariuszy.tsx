@@ -1,8 +1,10 @@
 "use client";
 import { useMemo } from "react";
+import type { NapisyStozka } from "@/components/kino/StozekKino";
 import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { cenaZLiczby, czas, etykietaOsi } from "@/lib/format";
+import { wstaw, wstawElementy } from "@/lib/napisy";
 import { cenyScenariuszy } from "@/lib/ocena";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { Quantiles } from "@/lib/typy";
@@ -12,16 +14,22 @@ const DOBA_MS = 24 * 3_600_000;
 
 /** Stożek słowami: pasma 5–95% i 25–75% oraz mediana ceny za 24 h. W scenie (E12d) stoi pod
  * stożkiem z cząstek zawsze, także gdy wykres ECharts jest ukrytym zapasem bez WebGL. */
-export function OpisStozka({ ceny }: { ceny: Record<keyof Quantiles, number> }) {
+export function OpisStozka({
+  ceny,
+  napisy,
+}: {
+  ceny: Record<keyof Quantiles, number>;
+  napisy: NapisyStozka;
+}) {
+  const liczba = (x: number) => <span className="liczby">{cenaZLiczby(x)}</span>;
   return (
     <p data-testid="stozek-opis">
-      Jak czytać wykres: każda kropka to jeden możliwy scenariusz ceny za 24 h; im gęściej, tym
-      bardziej prawdopodobny. Według modelu w 9 na 10 przypadków cena mieściłaby się między{" "}
-      <span className="liczby">{cenaZLiczby(ceny.q05)}</span> a{" "}
-      <span className="liczby">{cenaZLiczby(ceny.q95)}</span> USDT, a w połowie przypadków między{" "}
-      <span className="liczby">{cenaZLiczby(ceny.q25)}</span> a{" "}
-      <span className="liczby">{cenaZLiczby(ceny.q75)}</span> USDT. To rozkład możliwości, a nie
-      pewna prognoza.
+      {wstawElementy(napisy.opis, {
+        q05: liczba(ceny.q05),
+        q95: liczba(ceny.q95),
+        q25: liczba(ceny.q25),
+        q75: liczba(ceny.q75),
+      })}
     </p>
   );
 }
@@ -32,12 +40,14 @@ export function StozekScenariuszy({
   kwantyle,
   asOf,
   opis = true,
+  napisy,
 }: {
   historia: Swieca[];
   kwantyle: Quantiles;
   asOf: string;
   /** `false`: opis słowami stoi poza wykresem (scena, `OpisStozka`) */
   opis?: boolean;
+  napisy: NapisyStozka;
 }) {
   const strefa = useStrefa();
   const ostatnia = historia.at(-1) as Swieca;
@@ -125,17 +135,17 @@ export function StozekScenariuszy({
         ...pasmo(ceny.q25, ceny.q75, kolor("stozek-pasmo-wewnetrzne"), "wewnetrzne"),
         {
           type: "line",
-          name: "cena",
+          name: napisy.cena,
           data: [...historia.map((s) => [s.ts + 3_600_000, s.close])],
           symbol: "none",
           lineStyle: { color: kolor("tekst"), width: 2 },
         },
-        granica("górna granica", ceny.q95, true),
-        granica("środek", ceny.q50, false),
-        granica("dolna granica", ceny.q05, true),
+        granica(napisy.gorna, ceny.q95, true),
+        granica(napisy.srodek, ceny.q50, false),
+        granica(napisy.dolna, ceny.q05, true),
       ],
     };
-  }, [historia, ostatnia, ceny, strefa]);
+  }, [historia, ostatnia, ceny, strefa, napisy]);
   const ref = useWykres(opcje);
   return (
     <div className="stos">
@@ -144,26 +154,25 @@ export function StozekScenariuszy({
         className="wykres"
         style={{ height: "clamp(320px, 55vh, 720px)" }}
         role="img"
-        aria-label={`Cena z ostatnich 3 dni i możliwe ceny na 24 godziny od ${czas(asOf, strefa)}. Granice są opisane pod wykresem.`}
+        aria-label={wstaw(napisy.wykresAria, { czas: czas(asOf, strefa) })}
         data-testid="stozek"
       />
-      {opis ? <OpisStozka ceny={ceny} /> : null}
-      <ul className="legenda" aria-label="Legenda stożka">
+      {opis ? <OpisStozka ceny={ceny} napisy={napisy} /> : null}
+      <ul className="legenda" aria-label={napisy.legenda}>
         <li>
           <span className="legenda__probka" style={{ color: kolor("tekst") }} />
-          cena z ostatnich 3 dni
+          {napisy.legendaCena}
         </li>
         <li>
           <span className="legenda__probka" style={{ color: kolor("stozek-mediana") }} />
-          środek (tyle samo szans na wyżej i niżej)
+          {napisy.legendaSrodek}
         </li>
         <li>
           <span
             className="legenda__probka legenda__probka--przerywana"
             style={{ color: kolor("stozek-mediana") }}
           />
-          granice: tylko 5% szans na wyżej i 5% na niżej (pasmo jasne); pasmo ciemniejsze: połowa
-          przypadków
+          {napisy.legendaGranice}
         </li>
       </ul>
     </div>

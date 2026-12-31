@@ -1377,8 +1377,9 @@ export function Scena({
       webgl,
       intro,
       napis,
+      stany: napisy.stany,
     }),
-    [rejestruj, poIntro, webgl],
+    [rejestruj, poIntro, webgl, napisy.stany],
   );
 
   const miejsce = obecna?.miejsce ?? null;

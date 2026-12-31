@@ -8,11 +8,14 @@ export function StanBrakDanych({
   powod,
   ostatnie,
   strefa,
+  napisOstatnie = "Ostatnie dane",
 }: {
   tytul?: string;
   powod: string;
   ostatnie?: string | null;
   strefa?: string;
+  /** napis przed czasem ostatnich danych w języku interfejsu (E12, EN część 3) */
+  napisOstatnie?: string;
 }) {
   return (
     <div className="stan stan--brak" data-stan="brak-danych">
@@ -22,13 +25,18 @@ export function StanBrakDanych({
       <div>
         <p className="stan__tytul">{tytul}</p>
         <p>{powod}</p>
-        {ostatnie ? <p className="drugorzedny">Ostatnie dane: {czas(ostatnie, strefa)}</p> : null}
+        {ostatnie ? (
+          <p className="drugorzedny">
+            {napisOstatnie}: {czas(ostatnie, strefa)}
+          </p>
+        ) : null}
       </div>
     </div>
   );
 }
 
-/** Błąd API (RFC 9457): tytuł i opis z odpowiedzi, w miejscu sekcji, której dotyczy. */
+/** Błąd API (RFC 9457): tytuł i opis z odpowiedzi, w miejscu sekcji, której dotyczy. Przycisk
+ * ponowienia bierze napis z kontekstu sceny (język interfejsu, E12, EN część 4). */
 export function StanBledu({ blad, sekcja }: { blad: Blad; sekcja: string }) {
   return (
     <div className="stan stan--blad" role="alert" data-stan="blad">
@@ -63,13 +71,16 @@ export function StanPusty({ tytul, children }: { tytul: string; children: ReactN
 export function StanLadowania({
   wiersze = 3,
   wysokosc = 20,
+  napis = "Trwa ładowanie danych",
 }: {
   wiersze?: number;
   wysokosc?: number;
+  /** tekst dla czytnika w języku interfejsu (E12, EN część 4) */
+  napis?: string;
 }) {
   return (
     <div className="stan-ladowania" aria-busy="true" data-stan="ladowanie">
-      <span className="tylko-czytnik">Trwa ładowanie danych</span>
+      <span className="tylko-czytnik">{napis}</span>
       {Array.from({ length: wiersze }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: szkielety są identyczne i nie zmieniają kolejności
         <div key={i} className="szkielet" style={{ height: wysokosc }} />
