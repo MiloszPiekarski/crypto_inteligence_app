@@ -342,16 +342,16 @@ per aktywo) przed nowym soakiem: beta10 w oknie od rozmowy 01, k6 od ok. 18:52, 
 18:54 do 19:04 UTC ([53020264298](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53020264298)),
 reset `pg_stat_statements` 18:47:30 (02, 53019729487).
 
-| Metryka | Wynik | Próg |
-|---|---|---|
-| p95 z cache | 214 ms | ≤ 300 ms ✓ |
-| p95 bez cache | 221 ms | ≤ 1 s ✓ |
-| 503 z Retry-After | 13 (przegląd 11, ocena 1, sygnał 1) | — |
-| `server_5xx` | 0,00% (13 z 344 294) | ≤ 0,1% ✓ |
-| `checks` | 99,99% | 100% ✗ |
-| 429 | 0 | 0 ✓ |
-| backtesty | 50/50 (46 odrzuceń 503 z ponowieniem) | 50 ✓ |
-| max czasu odpowiedzi | 11,9 s | — |
+| Metryka              | Wynik                                 | Próg       |
+| -------------------- | ------------------------------------- | ---------- |
+| p95 z cache          | 214 ms                                | ≤ 300 ms ✓ |
+| p95 bez cache        | 221 ms                                | ≤ 1 s ✓    |
+| 503 z Retry-After    | 13 (przegląd 11, ocena 1, sygnał 1)   | —          |
+| `server_5xx`         | 0,00% (13 z 344 294)                  | ≤ 0,1% ✓   |
+| `checks`             | 99,99%                                | 100% ✗     |
+| 429                  | 0                                     | 0 ✓        |
+| backtesty            | 50/50 (46 odrzuceń 503 z ponowieniem) | 50 ✓       |
+| max czasu odpowiedzi | 11,9 s                                | —          |
 
 Ruch 467 żądań/s, api śr. 94% CPU (do 126%), loadavg po teście 7,1. **Wynik: ❌** (tylko
 `checks`). #604 zmniejszył liczbę 503 mniej więcej dziesięciokrotnie (w soaku 230–604 na porcję
