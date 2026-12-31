@@ -6,23 +6,32 @@
  * z CSS. Wartości są w tekście przy każdym torze, więc igła jest tylko obrazem.
  */
 
-import { agent } from "@/lib/etykiety";
 import { procent } from "@/lib/format";
 import type { WierszMetod } from "@/lib/metody";
+import { agentN, type NapisyEtykiet, wstaw } from "@/lib/napisy";
 import { opisPrzewagi, przewagaPoLudzku, zakresToru } from "@/lib/przewaga";
+import pl from "@/messages/pl.json";
 
-export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
+/** Napisy przyrządu i odczytu przewagi w języku interfejsu (E12, EN część 4). */
+export type NapisyPrzyrzadu = Pick<(typeof pl)["metody"], "przyrzad" | "przewaga"> & {
+  etykiety: NapisyEtykiet;
+};
+
+export function PrzyrzadStacji({
+  wiersze,
+  napisy: n = { ...pl.metody, etykiety: pl.etykiety },
+}: {
+  wiersze: WierszMetod[];
+  napisy?: NapisyPrzyrzadu;
+}) {
+  const t = n.przyrzad;
   const agenci = wiersze.filter((w) => !w.odniesienie);
   const zakres = zakresToru(agenci.flatMap((w) => (w.przewaga === null ? [] : [w.przewaga])));
   return (
     <figure className="stacja" data-testid="przyrzad-stacji">
       <figcaption className="stos-maly">
-        <h2 className="kino-h3">Czy modele zgadują kierunek lepiej niż przypadek?</h2>
-        <p className="kino-drugorzedny">
-          Linia w środku każdego paska to „zgadywanie”: zawsze podawać, jak często cena rosła w
-          przeszłości. Znacznik na prawo od linii: model trafia lepiej; na lewo: gorzej. Im dalej od
-          linii, tym większa różnica.
-        </p>
+        <h2 className="kino-h3">{t.tytul}</h2>
+        <p className="kino-drugorzedny">{t.opis}</p>
       </figcaption>
       <ol className="stacja__tory">
         {agenci.map((w) => {
@@ -30,10 +39,10 @@ export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
           const lepszy = w.przewaga !== null && w.przewaga > 0;
           return (
             <li key={w.nazwa} className="stacja__tor">
-              <span className="stacja__nazwa">{agent(w.nazwa)}</span>
+              <span className="stacja__nazwa">{agentN(n.etykiety, w.nazwa)}</span>
               <span className="stacja__pas" aria-hidden="true">
                 {pozycja === null ? (
-                  <span className="stacja__brak">brak odczytu</span>
+                  <span className="stacja__brak">{t.brakOdczytu}</span>
                 ) : (
                   <span
                     className={`stacja__igla${lepszy ? " stacja__igla--lepsza" : ""}`}
@@ -44,11 +53,11 @@ export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
               <span className={`stacja__wynik liczby${lepszy ? " stacja__wynik--lepszy" : ""}`}>
                 {w.przewaga === null
                   ? w.blok
-                    ? "bez oceny kierunku"
-                    : `za mało prognoz (${w.n} z ${w.minimum})`
-                  : przewagaPoLudzku(w.przewaga)}
+                    ? t.bezOceny
+                    : wstaw(t.zaMalo, { n: String(w.n), minimum: String(w.minimum) })
+                  : przewagaPoLudzku(w.przewaga, n.przewaga)}
                 {w.przewaga === null ? null : (
-                  <span className="tylko-czytnik"> ({opisPrzewagi(w.przewaga)})</span>
+                  <span className="tylko-czytnik"> ({opisPrzewagi(w.przewaga, n.przewaga)})</span>
                 )}
               </span>
             </li>
@@ -56,9 +65,9 @@ export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
         })}
       </ol>
       <p className="stacja__skala" aria-hidden="true">
-        <span>gorzej o {procent(zakres, 0)}</span>
-        <span>zgadywanie</span>
-        <span>lepiej o {procent(zakres, 0)}</span>
+        <span>{wstaw(t.gorzej, { ile: procent(zakres, 0) })}</span>
+        <span>{t.zgadywanie}</span>
+        <span>{wstaw(t.lepiej, { ile: procent(zakres, 0) })}</span>
       </p>
     </figure>
   );

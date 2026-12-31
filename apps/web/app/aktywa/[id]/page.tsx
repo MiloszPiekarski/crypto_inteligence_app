@@ -93,7 +93,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   ]);
   if (!aktywo) return { title: s.aktywo.strona.tytul };
   if (aktywo.ok) return { title: `${aktywo.data.symbol} · ${aktywo.data.name}` };
-  return { title: aktywo.blad.status === 404 ? TYTUL_404 : s.aktywo.strona.tytul };
+  return { title: aktywo.blad.status === 404 ? s.brak.tytul : s.aktywo.strona.tytul };
 }
 
 export default async function Obserwatorium({ params, searchParams }: Props) {
