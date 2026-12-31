@@ -100,7 +100,73 @@
     },
     "opisWerdyktu": "Strona (wzrost albo spadek) pojawia się tylko wtedy, gdy ocena ma przewagę sprawdzoną na historii i szansa wynosi co najmniej 60% w którąś stronę (wzrost albo spadek); bliżej 50% panel nie pokazuje liczby. Gdy żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów z historii, ocena mówi „brak przewagi” zamiast zgadywać.",
     "brakAktualnejOceny": "Nie ma oceny łącznej z ostatnich 2 h. Starszej oceny nie pokazujemy jako aktualnej.",
-    "wyjasnienie": "Wyjaśnienie"
+    "wyjasnienie": "Wyjaśnienie",
+    "agenci": {
+      "trend": {
+        "etykieta": "Trend",
+        "krotko": "średnie EMA, ADX, filtr Kalmana, kanał Donchiana i momentum",
+        "poLudzku": "Sprawdza, czy cena ostatnio rośnie, czy spada, i jak wyraźny jest ten ruch."
+      },
+      "risk": {
+        "etykieta": "Ryzyko i zmienność",
+        "krotko": "zmienność (GARCH), VaR i scenariusze",
+        "poLudzku": "Szacuje, jak mocno cena może się wahać i ile można stracić w złym dniu."
+      },
+      "regime": {
+        "etykieta": "Stan rynku",
+        "krotko": "stan rynku z modelu ukrytych stanów (HMM)",
+        "poLudzku": "Rozpoznaje stan rynku: trend w górę albo w dół, ruch boczny, duże albo skrajne wahania."
+      },
+      "historical": {
+        "etykieta": "Historyczny (analogie)",
+        "krotko": "k najbliższych sąsiadów w bibliotece sytuacji z historii",
+        "poLudzku": "Szuka najbardziej podobnych sytuacji w historii i sprawdza, co działo się po nich."
+      },
+      "ml_forecaster": {
+        "etykieta": "Model ML",
+        "krotko": "prognoza przedziału zwrotu (LightGBM)",
+        "poLudzku": "Model uczenia maszynowego: z 19 cech ceny i obrotów ocenia możliwy zakres zmian."
+      },
+      "mean_reversion": {
+        "etykieta": "Powrót do średniej",
+        "krotko": "proces Ornsteina-Uhlenbecka: uczciwa wartość i półokres powrotu",
+        "poLudzku": "Sprawdza, czy cena wyraźnie wraca do swojej średniej; jeśli nie, nie zgaduje (50%)."
+      },
+      "levels": {
+        "etykieta": "Poziomy",
+        "krotko": "wsparcia i opory z punktów zwrotnych i profilu wolumenu",
+        "poLudzku": "Szuka cen, przy których rynek wcześniej zawracał, i sprawdza, jak reagował przy nich."
+      },
+      "derivatives": {
+        "etykieta": "Derywaty",
+        "krotko": "funding, zmiana open interest i przegrzanie rynku",
+        "poLudzku": "Sprawdza, ile płacą gracze z dźwignią i czy rynek nie jest przegrzany; ocenia, co działo się po podobnym fundingu."
+      },
+      "baseline_50": {
+        "etykieta": "Punkt odniesienia: stałe 50%",
+        "krotko": "zawsze 50%"
+      },
+      "baseline_freq": {
+        "etykieta": "Punkt odniesienia: częstość z historii",
+        "krotko": "częstość wzrostów w historii"
+      },
+      "baseline_persistence": {
+        "etykieta": "Punkt odniesienia: kierunek jak ostatnio",
+        "krotko": "kierunek z ostatnich 24 h"
+      },
+      "baseline_vol": {
+        "etykieta": "Punkt odniesienia: zmienność z historii",
+        "krotko": "przedział zmian z historii pary"
+      }
+    },
+    "agentNieznany": "agent „{nazwa}”",
+    "metoda": {
+      "fusion": "połączenie agentów",
+      "best_agent": "najlepszy pojedynczy agent"
+    },
+    "bezPrzewagi": "brak przewagi (szansa poniżej 60% w każdą stronę)",
+    "bezPotwierdzonejPrzewagi": "bez potwierdzonej przewagi (na żywo nie zgaduje lepiej niż zwykła częstość wzrostów)",
+    "bezSprawdzonejTrafnosci": "bez liczby: trafności nie sprawdzaliśmy"
   },
   "tabela": {
     "tytul": "Wszystkie pary",
@@ -367,6 +433,335 @@
       "kod": "Kod na GitHubie",
       "licencja": "Licencja AGPL-3.0",
       "bezPorad": "Informacje, bez porad."
+    },
+    "pokazy": {
+      "laboratorium": {
+        "tytul": "Wybór strategii",
+        "kroki": [
+          {
+            "nazwa": "Kup i trzymaj",
+            "opis": "cały kapitał w aktywie od początku do końca okresu; punkt odniesienia dla innych"
+          },
+          {
+            "nazwa": "Przecięcie EMA",
+            "opis": "kapitał w aktywie, gdy średnia cena z krótszego okresu jest nad średnią z dłuższego; poza nim, gdy pod nią spada"
+          },
+          {
+            "nazwa": "Sygnał oceny łącznej",
+            "opis": "kapitał w aktywie, gdy nasza ocena daje szansę wzrostu powyżej progu; poza nim, gdy szansa spada poniżej drugiego progu"
+          }
+        ]
+      },
+      "stacja": {
+        "tytul": "Jak sprawdzamy prognozy",
+        "kroki": [
+          {
+            "nazwa": "Prognoza na 24 h",
+            "opis": "Model podaje szansę wzrostu ceny. Później można sprawdzić tę prognozę na tle innych."
+          },
+          {
+            "nazwa": "Rzeczywista cena",
+            "opis": "Po upływie doby sprawdzamy, czy cena wzrosła od chwili prognozy."
+          },
+          {
+            "nazwa": "Porównanie z punktem odniesienia",
+            "opis": "W tabeli trafności zobaczysz, jak model wypada na tle zwykłej częstości wzrostów."
+          }
+        ]
+      },
+      "rozmowa": {
+        "tytul": "Przykładowe pytania",
+        "kroki": [
+          {
+            "nazwa": "Jak wygląda ocena BTC?",
+            "opis": "Na stronie BTC znajdziesz ocenę słowami i dowody, na których się opiera."
+          },
+          {
+            "nazwa": "Jak duże jest ryzyko?",
+            "opis": "Na stronie aktywa możesz zestawić ryzyko z zakresem możliwych cen za dobę."
+          },
+          {
+            "nazwa": "Które modele się zgadzają?",
+            "opis": "W sekcji „Co mówią agenci” możesz porównać wyniki poszczególnych modeli."
+          }
+        ]
+      }
+    }
+  },
+  "biuro": {
+    "calosc": "Całe biuro",
+    "wybor": "Wybierz stanowisko",
+    "podpowiedz": "Wybierz stanowisko, żeby sprawdzić, co analizuje dany model.",
+    "zobacz": "Zobacz analizę {symbol}",
+    "ilustracja": "Ilustracja pracy modeli. Wykresy na monitorach są poglądowe.",
+    "stanowiska": "Stanowiska agentów"
+  },
+  "aktywo": {
+    "strona": {
+      "tytul": "Aktywo",
+      "okruszki": "Okruszki",
+      "rynek": "Przegląd rynku",
+      "cena": "Cena",
+      "zmiana24": "zmiana 24 h",
+      "dane": "Dane: {stan}",
+      "cenaZGodziny": "cena z godziny {od}–{do}",
+      "historia": "Historia do oceny · {n} świec 1 h",
+      "cenaNiedostepna": "Cena chwilowo niedostępna (brak danych z przeglądu rynku).",
+      "obserwowanie": "Obserwowanie aktywa",
+      "usun": "Usuń z obserwowanych",
+      "dodaj": "Dodaj do obserwowanych",
+      "spis": "Przejdź do sekcji",
+      "spisScenariusze": "Scenariusze",
+      "spisNarracja": "Ocena słowami",
+      "spisWyjasnienie": "Wyjaśnienie",
+      "spisAgenci": "Agenci",
+      "sekcjaDane": "Dane aktywa",
+      "sekcjaOcena": "Ocena łączna",
+      "komunikaty": "Ostrzeżenia i podpowiedzi",
+      "plan": "Plan transakcji",
+      "sciezki": "Możliwe ścieżki ceny i kalkulator stopu",
+      "scenariuszeTytul": "Możliwe ceny za 24 h",
+      "scenariuszeOpis": "Po lewej cena {symbol} z ostatnich 3 dni, po prawej możliwe ceny za 24 h według modelu (ocena z {czas}).",
+      "brakCenTytul": "Brak możliwych cen dla tego aktywa",
+      "brakCenBezCeny": "Brak ceny z chwili oceny (godzina kończąca się {czas}), więc nie da się pokazać możliwych cen od tej chwili.",
+      "brakCenBezZakresu": "Aktualna ocena nie zawiera zakresu możliwych zmian ceny.",
+      "brakCenBezOceny": "Możliwe ceny pojawią się razem z aktualną oceną.",
+      "sekcjaWykres": "Wykres ceny",
+      "brakDanych": "Brak danych",
+      "brakSwiec": "Dla tego aktywa nie ma jeszcze świec w wybranym interwale.",
+      "narracjaTytul": "Ocena słowami",
+      "brakNarracjiTytul": "Brak opisu słowami",
+      "brakNarracji": "Opis słowami powstaje po każdej nowej ocenie łącznej; dla bieżącej oceny jeszcze go nie ma.",
+      "dlaczegoTytul": "Dlaczego model tak ocenia?",
+      "brakWyjasnieniaTytul": "Brak wyjaśnienia",
+      "brakWyjasnienia": "Model ML nie ma aktualnej prognozy z wyjaśnieniem dla tego aktywa.",
+      "sekcjaWyjasnienie": "Wyjaśnienie prognozy",
+      "agenciTytul": "Co mówią agenci",
+      "sekcjaDowody": "Dowody agentów"
+    },
+    "ocena": {
+      "tytul": "Kierunek ceny",
+      "brakTytul": "Brak aktualnej oceny",
+      "starsza": "Ostatnia ocena jest starsza niż 2 h, więc nie pokazujemy jej jako aktualnej.",
+      "ostatnieDane": "Ostatnie dane",
+      "brakKierunkuTytul": "Brak oceny kierunku",
+      "brakKierunku": "Żaden agent nie podał szansy wzrostu dla tego aktywa.",
+      "kierunek24": "Kierunek na 24 h:",
+      "powodMetoda": "Sprawdzone na historii: żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów, więc ocena nie wskazuje strony.",
+      "powodPonizej60": "Szansa wzrostu i spadku jest poniżej 60%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.",
+      "powodInny": "Ocena nie ma przewagi kierunku sprawdzonej na historii, więc nie wskazuje strony.",
+      "slaba": "Przewaga jest słaba: szansa w stronę kierunku poniżej 60%, więc nie podajemy liczby.",
+      "szansa24": "Szansa wzrostu w 24 h:",
+      "opisSzansy": "Szacowane prawdopodobieństwo, że cena za 24 h będzie wyższa niż w chwili oceny. Ocena opisuje model, nie pewność.",
+      "stanRynku": "Stan rynku:",
+      "ryzyko": "ryzyko:",
+      "zakres": "zmiana ceny w 24 h w 9 na 10 przypadków:",
+      "odDo": "od {od} do {do}",
+      "czasOceny": "Czas oceny",
+      "modele": "Modele w ocenie",
+      "zKolei": "{w} z {razem}",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "sposob": "Sposób liczenia",
+      "wersjaFuzji": "Wersja fuzji",
+      "bezAgenta": "Ocena bez agenta: {agent} (brak dowodu)"
+    },
+    "ryzyko": {
+      "tytul": "Ryzyko",
+      "brakTytul": "Brak oceny ryzyka",
+      "brak": "Poziom ryzyka pojawi się razem z aktualną oceną łączną.",
+      "ryzyko": "Ryzyko:",
+      "zadna": "Żadna reguła ryzyka nie została przekroczona.",
+      "powody": "Powody",
+      "zastrzezenie": "Poziom „{poziom}” liczymy względem jednego progu dla wszystkich par. Na tle własnej historii wahania tej waluty są wysokie: większe niż w {procent} okresów {okno}-dniowych z ostatnich {dni} dni."
+    },
+    "komunikat": {
+      "ostrzezenie": "Ostrzeżenie",
+      "podpowiedz": "Podpowiedź"
+    },
+    "perspektywa": {
+      "tytul": "Co może się stać w ciągu 24 h",
+      "mniejNiz": "mniej niż {p}",
+      "ponad": "ponad {p}",
+      "razy": "{x} raza",
+      "opisTestu": "Sprawdzone na {pary} parach w okresie {od}–{do}: zakres obejmował {pokrycie} przypadków (o każdej godzinie i przy różnych wahaniach {min}–{maks}), a podane liczby szans myliły się najwyżej o {blad} pkt.",
+      "zakres": "Za 24 h cena {symbol} najpewniej (w 8 na 10 przypadków) będzie między {od} a {do} USDT.",
+      "zakresPodpowiedz": "Z prognozy wahań agenta Ryzyko i z tego, jak zmieniała się cena przy podobnych wahaniach. {test} To rozkład możliwości, a nie pewna prognoza.",
+      "zakresMakro": "W ciągu 24 h publikacja danych FOMC albo CPI: w takie dni zakres ceny obejmował w teście wyraźnie rzadziej niż 8 na 10 przypadków, więc go nie podajemy.",
+      "zakresBrak": "Zakres ceny pojawi się, gdy będzie aktualna prognoza wahań agenta Ryzyko, cena z chwili oceny i co najmniej 30 dni świec godzinowych.",
+      "szansaSpadku": "Szansa spadku o więcej niż {prog}",
+      "szansaWzrostu": "Szansa wzrostu o więcej niż {prog}",
+      "szanseRuchu": "Szanse ruchu o więcej niż {prog}",
+      "szanseMakro": "w ciągu 24 h publikacja danych FOMC albo CPI: w takie dni szanse były w teście wyraźnie niższe od prognozy, więc ich nie podajemy",
+      "wahania": "Wahania ceny",
+      "wiekszeNizTypowo": "większe niż typowo w ostatnich {dni} dniach",
+      "mniejszeNizTypowo": "mniejsze niż typowo w ostatnich {dni} dniach",
+      "percentyl": "większe niż w {procent} okresów {okno}-dniowych z ostatnich {dni} dni",
+      "stanRynku": "Stan rynku",
+      "stanRynkuOpis": "według modelu statystycznego; jego trafności nie sprawdzaliśmy, więc bez procentu",
+      "zlyDzien": "Zły dzień przy {kapital} USDT",
+      "strataPonad": "strata ponad {kwota} USDT",
+      "zlyDzienOpis": "zdarza się mniej więcej 1 dzień na 20; średnio w takich dniach {kwota} USDT",
+      "analogie": "{k} najbardziej podobnych sytuacji z historii",
+      "analogiePo": "po 24 h wzrost w {wzrosty}, spadek w {spadki}",
+      "analogieBezPrzewagi": "agent oparty na podobnych sytuacjach nie zgaduje kierunku lepiej niż zwykła częstość wzrostów, więc bez liczby",
+      "mediana": "typowa zmiana (mediana):",
+      "kierunek": "Kierunek:",
+      "kierunekBrak": "Sprawdziliśmy na historii: modele nie przewidują, czy cena za 24 h będzie wyższa, lepiej niż zwykła częstość wzrostów. Dlatego nie wskazujemy strony, a pokazujemy zakres i ryzyko.",
+      "kierunekStrona": "Ta strona ma przewagę sprawdzoną na historii, ale to nadal prawdopodobieństwo, a nie pewność.",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "szczegolyZakres": "Zakres 8 na 10 i szanse ruchu o więcej niż 5%: zmiana ceny w 24 h dzielona przez prognozę wahań agenta Ryzyko, zmierzona osobno dla każdej godziny dnia i przy spokojnym i burzliwym rynku (20 par, Binance), szanse dodatkowo wyrównane do częstości z historii. Liczbę szansy podajemy od 3% do 12,5%; poniżej tylko „mniej niż 3%”, a od 12,5% tylko granicę („ponad 10%” albo „ponad 5%”), bo tam test nie potwierdził liczby. W dni z publikacją FOMC albo CPI nie podajemy ani zakresu, ani szans (liczy API).",
+      "kwantyle": "Kwantyle oceny łącznej:",
+      "szczegolyWahania": "Wahania: prognoza odchylenia zwrotu 24 h agenta Ryzyko (GARCH, {sigma}) wobec mediany zmienności dziennej ({norma}) w {okna} oknach {okno}-dniowych ze świec dziennych.",
+      "szczegolyStan": "Stan rynku: filtr ukrytych stanów (HMM) agenta „Stan rynku”.",
+      "szczegolyZlyDzien": "Zły dzień: VaR 95% (strata przekroczona w 5% dni) i CVaR 95% (średnia strata w tych dniach) agenta Ryzyko, przeliczone na stratę przy 1000 USDT.",
+      "szczegolyAnalogie": "Podobne sytuacje: k najbliższych sąsiadów agenta Historyczny w bibliotece sytuacji, których wynik był znany przed chwilą oceny."
+    },
+    "stozek": {
+      "gorna": "górna granica",
+      "gornaOpis": "tylko 5% szans na wyżej",
+      "srodek": "środek",
+      "srodekOpis": "tyle samo szans na wyżej i niżej",
+      "dolna": "dolna granica",
+      "dolnaOpis": "tylko 5% szans na niżej",
+      "cenaPrzyOcenie": "cena przy ocenie {cena}",
+      "osTrzyDni": "3 dni temu",
+      "osOcena": "ocena",
+      "osZa24": "za 24 h",
+      "kinoAria": "Możliwe ceny {symbol} za 24 h według modelu: górna granica {gorna}, środek {srodek}, dolna granica {dolna} USDT.",
+      "opis": "Jak czytać wykres: każda kropka to jeden możliwy scenariusz ceny za 24 h; im gęściej, tym bardziej prawdopodobny. Według modelu w 9 na 10 przypadków cena mieściłaby się między {q05} a {q95} USDT, a w połowie przypadków między {q25} a {q75} USDT. To rozkład możliwości, a nie pewna prognoza.",
+      "cena": "cena",
+      "wykresAria": "Cena z ostatnich 3 dni i możliwe ceny na 24 godziny od {czas}. Granice są opisane pod wykresem.",
+      "legenda": "Legenda stożka",
+      "legendaCena": "cena z ostatnich 3 dni",
+      "legendaSrodek": "środek (tyle samo szans na wyżej i niżej)",
+      "legendaGranice": "granice: tylko 5% szans na wyżej i 5% na niżej (pasmo jasne); pasmo ciemniejsze: połowa przypadków"
+    },
+    "wykres": {
+      "dzienUtc": "dzień UTC",
+      "dniUtc": "dni w UTC",
+      "czasWStrefie": "czas w strefie {strefa}",
+      "tytul": "Cena {symbol}/USDT",
+      "interwal": "Interwał świec",
+      "wskazniki": "Wskaźniki",
+      "nazwyWskaznikow": {
+        "ema": "EMA 20 i 50",
+        "bb": "Wstęgi Bollingera",
+        "rsi": "RSI 14"
+      },
+      "wskaznikiNiedostepne": "wskaźniki chwilowo niedostępne",
+      "aria": "Wykres świecowy {symbol}/USDT, interwał {interwal}, {strefa}. Te same dane są w tabeli „Pokaż dane” pod wykresem.",
+      "legenda": "Legenda wykresu",
+      "swiecaWzrostowa": "świeca wzrostowa (wypełniona)",
+      "swiecaSpadkowa": "świeca spadkowa (sam obrys)",
+      "legendaBollinger": "wstęgi Bollingera (20, 2)",
+      "legendaRsi": "dolny panel: RSI 14 (linie 30 i 70)",
+      "luka": "brak danych {od} – {do} (szary pas na wykresie, brakujące świece: {brakuje})",
+      "pokazDane": "Pokaż dane (ostatnie 24 świece)",
+      "tabelaAria": "Tabela świec, przewijana",
+      "tabelaPodpis": "Ostatnie 24 świece {symbol}/USDT, interwał {interwal}",
+      "czas": "Czas",
+      "otwarcie": "Otwarcie",
+      "najwyzsza": "Najwyższa",
+      "najnizsza": "Najniższa",
+      "zamkniecie": "Cena końcowa",
+      "liczbaSwiec": "Liczba świec na wykresie: {n}."
+    },
+    "narracja": {
+      "zrodloLlm": "Tekst: model językowy {model} ({prompt}), sprawdzony z danymi oceny, {kiedy}",
+      "zrodloSzablon": "Tekst: szablon platformy (model językowy wyłączony albo niedostępny), {kiedy}",
+      "dowod": "dowód:",
+      "narrator": "Narrator: ocena słowami",
+      "coStoi": "Co za tym stoi",
+      "ryzyka": "Ryzyka",
+      "podwazy": "Co podważy ten obraz:",
+      "pewnosc": "Pewność:",
+      "adwokat": "Adwokat diabła: najmocniejszy kontrargument",
+      "brakKontrargumentu": "Brak kontrargumentu do tej oceny (żaden dowód nie wskazuje przeciwnej strony)."
+    },
+    "lina": {
+      "tytulBez": "Czy modele widzą kierunek? Szansa wzrostu w 24 h",
+      "zadenModel": "Żaden model nie ma teraz potwierdzonej przewagi: na żywo żaden nie zgadywał kierunku lepiej niż zwykła częstość wzrostów albo jego ocena jest poniżej 60% w każdą stronę, więc nie pokazujemy ich liczb.",
+      "tytul": "Czy modele się zgadzają? Szansa wzrostu w 24 h",
+      "opis": "Każdy wiersz to jeden model, kropka stoi w miejscu jego szansy wzrostu. Kropki blisko siebie: modele się zgadzają; daleko: różnią się. Przerywana linia to 50%.",
+      "szansaCzytnik": ": szansa wzrostu",
+      "laczna": "Ocena łączna",
+      "bezPrzewagi": "Bez potwierdzonej przewagi albo poniżej 60% w każdą stronę (bez liczby): {nazwy}.",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "rozrzut": "Rozrzut ocen (odchylenie standardowe szans agentów):",
+      "rozrzutOpis": "pkt proc. Punkty odniesienia (stałe 50% i częstość z historii) są na wykresie dla porównania, ale nie są liczone do złotego pasa."
+    },
+    "shap": {
+      "brakDanych": "brak danych",
+      "okZero": "ok. 0 pkt proc.",
+      "punkty": "{znak}{t} pkt proc.",
+      "pozostale": "Pozostałe cechy razem",
+      "tytul": "Co najmocniej wpływa na szansę wzrostu",
+      "cecha": "Cecha rynku",
+      "teraz": "Teraz",
+      "wplyw": "Wpływ na szansę wzrostu",
+      "punktyOpis": "Punkty procentowe to przybliżenie: mówią, o ile mniej więcej dana cecha podnosi (▲) albo obniża (▼) szansę wzrostu przy obecnej ocenie modelu.",
+      "jednostkaLogit": "udział w logicie kierunku (przed kalibracją)",
+      "jednostkaMediana": "udział w medianie zwrotu logarytmicznego 24 h",
+      "cechaWzor": "Cecha (wzór)",
+      "wartoscCechy": "Wartość cechy",
+      "udzialShap": "Udział SHAP",
+      "brak": "brak",
+      "bilans": "Wartość bazowa {baza} + suma udziałów = wynik modelu {wynik} ({jednostka}).",
+      "brakSzansy": "Model ML nie podał w tej godzinie szansy wzrostu.",
+      "szansa": "Model ML ocenia szansę wzrostu w 24 h na {p}.",
+      "bezPrzewagi": "Model ML: {opis}.",
+      "uwaga": "To opis działania modelu, nie przyczyny ruchu ceny: model widzi tylko ceny i obroty, nie zna wiadomości.",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "tytulLogit": "Kierunek: udziały SHAP w logicie",
+      "tytulMediana": "Mediana zwrotu: co przesunęło środek scenariuszy",
+      "wersja": "Wersja modelu:"
+    },
+    "agent": {
+      "porownanieNiedostepne": "porównanie niedostępne",
+      "takSamo": "tak samo jak punkt odniesienia",
+      "brierNizszy": "Brier niższy o {o}",
+      "brierWyzszy": "Brier wyższy o {o}",
+      "kiedyZywo": "W prognozach sprawdzonych na żywo",
+      "kiedyHistoria": "W historii",
+      "trafnoscTakSamo": "{kiedy} ten agent zgadywał kierunek tak samo jak zwykła częstość wzrostów, czyli nie lepiej niż rzut monetą.",
+      "trafnoscGorzej": "{kiedy} ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.",
+      "trafnoscNieWykazano": "{kiedy} nie wykazano, że ten agent zgaduje kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o {o}, bez testu istotności).",
+      "trafnoscPokrycie": "{kiedy} w jego zakresie „9 na 10” mieściło się {procent} wyników (cel: ok. 90%).",
+      "opisBloku": "{nazwa} ({zrodlo}, n = {n})",
+      "nazwaHistoria": "Trafność w historii",
+      "nazwaZywo": "Trafność na żywo",
+      "zrodloHistoria": "test historyczny",
+      "zrodloZywo": "prognozy rozliczone na żywo",
+      "brier": "{opis}: Brier {brier} (punkt odniesienia {odniesienie}, {porownanie}; niżej = lepiej).",
+      "pokrycie90": "{opis}: w przedziale 90% mieściło się {procent} wyników.",
+      "brakMiary": "{opis}: brak miary dla tego agenta.",
+      "zaMalo": "Za mało sprawdzonych prognoz, żeby ocenić trafność ({n} z {min}).",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "zakresNiezmierzony": "Zakres modelu na 24 h (pokrycia jeszcze nie zmierzono):",
+      "zakres9na10": "Zmiana ceny w 24 h w 9 na 10 przypadków:",
+      "zakresInny": "Zakres modelu na 24 h (miał obejmować 9 na 10 wyników, a obejmował {procent}):",
+      "szansa24": "Szansa wzrostu w 24 h:",
+      "kierunek24": "Kierunek w 24 h:",
+      "zakresOdDo": "{opis} od {od} do {do}.",
+      "stanRynku": "Rozpoznany stan rynku: {stan}.",
+      "brakOceny": "Agent nie podał oceny w tej godzinie.",
+      "eksperymentalny": "eksperymentalny",
+      "metoda": "Metoda: {metoda}.",
+      "opisWTrafnosci": "opis w zakładce Trafność modeli",
+      "brakDowoduTytul": "Brak dowodu",
+      "brakDowodu": "Ten agent nie wydał jeszcze dowodu dla tego aktywa.",
+      "brakAktualnegoTytul": "Brak aktualnego dowodu",
+      "ostatniDowod": "Ostatni dowód: {czas}, {stan}.",
+      "wygasl": "wygasł",
+      "uniewazniony": "unieważniony",
+      "rozliczony": "rozliczony",
+      "naCzym": "Na czym opiera się ta ocena",
+      "traciWaznosc": "Kiedy dowód traci ważność:",
+      "czasOceny": "Czas oceny",
+      "daneDo": "Dane do",
+      "wersjaAgenta": "Wersja agenta",
+      "wersjaModelu": "Wersja modelu",
+      "techniczne": "Szczegóły techniczne"
     }
   }
 }

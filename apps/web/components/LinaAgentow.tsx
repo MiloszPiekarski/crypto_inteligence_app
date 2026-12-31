@@ -1,7 +1,9 @@
-import { agent, czyOdniesienie } from "@/lib/etykiety";
+import { czyOdniesienie } from "@/lib/etykiety";
 import { liczba, szansa } from "@/lib/format";
-import { BEZ_PRZEWAGI, szansaAgentaDoPokazania, szansaDoPokazania } from "@/lib/sygnaly";
+import { agentN, type NapisyAktywa, type NapisyEtykiet, wstaw } from "@/lib/napisy";
+import { szansaAgentaDoPokazania, szansaDoPokazania } from "@/lib/sygnaly";
 import type { Assessment, Evidence } from "@/lib/typy";
+import pl from "@/messages/pl.json";
 
 /** Zakres osi: symetryczny wokół 50%, co najmniej ±10 pkt proc., zaokrąglony do 10. */
 export function zakresLiny(wartosci: number[]): number {
@@ -19,7 +21,18 @@ export function zakresLiny(wartosci: number[]): number {
  * Decyzja S21 (14.12.2026, ADR-0011 pkt 2): na linie trafiają tylko szanse co najmniej 60%
  * w którąś stronę; modele bliżej 50% są wymienione jako „brak przewagi”, bez liczby i kropki.
  */
-export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Assessment | null }) {
+export function LinaAgentow({
+  dowody,
+  ocena,
+  napisy: n = pl.aktywo.lina,
+  etykiety: e = pl.etykiety,
+}: {
+  dowody: Evidence[];
+  ocena: Assessment | null;
+  napisy?: NapisyAktywa["lina"];
+  etykiety?: NapisyEtykiet;
+}) {
+  const agent = (nazwa: string) => agentN(e, nazwa);
   const aktywne = dowody.filter((d) => d.status === "active" && d.p_up !== null);
   if (aktywne.length === 0) return null;
   // recenzja S26, B1: kropka i liczba tylko dla agenta z potwierdzoną przewagą (dziś żaden)
@@ -32,11 +45,9 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
     return (
       <figure className="lina" data-testid="lina-agentow">
         <figcaption className="stos-maly">
-          <p className="gran__tytul">Czy modele widzą kierunek? Szansa wzrostu w 24 h</p>
+          <p className="gran__tytul">{n.tytulBez}</p>
           <p className="gran__opis" data-testid="lina-bez-przewagi">
-            Żaden model nie ma teraz potwierdzonej przewagi: na żywo żaden nie zgadywał kierunku
-            lepiej niż zwykła częstość wzrostów albo jego ocena jest poniżej 60% w każdą stronę,
-            więc nie pokazujemy ich liczb.
+            {n.zadenModel}
           </p>
         </figcaption>
       </figure>
@@ -59,11 +70,8 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
   return (
     <figure className="lina" data-testid="lina-agentow">
       <figcaption className="stos-maly">
-        <p className="gran__tytul">Czy modele się zgadzają? Szansa wzrostu w 24 h</p>
-        <p className="gran__opis">
-          Każdy wiersz to jeden model, kropka stoi w miejscu jego szansy wzrostu. Kropki blisko
-          siebie: modele się zgadzają; daleko: różnią się. Przerywana linia to 50%.
-        </p>
+        <p className="gran__tytul">{n.tytul}</p>
+        <p className="gran__opis">{n.opis}</p>
       </figcaption>
       <ol className="lina__wiersze" data-testid="lina-legenda">
         {posortowani.map((d, i) => (
@@ -72,7 +80,7 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
             className={`lina__wiersz${czyOdniesienie(d.agent.name) ? " lina__wiersz--odniesienie" : ""}`}
           >
             <span className="lina__nazwa">{agent(d.agent.name)}</span>
-            <span className="tylko-czytnik">: szansa wzrostu </span>
+            <span className="tylko-czytnik">{n.szansaCzytnik} </span>
             <span className="lina__tor" aria-hidden="true">
               <span
                 className="lina__kropka"
@@ -84,7 +92,7 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
         ))}
         {laczna !== null ? (
           <li className="lina__wiersz lina__wiersz--laczna">
-            <span className="lina__nazwa">Ocena łączna</span>
+            <span className="lina__nazwa">{n.laczna}</span>
             <span className="tylko-czytnik">: </span>
             <span className="lina__tor" aria-hidden="true">
               {/* pas rozrzutu tylko, gdy żaden agent nie jest ukryty (S21, recenzja D9):
@@ -115,20 +123,20 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
       </div>
       {bezPrzewagi.length > 0 ? (
         <p className="drugorzedny" data-testid="lina-bez-przewagi">
-          Bez potwierdzonej przewagi albo poniżej 60% w każdą stronę (bez liczby): {nazwyBez}.
+          {wstaw(n.bezPrzewagi, { nazwy: nazwyBez })}
         </p>
       ) : null}
       {laczna === null && ocena?.p_up != null ? (
-        <p className="drugorzedny">Ocena łączna: {BEZ_PRZEWAGI}.</p>
+        <p className="drugorzedny">
+          {n.laczna}: {e.bezPrzewagi}.
+        </p>
       ) : null}
       {ocena?.disagreement ? (
         <details className="szczegoly-zaawansowane">
-          <summary>Szczegóły dla zaawansowanych</summary>
+          <summary>{n.szczegoly}</summary>
           <p className="drugorzedny">
-            Rozrzut ocen (odchylenie standardowe szans agentów):{" "}
-            <span className="liczby">{liczba(ocena.disagreement.spread * 100, 1)}</span> pkt proc.
-            Punkty odniesienia (stałe 50% i częstość z historii) są na wykresie dla porównania, ale
-            nie są liczone do złotego pasa.
+            {n.rozrzut} <span className="liczby">{liczba(ocena.disagreement.spread * 100, 1)}</span>{" "}
+            {n.rozrzutOpis}
           </p>
         </details>
       ) : null}

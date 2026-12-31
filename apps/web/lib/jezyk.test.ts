@@ -108,3 +108,143 @@ describe("polski słownik = dawne teksty start i rynek (E12, EN część 2: PL b
     }
   });
 });
+
+describe("polski słownik = dawne teksty strony aktywa i biura (E12, EN część 3: PL bez zmian)", () => {
+  it("agenci, metody oceny i zastrzeżenia jak w lib/etykiety.ts i lib/sygnaly.ts", async () => {
+    const e = await import("./etykiety");
+    const n = await import("./napisy");
+    const sy = await import("./sygnaly");
+    expect(Object.keys(pl.etykiety.agenci).sort()).toEqual(Object.keys(e.AGENCI).sort());
+    for (const [kod, o] of Object.entries(e.AGENCI)) {
+      expect(n.opisAgentaN(pl.etykiety, kod), kod).toEqual({
+        etykieta: o.etykieta,
+        krotko: o.krotko,
+        ...(o.poLudzku ? { poLudzku: o.poLudzku } : {}),
+      });
+      expect(n.agentN(pl.etykiety, kod)).toBe(e.agent(kod));
+    }
+    expect(n.agentN(pl.etykiety, "nowy_agent")).toBe(e.agent("nowy_agent"));
+    expect(pl.etykiety.metoda).toEqual(e.METODA_OCENY);
+    expect(pl.etykiety.bezPrzewagi).toBe(sy.BEZ_PRZEWAGI);
+    expect(pl.etykiety.bezPotwierdzonejPrzewagi).toBe(sy.BEZ_POTWIERDZONEJ_PRZEWAGI);
+    expect(pl.etykiety.bezSprawdzonejTrafnosci).toBe(sy.BEZ_SPRAWDZONEJ_TRAFNOSCI);
+    // werdykt i jego opis są już w etykietach z EN części 2
+    for (const k of ["up", "down", "no_edge"] as const) {
+      expect(pl.etykiety.werdykt[k]).toBe(e.WERDYKT[k].tekst);
+    }
+  });
+
+  it("podgląd Laboratorium na starcie = STRATEGIE, biuro: stanowiska w kolejności agentów", async () => {
+    const { STRATEGIE } = await import("@/components/strategie");
+    const e = await import("./etykiety");
+    const n = await import("./napisy");
+    expect(pl.start.pokazy.laboratorium.kroki).toEqual(
+      STRATEGIE.map(({ nazwa, opis }) => ({ nazwa, opis })),
+    );
+    for (const slownik of [pl, en]) {
+      const b = n.napisyBiura(slownik);
+      expect(b.agenci).toHaveLength(e.KOLEJNOSC_AGENTOW.length);
+      for (const a of b.agenci) expect(a.opis).not.toBe("");
+    }
+    expect(n.napisyBiura(pl).agenci.map((a) => a.nazwa)).toEqual(e.KOLEJNOSC_AGENTOW.map(e.agent));
+  });
+
+  it("wstawElementy: elementy w miejscach {nazwa}, reszta tekstu bez zmian", async () => {
+    const { wstawElementy } = await import("./napisy");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const html = renderToStaticMarkup(
+      createElement(
+        "p",
+        null,
+        wstawElementy("między {od} a {do} USDT, {x}", {
+          od: createElement("strong", null, "1"),
+          do: "2",
+        }),
+      ),
+    );
+    expect(html).toBe("<p>między <strong>1</strong> a 2 USDT, {x}</p>");
+  });
+});
+
+describe("cechy modelu i fakty agentów po angielsku (lib/cechy.ts, lib/fakty.ts)", () => {
+  const POLSKIE = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+
+  it("każda cecha ma opis EN bez polskich znaków; wartości słowami po angielsku", async () => {
+    const c = await import("./cechy");
+    expect(Object.keys(c.CECHY_EN).sort()).toEqual(Object.keys(c.CECHY).sort());
+    for (const [k, o] of Object.entries(c.CECHY_EN)) {
+      expect(o.nazwa + o.objasnienie, k).not.toMatch(POLSKIE);
+      const xs = ["rsi_14", "adx_14"].includes(k)
+        ? [10, 22, 50, 80]
+        : [-1, -0.5, 0, 0.1, 0.5, 0.9, 1, 1.2, 3];
+      for (const x of xs) {
+        expect(o.wartosc(x).replace(/[\d,.\s%+−-]/g, ""), `${k}(${x})`).not.toMatch(POLSKIE);
+      }
+    }
+    expect(c.wartoscCechy("rsi_14", null, "en")).toBe("no data");
+    expect(c.nazwaCechy("nieznana", "opis z API", "en")).toBe("opis z API");
+  });
+
+  it("podsumowanie SHAP po angielsku z tych samych warunków co po polsku", async () => {
+    const { podsumowanieShap } = await import("./cechy");
+    const przypadki = [
+      [
+        { feature: "rsi_14", contribution: 0.3, value: 70 },
+        { feature: "adx_14", contribution: 0.1, value: 30 },
+        { feature: "macd_rel", contribution: -0.2, value: -0.01 },
+      ],
+      [
+        { feature: "rsi_14", contribution: -0.3, value: 70 },
+        { feature: "adx_14", contribution: 0.1, value: 30 },
+      ],
+      [{ feature: "rsi_14", contribution: 0, value: 70 }],
+    ];
+    for (const top of przypadki) {
+      const en = podsumowanieShap(top, "en");
+      expect(en).toHaveLength(podsumowanieShap(top).length);
+      for (const z of en) expect(z).not.toMatch(POLSKIE);
+    }
+    expect(podsumowanieShap(przypadki[1] ?? [], "en")).toEqual([
+      "The feature with the strongest effect on the model's result is “Strength of recent rises (RSI)”: it lowers the chance of a rise.",
+      "The chance of a rise is raised by “Trend strength (ADX)”.",
+    ]);
+  });
+
+  it("fakty: te same klucze i wartości liczbowe, opisy i słowa po angielsku", async () => {
+    const { opisaneFakty } = await import("./fakty");
+    const facts = {
+      ema_20_dist: 0.01,
+      ema_50_slope_24h: 0.2,
+      adx_14: 30,
+      vol_realized_24h: 0.02,
+      sigma_24h: 0.03,
+      var_95: -0.05,
+      cvar_95: -0.07,
+      garch_persistence: 0.9,
+      model: "GARCH(1,1)",
+      regime: "range",
+      prob_range: 0.6,
+      k: 50,
+      n_up: 30,
+      first_analog: "2026-01-01T00:00:00Z",
+      last_analog: "2026-06-01T00:00:00Z",
+      q10_ret_24h: -0.02,
+      q90_ret_24h: 0.02,
+      features_with_value: 19,
+      features_total: 19,
+      n_windows: 100,
+      p_up_state_trend_up: 0.6,
+      zmienna_bez_opisu: true,
+    };
+    const p = opisaneFakty(facts, "UTC", "historical");
+    const a = opisaneFakty(facts, "UTC", "historical", "en");
+    expect(a.glowne.map((f) => f.klucz)).toEqual(p.glowne.map((f) => f.klucz));
+    expect(a.techniczne.map((f) => f.klucz)).toEqual(p.techniczne.map((f) => f.klucz));
+    for (const f of [...a.glowne, ...a.techniczne]) {
+      expect(f.opis + f.wartosc, f.klucz).not.toMatch(POLSKIE);
+    }
+    expect(a.glowne.find((f) => f.klucz === "regime")?.wartosc).toBe("sideways");
+    expect(a.techniczne.find((f) => f.klucz === "zmienna_bez_opisu")?.wartosc).toBe("yes");
+  });
+});

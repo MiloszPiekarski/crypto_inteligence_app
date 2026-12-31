@@ -8,11 +8,14 @@ export function StanBrakDanych({
   powod,
   ostatnie,
   strefa,
+  napisOstatnie = "Ostatnie dane",
 }: {
   tytul?: string;
   powod: string;
   ostatnie?: string | null;
   strefa?: string;
+  /** napis przed czasem ostatnich danych w języku interfejsu (E12, EN część 3) */
+  napisOstatnie?: string;
 }) {
   return (
     <div className="stan stan--brak" data-stan="brak-danych">
@@ -22,7 +25,11 @@ export function StanBrakDanych({
       <div>
         <p className="stan__tytul">{tytul}</p>
         <p>{powod}</p>
-        {ostatnie ? <p className="drugorzedny">Ostatnie dane: {czas(ostatnie, strefa)}</p> : null}
+        {ostatnie ? (
+          <p className="drugorzedny">
+            {napisOstatnie}: {czas(ostatnie, strefa)}
+          </p>
+        ) : null}
       </div>
     </div>
   );

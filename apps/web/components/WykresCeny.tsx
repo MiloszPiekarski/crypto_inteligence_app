@@ -23,6 +23,7 @@ import {
   liczba,
   nazwaStrefy,
 } from "@/lib/format";
+import { type NapisyAktywa, wstaw } from "@/lib/napisy";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { Candle, IndicatorPoint, Timeframe } from "@/lib/typy";
 import {
@@ -36,11 +37,9 @@ import {
 
 const INTERWALY: Timeframe[] = ["1h", "4h", "1d"];
 type Wskaznik = "ema" | "bb" | "rsi";
-const WSKAZNIKI: { id: Wskaznik; nazwa: string }[] = [
-  { id: "ema", nazwa: "EMA 20 i 50" },
-  { id: "bb", nazwa: "Wstęgi Bollingera" },
-  { id: "rsi", nazwa: "RSI 14" },
-];
+const WSKAZNIKI: Wskaznik[] = ["ema", "bb", "rsi"];
+
+export type NapisyWykresu = NapisyAktywa["wykres"];
 
 function sekundy(ms: number): UTCTimestamp {
   return (ms / 1000) as UTCTimestamp;
@@ -48,8 +47,13 @@ function sekundy(ms: number): UTCTimestamp {
 
 /** Czas świecy do opisu: świeca dzienna to dzień UTC (dane dzienne), krótsze świece to chwila
  * w strefie użytkownika (decyzja właściciela 08.12.2026). */
-export function czasSwiecy(iso: string, interwal: Timeframe, strefa: string): string {
-  return interwal === "1d" ? `${dzienDanych(iso)} (dzień UTC)` : czas(iso, strefa);
+export function czasSwiecy(
+  iso: string,
+  interwal: Timeframe,
+  strefa: string,
+  dzienUtc = "dzień UTC",
+): string {
+  return interwal === "1d" ? `${dzienDanych(iso)} (${dzienUtc})` : czas(iso, strefa);
 }
 
 export function WykresCeny({
@@ -57,16 +61,19 @@ export function WykresCeny({
   interwal,
   swiece,
   wskazniki,
+  napisy: n,
 }: {
   symbol: string;
   interwal: Timeframe;
   swiece: Candle[];
   wskazniki: IndicatorPoint[] | null;
+  napisy: NapisyWykresu;
 }) {
   const plotno = useRef<HTMLDivElement>(null);
   // wykres rysowany dopiero przy zbliżeniu do widoku (na telefonie leży daleko pod pierwszym ekranem)
   const blisko = useBlisko(plotno);
   const strefa = useStrefa();
+  const czasS = (iso: string) => czasSwiecy(iso, interwal, strefa, n.dzienUtc);
   const [wlaczone, setWlaczone] = useState<Record<Wskaznik, boolean>>({
     ema: true,
     bb: false,
@@ -84,8 +91,8 @@ export function WykresCeny({
   const ostatniaTs = dane.at(-1)?.ts;
   const opisStrefy =
     interwal === "1d" || !ostatniaTs
-      ? "dni w UTC"
-      : `czas w strefie ${nazwaStrefy(ostatniaTs, strefa)}`;
+      ? n.dniUtc
+      : wstaw(n.czasWStrefie, { strefa: nazwaStrefy(ostatniaTs, strefa) });
   const przerwy = useMemo(() => luki(dane, KROK_MS[interwal]), [dane, interwal]);
 
   useEffect(() => {
@@ -223,10 +230,10 @@ export function WykresCeny({
   return (
     <section className="stos" aria-labelledby="wykres-tytul">
       <div className="rzad rzad--miedzy">
-        <h2 id="wykres-tytul">Cena {symbol}/USDT</h2>
+        <h2 id="wykres-tytul">{wstaw(n.tytul, { symbol })}</h2>
         <div className="rzad">
           <span className="drugorzedny" id="interwal-opis">
-            Interwał świec
+            {n.interwal}
           </span>
           {INTERWALY.map((i) => (
             <Link
@@ -243,37 +250,35 @@ export function WykresCeny({
         </div>
       </div>
       <div className="rzad">
-        <span className="drugorzedny">Wskaźniki</span>
+        <span className="drugorzedny">{n.wskazniki}</span>
         {WSKAZNIKI.map((w) => (
           <button
-            key={w.id}
+            key={w}
             type="button"
             className="przycisk przycisk--maly"
-            aria-pressed={wlaczone[w.id]}
-            aria-busy={czeka === w.id ? "true" : undefined}
+            aria-pressed={wlaczone[w]}
+            aria-busy={czeka === w ? "true" : undefined}
             disabled={wskazniki === null}
-            onClick={() => przelacz(w.id)}
+            onClick={() => przelacz(w)}
           >
-            {w.nazwa}
+            {n.nazwyWskaznikow[w]}
           </button>
         ))}
-        {wskazniki === null ? (
-          <span className="drugorzedny">wskaźniki chwilowo niedostępne</span>
-        ) : null}
+        {wskazniki === null ? <span className="drugorzedny">{n.wskaznikiNiedostepne}</span> : null}
       </div>
       <div
         ref={plotno}
         className="wykres-ceny__plotno"
         role="img"
-        aria-label={`Wykres świecowy ${symbol}/USDT, interwał ${interwal}, ${opisStrefy}. Te same dane są w tabeli „Pokaż dane” pod wykresem.`}
+        aria-label={wstaw(n.aria, { symbol, interwal, strefa: opisStrefy })}
         data-testid="wykres-ceny"
       />
-      <ul className="legenda" aria-label="Legenda wykresu">
+      <ul className="legenda" aria-label={n.legenda}>
         <li>
-          <span className="kierunek-wzrost">▮</span> świeca wzrostowa (wypełniona)
+          <span className="kierunek-wzrost">▮</span> {n.swiecaWzrostowa}
         </li>
         <li>
-          <span className="kierunek-spadek">▯</span> świeca spadkowa (sam obrys)
+          <span className="kierunek-spadek">▯</span> {n.swiecaSpadkowa}
         </li>
         {wlaczone.ema && wskazniki ? (
           <>
@@ -293,51 +298,53 @@ export function WykresCeny({
         {wlaczone.bb && wskazniki ? (
           <li>
             <span className="legenda__probka" style={{ color: kolor("wykres-os") }} />
-            wstęgi Bollingera (20, 2)
+            {n.legendaBollinger}
           </li>
         ) : null}
-        {wlaczone.rsi && wskazniki ? <li>dolny panel: RSI 14 (linie 30 i 70)</li> : null}
+        {wlaczone.rsi && wskazniki ? <li>{n.legendaRsi}</li> : null}
       </ul>
       {przerwy.length > 0 ? (
         <ul className="lista drugorzedny" data-testid="luki">
           {przerwy.map((l) => (
             <li key={l.od}>
-              brak danych {czasSwiecy(new Date(l.od).toISOString(), interwal, strefa)} –{" "}
-              {czasSwiecy(new Date(l.do).toISOString(), interwal, strefa)} (szary pas na wykresie,
-              brakujące świece: {l.brakuje})
+              {wstaw(n.luka, {
+                od: czasS(new Date(l.od).toISOString()),
+                do: czasS(new Date(l.do).toISOString()),
+                brakuje: String(l.brakuje),
+              })}
             </li>
           ))}
         </ul>
       ) : null}
       <details>
-        <summary className="przycisk przycisk--maly">Pokaż dane (ostatnie 24 świece)</summary>
+        <summary className="przycisk przycisk--maly">{n.pokazDane}</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
-        <section className="przewijanie" tabIndex={0} aria-label="Tabela świec, przewijana">
+        <section className="przewijanie" tabIndex={0} aria-label={n.tabelaAria}>
           <Tabela>
             <caption className="tylko-czytnik">
-              Ostatnie 24 świece {symbol}/USDT, interwał {interwal}
+              {wstaw(n.tabelaPodpis, { symbol, interwal })}
             </caption>
             <thead>
               <tr>
-                <th scope="col">Czas</th>
+                <th scope="col">{n.czas}</th>
                 <th scope="col" className="do-prawej">
-                  Otwarcie
+                  {n.otwarcie}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Najwyższa
+                  {n.najwyzsza}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Najniższa
+                  {n.najnizsza}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Cena końcowa
+                  {n.zamkniecie}
                 </th>
               </tr>
             </thead>
             <tbody>
               {swiece.slice(0, 24).map((c) => (
                 <tr key={c.ts}>
-                  <th scope="row">{czasSwiecy(c.ts, interwal, strefa)}</th>
+                  <th scope="row">{czasS(c.ts)}</th>
                   <td className="do-prawej liczby">{cena(c.open)}</td>
                   <td className="do-prawej liczby">{cena(c.high)}</td>
                   <td className="do-prawej liczby">{cena(c.low)}</td>
@@ -348,7 +355,7 @@ export function WykresCeny({
           </Tabela>
         </section>
         <p className="drugorzedny">
-          Liczba świec na wykresie: {liczba(ostatnie.length === 0 ? 0 : dane.length, 0)}.
+          {wstaw(n.liczbaSwiec, { n: liczba(ostatnie.length === 0 ? 0 : dane.length, 0) })}
         </p>
       </details>
     </section>

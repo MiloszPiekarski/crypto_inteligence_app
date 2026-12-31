@@ -45,12 +45,14 @@ import {
   pobierzWyjasnienie,
 } from "@/lib/api";
 import { logowanieDostepne } from "@/lib/auth";
-import { jakoscDanych, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
+import { KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
 import { cena, czas, godzina, koniecSwiecy } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
+import { jakoscDanychN, napisyBiura, wstaw } from "@/lib/napisy";
 import { cenyScenariuszy, czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { daneDlaApi } from "@/lib/sesja";
+import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import { kapitalZCiasteczka } from "@/lib/sygnaly";
 import type { Timeframe } from "@/lib/typy";
@@ -85,10 +87,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   if (!UUID.test(id)) return { title: TYTUL_404 };
   // `pobierzAktywo` jest w `cache` Reacta: strona dostaje tę samą odpowiedź, bez drugiego pytania
-  const aktywo = await Promise.race([pobierzAktywo(id), poCzasie(TYTUL_CZEKA_MS)]);
-  if (!aktywo) return { title: "Aktywo" };
+  const [aktywo, { s }] = await Promise.all([
+    Promise.race([pobierzAktywo(id), poCzasie(TYTUL_CZEKA_MS)]),
+    slownik(),
+  ]);
+  if (!aktywo) return { title: s.aktywo.strona.tytul };
   if (aktywo.ok) return { title: `${aktywo.data.symbol} · ${aktywo.data.name}` };
-  return { title: aktywo.blad.status === 404 ? TYTUL_404 : "Aktywo" };
+  return { title: aktywo.blad.status === 404 ? TYTUL_404 : s.aktywo.strona.tytul };
 }
 
 export default async function Obserwatorium({ params, searchParams }: Props) {
@@ -137,8 +142,12 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   // czas danych w nagłówku sceny: ten sam co na Panoramie (ostatnia świeca przeglądu rynku)
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const ostatniaSwieca = w.length > 0 ? podsumowanie(w).ostatniaSwieca : null;
-  const strefa = await strefaZadania();
+  const [strefa, { jezyk, s }] = await Promise.all([strefaZadania(), slownik()]);
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
+  const n = s.aktywo.strona;
+  const t = s.aktywo;
+  const e = s.etykiety;
+  const sala = s.rama;
 
   if (!aktywo.ok) {
     if (aktywo.blad.status === 404) notFound();
@@ -146,12 +155,12 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
       <>
         <div data-widok="aktywa" className="kino-tresc">
           <header className="kino-tytul">
-            <Pokoj typ="aktywa" />
-            <p className="kino-kicker">Aktywo</p>
-            <h1 className="kino-h1">Aktywo</h1>
+            <Pokoj typ="aktywa" napisy={sala} />
+            <p className="kino-kicker">{n.tytul}</p>
+            <h1 className="kino-h1">{n.tytul}</h1>
           </header>
           <div className="kino-panel" data-kino-panel>
-            <StanBledu blad={aktywo.blad} sekcja="Dane aktywa" />
+            <StanBledu blad={aktywo.blad} sekcja={n.sekcjaDane} />
           </div>
         </div>
         <MiejsceSceny miejsce="obserwatorium" dane={{ ryzyko: null, stozek: null, czasDanych }} />
@@ -184,42 +193,44 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   return (
     <>
       <div data-widok="aktywa" className="kino-tresc">
-        <nav aria-label="Okruszki">
+        <nav aria-label={n.okruszki}>
           <ol className="okruszki kino-okruszki">
             <li>
-              <Link href="/rynek">Przegląd rynku</Link>
+              <Link href="/rynek">{n.rynek}</Link>
             </li>
             <li aria-current="page">{a.symbol}</li>
           </ol>
         </nav>
         <header className="kino-tytul">
-          <Pokoj typ="aktywa" />
-          <p className="kino-kicker">Aktywo</p>
+          <Pokoj typ="aktywa" napisy={sala} />
+          <p className="kino-kicker">{n.tytul}</p>
           <h1 className="kino-h1">
             {a.symbol} <span className="kino-h1__dopisek">{a.name}</span>
           </h1>
           {wiersz ? (
             <dl className="wynik-notowanie liczby">
               <div>
-                <dt>Cena</dt>
+                <dt>{n.cena}</dt>
                 <dd data-testid="cena-aktywa">{cena(wiersz.close)} USDT</dd>
               </div>
               <div>
-                <dt>zmiana 24 h</dt>
+                <dt>{n.zmiana24}</dt>
                 <dd>
                   <ZmianaProcentowa wartosc={wiersz.change_24h} />
                 </dd>
               </div>
               <div>
-                <dt>Dane: {jakoscDanych(wiersz.dq_status)}</dt>
+                <dt>{wstaw(n.dane, { stan: jakoscDanychN(e, wiersz.dq_status) })}</dt>
                 <dd>
-                  cena z godziny {czas(wiersz.ts, strefa)}–
-                  {godzina(koniecSwiecy(wiersz.ts), strefa)}
+                  {wstaw(n.cenaZGodziny, {
+                    od: czas(wiersz.ts, strefa),
+                    do: godzina(koniecSwiecy(wiersz.ts), strefa),
+                  })}
                 </dd>
               </div>
               {historia && historia.length > 1 ? (
                 <div>
-                  <dt>Historia do oceny · {historia.length} świec 1 h</dt>
+                  <dt>{wstaw(n.historia, { n: String(historia.length) })}</dt>
                   <dd>
                     <LiniaCen ceny={historia.map((s) => s.close)} />
                   </dd>
@@ -227,19 +238,13 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
               ) : null}
             </dl>
           ) : (
-            <p className="kino-drugorzedny">
-              Cena chwilowo niedostępna (brak danych z przeglądu rynku).
-            </p>
+            <p className="kino-drugorzedny">{n.cenaNiedostepna}</p>
           )}
           {obserwowane?.ok ? (
             <FormularzKonta
               akcja={przelaczObserwowane}
-              etykieta="Obserwowanie aktywa"
-              przycisk={
-                obserwowane.data.assets.includes(a.id)
-                  ? "Usuń z obserwowanych"
-                  : "Dodaj do obserwowanych"
-              }
+              etykieta={n.obserwowanie}
+              przycisk={obserwowane.data.assets.includes(a.id) ? n.usun : n.dodaj}
               testId="obserwowanie"
             >
               <input type="hidden" name="aktywo" value={a.id} />
@@ -247,11 +252,12 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           ) : null}
         </header>
         <Spis
+          etykieta={n.spis}
           sekcje={[
-            ["scenariusze-tytul", "Scenariusze"],
-            ["narracja-tytul", "Ocena słowami"],
-            ["dlaczego-tytul", "Wyjaśnienie"],
-            ["agenci-tytul", "Agenci"],
+            ["scenariusze-tytul", n.spisScenariusze],
+            ["narracja-tytul", n.spisNarracja],
+            ["dlaczego-tytul", n.spisWyjasnienie],
+            ["agenci-tytul", n.spisAgenci],
           ]}
         />
 
@@ -263,9 +269,11 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                 teraz={teraz}
                 liczbaAgentow={KOLEJNOSC_AGENTOW.length}
                 strefa={strefa}
+                napisy={t.ocena}
+                etykiety={e}
               />
             ) : (
-              <StanBledu blad={ocena.blad} sekcja="Ocena łączna" />
+              <StanBledu blad={ocena.blad} sekcja={n.sekcjaOcena} />
             )}
           </div>
           <div className="kino-panel" data-kino-panel>
@@ -276,17 +284,24 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                   ? perspektywa.data.volatility
                   : null
               }
+              napisy={t.ryzyko}
+              etykiety={e}
             />
           </div>
           {aktualna && aktualna.messages.length > 0 ? (
             <section
               className="kino-panel stos-maly"
               data-kino-panel
-              aria-label="Ostrzeżenia i podpowiedzi"
+              aria-label={n.komunikaty}
               data-testid="komunikaty"
             >
               {aktualna.messages.map((m) => (
-                <KomunikatOstrzegawczy key={m.id} rodzaj={m.kind} tekst={m.text} />
+                <KomunikatOstrzegawczy
+                  key={m.id}
+                  rodzaj={m.kind}
+                  tekst={m.text}
+                  napisy={t.komunikat}
+                />
               ))}
             </section>
           ) : null}
@@ -297,9 +312,9 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
         ) : sygnal.blad.status !== 404 ? (
           <section className="kino-panel" data-kino-panel aria-labelledby="plan-tytul">
             <h2 id="plan-tytul" className="kino-h3">
-              Plan transakcji
+              {n.plan}
             </h2>
-            <StanBledu blad={sygnal.blad} sekcja="Plan transakcji" />
+            <StanBledu blad={sygnal.blad} sekcja={n.plan} />
           </section>
         ) : null}
 
@@ -311,7 +326,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             data-testid="panel-przyszlosc"
           >
             <h2 id="sciezki-tytul" className="kino-h3">
-              Możliwe ścieżki ceny i kalkulator stopu
+              {n.sciezki}
             </h2>
             <WykresPrzyszlosci
               dzien={przyszloscDzien.ok ? przyszloscDzien.data : null}
@@ -328,6 +343,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             zamkniecie={stozek?.zamkniecie ?? null}
             dowody={dowody.ok ? dowody.data.items : []}
             perspektywa={perspektywa.ok ? perspektywa.data : null}
+            napisy={t.perspektywa}
+            etykiety={e}
           />
         ) : null}
 
@@ -339,19 +356,19 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           aria-labelledby="scenariusze-tytul"
         >
           <h2 id="scenariusze-tytul" className="kino-h3">
-            Możliwe ceny za 24 h
+            {n.scenariuszeTytul}
           </h2>
           {stozek && aktualna && historia ? (
             <>
               <p className="kino-drugorzedny">
-                Po lewej cena {a.symbol} z ostatnich 3 dni, po prawej możliwe ceny za 24 h według
-                modelu (ocena z {czas(aktualna.as_of, strefa)}).
+                {wstaw(n.scenariuszeOpis, { symbol: a.symbol, czas: czas(aktualna.as_of, strefa) })}
               </p>
               <StozekKino
                 zamkniecia={stozek.zamkniecia}
                 zamkniecie={stozek.zamkniecie}
                 q={stozek.q}
                 symbol={a.symbol}
+                napisy={t.stozek}
               />
               <div data-kino-zapas hidden>
                 <StozekScenariuszy
@@ -359,20 +376,21 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                   kwantyle={stozek.q}
                   asOf={aktualna.as_of}
                   opis={false}
+                  napisy={t.stozek}
                 />
               </div>
               {/* liczby słowami zawsze widoczne: z WebGL wykres ECharts jest ukryty */}
-              <OpisStozka ceny={cenyScenariuszy(stozek.zamkniecie, stozek.q)} />
+              <OpisStozka ceny={cenyScenariuszy(stozek.zamkniecie, stozek.q)} napisy={t.stozek} />
             </>
           ) : (
             <StanBrakDanych
-              tytul="Brak możliwych cen dla tego aktywa"
+              tytul={n.brakCenTytul}
               powod={
                 aktualna
                   ? aktualna.quantiles
-                    ? `Brak ceny z chwili oceny (godzina kończąca się ${czas(aktualna.as_of, strefa)}), więc nie da się pokazać możliwych cen od tej chwili.`
-                    : "Aktualna ocena nie zawiera zakresu możliwych zmian ceny."
-                  : "Możliwe ceny pojawią się razem z aktualną oceną."
+                    ? wstaw(n.brakCenBezCeny, { czas: czas(aktualna.as_of, strefa) })
+                    : n.brakCenBezZakresu
+                  : n.brakCenBezOceny
               }
             />
           )}
@@ -380,11 +398,11 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
 
         <div className="kino-panel kino-panel--wykres" data-kino-panel>
           {!swiece.ok ? (
-            <StanBledu blad={swiece.blad} sekcja="Wykres ceny" />
+            <StanBledu blad={swiece.blad} sekcja={n.sekcjaWykres} />
           ) : swiece.data.items.length === 0 ? (
             <section className="stos" aria-labelledby="wykres-pusty">
-              <h2 id="wykres-pusty">Cena {a.symbol}/USDT</h2>
-              <StanBrakDanych powod="Dla tego aktywa nie ma jeszcze świec w wybranym interwale." />
+              <h2 id="wykres-pusty">{wstaw(t.wykres.tytul, { symbol: a.symbol })}</h2>
+              <StanBrakDanych tytul={n.brakDanych} powod={n.brakSwiec} />
             </section>
           ) : (
             <WykresCeny
@@ -392,6 +410,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
               interwal={interwal}
               swiece={swiece.data.items}
               wskazniki={wskazniki.ok ? wskazniki.data.items : null}
+              napisy={t.wykres}
             />
           )}
         </div>
@@ -403,21 +422,20 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           data-testid="sekcja-narracji"
         >
           <h2 id="narracja-tytul" className="kino-h3">
-            Ocena słowami
+            {n.narracjaTytul}
           </h2>
           {narracja.ok ? (
             <KartyNarracji
               narracja={narracja.data}
               dowody={dowody.ok ? dowody.data.items : []}
               strefa={strefa}
+              napisy={t.narracja}
+              etykiety={e}
             />
           ) : narracja.blad.status === 404 ? (
-            <StanBrakDanych
-              tytul="Brak opisu słowami"
-              powod="Opis słowami powstaje po każdej nowej ocenie łącznej; dla bieżącej oceny jeszcze go nie ma."
-            />
+            <StanBrakDanych tytul={n.brakNarracjiTytul} powod={n.brakNarracji} />
           ) : (
-            <StanBledu blad={narracja.blad} sekcja="Ocena słowami" />
+            <StanBledu blad={narracja.blad} sekcja={n.narracjaTytul} />
           )}
         </section>
 
@@ -428,30 +446,37 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           data-testid="sekcja-dlaczego"
         >
           <h2 id="dlaczego-tytul" className="kino-h3">
-            Dlaczego model tak ocenia?
+            {n.dlaczegoTytul}
           </h2>
           {wyjasnienie.ok ? (
-            <WyjasnienieShap wyjasnienie={wyjasnienie.data} />
-          ) : wyjasnienie.blad.status === 404 ? (
-            <StanBrakDanych
-              tytul="Brak wyjaśnienia"
-              powod="Model ML nie ma aktualnej prognozy z wyjaśnieniem dla tego aktywa."
+            <WyjasnienieShap
+              wyjasnienie={wyjasnienie.data}
+              napisy={t.shap}
+              etykiety={e}
+              jezyk={jezyk}
             />
+          ) : wyjasnienie.blad.status === 404 ? (
+            <StanBrakDanych tytul={n.brakWyjasnieniaTytul} powod={n.brakWyjasnienia} />
           ) : (
-            <StanBledu blad={wyjasnienie.blad} sekcja="Wyjaśnienie prognozy" />
+            <StanBledu blad={wyjasnienie.blad} sekcja={n.sekcjaWyjasnienie} />
           )}
         </section>
 
         <section className="kino-panel kino-agenci" data-kino-panel aria-labelledby="agenci-tytul">
           <h2 id="agenci-tytul" className="kino-h3">
-            Co mówią agenci
+            {n.agenciTytul}
           </h2>
           {!dowody.ok ? (
-            <StanBledu blad={dowody.blad} sekcja="Dowody agentów" />
+            <StanBledu blad={dowody.blad} sekcja={n.sekcjaDowody} />
           ) : (
             <>
-              <LinaAgentow dowody={dowody.data.items} ocena={aktualna} />
-              <Pracownia />
+              <LinaAgentow
+                dowody={dowody.data.items}
+                ocena={aktualna}
+                napisy={t.lina}
+                etykiety={e}
+              />
+              <Pracownia napisy={napisyBiura(s)} />
               <div className="karty-agentow">
                 {KOLEJNOSC_AGENTOW.map((nazwa, i) => {
                   const m = metryki[i];
@@ -463,6 +488,9 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                       dowod={dowody.data.items.find((d) => d.agent.name === nazwa) ?? null}
                       metryki={m?.ok ? m.data : null}
                       strefa={strefa}
+                      napisy={t.agent}
+                      etykiety={e}
+                      jezyk={jezyk}
                     />
                   );
                 })}
