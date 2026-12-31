@@ -289,6 +289,77 @@ per endpoint, a soak-wynik pokazuje kody i progi wszystkich porcji. Przerwa mię
 zejście 10 s i rozbieg 30 s, więc serwer jest obciążony praktycznie bez przerwy przez 24 h;
 dowodem G15 jest komplet 48 porcji z zielonymi progami.
 
+## Soak 24 h — druga próba przerwana 31.12.2026 (staging `40e91505`)
+
+Start 04:41:26 UTC ([52903020965](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/52903020965))
+po zielonym wdrożeniu `40e91505` (52893375324), okno od rozmowy 01 z zamrożeniem scaleń
+i strażnikiem deploy-staging (w oknie 0 wdrożeń na stagingu). 48 porcji po 30 min (#595).
+Przerwany po 17 porcjach o 13:30 UTC (soak-stop [52973221249](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/52973221249)
+z `a2804890`, czyli z #603: progi i podsumowanie każdej porcji wypisane przed sprzątaniem).
+Decyzja rozmowy 01: test był już niezaliczony, a zamrożenie blokowało wszystkie rozmowy;
+9 h wystarczyło, żeby odróżnić wyciek pamięci api od jej ustalenia się.
+
+**Wynik: ❌ niezaliczony** (warunek: 48 porcji, każda z kodem 0). Wzór jest stały: porcje
+nieparzyste kończą się kodem 99, parzyste kodem 0. Każda porcja nieparzysta obejmuje pełną
+godzinę (np. 05:47–06:18), parzyste nie.
+
+| Porcje               | p95 z cache | p95 bez cache | max         | 503 z Retry-After | nieudane checki          | progi                                                                   |
+| -------------------- | ----------- | ------------- | ----------- | ----------------- | ------------------------ | ----------------------------------------------------------------------- |
+| nieparzyste 1–17 (9) | 242–343 ms  | 247–349 ms    | 30,5–42,4 s | 230–604 na porcję | 99,93–99,95% zaliczonych | `checks` ✗ w 9/9, p95 z cache ✗ w 4/9 (porcje 3, 7, 15, 17: 309–343 ms) |
+| parzyste 2–16 (8)    | 53–67 ms    | 48–61 ms      | 0,9–2,2 s   | 0                 | 0                        | wszystkie ✓                                                             |
+
+Nieudane checki w porcjach nieparzystych: `przeglad` 190–562, `ocena` 4–25, `prognoza` 5–26,
+`sygnal` 4–10, `swiece` 0–7 na porcję; jedyne odpowiedzi 5xx to 503 z Retry-After (inne kody 0),
+`server_5xx` 0,03–0,07% (próg 0,1% zaliczony). Żądania wiszą do ok. 30–40 s i kończą się 503.
+Backtesty: porcja 1 50/50, pozostałe 5/5. Ruch ok. 900–990 tys. żądań na porcję (ok. 500/s).
+
+Diagnostyka rozmowy 02 w trakcie (staging-logs 52943234808, top-zapytan 52943237327,
+procesy-api 52943285524): cykl workera o :00 trwa do ok. :05–:08 (narracje, Evaluator,
+prognozy, oceny), ok. 50 s czasu bazy na cykl na tych samych rdzeniach co api; `candle.closed`
+czyścił świece wszystkich aktywów w cache procesu, a nowe oceny 15-sekundową kopię oceny,
+prognozy i sygnału, więc w tych minutach prawie każde żądanie szło do bazy. Pula połączeń
+w chwili pomiaru (poza :00) 48/120. Źródło 503 (rozmowa 02, w kodzie): obsługa błędu bazy
+w api (`errors.py`, `psycopg.OperationalError` przy zajętym czytniku albo przekroczonym terminie)
+z `Retry-After: 30`. Przegląd rynku jest unieważniany przy każdym zdarzeniu (świece par i nowe
+oceny o :00), a przy chybieniu każde równoczesne żądanie liczyło go osobno, więc dziesiątki
+przeglądów zajmowały całą pulę czytnika (6 połączeń na proces). Logi api rotują przy tym ruchu
+w ok. 1–2 h (5 × 20 MB), dlatego wcześniejszy odczyt staging-logs nie pokazał tych 503.
+Poprawka w #604 (rozmowa 02): jedno liczenie naraz na klucz w procesie (czekający dostają
+odpowiedź pierwszego) i cache świec unieważniany tylko dla aktywa ze zdarzenia.
+
+**Pamięć:** k6 w każdej porcji ≤ ok. 340 MiB (poprawka z #595 działa). api: 677 MiB (05:18),
+791 MiB (09:53), 836 MiB (13:28); przyrost zwalnia (+114 MiB w 4,5 h, potem +45 MiB w 3,5 h),
+więc to raczej dochodzenie do stanu ustalonego niż liniowy wyciek; rozstrzygnie pełny soak.
+Serwer przez 8 h 49 min stabilny: loadavg 4–5,5, wszystkie kontenery działały.
+
+**Dalej:** poprawka rozmowy 02 (#604 i źródło 503 na `/v1/market/overview` w cyklu :00),
+beta10 obejmująca pełną godzinę jako szybkie sprawdzenie, potem nowy soak 24 h w oknie od 01.
+
+## Beta10 obejmująca pełną godzinę 31.12.2026 (staging `2f69ea20`: #604)
+
+Sprawdzenie poprawki #604 (jedno liczenie naraz na klucz w cache odpowiedzi procesu, cache świec
+per aktywo) przed nowym soakiem: beta10 w oknie od rozmowy 01, k6 od ok. 18:52, 500 VU od ok.
+18:54 do 19:04 UTC ([53020264298](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53020264298)),
+reset `pg_stat_statements` 18:47:30 (02, 53019729487).
+
+| Metryka              | Wynik                                 | Próg       |
+| -------------------- | ------------------------------------- | ---------- |
+| p95 z cache          | 214 ms                                | ≤ 300 ms ✓ |
+| p95 bez cache        | 221 ms                                | ≤ 1 s ✓    |
+| 503 z Retry-After    | 13 (przegląd 11, ocena 1, sygnał 1)   | —          |
+| `server_5xx`         | 0,00% (13 z 344 294)                  | ≤ 0,1% ✓   |
+| `checks`             | 99,99%                                | 100% ✗     |
+| 429                  | 0                                     | 0 ✓        |
+| backtesty            | 50/50 (46 odrzuceń 503 z ponowieniem) | 50 ✓       |
+| max czasu odpowiedzi | 11,9 s                                | —          |
+
+Ruch 467 żądań/s, api śr. 94% CPU (do 126%), loadavg po teście 7,1. **Wynik: ❌** (tylko
+`checks`). #604 zmniejszył liczbę 503 mniej więcej dziesięciokrotnie (w soaku 230–604 na porcję
+30 min) i skrócił najdłuższe odpowiedzi z 30–42 s do 12 s, ale ich nie usunął. Test jest
+niepełny: worker zaczął zużywać CPU dopiero ok. 19:03, więc objął głównie początek cyklu
+godzinnego. p95 jest wyższe niż w beta10 z 30.12 bez pełnej godziny (71 i 65 ms). Pozostałe 503
+analizuje rozmowa 02; kolejne sprawdzenie zacznie się ok. xx:57, żeby objąć :00–:10.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
