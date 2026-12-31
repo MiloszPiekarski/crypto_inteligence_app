@@ -356,7 +356,7 @@ def test_command_reports_every_window(
     out = tmp_path / "mozg.json"
     args = ["crash-live", "--history-root", str(root), "--out", str(out)]
     monkeypatch.setattr(crash_live, "CRASH_WINDOWS", ((START, end),))
-    assert main(args) == 0
+    assert main(args) == 1  # ani jednej zgody w żadnym oknie: brak naruszeń nic nie znaczy
     doc = json.loads(out.read_text(encoding="utf-8"))
     assert (doc["violations"], doc["missing_windows"], doc["failed_windows"]) == (0, [], [])
     day = crash_live._day(START)  # pyright: ignore[reportPrivateUsage]
@@ -372,9 +372,13 @@ def test_command_reports_every_window(
     assert main(args) == 1
     assert json.loads(out.read_text(encoding="utf-8"))["missing_windows"] == ["1970-01-01"]
 
-    def broken(_past: Past, _btc: Bars, _start: int, _end: int) -> Lived:
-        return Lived(violations=["coś"], regimes=Counter(calm_up=1))
+    lived = Lived(accepted=Counter(breakout=1), regimes=Counter(calm_up=1))
+
+    def told(_past: Past, _btc: Bars, _start: int, _end: int) -> Lived:
+        return lived
 
     monkeypatch.setattr(crash_live, "CRASH_WINDOWS", ((START, end),))
-    monkeypatch.setattr(crash_live, "live_through", broken)
+    monkeypatch.setattr(crash_live, "live_through", told)
+    assert main(args) == 0
+    lived.violations.append("coś")
     assert main(args) == 1

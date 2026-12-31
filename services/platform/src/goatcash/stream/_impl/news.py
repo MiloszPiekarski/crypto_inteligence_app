@@ -33,7 +33,7 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
-from collections import Counter, OrderedDict, deque
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -49,7 +49,7 @@ LOG = logging.getLogger("goatcash.stream.news")
 MAX_BYTES = 5 * 1024 * 1024
 SUMMARY_CHARS = 1000
 SEEN_PER_SOURCE = 5000
-RECENT_ITEMS = 40
+RECENT_PER_SOURCE = 28  # 7 źródeł × 28 mieści się w limicie wierszy czytanych przez mózg (200)
 NEWS_URL_PREFIX = "news:"
 ATOM = "{http://www.w3.org/2005/Atom}"
 TAG_RE = re.compile(r"<[^>]+>")
@@ -324,9 +324,10 @@ class NewsCollector:
     errors: Counter[str] = field(default_factory=Counter[str])
     last_ok_ms: dict[str, int] = field(default_factory=dict[str, int])
     status_dir: Path | None = None  # pliki stanu panelu (M39); domyślnie <archiwum>/status
-    # ostatnie nowe wpisy do panelu „dane na żywo” (decyzja M39), najnowsze pierwsze
-    recent: deque[dict[str, object]] = field(
-        default_factory=lambda: deque[dict[str, object]](maxlen=RECENT_ITEMS)
+    # Ostatnio opublikowane wpisy do panelu (decyzja M39) i analityka newsów, osobno na źródło:
+    # po restarcie wszystko jest „nowe” i 50 ogłoszeń jednej giełdy wypierało całą prasę.
+    recent: dict[str, list[dict[str, object]]] = field(
+        default_factory=dict[str, list[dict[str, object]]]
     )
 
     def _is_new(self, item: NewsItem) -> bool:
@@ -337,6 +338,10 @@ class NewsCollector:
         while len(seen) > SEEN_PER_SOURCE:
             seen.popitem(last=False)
         return True
+
+    def latest(self) -> list[dict[str, object]]:
+        """Ostatnie wpisy wszystkich źródeł, od najnowszej publikacji."""
+        return sorted((row for rows in self.recent.values() for row in rows), key=_age)
 
     async def poll(self, fetch: FetchBytes, now_ms: Callable[[], int]) -> None:
         """Jeden cykl: każde źródło po kolei; błąd źródła liczony i logowany, reszta dalej."""
@@ -361,7 +366,7 @@ class NewsCollector:
                 )
                 if self._is_new(item):
                     self.new_items[source.name] += 1
-                    self.recent.appendleft(
+                    self.recent.setdefault(item.source, []).append(
                         {
                             "source": item.source,
                             "title": item.title,
@@ -374,6 +379,10 @@ class NewsCollector:
                     self.archive.add(
                         "news", NEWS_URL_PREFIX + source.name, item.received_at_ms, item.to_json()
                     )
+            if source.name in self.recent:
+                self.recent[source.name] = sorted(self.recent[source.name], key=_age)[
+                    :RECENT_PER_SOURCE
+                ]
             self.last_ok_ms[source.name] = received
         try:
             self.archive.flush(now_ms(), force=True)
@@ -413,6 +422,12 @@ def http_fetch_bytes(session: Any, *, user_agent: str = "goatcash-news/1.0") -> 
     return fetch
 
 
+def _age(row: dict[str, object]) -> int:
+    """Klucz „najnowsze pierwsze”; bez daty albo z datą z przyszłości liczy się chwila pobrania."""
+    received, published = cast(int, row["received_at_ms"]), row["published_ms"]
+    return -min(received, published) if isinstance(published, int) else -received
+
+
 async def keep_news(
     collector: NewsCollector,
     fetch: FetchBytes,
@@ -433,7 +448,7 @@ async def keep_news(
                 "new_items": dict(collector.new_items),
                 "errors": dict(collector.errors),
                 "last_ok_ms": collector.last_ok_ms,
-                "recent": list(collector.recent),
+                "recent": collector.latest(),
             },
         )
         LOG.info(

@@ -3,12 +3,12 @@ dowiązaniem podstawionym przez użytkownika deploy ani dopisać zmiennej przez 
 
 from __future__ import annotations
 
-import importlib.machinery
-import importlib.util
 import json
 import os
 import subprocess
 from collections.abc import Mapping
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -26,10 +26,10 @@ SECRETS = {
 
 
 def load(root: Path, secrets: Mapping[str, object], monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    loader = importlib.machinery.SourceFileLoader("goatcash_render_env", str(SCRIPT))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
+    loader = SourceFileLoader("goatcash_render_env", str(SCRIPT))
+    spec = spec_from_loader(loader.name, loader)
     assert spec is not None
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     loader.exec_module(mod)
     (root / "compose").mkdir(parents=True)
     (root / "tls").mkdir()
@@ -97,14 +97,16 @@ def test_bad_values_rejected(
 def test_optional_section_removed_from_sops_removes_env_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Usunięcie sekcji `google`, `llm` albo `mail` z SOPS wyłącza funkcję: plik znika (deploy.sh
-    dołącza nakładkę po pliku; recenzja wdrożenia logowania, R2). Inne pliki zostają."""
+    """Usunięcie sekcji `google`, `llm`, `mail`, `alerts` albo `solana` z SOPS wyłącza funkcję:
+    plik znika (deploy.sh dołącza nakładkę po pliku; recenzja wdrożenia logowania, R2). Inne
+    pliki zostają."""
     with_optional = {
         **SECRETS,
         "google": {"GOOGLE_CLIENT_ID": "x"},
         "llm": {"ANTHROPIC_API_KEY": "k"},
         "mail": {"RESEND_API_KEY": "k", "GOATCASH_MAIL_FROM": "k"},
         "alerts": {"GOATCASH_ALERTS_ENABLED": "1"},
+        "solana": {"GOATCASH_SOLANA_RPC_URL": "k"},
     }
     mod = load(tmp_path, with_optional, monkeypatch)
     assert mod.main() == 0
@@ -113,6 +115,7 @@ def test_optional_section_removed_from_sops_removes_env_file(
     assert (env / "llm.env").exists()
     assert (env / "mail.env").exists()
     assert (env / "alerts.env").exists()
+    assert (env / "solana.env").exists()
     (env / "worker-db.env").write_text("PGPASSWORD=ab\n")  # plik deploy.sh, nie z SOPS
     out = subprocess.CompletedProcess[str](args=[], returncode=0, stdout=json.dumps(SECRETS))
 
@@ -126,9 +129,10 @@ def test_optional_section_removed_from_sops_removes_env_file(
     assert not (env / "llm.env").exists()
     assert not (env / "mail.env").exists()
     assert not (env / "alerts.env").exists()
+    assert not (env / "solana.env").exists()
     assert (env / "worker-db.env").exists()
     assert (env / "postgres.env").exists()
     printed = capsys.readouterr().out
-    removed = "env/google.env, env/llm.env, env/mail.env, env/alerts.env"
+    removed = "env/google.env, env/llm.env, env/mail.env, env/alerts.env, env/solana.env"
     assert f"usunięto (brak sekcji w SOPS) {removed}" in printed
     assert "x" not in printed.replace("env", "")  # bez wartości w wyjściu

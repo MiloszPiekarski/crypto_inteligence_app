@@ -229,6 +229,10 @@ def journal_calls() -> list[Call]:
         *(("adminBrainDecisions", "GET", path, None) for path in lists),
         ("adminBrainDecision", "GET", "/v1/admin/brain/decisions/2", None),
         ("adminBrainDecision", "GET", "/v1/admin/brain/decisions/999999", None),
+        *(
+            ("adminBrainWeek", "GET", f"/v1/admin/brain/week?back={n}", None)
+            for n in (0, 1, 9, 521)
+        ),
     ]
 
 

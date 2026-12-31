@@ -602,22 +602,28 @@ class BaselinePersistenceAgent(Agent):
 
     def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
         hist, i = panel.current(pair)
-        if i < HORIZON_HOURS or not math.isfinite(float(hist.close[i - HORIZON_HOURS])):
-            raise InsufficientDataError(f"{pair}: brak ceny sprzed 24 h")
-        last = math.log(float(hist.close[i]) / float(hist.close[i - HORIZON_HOURS]))
-        if last == 0:
-            raise InsufficientDataError(f"{pair}: brak zmiany ceny w ostatnich 24 h")
         same, n = persistence_counts(hist)
         if n < int(self.spec.hp("min_windows")):
             raise InsufficientDataError(f"{pair}: za mało zakończonych okien 24 h")
         p_same = (same + 1) / (n + 2)
         facts: dict[str, FactValue] = {
             "method": "laplace",
-            "last_24h_log_return": last,
             "n_windows": n,
             "n_same_direction": same,
             "p_same_direction": p_same,
         }
+        # 1.1.0 (raport ciągłości G7 30.12.2026): bez kierunku ostatnich 24 h (zmiana ceny
+        # dokładnie 0 przy grubym kroku notowań albo brak świecy sprzed 24 h) dowód jest
+        # neutralny (p_up 0,5, powód w faktach) zamiast braku dowodu, który był luką w G7.
+        back = float(hist.close[i - HORIZON_HOURS]) if i >= HORIZON_HOURS else math.nan
+        if not math.isfinite(back):
+            facts["no_direction"] = "brak ceny sprzed 24 h"
+            return self._evidence(panel, hist, i, p_up=0.5, facts=facts)
+        last = math.log(float(hist.close[i]) / back)
+        facts["last_24h_log_return"] = last
+        if last == 0:
+            facts["no_direction"] = "brak zmiany ceny w ostatnich 24 h"
+            return self._evidence(panel, hist, i, p_up=0.5, facts=facts)
         p_up = p_same if last > 0 else 1.0 - p_same
         return self._evidence(panel, hist, i, p_up=p_up, facts=facts)
 

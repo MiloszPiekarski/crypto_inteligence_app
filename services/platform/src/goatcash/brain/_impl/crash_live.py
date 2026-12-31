@@ -160,6 +160,7 @@ class HistoryFeed:
             funding={s: f.filter(pl.col("ts_ms") <= now) for s, f in past.funding.items()},
             turnover=dict.fromkeys(past.minutes, (TURNOVER, TURNOVER)),
             stable=(Decimal(1), now),
+            outage=(False, now),
             asked_ms=now,
         )
 
@@ -394,4 +395,5 @@ def crash_live_from_args(argv: list[str]) -> int:
         sys.stdout.write(f"bez ani jednej zgody, kontroler nie miał czego sprawdzać: {quiet}\n")
     if dry:
         sys.stdout.write(f"bez fundingu, więc bez odczytu wzrostu i strategii carry: {dry}\n")
-    return 1 if violations or missing or empty else 0
+    # bez jednej zgody kontroler limitów nie miał czego sprawdzić, więc brak naruszeń nic nie znaczy
+    return 1 if violations or missing or empty or not trades else 0

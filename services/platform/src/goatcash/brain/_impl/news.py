@@ -65,7 +65,7 @@ TRUST: Mapping[str, Trust] = MappingProxyType(
 )
 # Nazwy, pod którymi prasa pisze o coinie, a których nie ma na liście par.
 ALSO: Mapping[str, tuple[str, ...]] = MappingProxyType(
-    {"ATOM": ("Cosmos",), "XRP": ("Ripple", "XRPL")}
+    {"ATOM": ("Cosmos",), "ETH": ("Ether",), "XRP": ("Ripple", "XRPL")}
 )
 # skróty, które w tytułach znaczą też co innego: grupy hakerów „APT”, urząd „DOT”
 UNCLEAR = frozenset({"APT", "DOT"})
@@ -125,13 +125,14 @@ def read_items(path: Path, now_ms: int) -> tuple[NewsItem, ...]:
         raise TapeError("zepsuty plik z newsami") from exc
     found: dict[str, NewsItem] = {}
     for row in rows[:MAX_ITEMS]:
-        item = _item(row, now_ms)
+        item = parse_item(row, now_ms)
         if item is not None:
             found.setdefault(item.key, item)
     return tuple(found.values())
 
 
-def _item(row: Any, now_ms: int) -> NewsItem | None:
+def parse_item(row: Any, now_ms: int) -> NewsItem | None:
+    """Wpis z pliku stanu albo z archiwum; `None`, gdy nie da się mu ufać."""
     if type(row) is not dict:
         return None
     doc = cast("dict[str, Any]", row)
@@ -170,7 +171,8 @@ def coin_finder(names: Mapping[str, str]) -> Callable[[str], tuple[str, ...]]:
     full |= {name.lower(): base for base in names for name in ALSO.get(base, ())}
     by_name = "|".join(re.escape(n) for n in sorted(full, key=len, reverse=True))
     by_ticker = "|".join(re.escape(b) for b in names)
-    name_re = re.compile(rf"(?<!\w)({by_name})(?!\w)", re.IGNORECASE)
+    # „Ether.fi” to osobna firma, a nie Ethereum
+    name_re = re.compile(rf"(?<!\w)({by_name})(?!\w|[.-]fi\b)", re.IGNORECASE)
     ticker_re = re.compile(rf"(?<!\w)(\$?)({by_ticker})([/-]?USDT?)?(?!\w)")
 
     def find(title: str) -> tuple[str, ...]:

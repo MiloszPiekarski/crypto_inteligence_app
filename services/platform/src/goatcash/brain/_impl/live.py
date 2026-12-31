@@ -44,6 +44,7 @@ BETA_HOURS = 240
 MIN_BETA_HOURS = 120
 FUNDING_MAX_AGE_MS = 9 * HOUR_MS  # OKX rozlicza co 8 h albo częściej
 STABLE_MAX_AGE_MS = 2 * MINUTE_MS
+OUTAGE_MAX_AGE_MS = 15 * MINUTE_MS
 WINDOW_MS = 15 * MINUTE_MS
 ALARM = Limits().btc_move_15m
 MIN_FRESH_SHARE = 0.8  # tyle par musi mieć ostatnią minutę, żeby uznać giełdę za sprawną
@@ -83,6 +84,7 @@ class Snapshot:
     funding: Mapping[str, pl.DataFrame]  # ts_ms, value
     turnover: Mapping[str, tuple[Decimal | None, Decimal | None]]  # 24 h w USD: OKX, Bybit
     stable: tuple[Decimal, int] | None  # USDC-USDT i chwila odbioru
+    outage: tuple[bool, int] | None  # czy giełda ogłasza przerwę w handlu i chwila odbioru
     asked_ms: int = 0  # początek ostatniego pobrania
 
 
@@ -141,13 +143,17 @@ def market_state(snap: Snapshot, since_ms: int) -> MarketState:
     if not working and not answered:
         # nic nie przyszło: może to nasza sieć. Odmowa, ale nie anomalia, która kasuje zlecenia
         working = None
+    if snap.outage is None or not 0 <= now - snap.outage[1] <= OUTAGE_MAX_AGE_MS:
+        working = working and None  # stan nieznany to odmowa, a widoczna awaria zostaje awarią
+    elif snap.outage[0]:
+        working = False
     return MarketState(age, _btc_move(btc, now, since_ms), stable, working)
 
 
 # --- okazje -------------------------------------------------------------------------------
 
 
-def _hour_as_minutes(frame: pl.DataFrame) -> pl.DataFrame:
+def hour_as_minutes(frame: pl.DataFrame) -> pl.DataFrame:
     """Świece 1 h w postaci, którą skaner złoży z powrotem w te same godziny: znacznik ostatniej
     minuty godziny, więc chwila poznania zostaje prawdziwa."""
     return frame.with_columns(pl.col("ts_ms") + (HOUR_MS - MINUTE_MS))
@@ -169,7 +175,7 @@ def _candidates(snap: Snapshot, inst: LiveInstrument) -> Iterable[tuple[Horizon,
     if minutes is not None and _is_fresh(minutes, snap.now_ms, MINUTE_MS):
         sources.append(("1m", minutes.tail(MINUTE_ROWS), ScanParams()))
     if hours is not None and _is_fresh(hours, snap.now_ms, HOUR_MS):
-        sources.append(("1h", _hour_as_minutes(after_hole(hours).tail(HOUR_ROWS)), HOURLY))
+        sources.append(("1h", hour_as_minutes(after_hole(hours).tail(HOUR_ROWS)), HOURLY))
     for horizon, frame, params in sources:
         if int(frame["known_at_ms"][-1]) > snap.now_ms:
             continue

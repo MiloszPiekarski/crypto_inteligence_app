@@ -53,7 +53,7 @@ describe("podsumowanie rynku zwykłym językiem", () => {
     ]);
   });
   it("odmiana: para, pary, par", () => {
-    expect([1, 2, 4, 5, 12, 14, 22, 25].map(pary)).toEqual([
+    expect([1, 2, 4, 5, 12, 14, 22, 25].map((n) => pary(n))).toEqual([
       "para",
       "pary",
       "pary",
@@ -63,5 +63,46 @@ describe("podsumowanie rynku zwykłym językiem", () => {
       "pary",
       "par",
     ]);
+  });
+});
+
+describe("podsumowanie rynku po angielsku (E12, EN część 2)", () => {
+  it("te same warunki i liczby co wersja polska", () => {
+    expect(zdaniaRynku(P, "downtrend", "en")).toEqual([
+      "In the last 24 h most pairs are falling: 16 of 20.",
+      "2 pairs have high risk.",
+      "BTC market state: downtrend.",
+    ]);
+    const rosnie = {
+      ...P,
+      rosnace: 15,
+      spadajace: 5,
+      ryzyko: { niskie: 19, podwyższone: 1, wysokie: 0 },
+    };
+    expect(zdaniaRynku(rosnie, null, "en")).toEqual([
+      "In the last 24 h most pairs are rising: 15 of 20.",
+      "No pair has high risk; 1 pair has elevated risk.",
+    ]);
+    const podzielony = {
+      ...P,
+      rosnace: 1,
+      spadajace: 1,
+      ryzyko: { niskie: 20, podwyższone: 0, wysokie: 0 },
+    };
+    expect(zdaniaRynku(podzielony, null, "en")).toEqual([
+      "In the last 24 h the market is split: 1 pair rising, 1 falling.",
+      "All rated pairs have low risk.",
+    ]);
+    expect(
+      zdaniaRynku({ ...P, ryzyko: { niskie: 19, podwyższone: 0, wysokie: 1 } }, null, "en")[1],
+    ).toBe("1 pair has high risk.");
+  });
+  it("liczba zdań taka sama jak po polsku (karty strony zależą od kolejności)", () => {
+    for (const p of [P, { ...P, bezOceny: 20 }, { ...P, rosnace: 0, spadajace: 0 }]) {
+      expect(zdaniaRynku(p, "x", "en")).toHaveLength(zdaniaRynku(p, "x").length);
+    }
+  });
+  it("odmiana: pair, pairs", () => {
+    expect([0, 1, 2, 5].map((n) => pary(n, "en"))).toEqual(["pairs", "pair", "pairs", "pairs"]);
   });
 });

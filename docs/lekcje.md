@@ -1455,6 +1455,37 @@ rozmowa dopisuje na końcu pliku).
 - **Pętla scalania liczy tylko wymagane checki** (`ci-ok`, `gate-guard`, CodeQL); czerwony
   job `gate-next` (G12, G20a) zatrzymał pętlę 01 bez powodu.
 
+## Kolejka i wydajność stagingu (25–30.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- **Pętla kolejki ginie razem z kontenerem sesji, etykiety zostają.** 28.12 przegląd Dependabota
+  i rozmowy 06, 09 oraz Mózg AI straciły pętle przy wymianie kontenera; `czeka-scalanie` na ich
+  PR-ach blokowało kolejkę godzinami (najniższy numer). Zasada w `koordynacja.md`, pkt (6):
+  etykieta tylko przy działającej pętli.
+- **Grupa `staging-server` zastępuje oczekujące wdrożenie nowszym.** 25.12 wdrożenie 34ca593
+  anulowało nowsze fb8ecdc; okna na stagingu planujemy po ostatnim wdrożeniu, nie po commicie.
+- **Hipotezę wydajności sprawdzamy na danych jak na stagingu.** Profil z 2000 rozliczonych
+  sygnałów wskazał inną przyczynę niż profil przy 0 sygnałach (jak staging); pula połączeń
+  (#529) dała ok. 4%. Kolejne kroki (#547 cache, #548 indeks) wybrał `top-zapytan` z okna testu
+  (#534): baza przestała być wąskim gardłem (ok. 800 s → 49 s zapytań api), a wąskim gardłem
+  został jeden proces api (#572, dwa procesy).
+- **Zewnętrzna usługa w bramce potrzebuje zapasu.** 26.12 Ansible Galaxy zwracało 503 przez kilka
+  godzin i G3 padała w każdym PR; #551 instaluje te same wersje z GitHuba (commity tagów).
+- **Przy wąskim gardle w CPU api pomógł cache w procesie, a nie kolejne procesy.** Po #572 (dwa
+  procesy) czwarta beta10 dała 282 req/s, ale p95 nadal 775 ms; profil z okna (`procesy-api`,
+  #583) wskazał ocenę, perspektywę i sygnał (ok. 45% CPU). Po #584 (cache 15 s w procesie) piąta
+  beta10: 485 req/s i p95 71 ms. Kolejność „pomiar w oknie → jedna poprawka → pomiar” dała
+  wynik w trzech PR-ach.
+- **Okno na stagingu zaczyna się po zielonym wdrożeniu, nie po scaleniu.** Wdrożenie #584 czekało
+  ok. 85 min na `ci-ok` `main`, które czekało na kolejkę runnerów macOS; zamrożenie scaleń
+  trwało przez to ok. 2 h 45 min zamiast 40 min. Zapowiadając okno, liczymy czas pełnego CI
+  `main` razem z macOS.
+- **Fałszywy błąd pyright na macOS wrócił (19379de) i zatrzymał wdrożenie,** więc zamiast
+  powtarzać zadanie zmieniliśmy formę importu: `from importlib.util import …` w 18 plikach
+  testów (#585). Flaka, który drugi raz blokuje wdrożenie, usuwamy u źródła.
+- **Testy złapały prawdziwy błąd dzierżawy (#572).** Czerwone G6p: miejsce w Valkey nie wracało
+  przy podwójnym anulowaniu zadania (`asyncio.to_thread`); poprawka `run_in_executor`, test
+  15/15. Czerwony test w PR najpierw odtwarzamy, a dopiero potem uznajemy za niestabilny.
+
 ## Dzień dowodu G20a (24.12.2026, rozmowa koordynacyjna ścieżki produktu)
 
 - **Zamrożenie scaleń nie wystarcza bez strażnika wdrożeń.** O 11:18 rozmowa, do której 01 nie
@@ -1587,6 +1618,18 @@ rozmowa dopisuje na końcu pliku).
   mapowaniem domen na 127.0.0.1 (`--add-host`) i sprawdzeniem w raporcie, że jedyna witryna jest
   lokalna; przed pierwszym uruchomieniem narzędzia sieciowego sprawdzamy, dokąd naprawdę pójdzie.
   Te trzy blokady są w kodzie: `scripts/zap_lokalnie.py` (test `scripts/tests/test_zap_lokalnie.py`).
+- **Test obciążeniowy startuje dopiero przy pustej kolejce wdrożeń (rozmowa 09, E15):**
+  `load-test-staging.yml` sprawdza trwające deploy-staging tylko w chwili startu, a wdrożenie
+  potrafi godzinę czekać w runnerze na CI swojego commitu i wejść na serwer w środku pomiaru
+  (28.12 deploy c5f2ab8 ruszył w trakcie trzeciej beta10; 30.12 dwa takie wdrożenia czekały
+  przy zielonym #572). Przed startem patrzymy na wszystkie niezakończone przebiegi deploy-staging
+  i czekamy, aż kolejka będzie pusta; najczystsze okno to 00:00–01:30 UTC, gdy nie ma scaleń.
+- **Długi test obciążeniowy liczy pamięć narzędzia, nie tylko serwera (rozmowa 09, E15):**
+  pierwszy soak 24 h (30.12.2026) trzeba było przerwać po 1 h 13 min, bo sam k6 rósł ok.
+  10 MiB/min do limitu 768 MiB: trzyma wszystkie próbki metryk Trend, a dodatkowe podmetryki
+  (p95 per endpoint) je dublują. Przed długim przebiegiem sprawdzamy w krótkim teście tempo
+  wzrostu pamięci narzędzia (beta10 pokazywała ok. 8,5 MiB/min, czego nie przeliczyliśmy na
+  24 h) i dzielimy przebieg na porcje, które się mieszczą (`tests/k6/soak.sh`, 48 × 30 min).
 - **Test odporności buduje klienta tą samą fabryką co produkcja (rozmowa 09, #461):** test
   z własnym klientem bazy zgłosił fałszywą awarię, której produkcja nie miała.
 - **Wybrane katalogi testów to nie cały zestaw (#549).** Lokalnie szły `tests/{brain,api,…}`, a listę
@@ -1602,3 +1645,38 @@ rozmowa dopisuje na końcu pliku).
 - **Atrapa giełdy odpowiadała natychmiast, więc nikt nie zobaczył minuty pobierania po starcie (28.12.2026).**
   Pierwsze pobranie na prawdziwej giełdzie trwało dłużej niż świeca, a strażnik wziął stare dane za awarię.
   W testach pętli czasowych dajemy też atrapę wolniejszą niż okres pętli i czytamy pierwszy cykl po wdrożeniu.
+- **Scalony PR to jeszcze nie wdrożony PR (28.12.2026).** CI na `main` po scaleniu #562 padło przez awarie
+  GitHuba i wdrożenie się nie zaczęło. Po scaleniu sprawdzamy wynik samego `deploy-staging`, a gdy padło,
+  czy nowszy commit na `main` niesie tę zmianę; starego przebiegu wtedy nie powtarzamy.
+- **Dziennik wymaga własnego raportu, a nie logów (29.12.2026).** Logi kontenera zaczynają się od nowa przy
+  każdym wdrożeniu, więc z doby pracy mózgu zostało w nich 19 minut. To, co chcemy wiedzieć po dniu albo
+  tygodniu, liczymy z bazy.
+- **pyright na macOS raz uznał używany import za nieużywany (#576).** Ten sam commit był czysty na Linuksie
+  i lokalnie, a powtórka zielona. Przed powtórzeniem zadania porównujemy z innym systemem i z `main`.
+- **Zielony przebieg to dowód tylko wtedy, gdy umie być czerwony (G21a, 29.12.2026).** Pomiar detektora
+  wypisywał niespełnione warunki, a kończył się kodem 0, więc bramka zaliczyłaby go bez czytania. Zanim
+  przebieg zostanie dowodem, uruchamiamy go na danych, które mają go oblać, i sprawdzamy, czyj kod liczył.
+- **Porównanie musi zacząć od tego, co miało powstać, a nie od tego, co powstało (BA4, 30.12.2026).** Pierwsza
+  wersja sprawdzianu szła po zakończonych transakcjach, więc po usunięciu 6 z 7 nadal mówiła „zgodne”. Zaczynamy
+  od pełnej listy (kart ze zgodą), a wszystko, co wypada z porównania, dostaje liczbę w raporcie.
+
+## E11: pełna bramka G11 (20–29.12.2026, ścieżka produktu, rozmowa 06)
+
+- **Zielona bramka to nie zaliczona bramka, gdy zależności nie mają dowodów.** Po domknięciu E11
+  zapowiedziałem `G11.passed.json` zaraz po przebiegu `main`; `gate_pass.py` go zapisał, a dopiero
+  `test_stage_gate_not_before_its_targets` odrzucił (pełny wpis `E11: [G5, G9]`, bez dowodów G5
+  i G9). Przed zapowiedzią zaliczenia sprawdzamy `TARGET` etapu i dowody jego bramek oraz
+  uruchamiamy `pytest scripts/tests` z nowym dowodem lokalnie.
+- **Kolejka scaleń przy kilkunastu rozmowach to godziny, nie minuty.** #564 czekał ok. 14 h za
+  siedmioma PR-ami i jednym pierwszeństwem; pętla w tle ginie po 2 h, więc każde wznowienie musi
+  zachować tryb (np. `PRIO=<nr>` przy pierwszeństwie ogłoszonym przez 01) i nie brać etykiety
+  przed niższym numerem.
+- **Sesja bez Dockera nie widzi sprawdzenia `db`;** lokalnie G11 dawała 11 PASS i FAIL na `db`.
+  Dowodem jest tylko przebieg CI (Linux z Postgresem), a na macOS to samo sprawdzenie jest
+  pominięte jawnie (1 SKIP), nie liczone jako zaliczone.
+- **Nowe bramki w `gate-next` pojawiają się w trakcie PR-a** (G16 doszło na `main`, gdy #564
+  czekał): po aktualizacji względem `main` sprawdzamy listę czerwonych jobów jeszcze raz
+  i opisujemy tylko nowe, jednym komentarzem.
+- 30.12.2026, analityk newsów: 80 wymyślonych tytułów nie pokazało, że kod nie zna słowa „Ether”, bo ich autor
+  pisał „Ethereum”. Pokazał to dopiero pierwszy tydzień prawdziwych tytułów. Zestaw pisany z głowy sprawdza tylko
+  to, o czym autor pomyślał; prawdziwe dane trzeba obejrzeć przed płatną próbą.

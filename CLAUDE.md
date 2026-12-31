@@ -37,7 +37,9 @@ właściciela 16.12.2026):** karta A/B tylko przy dolnej granicy oczekiwanego wy
 kosztach > 0 (5. percentyl bootstrapu, czyli pewność przewagi ≥ 95%); jedyna liczba
 nazywana „pewnością” to pewność przewagi; trafność transakcji tylko jako fakt historyczny
 ze średnią wygraną i stratą (ADR-0012). Sygnały E19 bez zmian (pkt 2 niżej). W3 (budżet
-LLM) i W4 (serwer) czekają na „tak” właściciela z kwotą albo liczbami.
+LLM) zatwierdzone 29.12.2026: 5 USD/mies. na wszystkie wywołania prawdziwych modeli (twardy limit
+w kodzie: 3,5 USD na staging i produkcję łącznie, 1,5 USD na płatne ewaluacje; ADR-0012 „Zmiany”).
+W4 (serwer) czeka na „tak” właściciela z kwotą w chwili zakupu (ADR-0015: wariant B to kierunek).
 
 Zasady pracy:
 

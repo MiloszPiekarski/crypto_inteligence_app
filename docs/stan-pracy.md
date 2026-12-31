@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-24
+**Ostatnia aktualizacja:** 2026-12-29
 
 ## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
 
@@ -50,17 +50,30 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg działa na stagingu od 28.12.2026 01:13 UTC (PR #553):** konto `goatcash_brain`, usługa `brain`,
   `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. **Trzeci pomiar detektora
   (26.12.2026, przebieg 51945354287) spełnił wszystkie warunki podłączenia** (jawne reguły BA-19,
-  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: pomiar obciążenia serwera po dobie
-  (przed startem p95 CPU 63–67%, próg zatrzymania 70%), `terraform apply` alarmu (właściciel).
+  `docs/mozg-ai/regime-2026-12-24.md`). Obciążenie po dobie (29.12.2026): p95 CPU 64,85%,
+  jak przed startem (63–67%, próg 70%), mózg zostaje. Został `terraform apply` alarmu (właściciel).
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
   `docs/mozg-ai/zespol-i-ekran.md`.
   **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
-  model czeka na kwotę właściciela (W3).
-  **W następnym PR (część 4 ekranu):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
+  model czeka na udział newsów w budżecie W3 (5 USD miesięcznie na cały projekt) i „tak” właściciela z podanym
+  kosztem. **Usługa analityka newsów (30.12.2026, ADR-0014 BA-23):** na `main` i na stagingu (PR #586), z budżetem 0 USD, więc nie rusza.
+  Policzone: 104 newsy o naszych coinach w tygodniu, ok. 0,56 USD miesięcznie (najwyżej 2,47). **Płatna próba**
+  (`news-eval`, ADR-0014 BA-26, ok. 0,22 USD, limit 0,50) gotowa po recenzji; najwcześniej 1.01.2027 (grudniowy
+  budżet prób zużył `llm-eval`) i po „tak” właściciela z kwotą. Kolejność w styczniu do ustalenia z rozmową 05.
+  **Część 4 ekranu na stagingu od 28.12.2026 ok. 18:00 UTC (PR #562):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
   od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
+  **Część 5, raport tygodnia (29.12.2026):** na `main` i na stagingu (PR #576); odczyt workflow `brain-switch`
+  (akcja `raport`). Pierwsze liczby w `biurko-ai.md`: 39 wirtualnych transakcji, −286,88 USD z 10 000.
+  **Zgodność z badaniem (BA4, 30.12.2026, ADR-0014 BA-24):** pierwszy sprawdzian na serwerze (przebieg 52848038826):
+  **zgodne**, 56 z 56 transakcji, okazje wspólne 99,97%. Wynik mózgu nadal na minusie (−327,82 USD z 48 transakcji).
+  **Katalog zdarzeń (M5, 30.12.2026, ADR-0014 BA-25):** pierwszy raport (przebieg 52849728756): 205 newsów
+  z 14 dób, po artykule w prasie nie widać przewidywalnego ruchu względem BTC (1 h: −0,02%, 24 h: +0,13%).
+  **Bramka G21a (29.12.2026):** `gates/G21a.yaml` w `gate-next`, na `main` od 30.12.2026 (PR #581), ADR-0014 BA-22. Do zaliczenia: `brain-regime`
+  i `brain-crash` na serwerze po wdrożeniu (ciężkie, okno od rozmowy 01 albo zgoda właściciela), raport
+  `docs/gates/G21a.md` i wcześniej G20c.
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
   całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo
@@ -1034,6 +1047,22 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   Czekają na właściciela: sekcje SOPS `alerts` i `telegram` (08,
   `docs/runbooks/alerty-staging.md`), klucz Helius (11), hosting W4 (10, #441), budżet LLM W3
   (05), DNS Resend, próg G4 (03).
+- **25–30.12.2026 (wydajność stagingu, beta10):** kolejka scaliła m.in. #529, #547, #548 (pula,
+  cache, indeks), #572 (dwa procesy api, recenzja `produkt-02-dwa-procesy-api-recenzja.md`),
+  #573 (03: backfill `fs-1p`, cykl 26,9 s → 1,8 s), #578 (W3 w `CLAUDE.md` i ADR-0012), #580
+  (05: twardy limit W3), #582, #583 (`procesy-api` w `staging-admin.yml`), #584 (cache odpowiedzi
+  w procesie, ok. 45% CPU api) i #585 (importy `importlib.util` bez fałszywego błędu pyright na
+  macOS). **Piąta beta10 (09, 30.12 11:17–11:30 UTC, przebieg 52738797006, staging 71bc144):
+  wszystkie progi zielone** (p95 71 ms z cache przy progu 300, 65 ms bez cache przy 1000,
+  485 req/s, 0×5xx, 0×429, backtest 50/50); czwarta (01:30) miała jeszcze p95 775 ms i 1,51 s.
+  Wdrożenie #584 czekało ok. 85 min na kolejkę macOS w CI `main`, okno ruszyło po nim. Dalej:
+  soak 24 h (09, okno bez wdrożeń, raczej w nocy), G7 najwcześniej w raporcie 09.01.2027 (04),
+  `G11.passed.json` po dowodach G5 i G9 (06; potem PR 01 z mapą E11 → [G11] i recenzentem).
+  Czekają na właściciela: limit 5 USD w konsoli Anthropic (05), wpis „age staging”
+  w Bitwardenie (11), serwer W4 i dostęp do registry.terraform.io (10), `ml-model.yml` na 4h/7d
+  (04), nazwy pakietów 6 alertów bezpieczeństwa (E9; API alertów zwraca 403 dla integracji),
+  dane księgi zleceń (M43) albo test świec 4 h (Mózg AI), SOPS `alerts`/`telegram`, DNS Resend,
+  próg G4, retencja E5-3, R2.
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
@@ -1058,9 +1087,9 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      (G16: 30 dni), a G15 jeszcze nie ma, więc decyzję można odłożyć bez straty dla kodu (#441
      przygotowuje wszystko bez zasobów). Odwracalne (rezygnacja z serwera), ale płatne od
      pierwszego miesiąca; nowe konto u dostawcy zakłada właściciel;
-  2. **W3: budżet LLM (pilne: rozmowa 05 pracuje od 20.12 na atrapie):** rekomendacja
-     10–20 USD/mies. z twardym limitem w konsoli dostawcy; do decyzji tylko atrapa, bez płatnych
-     wywołań; odwracalne (limit zmienia się w konsoli);
+  2. ~~W3: budżet LLM~~: **zatwierdzone 29.12.2026** w rozmowie 05 („Budżet 5 USD tak”):
+     5 USD/mies., twardy limit w kodzie (3,5 USD staging + produkcja, 1,5 USD ewaluacje;
+     ADR-0012 „Zmiany”);
   3. **klucz Helius (rozmowa 11 pracuje od 20.12 na kasetach):** darmowy plan (1 mln
      kredytów), 49 USD/mies. dopiero przy większym ruchu; rekomendacja: założyć darmowy, gdy
      rozmowa 11 będzie gotowa do testu na żywo; odwracalne (unieważnienie klucza). Pozostałe
@@ -1473,20 +1502,24 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (stan 18.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
-  najmniej 2 tygodnie temu” (`docs/start-nowej-rozmowy.md`; Dependabot ma tylko 7 dni
-  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
-  i filelock 4.3.0 (#237), httpx 0.29.0 (#221), schemathesis 4.34.4 (#214), uvicorn 0.55.0
-  (#216), obraz python (#210, #219), zależności `apps/web` (#211, #213, #215, #217, #220;
-  #212 vitest zamknięty z „ignore this release”), uv 0.13.13 (wydany 04.12.2026) w obu
-  `Dockerfile` (skrót obrazu z ghcr.io), `ml-report.yml` i `llm-eval.yml` w PR
-  `claude/E9-deps-1812` (18.12). uv 0.13.14–0.13.17 (10–16.12) jeszcze nie: Dependabot
-  proponuje 0.13.17 (#326, #324), najwcześniej 31.12. Otwarte (najwcześniejsze scalenie =
-  wydanie + 14 dni): sqlalchemy 2.1.10 (#325) od 18.12; @fontsource-variable/inter 5.3.1
-  (#329) od 20.12; next 16.5.1 (#330) od 21.12; ccxt 4.5.97 (#331), anthropic 2.19.0 (#328),
-  hypothesis 6.170.36 (#322) i fastapi 0.166.0 (#319) od 23.12. Uwaga:
-  `test_report_jobs_pin_uv_version` sprawdza wersję uv tylko w `ml-report.yml`, nie
-  w `llm-eval.yml`. Żadne nie jest łatką bezpieczeństwa.
+- **Dependabot (stan 28.12.2026):** PR-y `dependabot[bot]` scala wyłącznie codzienny
+  przegląd (08:17 UTC; `docs/produkt/koordynacja.md`, „Dependabot”), z regułą „wersja wydana
+  co najmniej 14 dni temu” (daty z PyPI/npm, nie z Dependabota, który czeka tylko 7 dni).
+  Aktualne terminy podaje raport przeglądu; tu ich nie powielamy, bo Dependabot podbija
+  otwarte PR-y do nowszych wydań i lista szybko się starzeje (wpis z 18.12 był po tygodniu
+  nieaktualny). Rozmowa E9 zrobiła do 18.12: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
+  i filelock 4.3.0 (#237), schemathesis 4.34.4 (#214), uvicorn 0.55.0 (#216), obraz python
+  (#210, #219), `apps/web` (#211, #213, #215, #217, #220), uv 0.13.13 (#389).
+  **uv podbija się jednym własnym PR-em, nie PR-ami Dependabota:** wersja jest przypięta
+  w siedmiu miejscach: oba `services/*/Dockerfile` (wersja i skrót obrazu), `ml-report.yml`
+  (2×), `ml-horizons.yml` (2×), `llm-eval.yml` i `marketdata-contract.yml`.
+  `test_uv_pins_agree_everywhere` (`scripts/tests/test_workflows.py`) wymaga wszędzie tej
+  samej wersji i tego samego skrótu obrazu, więc PR Dependabota zmieniający jeden
+  `Dockerfile` (np. #422, #424 z uv 0.14.0) jest czerwony; po własnym PR zamyka się je
+  z komentarzem. Skrót obrazu: token
+  `curl -s "https://ghcr.io/token?scope=repository:astral-sh/uv:pull"`, potem
+  `curl -sI -H "Authorization: Bearer <token>" -H "Accept: application/vnd.oci.image.index.v1+json"
+  https://ghcr.io/v2/astral-sh/uv/manifests/<wersja>` i nagłówek `docker-content-digest`.
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
@@ -1770,7 +1803,8 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
-- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 18.12.2026)”).
+- Dependabot: zasady i uv w sekcji E9 wyżej („Dependabot (stan 28.12.2026)”); terminy w raporcie
+  codziennego przeglądu.
   Wpis historyczny (stan 04.12.2026, drugi audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
   (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
   #150 od 08.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p

@@ -134,7 +134,12 @@ def export_main(month: str, out: str) -> int:
 
 def bench_main(as_of: str | None, repeats: int) -> int:
     """Pomiar cyklu na żywo bez zapisu (`features-bench.yml`, jednorazowy kontener workera)."""
-    from goatcash.features._impl.bench import bench_cycle, bench_markdown  # noqa: PLC0415
+    from goatcash.features._impl.bench import (  # noqa: PLC0415
+        STORAGE_SQL,
+        bench_cycle,
+        bench_markdown,
+        storage_markdown,
+    )
     from goatcash.features._impl.pgstore import (  # noqa: PLC0415
         PostgresExoSource,
         PostgresRefSource,
@@ -156,8 +161,12 @@ def bench_main(as_of: str | None, repeats: int) -> int:
         result = bench_cycle(
             PostgresRefSource(conn), PostgresExoSource(conn), as_of_ms, repeats=repeats
         )
+        sizes = conn.execute(STORAGE_SQL).fetchone()
     iso = datetime.fromtimestamp(as_of_ms / 1000, tz=UTC).isoformat()
     print(bench_markdown(result, iso))
+    if sizes is not None:
+        print()
+        print(storage_markdown(int(sizes[0]), int(sizes[1]), int(sizes[2])))
     return 0
 
 

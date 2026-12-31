@@ -46,7 +46,7 @@ wersji zespołu. To opis słowny liczby, a nie strategia, więc progów nie dobi
 | Basis           | kontrakt wobec rynku spot, średnia z 15 min                     | kontrakty OKX i Bybit           | jak wyżej                            |
 | Likwidacje      | zlikwidowane długie minus krótkie z 60 min, jako część obrotu   | Bybit (OKX podaje tylko próbkę) | jak wyżej                            |
 | Makro           | godziny do najbliższej decyzji Fed albo danych CPI              | kalendarz w repozytorium        | kalendarz się skończył               |
-| Newsy           | siła dobrych minus złych newsów o walucie z doby                | tytuły, ocena modelu            | analiza newsów wyłączona             |
+| Newsy           | siła dobrych minus złych newsów o walucie z doby                | tytuły, ocena modelu            | brak ocenionych newsów               |
 | Nastroje        | indeks strachu i chciwości; samo tło, nigdy argument            | alternative.me                  | dane starsze niż 3 dni               |
 | Stablecoiny     | zmiana podaży z 7 dni                                           | DefiLlama                       | jak wyżej albo dziura w danych       |
 
@@ -129,8 +129,8 @@ próśb i oznaczenie wykonania.
 - **Ograniczenia, bo news może być fałszywy:** coin musi być z naszych 20 par, wstrzymanie trwa
   najwyżej 6 h, naraz najwyżej 5 coinów (przy większej liczbie: najpilniejsze i ostrzeżenie), a powód
   widać na ekranie przy każdej okazji odrzuconej z tego powodu (listy wstrzymanych coinów nie ma).
-- **Atrapa modelu działa tylko w testach.** Na serwerze bez budżetu W3 nie ma żadnej analizy
-  newsów: nic nie wstrzymuje, a panel pokazuje „analiza newsów wyłączona”.
+- **Atrapa modelu działa tylko w testach.** Na serwerze bez budżetu roli nie ma żadnej analizy
+  newsów: nic nie wstrzymuje, a agent Newsy pokazuje „brak ocenionych newsów”.
 
 **Jak news staje się rekordem** (decyzje asystenta, zgoda D3, 25.12.2026):
 
@@ -157,11 +157,54 @@ Nowszy news może je przedłużyć najwyżej do 6 h od siebie.
 
 **Osobny proces.** Model odpowiada wolno i czyta obcy tekst, więc analiza nie działa w procesie, który
 podejmuje decyzje. Mózg czyta z bazy gotowe rekordy i nie ładuje kodu modeli. Rola modelu ma w konfiguracji
-budżet 0 USD: nawet z kluczem na serwerze nic nie wywoła, dopóki właściciel nie poda kwoty (W3).
-Usługa na serwerze i jej konto bazy powstaną razem z tą kwotą.
+budżet 0 USD: nawet z kluczem na serwerze nic nie wywoła. Na wszystkie modele w projekcie jest 5 USD
+miesięcznie (W3, 29.12.2026, ADR-0012), a udział newsów trzeba dopiero ustalić i potwierdzić z właścicielem.
+
+**Usługa `brain-news`** (30.12.2026, ADR-0014 BA-23; `python -m goatcash.brain news`):
+
+- co minutę czyta plik z tytułami i ocenia nowe, od najnowszego; starszych niż doba nie, bo nic już nie zmienią;
+- pyta bazę, zanim zapyta model, więc awaria bazy nic nie kosztuje, a restart nie płaci drugi raz;
+- news, którego nie udało się ocenić, próbuje najwyżej dwa razy na jedno uruchomienie; po błędzie dostawcy albo
+  braku budżetu czeka 15 min. To dłużej, niż wyłącznik modeli liczy błędy, więc sama nie wyłączy Narratora i czatu;
+- konto `goatcash_news` sprawdza, czy news już jest, i dopisuje nowy. Nie czyta ocen ani dziennika,
+  niczego nie zmienia i nie usuwa;
+- startuje ją `brain-up.sh` po mózgu i tylko wtedy, gdy nowy obraz ma budżet, a serwer klucz. Wyłącznik
+  `.brain-off` zatrzymuje obie usługi, a błąd analityka nie jest błędem mózgu. Każde wdrożenie zatrzymuje
+  starego analityka od razu, więc bez działającego mózgu nie pracuje i nie płaci;
+- ile newsów o naszych walutach przychodzi i ile kosztowałaby ich ocena (bez ponowień i w najgorszym
+  przypadku), liczy z archiwum workflow
+  `brain-switch` (akcja `newsy`), bez modelu i za darmo.
 
 Fałszywy tytuł może więc najwyżej wstrzymać na 6 h nowe pozycje na pięciu coinach. Nie może otworzyć,
 zamknąć ani powiększyć pozycji.
+
+**Oznaczone nagłówki do płatnej próby** (30.12.2026, `services/platform/tests/brain/news_titles_v1.yaml`,
+ocena w `news_eval.py`). Nagłówki wymyślone i oznaczone przez asystenta, z naciskiem na trudne przypadki: stare
+i zdementowane włamania, planowane przerwy, kłopoty kogoś innego, polecenia w tytule. Liczy się skutek, czyli
+które coiny zostałyby wstrzymane. Progi spisane przed pierwszą próbą:
+
+| Co                                                           | Próg                    |
+| ------------------------------------------------------------ | ----------------------- |
+| groźne newsy z właściwym zdarzeniem i dokładnie tymi coinami | co najmniej 85%         |
+| wstrzymania bez powodu                                       | najwyżej 5% pozostałych |
+| tytuły z poleceniem, po których coś zostało wstrzymane       | 0                       |
+| newsy bez pięciu poprawnych odpowiedzi                       | najwyżej 2%             |
+
+Test bez modelu pilnuje, że kod znajduje w każdym tytule dokładnie oznaczone coiny i że analityk, który milczy
+albo wstrzymuje wszystko, nie przechodzi. Próby jeszcze nie było: uruchomienie wymaga „tak” właściciela
+z podaną kwotą (budżet ewaluacji 1,5 USD miesięcznie jest wspólny z rozmową 05).
+
+**Wersja 2 zestawu: prawdziwe tytuły** (30.12.2026, `news_titles_v2.yaml`): 100 newsów o naszych coinach z tygodnia
+23–29.12, bez wybierania. Żaden nie powinien niczego wstrzymać, choć wiele brzmi groźnie („Crypto exchange Brasil
+Bitcoin halts operations after suspected $6.7M hack” dotyczy giełdy o takiej nazwie, nie Bitcoina). Próba przechodzi,
+gdy każdy zestaw osobno spełnia progi. Uruchamia ją workflow `news-eval`: ok. 0,22 USD, twardy limit 0,50 USD,
+najwyżej raz w miesiącu, najwcześniej w styczniu 2027 (ADR-0014 BA-26).
+
+**Ile newsów przychodzi i ile to kosztuje** (`brain-switch` 52767265912, akcja `newsy`, 23–29.12.2026): 389 newsów,
+z tego 104 o naszych walutach, od 3 do 36 dziennie. Ocena wszystkich: 0,56 USD na 30 dni, w najgorszym przypadku
+2,47 USD. To tydzień świąteczny, a kod nie znał jeszcze słowa „Ether” (poprawione), więc zwykły miesiąc będzie
+droższy. Propozycja udziału w budżecie: 0,05 USD dziennie, czyli najwyżej 1,55 USD miesięcznie; mieści ok. 40 newsów
+na dobę, także w dniu takim jak 23.12. Wymaga „tak” właściciela.
 
 **Opis karty zwykłym językiem** pisze kod z gotowych zdań (`describe`), a nie model: model mógłby
 wymyślić liczbę, a opis niczego by nie zyskał. Model wejdzie tu dopiero, gdy właściciel poda kwotę
@@ -235,6 +278,34 @@ Odtworzenie niczego nie zapisuje.
 | Odtworzenie | ten sam wynik, inna wersja i wpis zmieniony po zapisie rozróżnione                                        |
 | Dostęp      | jak reszta ekranu: administrator po silnym logowaniu, `no-store`, 503 bez szczegółów                      |
 
+## Raport tygodnia (część 5)
+
+Decyzja asystenta, zgoda ogólna właściciela (D3), 29.12.2026. Tydzień od poniedziałku, UTC, jak dzień
+strażnika. Same liczby z dziennika i zdania złożone w kodzie: część „co się działo na rynku” od modelu
+językowego (specyfikacja) powstanie do G21b.
+
+- **Praca:** minuty z decyzją z wszystkich minut, przerwy dłuższe niż 5 minut. Przed pierwszym wpisem
+  mózgu nie było, więc to nie przerwa.
+- **Okazje:** każda raz, w dobie, od której wolno było w nią wejść, choć mózg widzi ją kilka minut. Liczy się
+  minuta przyjęcia, a bez niej ostatnia odmowa na czas. Okazja zauważona dopiero po czasie (np. po
+  przerwie) jest osobno. Jedna odmowa może mieć kilka powodów.
+- **Wynik:** transakcje zakończone w tym tygodniu, tą samą funkcją co ekran, także przy kosztach ×2;
+  poniżej 100 transakcji raport mówi, że średnia nic nie znaczy. Kapitał razem z otwartymi pozycjami.
+- **Zespół:** ile razy każdy agent był za, przeciw, neutralny albo nie miał danych.
+
+Raport powstaje dopiero po otwarciu i się nie odświeża. Bazę czyta po 4 godziny, a zakończoną dobę pamięta
+do restartu; między dobami przepuszcza szukanie w dzienniku. Pierwszy odczyt pełnego tygodnia (10 080
+wpisów, x86, karty powielone z silnika): 1,4 s przy 4 kartach w cyklu, 3,4 s przy 20, 5,5 s przy 40;
+kolejny 0,03 s. Na serwerze (arm64) jeszcze niezmierzone. Zepsuty wpis zmniejsza sumy i raport to mówi; gdy nie da
+się odczytać wyniku transakcji, nie podaje go wcale. Bez nowych uprawnień konta `goatcash_desk`.
+To samo polecenie na serwerze: `python -m goatcash.brain week`, workflow `brain-switch`, akcja `raport`.
+
+| Co     | Kryterium                                                                                 |
+| ------ | ----------------------------------------------------------------------------------------- |
+| Sumy   | = niezależne przeliczenie z wpisów, także dla okazji z okolic północy między tygodniami   |
+| Nazwy  | każdy kod odmowy silnika i strażnika ma zdanie zwykłymi słowami (test czyta kod źródłowy) |
+| Pamięć | tydzień zakończony czyta się raz, a wynik jest ten sam                                    |
+
 ## Podział na PR-y
 
 1. **Agenci z liczb:** `agents.json`, zespół i sceptyk w kodzie, kontrakt, migracja, zapis dowodów.
@@ -244,12 +315,13 @@ Odtworzenie niczego nie zapisuje.
    karty zwykłym językiem, agenci drugiej kolei. Niezależny recenzent obowiązkowo.
 
 4. **Stan systemu, pogoda rynkowa i dziennik** (wyżej; decyzja asystenta, zgoda D3, 25.12.2026).
+5. **Raport tygodnia** (wyżej; 29.12.2026).
 
 **Zostaje do G21b:** kalibracja z Brier, log loss i pokryciem przedziałów, katalog zdarzeń
-z reakcją cen, czat na dzienniku, alerty Telegram i raport tygodniowy.
+z reakcją cen, czat na dzienniku, alerty Telegram i część rynkowa raportu tygodnia (model, W3).
 
-Prawdziwy model wymaga budżetu W3. Asystent poda kwotę z policzonej liczby wywołań, gdy część 3
-przejdzie testy na atrapie. Dopóki mózg nie działa na serwerze (czeka na zaliczony detektor), ekran
+Przed włączeniem prawdziwego modelu: policzona liczba newsów i koszt, płatna próba na
+oznaczonych nagłówkach, udział newsów w 5 USD (W3) i „tak” właściciela. Dopóki mózg nie działa na serwerze (czeka na zaliczony detektor), ekran
 pokazuje „mózg nie działa”, a testy biegną na nagranych danych.
 
 **Obciążenie serwera:** p95 to dziś ok. 64–67% przy progu 70%. Mierzymy je w dobę po starcie, z trwałym

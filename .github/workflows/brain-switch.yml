@@ -1,7 +1,16 @@
-# brain-switch: obciążenie serwera i trwały wyłącznik Mózgu AI (ADR-0014 BA-17, W4).
+# brain-switch: obciążenie serwera, raport tygodnia i trwały wyłącznik Mózgu AI (ADR-0014 BA-17, W4).
 #   - `obciazenie` (domyślnie): CPU serwera w kolejnych dobach z archiwum procesu `stream`
 #     (mediana, p95, minuty ≥ 70%); tylko odczyt, bez sieci, z niskim priorytetem;
-#   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usługi `brain`; następne wdrożenia jej nie ruszą;
+#   - `raport`: raport tego i poprzedniego tygodnia z dziennika, te same sumy co na ekranie (bez
+#     pojedynczych okazji i transakcji); osobny kontener z ustawieniami usługi `api`, konto tylko z odczytem;
+#   - `newsy`: ile newsów o naszych walutach przyszło w ostatnich 7 dobach i ile
+#     kosztowałaby ich ocena (bez ponowień i w najgorszym przypadku); z archiwum, bez modelu, bez sieci i bez kluczy;
+#   - `zdarzenia`: katalog zdarzeń (M5): jak ceny zmieniły się po newsach z ostatnich 14 dób; archiwum tylko
+#     do odczytu, ceny z publicznej historii OKX, bez modelu, bazy i kluczy, najwyżej ok. 17 min;
+#   - `zgodnosc`: czy wirtualne transakcje z ostatnich 6 dób zgadzają się z badaniem na historii
+#     pobranej jeszcze raz z OKX (BA4: różnica < 1%); dziennik tylko do odczytu, osobny kontener, ok. 10 min.
+#     Czerwony przebieg = niezgodność, brak danych do oceny albo awaria bazy lub giełdy; powód jest w logu;
+#   - `zatrzymaj`: plik `.brain-off` i zatrzymanie usług `brain` i `brain-news`; następne wdrożenia jej nie ruszą;
 #   - `wlacz`: usunięcie pliku i zwykły start przez brain-up.sh (po zmianie obrazu z dziennikiem
 #     sprawdzonym przez stary obraz).
 # Mózg to portfel wirtualny: zatrzymanie nie zmienia żadnych prawdziwych pieniędzy, a po starcie
@@ -15,7 +24,7 @@ on:
       akcja:
         description: co zrobić z Mózgiem AI na serwerze staging
         type: choice
-        options: [obciazenie, zatrzymaj, wlacz]
+        options: [obciazenie, raport, newsy, zdarzenia, zgodnosc, zatrzymaj, wlacz]
         default: obciazenie
 
 permissions: {}
@@ -54,18 +63,38 @@ jobs:
         run: |
           ssh goatcash-staging \
             'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --pull never --memory 256m --cpus 0.5 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" timeout 600 python -m goatcash.stream load --root /data/stream --days 7'
+      - name: raport tygodnia (tylko odczyt)
+        if: inputs.akcja == 'raport'
+        run: |
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose run --rm --no-deps -T api timeout 300 nice -n 10 python -m goatcash.brain week && docker compose run --rm --no-deps -T api timeout 300 nice -n 10 python -m goatcash.brain week --back 1'
+      - name: newsy i koszt ich oceny (tylko odczyt)
+        if: inputs.akcja == 'newsy'
+        run: |
+          ssh goatcash-staging \
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --pull never --memory 256m --cpus 0.5 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" timeout 600 python -m goatcash.brain news --count /data/stream --days 7'
+      - name: reakcja cen na newsy (tylko odczyt)
+        if: inputs.akcja == 'zdarzenia'
+        run: |
+          ssh goatcash-staging \
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --pull never --memory 256m --cpus 0.5 --cpu-shares 128 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" timeout 1500 python -m goatcash.brain events /data/stream --days 14'
+      - name: zgodność transakcji z badaniem (tylko odczyt)
+        if: inputs.akcja == 'zgodnosc'
+        run: |
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain run --rm --no-deps -T brain timeout 1500 nice -n 10 python -m goatcash.brain compare --days 6'
       - name: zatrzymanie mózgu na stałe
         if: inputs.akcja == 'zatrzymaj'
         run: |
           # Najpierw plik i stop od razu, potem drugi stop pod blokadą brain-up.sh: gdy trwa wdrożenie
           # i zerwie się jego ssh, start mógłby wejść już po pierwszym zatrzymaniu (recenzja).
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && : > .brain-off && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain stop brain && flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo "mózg: wyłączony (.brain-off)"'
+            'cd /srv/goatcash/compose && : > .brain-off && export GOATCASH_IMAGE_TAG="$(cat .image-tag)" && docker compose --profile brain stop brain brain-news && flock -w 1920 .brain-lock docker compose --profile brain stop brain brain-news && echo "mózg: wyłączony (.brain-off)"'
       - name: włączenie mózgu
         if: inputs.akcja == 'wlacz'
         run: |
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && rm -f .brain-off && timeout 1500 ./brain-up.sh "$(cat .image-tag)"'
+            'cd /srv/goatcash/compose && rm -f .brain-off && timeout 1860 ./brain-up.sh "$(cat .image-tag)"'
       - name: usunięcie klucza SSH
         if: always()
         run: rm -f ~/.ssh/id_ed25519

@@ -84,6 +84,7 @@ def snapshot(
         funding={},
         turnover={s: (D(900_000_000), D(500_000_000)) for s in SYMBOLS},
         stable=(D("1.0001"), now - 1_000),
+        outage=(False, now - 1_000),
     )
 
 
@@ -246,6 +247,17 @@ def test_unknown_market_is_none_not_a_default(
     unanswered = replace(snap, minutes={}, asked_ms=snap.now_ms - 999)
     assert market_state(unanswered, SEEN).exchange_ok is None
     assert market_state(replace(snap, instruments=()), SEEN).exchange_ok is None
+    # stan giełdy: ogłoszona przerwa to awaria, a cisza dłuższa niż 15 minut to „nie wiadomo”
+    for outage, expected in [
+        ((True, snap.now_ms), False),
+        ((False, snap.now_ms - 15 * MINUTE_MS), True),
+        ((False, snap.now_ms - 15 * MINUTE_MS - 1), None),
+        ((True, snap.now_ms - 15 * MINUTE_MS - 1), None),
+        ((False, snap.now_ms + 1), None),
+        (None, None),
+    ]:
+        assert market_state(replace(snap, outage=outage), SEEN).exchange_ok is expected
+    assert market_state(replace(snap, minutes={}, outage=None), SEEN).exchange_ok is False
     old = replace(snap, stable=(D(1), snap.now_ms - 2 * MINUTE_MS - 1))
     assert market_state(old, SEEN).stablecoin_price is None
     assert (
@@ -271,7 +283,7 @@ def test_crash_hidden_by_an_outage_is_still_an_anomaly() -> None:
     close = np.where(np.arange(n) < n - 40, 100.0, 91.0)  # krach 40 minut temu
     known = np.where(ts < end - back, ts + MINUTE_MS + 500, end + 1_000)  # reszta przyszła teraz
     frame = pl.DataFrame({"ts_ms": ts, "close": close, "known_at_ms": known})
-    snap = Snapshot(end + 2_000, (), {BTC: frame}, {}, {}, {}, None)
+    snap = Snapshot(end + 2_000, (), {BTC: frame}, {}, {}, {}, None, None)
     assert market_state(snap, end - MINUTE_MS + 2_000).btc_move_15m == D("-0.09")
     # poprzedni cykl już to widział: liczy się tylko ostatnie okno
     assert market_state(snap, end + 1_500).btc_move_15m == 0
@@ -291,7 +303,7 @@ def test_crash_hidden_by_an_outage_is_still_an_anomaly() -> None:
 
 def test_volume_is_the_smaller_exchange_and_must_agree() -> None:
     inst = instrument("ETH-USDT")
-    snap = Snapshot(DAY, (inst,), {}, {}, {}, {}, None)
+    snap = Snapshot(DAY, (inst,), {}, {}, {}, {}, None, None)
     table = {
         (D(900), D(400)): (D(400), True),
         (D(1000), D(50)): (D(50), True),
@@ -387,7 +399,7 @@ def test_regime_reads_the_same_hours_as_the_measurement(monkeypatch: pytest.Monk
     monkeypatch.setattr(live, "current_regime", fake_regime)
     monkeypatch.setattr(live, "MEASURED", VERSION)
     snap = Snapshot(
-        end + 5_000, tuple(instrument(s) for s in symbols), {}, hours, funding, {}, None
+        end + 5_000, tuple(instrument(s) for s in symbols), {}, hours, funding, {}, None, None
     )
     assert regime_now(snap) == Regime("range", D("0.7"), end, "rg")
     assert regime_now(replace(snap, instruments=())) is None
