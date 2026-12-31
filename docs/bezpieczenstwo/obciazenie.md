@@ -335,6 +335,31 @@ Serwer przez 8 h 49 min stabilny: loadavg 4–5,5, wszystkie kontenery działał
 **Dalej:** poprawka rozmowy 02 (#604 i źródło 503 na `/v1/market/overview` w cyklu :00),
 beta10 obejmująca pełną godzinę jako szybkie sprawdzenie, potem nowy soak 24 h w oknie od 01.
 
+## Beta10 obejmująca pełną godzinę 31.12.2026 (staging `2f69ea20`: #604)
+
+Sprawdzenie poprawki #604 (jedno liczenie naraz na klucz w cache odpowiedzi procesu, cache świec
+per aktywo) przed nowym soakiem: beta10 w oknie od rozmowy 01, k6 od ok. 18:52, 500 VU od ok.
+18:54 do 19:04 UTC ([53020264298](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53020264298)),
+reset `pg_stat_statements` 18:47:30 (02, 53019729487).
+
+| Metryka | Wynik | Próg |
+|---|---|---|
+| p95 z cache | 214 ms | ≤ 300 ms ✓ |
+| p95 bez cache | 221 ms | ≤ 1 s ✓ |
+| 503 z Retry-After | 13 (przegląd 11, ocena 1, sygnał 1) | — |
+| `server_5xx` | 0,00% (13 z 344 294) | ≤ 0,1% ✓ |
+| `checks` | 99,99% | 100% ✗ |
+| 429 | 0 | 0 ✓ |
+| backtesty | 50/50 (46 odrzuceń 503 z ponowieniem) | 50 ✓ |
+| max czasu odpowiedzi | 11,9 s | — |
+
+Ruch 467 żądań/s, api śr. 94% CPU (do 126%), loadavg po teście 7,1. **Wynik: ❌** (tylko
+`checks`). #604 zmniejszył liczbę 503 mniej więcej dziesięciokrotnie (w soaku 230–604 na porcję
+30 min) i skrócił najdłuższe odpowiedzi z 30–42 s do 12 s, ale ich nie usunął. Test jest
+niepełny: worker zaczął zużywać CPU dopiero ok. 19:03, więc objął głównie początek cyklu
+godzinnego. p95 jest wyższe niż w beta10 z 30.12 bez pełnej godziny (71 i 65 ms). Pozostałe 503
+analizuje rozmowa 02; kolejne sprawdzenie zacznie się ok. xx:57, żeby objąć :00–:10.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
