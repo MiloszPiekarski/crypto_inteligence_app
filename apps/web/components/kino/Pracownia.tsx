@@ -1,4 +1,6 @@
-import { agent, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
+import { KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
+import { type NapisyBiura, napisyBiura } from "@/lib/napisy";
+import pl from "@/messages/pl.json";
 import { WirtualneBiuro } from "./WirtualneBiuro";
 
 // Rzut aksonometryczny stanowiska. Każdy pokój prowadzi do odpowiedniej karty.
@@ -119,15 +121,15 @@ function Pokoj({ nr }: { nr: number }) {
     </svg>
   );
 }
-export function Pracownia() {
+export function Pracownia({ napisy: n = napisyBiura(pl) }: { napisy?: NapisyBiura }) {
   return (
     <>
-      <WirtualneBiuro />
-      <nav className="pracownia" aria-label="Stanowiska agentów">
+      <WirtualneBiuro napisy={n} />
+      <nav className="pracownia" aria-label={n.stanowiska}>
         {KOLEJNOSC_AGENTOW.map((nazwa, i) => (
           <a key={nazwa} href={`#agent-${nazwa}`}>
             <Pokoj nr={i} />
-            <span>{agent(nazwa)} ↘</span>
+            <span>{n.agenci[i]?.nazwa} ↘</span>
           </a>
         ))}
       </nav>
