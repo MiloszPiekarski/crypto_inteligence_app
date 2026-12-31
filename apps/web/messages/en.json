@@ -18,7 +18,34 @@
     "wczytywanie": "Loading…",
     "daneDo": "Data up to {czas}",
     "daneDoBrak": "Data up to —",
-    "daneBrak": "Data: none"
+    "daneBrak": "Data: none",
+    "wczytywanieZakladki": "Loading tab…",
+    "szukajEtykieta": "Search assets",
+    "szukajPodpowiedz": "Search, e.g. ETH",
+    "szukaj": "Search",
+    "podpowiedzi": "Asset suggestions",
+    "jednaPodpowiedz": "1 suggestion",
+    "wielePodpowiedzi": "{n} suggestions",
+    "planBiura": "Office map",
+    "zamknijPlan": "Close office map",
+    "tuJestes": "you are here",
+    "planOpis": "Choose a room to go to that tab. Screens and characters are an illustration.",
+    "doTresci": "To content",
+    "ilustracja": "Illustration of the agents at work",
+    "sale": [
+      "Headquarters",
+      "Market",
+      "Signals",
+      "Asset analysis",
+      "Strategy lab",
+      "Model accuracy",
+      "AI Brain",
+      "Ask the market",
+      "Scanner",
+      "Alerts",
+      "Account",
+      "Privacy"
+    ]
   },
   "animacje": {
     "wlaczone": "Animations: on",
@@ -41,5 +68,305 @@
     "wykres": "Price chart: Lightweight Charts™,",
     "licencja": ". Code licensed under AGPL-3.0.",
     "i": " and "
+  },
+  "etykiety": {
+    "rezim": {
+      "trend_up": "uptrend",
+      "trend_down": "downtrend",
+      "range": "sideways",
+      "high_volatility": "high volatility",
+      "crisis": "extreme swings",
+      "unknown": "undetermined"
+    },
+    "brakOceny": "no rating",
+    "nieznany": "unknown (“{kod}”)",
+    "ryzyko": {
+      "niskie": "low",
+      "podwyzszone": "elevated",
+      "wysokie": "high"
+    },
+    "dq": {
+      "ok": "current",
+      "degraded": "incomplete",
+      "stale": "outdated",
+      "down": "none",
+      "brak": "no information"
+    },
+    "werdykt": {
+      "up": "edge to the upside",
+      "down": "edge to the downside",
+      "no_edge": "no edge",
+      "brak": "no direction rating"
+    },
+    "opisWerdyktu": "A side (up or down) appears only when the rating has an edge verified on history and the chance is at least 60% in one direction (up or down); closer to 50% the panel shows no number. When no model predicts the 24 h direction better than the historical frequency of rises, the rating says “no edge” instead of guessing.",
+    "brakAktualnejOceny": "There is no combined rating from the last 2 h. We do not show an older rating as current.",
+    "wyjasnienie": "Explanation"
+  },
+  "tabela": {
+    "tytul": "All pairs",
+    "filtr": "Filter table",
+    "podpowiedzFiltra": "symbol or name",
+    "tylkoSygnaly": "with a signal only",
+    "widoczne": "Visible pairs: {n} of {razem}",
+    "kolumny": {
+      "aktywo": "Asset",
+      "sygnal": "Signal",
+      "cena": "Price (USDT)",
+      "zmiana": "Change 24 h",
+      "wolumen": "Volume 24 h",
+      "szansa": "Direction 24 h",
+      "ryzyko": "Risk",
+      "rezim": "Market state",
+      "dane": "Data"
+    },
+    "opisSygnalu": "Buy or Sell only when the signal engine has at least 60% confidence and a positive expected result after costs; otherwise a dash. Step-by-step plan on the coin's page.",
+    "opisWolumenu": "Amount of the asset that changed hands in the last 24 h, in units of that asset (e.g. BTC for the BTC/USDT pair). Numbers from different rows cannot be compared directly.",
+    "brakOceny": "no rating",
+    "dlaczegoBrakOceny": "Why no rating",
+    "ocenaWygasla": "No current rating: the latest is from {czas}, older than 2 h.",
+    "brakAktualnejOceny": "No current rating: {powod}",
+    "kup": "▲ Buy",
+    "sprzedaj": "▼ Sell",
+    "testowy": "(test)",
+    "brakSygnalu": "no signal",
+    "brakDanych": "no data",
+    "zadnaZSygnalem": "No pair has a signal right now (or none matches the filter).",
+    "zadnaPasujaca": "No pair matches the filter “{fraza}”."
+  },
+  "gran": {
+    "tytul": "Price change in the last 24 h",
+    "opis": "One bar is one pair. The longer the bar, the bigger the price change. Rises (▲) go up from the zero line, falls (▼) go down; on a phone, right and left. Clicking opens the pair's page.",
+    "legenda": "Risk legend",
+    "legendaNiskie": "no underline: low risk",
+    "legendaPodwyzszone": "dashed line: elevated risk",
+    "legendaWysokie": "double line: high risk",
+    "liderWzrost": "biggest rise in 24 h",
+    "liderZero": "unchanged, no pair rose",
+    "liderSpadek": "smallest fall in 24 h",
+    "brakDanych": "no data",
+    "brakDanychZmiany": "no change data",
+    "kierunek": "direction: {werdykt}",
+    "ocena": "risk: {ryzyko} · market state: {rezim}",
+    "ryzykoCzytnik": "risk {ryzyko}",
+    "brakAktualnejOceny": "no current rating",
+    "bezDanych": "Pairs without change data (not on the chart): {n}."
+  },
+  "rynek": {
+    "tytul": "Market overview",
+    "kicker": "Cryptocurrencies paired with USDT",
+    "kartaKierunek": "Direction · 24 h",
+    "kartaRyzyko": "Risk",
+    "kartaBitcoin": "Bitcoin",
+    "daneNa": "Data as of",
+    "ostatniaGodzina": "{czas} (last full hour, {od}–{do})",
+    "czasNieznany": "time unknown",
+    "sekcjaBledu": "Market data",
+    "brakTytul": "No market data",
+    "brakPowod": "The last download failed or the history is still being filled in.",
+    "mapa": "Price change in 24 h",
+    "mapaPole": "Change {symbol} {zmiana}",
+    "podsumowanie": "Market summary",
+    "stanRynku": "Market state (BTC)",
+    "stanRynkuOpis": "Market state recognised by the model for BTC: uptrend, downtrend, sideways, high or extreme volatility. This is the state of a statistical model without verified accuracy.",
+    "nieRozpoznal": "the model did not recognise the state",
+    "brakOcenyBtc": "no current BTC rating",
+    "ryzyko": "Risk (number of pairs)",
+    "ryzykoOpis": "Risk rating of each pair for the next 24 h: low, elevated or high. It takes into account price swings, possible loss and disagreement between models.",
+    "brakOcen": "no current ratings",
+    "bezOceny": "without a current rating: {n}",
+    "kierunek": "Rising and falling (last 24 h)",
+    "rosnace": "▲ rising",
+    "spadajace": "▼ falling",
+    "bezZmiany": "■ unchanged",
+    "brakDanychZmiany": "no change data: {n}",
+    "aktualne": "Current data",
+    "aktualneOpis": "Number of pairs whose latest exchange prices passed quality checks and are current.",
+    "parZDanymi": "pairs with current data",
+    "pary": "Pairs"
+  },
+  "start": {
+    "kicker": "GoatCash · free crypto market analysis",
+    "tytul": "Understand the crypto market ",
+    "tytulAkcent": "before you decide",
+    "lead": "Every hour we check cryptocurrencies from the OKX and Bybit exchanges and tell you in plain words what may happen to the price within a day, how big the risk is and how often our models were right.",
+    "przegladRynku": "Market overview",
+    "zapytajRynek": "Ask the market",
+    "w24h": "in 24 h",
+    "powtorzWejscie": "Replay intro",
+    "fakty": "GoatCash at a glance",
+    "paryCoGodzine": "{n} {pary} every hour",
+    "daneCoGodzine": "Data every hour",
+    "zrodla": "prices and volumes from the public OKX and Bybit APIs",
+    "trafnosc": "Model accuracy in public",
+    "trafnoscOpis": "including forecasts checked live, not just history",
+    "zaDarmo": "Free, open source",
+    "zaDarmoOpis": "no fees, AGPL-3.0 licence",
+    "biuroKicker": "GoatCash · models",
+    "biuroTytul": "How do the agents read the market?",
+    "sygnaly": {
+      "tytul": "Signals now",
+      "niedostepne": "Signals are temporarily unavailable.",
+      "typTestowy": "(test type: {opis})",
+      "wStrefie": "in the zone",
+      "pewnosc": "confidence",
+      "plan": "Step-by-step plan",
+      "brakTypow": "No signal: no signal type has a confirmed edge right now, so we do not suggest “buy” or “sell”.",
+      "brakCarry": "No signal right now. Carry has an edge in testing; today the model sees no pair with at least 60% confidence.",
+      "brak": "No signal right now: today the model sees no coin with at least 60% confidence.",
+      "carryWTrakcie": "in progress (the entry window has passed, do not open now), close after {zamkniecie}",
+      "carryWejscie": "buy spot and sell a contract for the same amount by {wejscie}, close after {zamkniecie}",
+      "pustyDziennik": "The signal journal has no settled signal yet, so there is no live result yet.",
+      "sredniWynik": "Average result of one signal after costs: {wynik} ({n} settled).",
+      "przejdz": "Go to signals",
+      "kup": "Buy",
+      "sprzedaj": "Sell",
+      "opisTestowego": "edge from a test on history, not yet confirmed live"
+    },
+    "panel": {
+      "kicker": "Market overview",
+      "tytul": "The whole market on one screen",
+      "opis": "Price change in 24 h, risk and market state for every pair, with the models' rating and the range of possible prices on the asset page.",
+      "przejdz": "Go to Market overview",
+      "ostatnie24h": "Last 24 h",
+      "rosnie": "▲ {n} rising",
+      "spada": "▼ {n} falling",
+      "bezZmiany": " ■ {n} unchanged",
+      "stanRynku": "Market state (BTC)",
+      "brakOceny": "no current rating",
+      "daneNa": "Data as of",
+      "czasNieznany": "time unknown",
+      "brakTytul": "No market data",
+      "brakPowod": "Prices will appear here once the first full hours of data are in.",
+      "sekcjaBledu": "Market now",
+      "zmiana24h": "price change in the last 24 h",
+      "brakDanych": "no data"
+    },
+    "produkty": [
+      {
+        "etykieta": "Strategy lab",
+        "tytul": "A strategy tested on real price history",
+        "opis": "A simple strategy on real past prices: how much it would have earned or lost after exchange costs, compared with simply holding the asset.",
+        "czynnosc": "Go to the lab"
+      },
+      {
+        "etykieta": "Model accuracy",
+        "tytul": "How often the models were right",
+        "opis": "We later check every forecast against what really happened to the price: on history and live. We also show when they do poorly.",
+        "czynnosc": "Go to model accuracy"
+      },
+      {
+        "etykieta": "Market chat",
+        "tytul": "Questions in plain words",
+        "opis": "E.g. “why did BTC fall?”. Answers come only from our data; a sentence with a number that is not in the data never reaches you.",
+        "czynnosc": "Go to chat"
+      }
+    ],
+    "rynki": {
+      "tytul": "Markets now",
+      "zakladki": "Which list to show",
+      "sekcjaBledu": "Markets now",
+      "aktywo": "Asset",
+      "cena": "Price (USDT)",
+      "zmiana": "Change 24 h",
+      "ryzyko": "Risk",
+      "brakDanych": "no data",
+      "brakOceny": "no current rating",
+      "wszystkie": "All {n} {pary} in Market overview →",
+      "lista": {
+        "popularne": {
+          "nazwa": "Popular",
+          "opis": "Best-known pairs: price, change in 24 h and risk.",
+          "pusto": "No pairs with data."
+        },
+        "rosna": {
+          "nazwa": "Rising",
+          "opis": "Pairs rising the most in the last 24 h.",
+          "pusto": "No pair is rising in the last 24 h."
+        },
+        "spadaja": {
+          "nazwa": "Falling",
+          "opis": "Pairs falling the most in the last 24 h.",
+          "pusto": "No pair is falling in the last 24 h."
+        },
+        "ryzyko": {
+          "nazwa": "Highest risk",
+          "opis": "Pairs with the highest risk from the latest model rating.",
+          "pusto": "No pair has elevated or high risk right now."
+        }
+      }
+    },
+    "jak": {
+      "tytul": "How it works",
+      "krok": "Step {n}: ",
+      "kroki": [
+        {
+          "tytul": "Exchange data",
+          "opis": "Every hour we fetch prices and volumes of 20 cryptocurrencies from OKX and Bybit and check that they are complete."
+        },
+        {
+          "tytul": "AI agents",
+          "opis": "Several independent models rate each pair: trend, risk, market state, similar situations from history and a machine learning model."
+        },
+        {
+          "tytul": "Rating and risk",
+          "opis": "We combine their results into possible prices for 24 h, the chance of a rise and the risk level. When the models have no edge, we say so plainly."
+        },
+        {
+          "tytul": "You decide",
+          "opis": "We show the evidence and the models' accuracy. A “buy” or “sell” plan only when the signal type has an edge after costs; otherwise “No signal”. The decision is yours."
+        }
+      ]
+    },
+    "uczciwie": {
+      "tytul": "Honestly",
+      "punkty": [
+        "Nobody knows the price direction for the next day for sure. When our models have no edge, we write “no edge” instead of guessing.",
+        "We publish model accuracy, including forecasts checked live, not just on history.",
+        "Numbers in chat answers are checked against the data; a sentence with a number that is not in the data never reaches you.",
+        "We show information, not advice. The decisions are yours."
+      ]
+    },
+    "faq": {
+      "tytul": "Frequently asked questions",
+      "pytania": [
+        {
+          "pytanie": "Does GoatCash tell me what to do?",
+          "odpowiedz": "Only when it has an edge. A “buy” or “sell” signal with entry, stop, target and closing time appears only when the model's confidence is at least 60% and the expected result after costs is positive; each one is recorded before the fact and settled publicly. Otherwise you see “No signal”. This is not investment advice and the decision is always yours."
+        },
+        {
+          "pytanie": "Where does the data come from?",
+          "odpowiedz": "Prices and volumes come from the public APIs of the OKX and Bybit exchanges, asset names from CoinGecko. We refresh the data every hour."
+        },
+        {
+          "pytanie": "Why do I often see “No signal”?",
+          "odpowiedz": "Because within a day crypto price moves are largely random, and we do not show an “about 50%” result as a signal. A signal type goes live only when on history it was right in at least 60% of cases at confidence from 60%, no less often than the confidence promised, and made money after costs in most months. Until then we show the range of possible prices, the risk and price paths, and the Signals tab shows the result of every type."
+        },
+        {
+          "pytanie": "Do I need an account?",
+          "odpowiedz": "No. Market overview, asset pages, the lab and model accuracy work without an account. An account is needed only for the chat, describing strategies in words, watching assets and saving strategies from the lab."
+        },
+        {
+          "pytanie": "How much does it cost?",
+          "odpowiedz": "Nothing. GoatCash is free and its code is open (AGPL-3.0 licence)."
+        },
+        {
+          "pytanie": "Does GoatCash read news and social media?",
+          "odpowiedz": "No. We analyse only prices and volumes from exchanges. When you ask why a price fell, we answer from the data (size of the move, volatility, market state), not from the news."
+        }
+      ]
+    },
+    "koniec": {
+      "tytul": "What is happening to your crypto?",
+      "opis": "No account and no fees. You can type a pair's name in the search box at the top of the page, and all pairs are in Market overview.",
+      "przegladRynku": "Market overview",
+      "trafnosc": "Model accuracy"
+    },
+    "stopka": {
+      "obszar": "Information",
+      "prywatnosc": "Privacy policy",
+      "kod": "Code on GitHub",
+      "licencja": "AGPL-3.0 licence",
+      "bezPorad": "Information, not advice."
+    }
   }
 }

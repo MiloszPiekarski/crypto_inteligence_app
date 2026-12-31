@@ -18,7 +18,34 @@
     "wczytywanie": "Wczytywanie…",
     "daneDo": "Dane do {czas}",
     "daneDoBrak": "Dane do —",
-    "daneBrak": "Dane: brak"
+    "daneBrak": "Dane: brak",
+    "wczytywanieZakladki": "Wczytywanie zakładki…",
+    "szukajEtykieta": "Szukaj aktywa",
+    "szukajPodpowiedz": "Szukaj, np. ETH",
+    "szukaj": "Szukaj",
+    "podpowiedzi": "Podpowiedzi aktywów",
+    "jednaPodpowiedz": "1 podpowiedź",
+    "wielePodpowiedzi": "{n} podpowiedzi",
+    "planBiura": "Plan biura",
+    "zamknijPlan": "Zamknij plan biura",
+    "tuJestes": "tu jesteś",
+    "planOpis": "Wybierz pokój, żeby przejść do zakładki. Ekrany i postacie są ilustracją.",
+    "doTresci": "Do treści",
+    "ilustracja": "Ilustracja pracy agentów",
+    "sale": [
+      "Centrala",
+      "Rynek",
+      "Sygnały",
+      "Analiza aktywa",
+      "Laboratorium",
+      "Trafność modeli",
+      "Mózg AI",
+      "Zapytaj rynek",
+      "Skaner",
+      "Alerty",
+      "Konto",
+      "Prywatność"
+    ]
   },
   "animacje": {
     "wlaczone": "Animacje: włączone",
@@ -41,5 +68,305 @@
     "wykres": "Wykres ceny: Lightweight Charts™,",
     "licencja": ". Kod na licencji AGPL-3.0.",
     "i": " i "
+  },
+  "etykiety": {
+    "rezim": {
+      "trend_up": "trend wzrostowy",
+      "trend_down": "trend spadkowy",
+      "range": "ruch boczny",
+      "high_volatility": "wysoka zmienność",
+      "crisis": "skrajne wahania",
+      "unknown": "nieokreślony"
+    },
+    "brakOceny": "brak oceny",
+    "nieznany": "nieznany („{kod}”)",
+    "ryzyko": {
+      "niskie": "niskie",
+      "podwyzszone": "podwyższone",
+      "wysokie": "wysokie"
+    },
+    "dq": {
+      "ok": "aktualne",
+      "degraded": "niepełne",
+      "stale": "nieaktualne",
+      "down": "brak",
+      "brak": "brak informacji"
+    },
+    "werdykt": {
+      "up": "przewaga wzrostu",
+      "down": "przewaga spadku",
+      "no_edge": "brak przewagi",
+      "brak": "brak oceny kierunku"
+    },
+    "opisWerdyktu": "Strona (wzrost albo spadek) pojawia się tylko wtedy, gdy ocena ma przewagę sprawdzoną na historii i szansa wynosi co najmniej 60% w którąś stronę (wzrost albo spadek); bliżej 50% panel nie pokazuje liczby. Gdy żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów z historii, ocena mówi „brak przewagi” zamiast zgadywać.",
+    "brakAktualnejOceny": "Nie ma oceny łącznej z ostatnich 2 h. Starszej oceny nie pokazujemy jako aktualnej.",
+    "wyjasnienie": "Wyjaśnienie"
+  },
+  "tabela": {
+    "tytul": "Wszystkie pary",
+    "filtr": "Filtr tabeli",
+    "podpowiedzFiltra": "symbol albo nazwa",
+    "tylkoSygnaly": "tylko z sygnałem",
+    "widoczne": "Widoczne pary: {n} z {razem}",
+    "kolumny": {
+      "aktywo": "Aktywo",
+      "sygnal": "Sygnał",
+      "cena": "Cena (USDT)",
+      "zmiana": "Zmiana 24 h",
+      "wolumen": "Wolumen 24 h",
+      "szansa": "Kierunek 24 h",
+      "ryzyko": "Ryzyko",
+      "rezim": "Stan rynku",
+      "dane": "Dane"
+    },
+    "opisSygnalu": "Kup albo Sprzedaj tylko wtedy, gdy silnik sygnałów ma pewność co najmniej 60% i dodatni oczekiwany wynik po kosztach; inaczej kreska. Plan krok po kroku na stronie waluty.",
+    "opisWolumenu": "Ilość aktywa, która zmieniła właściciela w ostatnich 24 h, w jednostkach tego aktywa (np. BTC dla pary BTC/USDT). Liczb z różnych wierszy nie da się wprost porównać.",
+    "brakOceny": "brak oceny",
+    "dlaczegoBrakOceny": "Dlaczego brak oceny",
+    "ocenaWygasla": "Brak aktualnej oceny: ostatnia jest z {czas}, starsza niż 2 h.",
+    "brakAktualnejOceny": "Brak aktualnej oceny: {powod}",
+    "kup": "▲ Kup",
+    "sprzedaj": "▼ Sprzedaj",
+    "testowy": "(testowy)",
+    "brakSygnalu": "brak sygnału",
+    "brakDanych": "brak danych",
+    "zadnaZSygnalem": "Teraz żadna para nie ma sygnału (albo nie pasuje do filtra).",
+    "zadnaPasujaca": "Żadna para nie pasuje do filtra „{fraza}”."
+  },
+  "gran": {
+    "tytul": "Zmiana ceny w ostatnich 24 h",
+    "opis": "Jeden słupek to jedna para. Im dłuższy, tym większa zmiana ceny. Wzrosty (▲) idą w górę od linii zera, spadki (▼) w dół; na telefonie w prawo i w lewo. Kliknięcie prowadzi do strony pary.",
+    "legenda": "Legenda ryzyka",
+    "legendaNiskie": "bez podkreślenia: ryzyko niskie",
+    "legendaPodwyzszone": "linia przerywana: ryzyko podwyższone",
+    "legendaWysokie": "linia podwójna: ryzyko wysokie",
+    "liderWzrost": "największy wzrost w 24 h",
+    "liderZero": "bez zmiany, żadna para nie wzrosła",
+    "liderSpadek": "najmniejszy spadek w 24 h",
+    "brakDanych": "brak danych",
+    "brakDanychZmiany": "brak danych o zmianie",
+    "kierunek": "kierunek: {werdykt}",
+    "ocena": "ryzyko: {ryzyko} · stan rynku: {rezim}",
+    "ryzykoCzytnik": "ryzyko {ryzyko}",
+    "brakAktualnejOceny": "brak aktualnej oceny",
+    "bezDanych": "Pary bez danych o zmianie (poza wykresem): {n}."
+  },
+  "rynek": {
+    "tytul": "Przegląd rynku",
+    "kicker": "Kryptowaluty w parach z USDT",
+    "kartaKierunek": "Kierunek · 24 h",
+    "kartaRyzyko": "Ryzyko",
+    "kartaBitcoin": "Bitcoin",
+    "daneNa": "Dane na",
+    "ostatniaGodzina": "{czas} (ostatnia pełna godzina, {od}–{do})",
+    "czasNieznany": "czas nieznany",
+    "sekcjaBledu": "Dane rynkowe",
+    "brakTytul": "Brak danych rynkowych",
+    "brakPowod": "Ostatnie pobranie nie powiodło się albo trwa uzupełnianie historii.",
+    "mapa": "Zmiana ceny w 24 h",
+    "mapaPole": "Zmiana {symbol} {zmiana}",
+    "podsumowanie": "Podsumowanie rynku",
+    "stanRynku": "Stan rynku (BTC)",
+    "stanRynkuOpis": "Stan rynku rozpoznany przez model dla BTC: trend wzrostowy, trend spadkowy, ruch boczny, wysoka albo skrajna zmienność. To stan modelu statystycznego bez sprawdzonej trafności.",
+    "nieRozpoznal": "model nie rozpoznał stanu",
+    "brakOcenyBtc": "brak aktualnej oceny BTC",
+    "ryzyko": "Ryzyko (liczba par)",
+    "ryzykoOpis": "Ocena ryzyka każdej pary na najbliższe 24 h: niskie, podwyższone albo wysokie. Bierze pod uwagę wahania ceny, możliwą stratę i niezgodę modeli.",
+    "brakOcen": "brak aktualnych ocen",
+    "bezOceny": "bez aktualnej oceny: {n}",
+    "kierunek": "Rosnące i spadające (ostatnie 24 h)",
+    "rosnace": "▲ rosnące",
+    "spadajace": "▼ spadające",
+    "bezZmiany": "■ bez zmiany",
+    "brakDanychZmiany": "brak danych o zmianie: {n}",
+    "aktualne": "Aktualne dane",
+    "aktualneOpis": "Liczba par, dla których ostatnie ceny z giełd przeszły kontrole jakości i są aktualne.",
+    "parZDanymi": "par z danymi aktualnymi",
+    "pary": "Pary"
+  },
+  "start": {
+    "kicker": "GoatCash · darmowa analiza rynku kryptowalut",
+    "tytul": "Zrozum rynek kryptowalut, ",
+    "tytulAkcent": "zanim podejmiesz decyzję",
+    "lead": "Co godzinę sprawdzamy kryptowaluty z giełd OKX i Bybit i mówimy zwykłymi słowami, co może się stać z ceną w ciągu doby, jak duże jest ryzyko i jak często nasze modele miały rację.",
+    "przegladRynku": "Przegląd rynku",
+    "zapytajRynek": "Zapytaj rynek",
+    "w24h": "w 24 h",
+    "powtorzWejscie": "Powtórz wejście",
+    "fakty": "GoatCash w skrócie",
+    "paryCoGodzine": "{n} {pary} co godzinę",
+    "daneCoGodzine": "Dane co godzinę",
+    "zrodla": "ceny i obroty z publicznych API OKX i Bybit",
+    "trafnosc": "Trafność modeli publicznie",
+    "trafnoscOpis": "także prognozy sprawdzone na żywo, nie tylko historia",
+    "zaDarmo": "Za darmo, kod otwarty",
+    "zaDarmoOpis": "bez opłat, licencja AGPL-3.0",
+    "biuroKicker": "GoatCash · modele",
+    "biuroTytul": "Jak agenci czytają rynek?",
+    "sygnaly": {
+      "tytul": "Sygnały teraz",
+      "niedostepne": "Sygnały są chwilowo niedostępne.",
+      "typTestowy": "(typ testowy: {opis})",
+      "wStrefie": "w strefie",
+      "pewnosc": "pewność",
+      "plan": "Plan krok po kroku",
+      "brakTypow": "Brak sygnału: żaden typ sygnału nie ma teraz potwierdzonej przewagi, więc nie podpowiadamy „kup” ani „sprzedaj”.",
+      "brakCarry": "Brak sygnału teraz. Carry ma przewagę w teście; model nie widzi dziś pary z pewnością co najmniej 60%.",
+      "brak": "Brak sygnału teraz: model nie widzi dziś żadnej waluty z pewnością co najmniej 60%.",
+      "carryWTrakcie": "w trakcie (okno wejścia minęło, nie otwieraj teraz), zamknięcie po {zamkniecie}",
+      "carryWejscie": "kup na spot i sprzedaj kontrakt na tę samą ilość do {wejscie}, zamknij po {zamkniecie}",
+      "pustyDziennik": "Dziennik sygnałów nie ma jeszcze żadnego rozliczonego sygnału, więc wyniku na żywo jeszcze nie ma.",
+      "sredniWynik": "Średni wynik jednego sygnału po kosztach: {wynik} ({n} rozliczonych).",
+      "przejdz": "Przejdź do sygnałów",
+      "kup": "Kup",
+      "sprzedaj": "Sprzedaj",
+      "opisTestowego": "przewaga z testu na historii, na żywo jeszcze bez potwierdzenia"
+    },
+    "panel": {
+      "kicker": "Przegląd rynku",
+      "tytul": "Cały rynek na jednym ekranie",
+      "opis": "Zmiana ceny w 24 h, ryzyko i stan rynku dla każdej pary, z oceną modeli i zakresem możliwych cen na stronie aktywa.",
+      "przejdz": "Przejdź do Przeglądu rynku",
+      "ostatnie24h": "Ostatnie 24 h",
+      "rosnie": "▲ {n} rośnie",
+      "spada": "▼ {n} spada",
+      "bezZmiany": " ■ {n} bez zmiany",
+      "stanRynku": "Stan rynku (BTC)",
+      "brakOceny": "brak aktualnej oceny",
+      "daneNa": "Dane na",
+      "czasNieznany": "czas nieznany",
+      "brakTytul": "Brak danych rynkowych",
+      "brakPowod": "Ceny pojawią się tu, gdy będą pierwsze pełne godziny danych.",
+      "sekcjaBledu": "Rynek teraz",
+      "zmiana24h": "zmiana ceny w ostatnich 24 h",
+      "brakDanych": "brak danych"
+    },
+    "produkty": [
+      {
+        "etykieta": "Laboratorium strategii",
+        "tytul": "Strategia sprawdzona na prawdziwej historii cen",
+        "opis": "Prosta strategia na prawdziwych cenach z przeszłości: ile by zarobiła albo straciła po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.",
+        "czynnosc": "Przejdź do laboratorium"
+      },
+      {
+        "etykieta": "Trafność modeli",
+        "tytul": "Jak często modele miały rację",
+        "opis": "Każdą prognozę sprawdzamy potem z tym, co naprawdę stało się z ceną: na historii i na żywo. Pokazujemy też, kiedy wypadają słabo.",
+        "czynnosc": "Przejdź do trafności modeli"
+      },
+      {
+        "etykieta": "Czat o rynku",
+        "tytul": "Pytania zwykłymi słowami",
+        "opis": "Np. „dlaczego BTC spadł?”. Odpowiedź tylko z naszych danych; zdanie z liczbą, której nie ma w danych, nie trafia do Ciebie.",
+        "czynnosc": "Przejdź do czatu"
+      }
+    ],
+    "rynki": {
+      "tytul": "Rynki teraz",
+      "zakladki": "Którą listę pokazać",
+      "sekcjaBledu": "Rynki teraz",
+      "aktywo": "Aktywo",
+      "cena": "Cena (USDT)",
+      "zmiana": "Zmiana 24 h",
+      "ryzyko": "Ryzyko",
+      "brakDanych": "brak danych",
+      "brakOceny": "brak aktualnej oceny",
+      "wszystkie": "Wszystkie {n} {pary} w Przeglądzie rynku →",
+      "lista": {
+        "popularne": {
+          "nazwa": "Popularne",
+          "opis": "Najbardziej znane pary: cena, zmiana w 24 h i ryzyko.",
+          "pusto": "Brak par z danymi."
+        },
+        "rosna": {
+          "nazwa": "Rosną",
+          "opis": "Pary, które najbardziej rosną w ostatnich 24 h.",
+          "pusto": "Żadna para nie rośnie w ostatnich 24 h."
+        },
+        "spadaja": {
+          "nazwa": "Spadają",
+          "opis": "Pary, które najbardziej spadają w ostatnich 24 h.",
+          "pusto": "Żadna para nie spada w ostatnich 24 h."
+        },
+        "ryzyko": {
+          "nazwa": "Najwyższe ryzyko",
+          "opis": "Pary z najwyższym ryzykiem z ostatniej oceny modeli.",
+          "pusto": "Żadna para nie ma teraz podwyższonego ani wysokiego ryzyka."
+        }
+      }
+    },
+    "jak": {
+      "tytul": "Jak to działa",
+      "krok": "Krok {n}: ",
+      "kroki": [
+        {
+          "tytul": "Dane z giełd",
+          "opis": "Co godzinę pobieramy ceny i obroty 20 kryptowalut z OKX i Bybit i sprawdzamy, czy są kompletne."
+        },
+        {
+          "tytul": "Agenci AI",
+          "opis": "Kilka niezależnych modeli ocenia każdą parę: trend, ryzyko, stan rynku, podobne sytuacje z historii i model uczenia maszynowego."
+        },
+        {
+          "tytul": "Ocena i ryzyko",
+          "opis": "Łączymy ich wyniki w możliwe ceny na 24 h, szansę wzrostu i poziom ryzyka. Gdy modele nie mają przewagi, piszemy to wprost."
+        },
+        {
+          "tytul": "Ty decydujesz",
+          "opis": "Pokazujemy dowody i trafność modeli. Plan „kup” albo „sprzedaj” tylko wtedy, gdy typ sygnału ma przewagę po kosztach; inaczej „Brak sygnału”. Decyzja jest Twoja."
+        }
+      ]
+    },
+    "uczciwie": {
+      "tytul": "Uczciwie",
+      "punkty": [
+        "Kierunku ceny na dobę nikt nie zna na pewno. Gdy nasze modele nie mają przewagi, piszemy „brak przewagi”, a nie zgadujemy.",
+        "Trafność modeli pokazujemy publicznie, także na prognozach sprawdzonych na żywo, a nie tylko na historii.",
+        "Liczby w odpowiedziach czatu są sprawdzane z danymi; zdanie z liczbą, której nie ma w danych, nie trafia do Ciebie.",
+        "Pokazujemy informacje, bez porad. Decyzje są Twoje."
+      ]
+    },
+    "faq": {
+      "tytul": "Najczęstsze pytania",
+      "pytania": [
+        {
+          "pytanie": "Czy GoatCash podpowiada, co zrobić?",
+          "odpowiedz": "Tylko wtedy, gdy ma przewagę. Sygnał „kup” albo „sprzedaj” z wejściem, stopem, celem i godziną zamknięcia pojawia się wyłącznie przy pewności modelu co najmniej 60% i dodatnim oczekiwanym wyniku po kosztach; każdy jest zapisany przed faktem i rozliczony publicznie. W pozostałych przypadkach widzisz „Brak sygnału”. To nie jest porada inwestycyjna i decyzja zawsze jest Twoja."
+        },
+        {
+          "pytanie": "Skąd są dane?",
+          "odpowiedz": "Ceny i obroty pochodzą z publicznych API giełd OKX i Bybit, nazwy aktywów z CoinGecko. Dane odświeżamy co godzinę."
+        },
+        {
+          "pytanie": "Dlaczego często widzę „Brak sygnału”?",
+          "odpowiedz": "Bo w ciągu doby ruch ceny kryptowalut jest w dużej mierze przypadkowy, a wyniku „około 50%” nie pokazujemy jako sygnału. Typ sygnału działa dopiero, gdy na historii trafiał w co najmniej 60% przypadków przy pewności od 60%, nie rzadziej, niż obiecywała pewność, i zarabiał po kosztach w większości miesięcy. Do tego czasu pokazujemy zakres możliwych cen, ryzyko i ścieżki ceny, a w zakładce Sygnały wynik każdego typu."
+        },
+        {
+          "pytanie": "Czy muszę zakładać konto?",
+          "odpowiedz": "Nie. Przegląd rynku, strony aktywów, laboratorium i trafność modeli działają bez konta. Konto jest potrzebne tylko do czatu, opisywania strategii słowami, obserwowania aktywów i zapisu strategii z laboratorium."
+        },
+        {
+          "pytanie": "Ile to kosztuje?",
+          "odpowiedz": "Nic. GoatCash jest darmowy, a jego kod jest otwarty (licencja AGPL-3.0)."
+        },
+        {
+          "pytanie": "Czy GoatCash czyta wiadomości i media społecznościowe?",
+          "odpowiedz": "Nie. Analizujemy tylko ceny i obroty z giełd. Gdy pytasz, dlaczego cena spadła, odpowiadamy z danych (skala ruchu, zmienność, stan rynku), a nie z wiadomości."
+        }
+      ]
+    },
+    "koniec": {
+      "tytul": "Co dzieje się z Twoją kryptowalutą?",
+      "opis": "Bez konta i bez opłat. Nazwę pary można wpisać w wyszukiwarce na górze strony, a wszystkie pary są w Przeglądzie rynku.",
+      "przegladRynku": "Przegląd rynku",
+      "trafnosc": "Trafność modeli"
+    },
+    "stopka": {
+      "obszar": "Informacje",
+      "prywatnosc": "Polityka prywatności",
+      "kod": "Kod na GitHubie",
+      "licencja": "Licencja AGPL-3.0",
+      "bezPorad": "Informacje, bez porad."
+    }
   }
 }

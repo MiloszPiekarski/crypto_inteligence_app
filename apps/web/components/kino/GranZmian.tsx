@@ -8,19 +8,30 @@
  */
 import Link from "next/link";
 import { useState } from "react";
-import { rezim, werdykt } from "@/lib/etykiety";
 import { cena, zmiana } from "@/lib/format";
 import { pozycjeGrani } from "@/lib/kino/uklad";
+import { type NapisyGrani, rezimN, ryzykoN, werdyktN, wstaw } from "@/lib/napisy";
 import type { Wiersz } from "@/lib/przeglad";
 
-function opis(w: Wiersz): string {
-  const z = w.zmiana === null ? "brak danych o zmianie" : zmiana(w.zmiana).czytnik;
-  const r = w.ocena ? `ryzyko ${w.ocena.ryzyko}` : "brak aktualnej oceny";
+function opis(w: Wiersz, n: NapisyGrani): string {
+  const z = w.zmiana === null ? n.brakDanychZmiany : zmiana(w.zmiana).czytnik;
+  const r = w.ocena
+    ? wstaw(n.ryzykoCzytnik, { ryzyko: ryzykoN(n.etykiety, w.ocena.ryzyko) })
+    : n.brakAktualnejOceny;
   return `${w.symbol}, ${w.nazwa}: ${z}, ${r}`;
 }
 
-/** `pary`: już w kolejności grani (`kolejnoscGrani`), tylko z danymi o zmianie. */
-export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: number }) {
+/** `pary`: już w kolejności grani (`kolejnoscGrani`), tylko z danymi o zmianie; `napisy`:
+ * gotowe teksty w języku interfejsu z serwera (bez next-intl w przeglądarce). */
+export function GranZmian({
+  pary,
+  bezDanych,
+  napisy: n,
+}: {
+  pary: Wiersz[];
+  bezDanych: number;
+  napisy: NapisyGrani;
+}) {
   const [wybrany, setWybrany] = useState<string | null>(null);
   const aktywny = pary.find((p) => p.id === wybrany) ?? pary[0];
   if (!aktywny) return null;
@@ -30,32 +41,27 @@ export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: numb
   const kierunekLidera = aktywny.zmiana === null ? null : zmiana(aktywny.zmiana).kierunek;
   const liderOpis =
     kierunekLidera === "wzrost"
-      ? "największy wzrost w 24 h"
+      ? n.liderWzrost
       : kierunekLidera === "neutralny"
-        ? "bez zmiany, żadna para nie wzrosła"
-        : "najmniejszy spadek w 24 h";
+        ? n.liderZero
+        : n.liderSpadek;
   const a = aktywny;
   return (
     <figure className="kgran" data-testid="gran-zmian">
       <figcaption className="kgran__naglowek">
         <div>
-          <h2 className="kino-h3">Zmiana ceny w ostatnich 24 h</h2>
-          <p className="kgran__opis">
-            Jeden słupek to jedna para. Im dłuższy, tym większa zmiana ceny. Wzrosty (▲) idą w górę
-            od linii zera, spadki (▼) w dół; na telefonie w prawo i w lewo. Kliknięcie prowadzi do
-            strony pary.
-          </p>
-          <ul className="kgran__legenda" aria-label="Legenda ryzyka">
+          <h2 className="kino-h3">{n.tytul}</h2>
+          <p className="kgran__opis">{n.opis}</p>
+          <ul className="kgran__legenda" aria-label={n.legenda}>
             <li>
-              <span className="kgran__probka">BTC</span> bez podkreślenia: ryzyko niskie
+              <span className="kgran__probka">BTC</span> {n.legendaNiskie}
             </li>
             <li>
-              <span className="kgran__probka kgran__probka--podwyzszone">BTC</span> linia
-              przerywana: ryzyko podwyższone
+              <span className="kgran__probka kgran__probka--podwyzszone">BTC</span>{" "}
+              {n.legendaPodwyzszone}
             </li>
             <li>
-              <span className="kgran__probka kgran__probka--wysokie">BTC</span> linia podwójna:
-              ryzyko wysokie
+              <span className="kgran__probka kgran__probka--wysokie">BTC</span> {n.legendaWysokie}
             </li>
           </ul>
         </div>
@@ -65,13 +71,18 @@ export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: numb
             {lider ? <span className="kgran__lider"> · {liderOpis}</span> : null}
           </p>
           <p className="liczby">
-            {cena(a.cena)} USDT · {a.zmiana === null ? "brak danych" : zmiana(a.zmiana).tekst}
-            {a.ocena?.pUp != null ? ` · kierunek: ${werdykt(a.ocena.kierunek)}` : ""}
+            {cena(a.cena)} USDT · {a.zmiana === null ? n.brakDanych : zmiana(a.zmiana).tekst}
+            {a.ocena?.pUp != null
+              ? ` · ${wstaw(n.kierunek, { werdykt: werdyktN(n.etykiety, a.ocena.kierunek) })}`
+              : ""}
           </p>
           <p>
             {a.ocena
-              ? `ryzyko: ${a.ocena.ryzyko} · stan rynku: ${rezim(a.ocena.rezim)}`
-              : "brak aktualnej oceny"}
+              ? wstaw(n.ocena, {
+                  ryzyko: ryzykoN(n.etykiety, a.ocena.ryzyko),
+                  rezim: rezimN(n.etykiety, a.ocena.rezim),
+                })
+              : n.brakAktualnejOceny}
           </p>
         </div>
       </figcaption>
@@ -110,14 +121,14 @@ export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: numb
                 <span className="kgran__zmiana liczby" aria-hidden="true">
                   {z.tekst}
                 </span>
-                <span className="tylko-czytnik">{opis(p)}</span>
+                <span className="tylko-czytnik">{opis(p, n)}</span>
               </Link>
             </li>
           );
         })}
       </ol>
       {bezDanych > 0 ? (
-        <p className="kgran__opis">Pary bez danych o zmianie (poza wykresem): {bezDanych}.</p>
+        <p className="kgran__opis">{wstaw(n.bezDanych, { n: String(bezDanych) })}</p>
       ) : null}
     </figure>
   );

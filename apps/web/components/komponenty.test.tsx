@@ -23,6 +23,7 @@ import { wierszeMetod } from "@/lib/metody";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { opisPrzewagi, zakresToru } from "@/lib/przewaga";
 import type { Regime } from "@/lib/typy";
+import pl from "@/messages/pl.json";
 import {
   AGENCI,
   DOWODY,
@@ -36,6 +37,9 @@ import {
   TEST_EMA,
   TEST_PROG,
 } from "@/test/dane";
+
+/** Polskie napisy tabeli przeglądu (z serwera w aplikacji, tu wprost ze słownika). */
+const NAPISY_TABELI = { ...pl.tabela, etykiety: pl.etykiety };
 
 const W = wiersze(PRZEGLAD.items, TERAZ);
 
@@ -100,7 +104,7 @@ describe("zmiana procentowa", () => {
 
 describe("tabela przeglądu", () => {
   it("20 wierszy z linkami do stron aktywów i liczbami po polsku", () => {
-    render(<TabelaPrzegladu wiersze={W} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={W} />);
     const tabela = screen.getByTestId("tabela-przegladu");
     expect(within(tabela).getAllByRole("row")).toHaveLength(21);
     const btc = within(tabela).getByRole("link", { name: /BTC/ });
@@ -113,6 +117,7 @@ describe("tabela przeglądu", () => {
   it("recenzja S26, W5: sygnał typu testowego oznaczony w kolumnie Sygnał", () => {
     render(
       <TabelaPrzegladu
+        napisy={NAPISY_TABELI}
         wiersze={W}
         sygnaly={{ BTC: "long", ETH: "short" }}
         testowe={new Set(["BTC"])}
@@ -131,7 +136,7 @@ describe("tabela przeglądu", () => {
     );
   });
   it("wolumen w jednostkach aktywa, bez sortowania między parami (audyt E12b, nr 3)", () => {
-    render(<TabelaPrzegladu wiersze={W} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={W} />);
     const tabela = screen.getByTestId("tabela-przegladu");
     const naglowek = within(tabela).getByRole("columnheader", { name: /Wolumen 24 h/ });
     expect(naglowek.textContent).not.toContain("(USDT)");
@@ -163,7 +168,7 @@ describe("tabela przeglądu", () => {
       "ETH",
     ]);
     expect(posortowane(dane, null)).toBe(dane);
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const naglowek = screen.getByRole("columnheader", { name: /Zmiana 24 h/ });
     expect(naglowek.getAttribute("aria-sort")).toBe("none");
     await userEvent.click(within(naglowek).getByRole("button"));
@@ -199,7 +204,7 @@ describe("tabela przeglądu", () => {
       "ADA",
       "SOL",
     ]);
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const eth = screen.getByRole("link", { name: /^ETH/ }).closest("tr");
     expect(eth?.querySelector('[data-werdykt="up"]')?.textContent).toBe("▲ przewaga wzrostu");
     expect(eth?.querySelector(".kierunek-wzrost")).not.toBeNull();
@@ -215,7 +220,7 @@ describe("tabela przeglądu", () => {
       ],
       TERAZ,
     );
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const wiersz = (s: string) =>
       screen.getByRole("link", { name: new RegExp(`^${s}`) }).closest("tr") as HTMLElement;
     expect(wiersz("BTC").textContent?.match(/brak danych/g)).toHaveLength(2);
@@ -231,13 +236,13 @@ describe("tabela przeglądu", () => {
   });
   it("ocena starsza niż 2 h nie jest pokazana jako aktualna", () => {
     const dane = wiersze([pozycja("BTC")], new Date("2026-12-05T13:00:01Z"));
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const tekst = screen.getByRole("link", { name: /^BTC/ }).closest("tr")?.textContent ?? "";
     expect(tekst).not.toContain("51,9%");
     expect(tekst).toContain("ostatnia jest z 05.12.2026, 11:00 UTC, starsza niż 2 h");
   });
   it("filtr: początkowa fraza z adresu, komunikat przy braku trafień", async () => {
-    render(<TabelaPrzegladu wiersze={W} szukaj="eth" />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={W} szukaj="eth" />);
     expect(screen.getByText("Widoczne pary: 2 z 20")).toBeTruthy();
     await userEvent.clear(screen.getByLabelText("Filtr tabeli"));
     await userEvent.type(screen.getByLabelText("Filtr tabeli"), "zzz");

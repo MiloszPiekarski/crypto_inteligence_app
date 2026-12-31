@@ -1,23 +1,27 @@
 "use client";
 import { useRef } from "react";
 import { kadrPokoju, numerPokoju, pokoje } from "@/lib/kino/pokoje";
+import type { Napisy } from "@/lib/napisy";
 
 export function Plan({
   adres,
   aktywo,
   idz,
+  napisy: t,
 }: {
   adres: string;
   aktywo?: string;
   idz: (href: string) => void;
+  /** napisy ramy w języku interfejsu (z serwera, lib/napisy.ts) */
+  napisy: Napisy["rama"];
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const tutaj = numerPokoju(adres);
   return (
     <dialog id="plan-biura" ref={ref} aria-labelledby="plan-biura-tytul">
       <div className="plan-belka">
-        <h2 id="plan-biura-tytul">Plan biura</h2>
-        <button type="button" onClick={() => ref.current?.close()} aria-label="Zamknij plan biura">
+        <h2 id="plan-biura-tytul">{t.planBiura}</h2>
+        <button type="button" onClick={() => ref.current?.close()} aria-label={t.zamknijPlan}>
           ✕
         </button>
       </div>
@@ -38,14 +42,14 @@ export function Plan({
             >
               <span className="plan-tlo" style={kadrPokoju(i)} />
               <span className="plan-opis">
-                {nazwa}
-                {i === tutaj ? " · tu jesteś" : ""}
+                {t.sale[i] ?? nazwa}
+                {i === tutaj ? ` · ${t.tuJestes}` : ""}
               </span>
             </button>
           );
         })}
       </div>
-      <p>Wybierz pokój, żeby przejść do zakładki. Ekrany i postacie są ilustracją.</p>
+      <p>{t.planOpis}</p>
     </dialog>
   );
 }

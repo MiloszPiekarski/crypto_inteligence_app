@@ -2,12 +2,13 @@
 import Form from "next/form";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { type AktywoSzukane, podpowiedzi } from "@/lib/kino/szukaj";
+import { type Napisy, wstaw } from "@/lib/napisy";
 
 const LISTA = "kino-podpowiedzi";
 const opcja = (i: number) => `kino-podpowiedz-${i}`;
 
-function liczbaPodpowiedzi(n: number): string {
-  return n === 1 ? "1 podpowiedź" : `${n} podpowiedzi`;
+function liczbaPodpowiedzi(n: number, t: Napisy["rama"]): string {
+  return n === 1 ? t.jednaPodpowiedz : wstaw(t.wielePodpowiedzi, { n: String(n) });
 }
 
 /** Wyszukiwarka w nagłówku sceny (prośba właściciela 08.12.2026): przy pisaniu lista
@@ -19,9 +20,12 @@ function liczbaPodpowiedzi(n: number): string {
 export function Wyszukiwarka({
   aktywa,
   idz,
+  napisy: t,
 }: {
   aktywa: readonly AktywoSzukane[];
   idz: (href: string) => void;
+  /** napisy ramy w języku interfejsu (z serwera, lib/napisy.ts) */
+  napisy: Napisy["rama"];
 }) {
   const [fraza, setFraza] = useState("");
   const [otwarta, setOtwarta] = useState(false);
@@ -61,14 +65,14 @@ export function Wyszukiwarka({
     <search className="kino-szukaj">
       <Form action="/rynek" scroll={false} onSubmit={zamknij}>
         <label htmlFor="kino-szukaj" className="tylko-czytnik">
-          Szukaj aktywa
+          {t.szukajEtykieta}
         </label>
         <div className="kino-szukaj__pole">
           <input
             id="kino-szukaj"
             name="szukaj"
             type="search"
-            placeholder="Szukaj, np. ETH"
+            placeholder={t.szukajPodpowiedz}
             autoComplete="off"
             role="combobox"
             aria-autocomplete="list"
@@ -88,7 +92,7 @@ export function Wyszukiwarka({
           <div
             id={LISTA}
             role="listbox"
-            aria-label="Podpowiedzi aktywów"
+            aria-label={t.podpowiedzi}
             className="kino-podpowiedzi"
             hidden={!widoczna}
           >
@@ -112,10 +116,10 @@ export function Wyszukiwarka({
           </div>
         </div>
         <button type="submit" className="kino-przycisk">
-          Szukaj
+          {t.szukaj}
         </button>
         <p className="tylko-czytnik" aria-live="polite">
-          {widoczna ? liczbaPodpowiedzi(lista.length) : ""}
+          {widoczna ? liczbaPodpowiedzi(lista.length, t) : ""}
         </p>
       </Form>
     </search>

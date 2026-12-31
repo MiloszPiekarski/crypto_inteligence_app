@@ -1425,6 +1425,7 @@ export function Scena({
           adres={klucz ?? "/"}
           aktywo={(aktywa.find((a) => a.symbol === "BTC") ?? aktywa[0])?.id}
           idz={(href) => sterowanie.current.idz(href)}
+          napisy={t}
         />
         <div className="kino-tla" aria-hidden="true">
           {WARSTWY.map((m) => (
@@ -1460,7 +1461,7 @@ export function Scena({
           {laduje ? <span className="kino-laduje__napis">{t.wczytywanie}</span> : null}
         </p>
         <p className="kino-czekanie" ref={czekanie} aria-hidden="true">
-          Wczytywanie zakładki…
+          {t.wczytywanieZakladki}
         </p>
 
         <header
@@ -1588,7 +1589,7 @@ export function Scena({
               </li>
             </ul>
           </nav>
-          <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} />
+          <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} napisy={t} />
           <div className="kino-animacje" id="ustawienia-kina">
             <PrzelacznikAnimacji napisy={napisy.animacje} />
             <PrzelacznikJezyka jezyk={jezyk} napisy={napisy.jezyk} />
