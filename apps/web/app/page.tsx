@@ -300,7 +300,15 @@ export default async function StronaGlowna({
                 ))}
               </div>
             ) : null}
-            <Pokoj typ="" />
+            <Pokoj
+              typ=""
+              napisy={{
+                planBiura: s.rama.planBiura,
+                doTresci: s.rama.doTresci,
+                ilustracja: s.rama.ilustracja,
+                sale: s.rama.sale,
+              }}
+            />
           </div>
         </header>
 

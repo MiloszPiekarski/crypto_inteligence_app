@@ -94,6 +94,12 @@ describe("polski słownik = dawne teksty start i rynek (E12, EN część 2: PL b
     expect(pl.start.sygnaly.opisTestowego).toBe(OPIS_TESTOWEGO);
   });
 
+  it("nazwy sal sceny jak w lib/kino/pokoje.ts, w tej samej kolejności i liczbie", async () => {
+    const { pokoje } = await import("./kino/pokoje");
+    expect(pl.rama.sale).toEqual(pokoje.map((p) => p[1]));
+    expect(en.rama.sale).toHaveLength(pokoje.length);
+  });
+
   it("teksty EN bez polskich znaków (poza nazwą języka w przełączniku)", () => {
     for (const k of klucze(en)) {
       if (k.startsWith("jezyk.")) continue;

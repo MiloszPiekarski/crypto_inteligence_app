@@ -1425,6 +1425,7 @@ export function Scena({
           adres={klucz ?? "/"}
           aktywo={(aktywa.find((a) => a.symbol === "BTC") ?? aktywa[0])?.id}
           idz={(href) => sterowanie.current.idz(href)}
+          napisy={t}
         />
         <div className="kino-tla" aria-hidden="true">
           {WARSTWY.map((m) => (

@@ -36,5 +36,9 @@ export function werdyktN(e: NapisyEtykiet, k: Direction | null | undefined): str
 }
 
 /** Napisy tabeli „Wszystkie pary” i wykresu zmian na Przeglądzie rynku (komponenty klienckie). */
+/** Napisy sali sceny (`Pokoj`) i planu biura w języku interfejsu; nazwy sal w kolejności
+ * `pokoje` z lib/kino/pokoje.ts (polski słownik = te nazwy, pilnuje lib/jezyk.test.ts). */
+export type NapisySali = Pick<Napisy["rama"], "planBiura" | "doTresci" | "ilustracja" | "sale">;
+
 export type NapisyTabeli = (typeof pl)["tabela"] & { etykiety: NapisyEtykiet };
 export type NapisyGrani = (typeof pl)["gran"] & { etykiety: NapisyEtykiet };

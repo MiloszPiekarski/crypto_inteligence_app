@@ -43,13 +43,12 @@ test("przełącznik: angielska rama na tym samym adresie, po przeładowaniu i z 
 
 // EN część 2 (rozmowa 07, E12): strona startowa i Przegląd rynku w całości po angielsku przy
 // ciasteczku `jezyk=en`. W treści strony nie zostaje żadna polska litera poza elementami
-// tłumaczonymi w kolejnych PR-ach EN (biuro agentów i podglądy zakładek: PR 2, sale sceny
-// `Pokoj` wspólne dla wszystkich zakładek) i treścią z API (nazwy aktywów). Polski domyślnie
+// tłumaczonymi w kolejnym PR-ze EN (biuro agentów i podglądy zakładek: PR 2) i treścią z API
+// (nazwy aktywów). Sala sceny, jej przyciski i plan biura są sprawdzane. Polski domyślnie
 // bez zmian: te same nagłówki i zdania co przed tłumaczeniem.
 const POLSKIE = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 // przełącznik języka ma z definicji napis „Polski” / „Przełącz na polski”
-const POZA_ZAKRESEM =
-  ".biuro, .pokaz, .sala-okno, .sala-podpis, .do-tresci, #plan-biura, [data-testid='przelacznik-jezyka']";
+const POZA_ZAKRESEM = ".biuro, .pokaz, [data-testid='przelacznik-jezyka']";
 
 async function polskieWTresci(page: Page): Promise<string[]> {
   return page.evaluate(
@@ -109,6 +108,13 @@ test("EN: Przegląd rynku po angielsku, bez polskich liter w treści", async ({ 
   await expect(page.getByTestId("zdanie-odpowiedz")).toContainText("In the last 24 h");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("Risk (number of pairs)");
   await expect(page.getByTestId("gran-zmian")).toContainText("Price change in the last 24 h");
+  // sala sceny na górze strony (na telefonie pierwsza rzecz na ekranie) i plan biura
+  await expect(page.locator(".sala-podpis")).toHaveText(
+    "02 / Market Illustration of the agents at work",
+  );
+  await expect(page.locator(".do-tresci")).toContainText("To content");
+  await expect(page.locator(".sala-etykieta")).toHaveText("Office map");
+  await expect(page.locator("#plan-biura h2")).toHaveText("Office map");
   const tabela = page.getByTestId("tabela-przegladu");
   await expect(tabela.locator("thead")).toContainText("Market state");
   await expect(page.getByLabel("Filter table")).toHaveAttribute("placeholder", "symbol or name");
@@ -130,4 +136,6 @@ test("PL domyślnie bez zmian: start i Przegląd rynku po polsku", async ({ page
   await expect(page.getByTestId("zdanie-odpowiedz")).toContainText("W ostatnich 24 h");
   await expect(page.getByTestId("tabela-przegladu").locator("thead")).toContainText("Stan rynku");
   await expect(page.getByLabel("Filtr tabeli")).toHaveAttribute("placeholder", "symbol albo nazwa");
+  await expect(page.locator(".sala-podpis")).toHaveText("02 / Rynek Ilustracja pracy agentów");
+  await expect(page.locator(".sala-etykieta")).toHaveText("Plan biura");
 });

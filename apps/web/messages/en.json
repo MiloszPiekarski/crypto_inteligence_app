@@ -25,7 +25,27 @@
     "szukaj": "Search",
     "podpowiedzi": "Asset suggestions",
     "jednaPodpowiedz": "1 suggestion",
-    "wielePodpowiedzi": "{n} suggestions"
+    "wielePodpowiedzi": "{n} suggestions",
+    "planBiura": "Office map",
+    "zamknijPlan": "Close office map",
+    "tuJestes": "you are here",
+    "planOpis": "Choose a room to go to that tab. Screens and characters are an illustration.",
+    "doTresci": "To content",
+    "ilustracja": "Illustration of the agents at work",
+    "sale": [
+      "Headquarters",
+      "Market",
+      "Signals",
+      "Asset analysis",
+      "Strategy lab",
+      "Model accuracy",
+      "AI Brain",
+      "Ask the market",
+      "Scanner",
+      "Alerts",
+      "Account",
+      "Privacy"
+    ]
   },
   "animacje": {
     "wlaczone": "Animations: on",

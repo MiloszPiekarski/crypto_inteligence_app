@@ -25,7 +25,27 @@
     "szukaj": "Szukaj",
     "podpowiedzi": "Podpowiedzi aktywów",
     "jednaPodpowiedz": "1 podpowiedź",
-    "wielePodpowiedzi": "{n} podpowiedzi"
+    "wielePodpowiedzi": "{n} podpowiedzi",
+    "planBiura": "Plan biura",
+    "zamknijPlan": "Zamknij plan biura",
+    "tuJestes": "tu jesteś",
+    "planOpis": "Wybierz pokój, żeby przejść do zakładki. Ekrany i postacie są ilustracją.",
+    "doTresci": "Do treści",
+    "ilustracja": "Ilustracja pracy agentów",
+    "sale": [
+      "Centrala",
+      "Rynek",
+      "Sygnały",
+      "Analiza aktywa",
+      "Laboratorium",
+      "Trafność modeli",
+      "Mózg AI",
+      "Zapytaj rynek",
+      "Skaner",
+      "Alerty",
+      "Konto",
+      "Prywatność"
+    ]
   },
   "animacje": {
     "wlaczone": "Animacje: włączone",

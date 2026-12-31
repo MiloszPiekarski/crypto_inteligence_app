@@ -74,7 +74,15 @@ export default async function PrzegladRynku({
   const panorama = (
     <div data-widok="rynek" className="kino-tresc">
       <header className="kino-tytul kino-tytul--scena">
-        <Pokoj typ="rynek" />
+        <Pokoj
+          typ="rynek"
+          napisy={{
+            planBiura: s.rama.planBiura,
+            doTresci: s.rama.doTresci,
+            ilustracja: s.rama.ilustracja,
+            sale: s.rama.sale,
+          }}
+        />
         <p className="kino-kicker">{n.kicker}</p>
         <h1 className="kino-h1">{n.tytul}</h1>
         {p ? (
