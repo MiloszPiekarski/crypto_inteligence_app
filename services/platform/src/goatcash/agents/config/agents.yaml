@@ -155,17 +155,18 @@ agents:
       val_days: 91
     hyperparameters_hash: 82b8d5abc5da8c47
   - name: baseline_persistence
-    version: 1.0.0
+    version: 1.1.0
     kind: baseline_persistence
     calibrated: false
     description: >-
       Punkt odniesienia: kierunek w 24 h taki jak w ostatnich 24 h, z częstością
       powtórzenia kierunku w historii pary (zakończone okna, poprawka Laplace'a).
+      Bez kierunku ostatnich 24 h (zmiana 0 albo brak ceny sprzed 24 h) dowód neutralny 0,5.
     horizons: ["1d"]
     required_features: []
     hyperparameters:
       min_windows: 720
-    hyperparameters_hash: f083849d470b4ebe
+    hyperparameters_hash: ba07df4868865426
   - name: baseline_vol
     version: 1.0.0
     kind: baseline_vol
