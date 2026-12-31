@@ -17,6 +17,7 @@ import dowodyBtc from "@/e2e/fixtures/evidence-BTC.json";
 import wyjasnienieBtc from "@/e2e/fixtures/explanation-BTC.json";
 import narracjaBtc from "@/e2e/fixtures/narrative-BTC.json";
 import narracjaSzablon from "@/e2e/fixtures/narrative-BTC-szablon.json";
+import { napisyLaboratorium } from "@/lib/napisy-laboratorium";
 import type {
   AssetNarrative,
   BacktestRequest,
@@ -24,6 +25,8 @@ import type {
   Evidence,
   ForecastExplanation,
 } from "@/lib/typy";
+import en from "@/messages/en.json";
+import pl from "@/messages/pl.json";
 
 // Generator i czat importują akcje serwera (sesja, Better Auth); w testach komponentów
 // wystarczą ich typy, więc moduły akcji są pustymi atrapami.
@@ -32,6 +35,8 @@ vi.mock("@/app/zapytaj/actions", () => ({ zapytaj: vi.fn() }));
 
 const { etykietaPola, wierszePodgladu } = await import("@/components/GeneratorStrategii");
 const { opisLimitu } = await import("@/components/Czat");
+const LAB = napisyLaboratorium(pl);
+const LAB_EN = napisyLaboratorium(en);
 
 const WYJ = wyjasnienieBtc as ForecastExplanation;
 const NARR = narracjaBtc as AssetNarrative;
@@ -232,11 +237,16 @@ describe("limit i generator", () => {
     expect(opisLimitu(7200, "pytanie")).toContain("za 2 h.");
     expect(opisLimitu(0, "pytanie")).toContain("za 0 s.");
     expect(opisLimitu(undefined, "pytanie")).toContain("będzie możliwe później");
+    // szablony generatora ze słownika: po polsku ten sam tekst, po angielsku bez polskich liter
+    expect(opisLimitu(120, "opis", LAB.generator.limit)).toBe(opisLimitu(120, "opis"));
+    expect(opisLimitu(120, "opis", LAB_EN.generator.limit)).toBe(
+      "The strategy description limit has been used up. The next description in 2 min.",
+    );
   });
 
   it("podgląd konfiguracji: aktywo, okres, parametry w procentach, koszty", () => {
     const z = szkicGotowy.request as BacktestRequest;
-    const w = Object.fromEntries(wierszePodgladu(z, AKTYWA));
+    const w = Object.fromEntries(wierszePodgladu(z, AKTYWA, LAB));
     expect(w.Aktywo).toBe("ETH");
     expect(w.Strategia).toBe("Przecięcie EMA");
     expect(w["EMA szybka / wolna"]).toBe("20 / 50 świec 1 h");
@@ -244,6 +254,10 @@ describe("limit i generator", () => {
     expect(w["Take profit"]).toBe("brak");
     expect(w["Kapitał początkowy"]).toBe("10 000,00 USDT");
     expect(w.Prowizja).toBe("0,100%");
+    const en = Object.fromEntries(wierszePodgladu(z, AKTYWA, LAB_EN));
+    expect(en.Strategy).toBe("EMA crossover");
+    expect(en["Fast / slow EMA"]).toBe("20 / 50 (1 h candles)");
+    expect(en["Take profit"]).toBe("none");
   });
 
   it("podgląd: wartości domyślne, próg oceny, aktywo spoza listy", () => {
@@ -253,11 +267,14 @@ describe("limit i generator", () => {
       end: "2026-02-01T00:00:00Z",
       strategy: { type: "assessment_threshold" },
     } as BacktestRequest;
-    const w = Object.fromEntries(wierszePodgladu(z, AKTYWA));
+    const w = Object.fromEntries(wierszePodgladu(z, AKTYWA, LAB));
     expect(w.Aktywo).toBe("aktywo spoza listy");
     expect(w["Próg wejścia (szansa wzrostu)"]).toBe("55,0%");
     expect(w["Kapitał początkowy"]).toBe("10 000,00 USDT");
-    expect(etykietaPola("strategy.slow")).toBe("wolna EMA");
-    expect(etykietaPola("nieznane.pole")).toBe("nieznane.pole");
+    expect(etykietaPola("strategy.slow", LAB.generator.pola)).toBe("wolna EMA");
+    expect(etykietaPola("costs.taker_fee", LAB.generator.pola)).toBe("prowizja");
+    expect(etykietaPola("nieznane.pole", LAB.generator.pola)).toBe("nieznane.pole");
+    expect(etykietaPola("toString", LAB.generator.pola)).toBe("toString");
+    expect(etykietaPola("strategy.slow", LAB_EN.generator.pola)).toBe("slow EMA");
   });
 });
