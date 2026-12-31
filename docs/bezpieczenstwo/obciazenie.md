@@ -318,7 +318,14 @@ procesy-api 52943285524): cykl workera o :00 trwa do ok. :05–:08 (narracje, Ev
 prognozy, oceny), ok. 50 s czasu bazy na cykl na tych samych rdzeniach co api; `candle.closed`
 czyścił świece wszystkich aktywów w cache procesu, a nowe oceny 15-sekundową kopię oceny,
 prognozy i sygnału, więc w tych minutach prawie każde żądanie szło do bazy. Pula połączeń
-w chwili pomiaru (poza :00) 48/120. Poprawka cache świec: #604 (rozmowa 02).
+w chwili pomiaru (poza :00) 48/120. Źródło 503 (rozmowa 02, w kodzie): obsługa błędu bazy
+w api (`errors.py`, `psycopg.OperationalError` przy zajętym czytniku albo przekroczonym terminie)
+z `Retry-After: 30`. Przegląd rynku jest unieważniany przy każdym zdarzeniu (świece par i nowe
+oceny o :00), a przy chybieniu każde równoczesne żądanie liczyło go osobno, więc dziesiątki
+przeglądów zajmowały całą pulę czytnika (6 połączeń na proces). Logi api rotują przy tym ruchu
+w ok. 1–2 h (5 × 20 MB), dlatego wcześniejszy odczyt staging-logs nie pokazał tych 503.
+Poprawka w #604 (rozmowa 02): jedno liczenie naraz na klucz w procesie (czekający dostają
+odpowiedź pierwszego) i cache świec unieważniany tylko dla aktywa ze zdarzenia.
 
 **Pamięć:** k6 w każdej porcji ≤ ok. 340 MiB (poprawka z #595 działa). api: 677 MiB (05:18),
 791 MiB (09:53), 836 MiB (13:28); przyrost zwalnia (+114 MiB w 4,5 h, potem +45 MiB w 3,5 h),
