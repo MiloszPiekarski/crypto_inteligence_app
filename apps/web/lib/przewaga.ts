@@ -1,4 +1,10 @@
 import { procent } from "@/lib/format";
+import { wstaw } from "@/lib/napisy";
+import pl from "@/messages/pl.json";
+
+/** Szablony odczytu w języku interfejsu (E12, EN część 4); domyślnie polskie. Moduł tylko dla
+ * komponentów serwerowych. */
+export type NapisyPrzewagi = (typeof pl)["metody"]["przewaga"];
 
 /** Zakres toru przyrządu Stacji kalibracji: symetryczny wokół punktu odniesienia, co najmniej
  * ±2%. */
@@ -10,18 +16,16 @@ export function zakresToru(przewagi: number[]): number {
 /** Ten sam odczyt prostym językiem (przyrząd na stronie „Trafność modeli”, poprawki interfejsu
  * 10.12.2026, pkt 9): „trafniej o 2,1% niż zgadywanie”, „tak samo jak zgadywanie”. Szczegół
  * techniczny (Brier) zostaje w `opisPrzewagi`. */
-export function przewagaPoLudzku(przewaga: number): string {
-  const tekst = procent(Math.abs(przewaga), 1);
-  if (tekst === "0,0%") return "tak samo jak zgadywanie";
-  return przewaga > 0
-    ? `trafniej o ${tekst} niż zgadywanie`
-    : `mniej trafnie o ${tekst} niż zgadywanie`;
+export function przewagaPoLudzku(przewaga: number, t: NapisyPrzewagi = pl.metody.przewaga): string {
+  const ile = procent(Math.abs(przewaga), 1);
+  if (ile === "0,0%") return t.tak;
+  return wstaw(przewaga > 0 ? t.lepiej : t.gorzej, { ile });
 }
 
 /** Opis po zaokrągleniu do 0,1% (różnica względna Briera, jak w karcie agenta): różnica
  * mniejsza niż 0,05% to „tak samo”. */
-export function opisPrzewagi(przewaga: number): string {
-  const tekst = procent(Math.abs(przewaga), 1);
-  if (tekst === "0,0%") return "tak samo jak punkt odniesienia";
-  return przewaga > 0 ? `Brier niższy o ${tekst}` : `Brier wyższy o ${tekst}`;
+export function opisPrzewagi(przewaga: number, t: NapisyPrzewagi = pl.metody.przewaga): string {
+  const ile = procent(Math.abs(przewaga), 1);
+  if (ile === "0,0%") return t.opisTak;
+  return wstaw(przewaga > 0 ? t.opisNizszy : t.opisWyzszy, { ile });
 }

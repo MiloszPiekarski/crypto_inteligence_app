@@ -248,3 +248,72 @@ describe("cechy modelu i fakty agentów po angielsku (lib/cechy.ts, lib/fakty.ts
     expect(a.techniczne.find((f) => f.klucz === "zmienna_bez_opisu")?.wartosc).toBe("yes");
   });
 });
+
+describe("polski słownik = dawne teksty metod, czatu, prywatności i stanów (E12, EN część 4)", () => {
+  it("źródła i zdania odpowiedzi metod: domyślnie polskie, po angielsku z tymi samymi liczbami", async () => {
+    const m = await import("./metody");
+    expect(pl.metody.zrodla).toEqual({
+      historia: "test na historii",
+      zywo: "prognozy sprawdzone na żywo",
+    });
+    expect(m.odpowiedzKalibracji("Trend", 0.0712, pl.metody.odpowiedz)).toBe(
+      m.odpowiedzKalibracji("Trend", 0.0712),
+    );
+    expect(m.odpowiedzKalibracji("Trend", 0.0712, en.metody.odpowiedz)).toBe(
+      'The chances stated by the "Trend" model differed from how often the price really rose by 7,1 percentage points on average. That is more than 5 percentage points, so we treat this model as experimental. On the chart: the closer to the diagonal, the better.',
+    );
+    const punkty = [
+      { brier: 0.2, brier_baseline_freq: 0.25 },
+      { brier: 0.3, brier_baseline_freq: 0.25 },
+    ];
+    expect(m.odpowiedzBriera(punkty, en.metody.odpowiedz)).toBe(
+      "On 1 of 2 days the model had a smaller error than guessing from the frequency of rises.",
+    );
+    const p = await import("./przewaga");
+    expect(p.przewagaPoLudzku(0.021, en.metody.przewaga)).toBe("2,1% more accurate than guessing");
+    expect(p.opisPrzewagi(-0.0004, en.metody.przewaga)).toBe("same as the baseline");
+  });
+
+  it("czat: przykłady jak PRZYKLADY, limit z szablonów = dawny tekst", async () => {
+    const { PRZYKLADY } = await import("@/components/OdpowiedzCzatu");
+    const { opisLimitu } = await import("@/components/Czat");
+    expect(pl.zapytaj.czat.przyklady).toEqual([...PRZYKLADY]);
+    expect(en.zapytaj.czat.przyklady).toHaveLength(PRZYKLADY.length);
+    for (const s of [undefined, 0, 59, 61, 3599, 7200]) {
+      expect(opisLimitu(s, "pytanie", pl.zapytaj.czat.limit)).toBe(opisLimitu(s, "pytanie"));
+    }
+    expect(opisLimitu(120, "pytanie", en.zapytaj.czat.limit)).toBe(
+      "The question limit is used up. The next question in 2 min.",
+    );
+  });
+
+  it("polityka prywatności opisuje każde ciasteczko platformy, w obu językach te same", async () => {
+    const { CIASTECZKO_JEZYKA } = await import("./jezyk");
+    const kody = (s: typeof pl) => s.prywatnosc.przegladarka.lista.map((c) => c.kod);
+    expect(kody(pl)).toContain(CIASTECZKO_JEZYKA);
+    expect(kody(pl)).toEqual(
+      expect.arrayContaining(["better-auth.session_token", "porada", "strefa", "gc_kapital"]),
+    );
+    expect(kody(en)).toEqual(kody(pl));
+    for (const s of [pl, en]) {
+      for (const c of s.prywatnosc.przegladarka.lista) expect(c.tekst).toContain("{kod}");
+      expect(s.prywatnosc.dane.wiersze.every((w) => w.length === 3)).toBe(true);
+      expect(s.prywatnosc.spis).toHaveLength(7);
+      expect(s.prywatnosc.skrot.karty).toHaveLength(4);
+    }
+  });
+
+  it("stany i 404: polskie napisy = dawne teksty komponentów", async () => {
+    expect(pl.stany).toMatchObject({
+      brakDanych: "Brak danych",
+      ostatnie: "Ostatnie dane",
+      ladowanie: "Trwa ładowanie danych",
+      ponow: "Spróbuj ponownie",
+      pobieram: "Pobieram…",
+    });
+    expect(pl.brak.tytul).toBe("Nie ma takiej strony");
+    expect(pl.metody.spis).toHaveLength(en.metody.spis.length);
+    expect(pl.metody.objasnienia).toHaveLength(en.metody.objasnienia.length);
+    expect(pl.metody.listaZasad).toHaveLength(en.metody.listaZasad.length);
+  });
+});

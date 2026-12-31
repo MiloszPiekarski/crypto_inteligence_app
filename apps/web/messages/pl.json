@@ -763,5 +763,373 @@
       "wersjaModelu": "Wersja modelu",
       "techniczne": "Szczegóły techniczne"
     }
+  },
+  "stany": {
+    "brakDanych": "Brak danych",
+    "ostatnie": "Ostatnie dane",
+    "ladowanie": "Trwa ładowanie danych",
+    "ponow": "Spróbuj ponownie",
+    "pobieram": "Pobieram…",
+    "widokTytul": "Nie udało się pokazać tego widoku",
+    "widokOpis": "Wystąpił błąd po stronie aplikacji. Dane nie zostały zmienione."
+  },
+  "brak": {
+    "tytul": "Nie ma takiej strony",
+    "kicker": "Błąd 404",
+    "lead": "Pod tym adresem nic nie ma. Lista wszystkich par jest w przeglądzie rynku.",
+    "przycisk": "Przegląd rynku"
+  },
+  "laboratorium": {
+    "tytul": "Laboratorium strategii",
+    "kicker": "Test strategii na historii cen",
+    "kartaAktywo": "Wybierz aktywo",
+    "dostepne": "Dostępne aktywa",
+    "kartaStrategia": "Ustaw strategię",
+    "kartaStrategiaOpis": "Okres testu i parametry",
+    "kartaPorownaj": "Porównaj wyniki",
+    "kartaPorownajOpis": "Strategia i kupno po kosztach",
+    "opis": "Tu widać, ile zarobiłaby albo straciła prosta strategia na prawdziwych cenach z przeszłości, po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.",
+    "przeszlosc": "Wynik z przeszłości nie mówi, co stanie się dalej.",
+    "linkGeneratora": "Wolisz opisać strategię słowami? Przejdź do generatora ↓",
+    "sekcjaListy": "Lista aktywów",
+    "pustaLista": "Lista aktywów jest pusta, więc test nie ma na czym działać.",
+    "generatorTytul": "Strategia opisana słowami",
+    "generatorOpis": "Wystarczy jedno zdanie, np. „ETH, średnie 20 i 50 godzin, ochrona strat 5%”. Pokażemy ustawienia testu do sprawdzenia; test ruszy dopiero, gdy je potwierdzisz.",
+    "bezLogowania": "Opis słowami wymaga konta, a logowanie jest wyłączone na tym serwerze (brak konfiguracji klienta Google i poczty). Formularz wyżej działa bez konta.",
+    "niezalogowany": "Opis słowami jest dostępny po zalogowaniu (limit liczony na konto).",
+    "logowanie": "Logowanie i nowe konto"
+  },
+  "zapytaj": {
+    "tytul": "Pytania o rynek",
+    "kicker": "Czat · Pytania o rynek",
+    "h1": "Pytania o rynek (czat)",
+    "kartaZakres": "Zakres pytań",
+    "kartaZakresOpis": "Czat odpowiada na pytania o rynek i ceny aktywów, o to, jak działa platforma, oraz o pojęcia ze świata kryptowalut.",
+    "kartaZrodla": "Źródła odpowiedzi",
+    "kartaZrodlaOpis": "Odpowiedź z danych platformy pokazuje, z których danych korzystał i do których dowodów prowadzi; odpowiedź z wiedzy ogólnej ma etykietę „Wiedza ogólna” i nie zawiera liczb z danych platformy.",
+    "bezPorad": "Porad finansowych czat nie daje.",
+    "bezLogowania": "Czat wymaga konta, a logowanie jest wyłączone na tym serwerze (brak konfiguracji klienta Google i poczty).",
+    "niezalogowany": "Czat jest dostępny po zalogowaniu (limit pytań liczony na konto).",
+    "logowanie": "Logowanie i nowe konto",
+    "czat": {
+      "pytanie": "Pytanie o rynek",
+      "podpowiedz": "Czat odpowiada na pytania o rynek i ceny, o działanie platformy i o pojęcia ze świata kryptowalut. Przykłady: {przyklady}",
+      "przyklady": [
+        "Czemu BTC ostatnio spadł?",
+        "Co oznacza werdykt brak przewagi?",
+        "Co to jest stablecoin?"
+      ],
+      "trwa": "Trwa odpowiedź…",
+      "zapytaj": "Zapytaj",
+      "nowa": "Nowa rozmowa",
+      "sesja": "Sesja wygasła. {link}, żeby zadać pytanie.",
+      "zalogujPonownie": "Zaloguj się ponownie",
+      "limit": {
+        "pytanie": "Limit pytań jest wyczerpany.",
+        "kolejne": "Kolejne pytanie",
+        "pozniej": "{limit} {kolejne} będzie możliwe później.",
+        "sekundy": "{limit} {kolejne} za {ile} s.",
+        "minuty": "{limit} {kolejne} za {ile} min.",
+        "godziny": "{limit} {kolejne} za {ile} h."
+      }
+    }
+  },
+  "metody": {
+    "tytul": "Trafność modeli",
+    "kicker": "Jak często modele mają rację",
+    "nieDotyczy": "nie dotyczy",
+    "bezRoznicy": "■ bez różnicy",
+    "nizszy": "▲ Brier niższy o {ile}",
+    "wyzszy": "▼ Brier wyższy o {ile}",
+    "miara": "Modele z przewagą w prognozie kierunku",
+    "lead": "Każdą prognozę na 24 h sprawdzamy potem z tym, co naprawdę stało się z ceną. Lepiej niż zwykłe zgadywanie przewidywało kierunek {lepsi} z {oceniani} modeli (źródło: {zrodlo}). Pokazujemy to także wtedy, gdy przewagi nie ma, bo na 24 h jest ona zwykle mała.",
+    "zrodla": {
+      "historia": "test na historii",
+      "zywo": "prognozy sprawdzone na żywo"
+    },
+    "naCzym": "Na czym sprawdzamy",
+    "okres": "okres: {okres}",
+    "sekcjaListy": "Lista agentów",
+    "sekcjaMetryk": "Metryki części agentów",
+    "brakRozliczonych": "Brak rozliczonych prognoz",
+    "brakZywo": "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia.",
+    "brakHistorii": "Wyniki testu historycznego nie są jeszcze dostępne.",
+    "spis": ["Porównanie", "Kalibracja", "Brier", "Metody"],
+    "porownanie": "Jak wypadają poszczególne modele?",
+    "jakCzytac": "Jak czytać kolumny tabeli?",
+    "objasnienia": [
+      "Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom rzutu monetą.",
+      "Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model ma tu blisko 90%.",
+      "„Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo częstość wzrostów z historii)."
+    ],
+    "kolumny": {
+      "agent": "Agent",
+      "prognoz": "Prognoz",
+      "brier": "Brier",
+      "logLoss": "Log-loss",
+      "ece": "ECE",
+      "pokrycie": "Pokrycie przedziału 90%",
+      "wzgl50": "Względem stałych 50%",
+      "wzglHistorii": "Względem częstości z historii",
+      "status": "Status",
+      "stanRynku": "Stan rynku"
+    },
+    "zaMalo": "za mało sprawdzonych prognoz ({n} z {minimum})",
+    "odniesienie": "punkt odniesienia",
+    "eksperymentalny": "eksperymentalny",
+    "aktywny": "aktywny",
+    "zaawansowane": "Szczegóły dla zaawansowanych",
+    "zaawansowaneOpis": "Brier i log-loss: niżej = lepiej. ECE (błąd kalibracji) powyżej 0,05 oznacza agenta jako eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale q05–q95 (cel: 90%).",
+    "kalibracja": "Czy podawane szanse się sprawdzają?",
+    "agentNaWykresach": "Agent na wykresach",
+    "brakKoszykow": "Dla wybranego źródła nie ma jeszcze koszyków kalibracji żadnego agenta.",
+    "stanyPrzewijane": "Stany rynku, przewijane",
+    "podpisRezimow": "Jak wypada model {nazwa} w różnych stanach rynku. Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE: średni rozjazd między podaną szansą a tym, jak często cena rosła (niżej lepiej).",
+    "brierModelu": "Czy model „{nazwa}” jest lepszy niż zgadywanie dzień po dniu?",
+    "brierOgolnie": "Czy model jest lepszy niż zgadywanie dzień po dniu?",
+    "brierOpis": "Tylko prognozy sprawdzone na żywo, dzień po dniu (bez względu na wybór wyżej). Niżej znaczy lepiej.",
+    "zaMaloDanych": "Za mało danych",
+    "zaMaloDanychPowod": "Wykres pojawi się, gdy rozliczone będą prognozy z co najmniej dwóch dni.",
+    "jakDzialaja": "Jak działają modele",
+    "metodaNizej": "metoda opisana niżej",
+    "wersja": "wersja {wersja}",
+    "model": " · model {model}",
+    "zasady": "Zasady",
+    "listaZasad": [
+      "Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny.",
+      "Każda prognoza jest zapisywana i po 24 h sprawdzana z tym, co stało się z ceną; stąd wyniki „na żywo”.",
+      "Wyniki pokazujemy uczciwie, także gdy agent nie ma przewagi nad prostym punktem odniesienia.",
+      "Ocena łączna powstaje z modeli, które w teście na historii poprawiają wynik."
+    ],
+    "odpowiedz": {
+      "kalibracjaBrak": "Za mało prognoz modelu „{nazwa}”, żeby to ocenić.",
+      "kalibracja": "Szanse podawane przez model „{nazwa}” różniły się od tego, jak często cena naprawdę rosła, średnio o {pp} pkt proc. {ocena} Na wykresie: im bliżej przekątnej, tym lepiej.",
+      "kalibracjaDobra": "To mieści się w granicy 5 pkt proc., którą uznajemy za dobrą zgodność.",
+      "kalibracjaZla": "To więcej niż 5 pkt proc., dlatego traktujemy ten model jako eksperymentalny.",
+      "brierBrak": "Dla tych dni nie ma porównania ze zgadywaniem.",
+      "brier": "W {lepsze} z {dni} dni model miał mniejszy błąd niż zgadywanie z częstości wzrostów."
+    },
+    "przewaga": {
+      "tak": "tak samo jak zgadywanie",
+      "lepiej": "trafniej o {ile} niż zgadywanie",
+      "gorzej": "mniej trafnie o {ile} niż zgadywanie",
+      "opisTak": "tak samo jak punkt odniesienia",
+      "opisNizszy": "Brier niższy o {ile}",
+      "opisWyzszy": "Brier wyższy o {ile}"
+    },
+    "przyrzad": {
+      "tytul": "Czy modele zgadują kierunek lepiej niż przypadek?",
+      "opis": "Linia w środku każdego paska to „zgadywanie”: zawsze podawać, jak często cena rosła w przeszłości. Znacznik na prawo od linii: model trafia lepiej; na lewo: gorzej. Im dalej od linii, tym większa różnica.",
+      "brakOdczytu": "brak odczytu",
+      "bezOceny": "bez oceny kierunku",
+      "zaMalo": "za mało prognoz ({n} z {minimum})",
+      "gorzej": "gorzej o {ile}",
+      "zgadywanie": "zgadywanie",
+      "lepiej": "lepiej o {ile}"
+    },
+    "wykresy": {
+      "dymek": "przewidywane {p}<br/>wzrosty {w}<br/>prognoz: {n}",
+      "osX": "przewidywana szansa wzrostu",
+      "osY": "odsetek wzrostów",
+      "ariaKalibracji": "Wykres kalibracji: punkty agenta względem przekątnej idealnej kalibracji. Te same dane są w tabeli koszyków pod wykresem.",
+      "opisKalibracji": "Punkt na przerywanej przekątnej = idealna kalibracja; wielkość punktu = liczba prognoz.",
+      "ece": " ECE (średni błąd kalibracji): {ece}; niżej = lepiej.",
+      "pokazKoszyki": "Pokaż dane (tabela koszyków)",
+      "koszykiPrzewijane": "Koszyki, przewijane",
+      "koszyk": "Koszyk",
+      "srednia": "Średnia przewidywana szansa",
+      "odsetek": "Odsetek wzrostów",
+      "liczba": "Liczba prognoz",
+      "brak": "brak",
+      "osBriera": "Brier (niżej = lepiej)",
+      "agent": "agent",
+      "stale50": "stałe 50%",
+      "czestosc": "częstość z historii",
+      "ariaBriera": "Wynik Briera agenta dzień po dniu na tle dwóch punktów odniesienia. Te same dane są w tabeli pod wykresem.",
+      "legenda": "Legenda wykresu Briera",
+      "legenda50": "punkt odniesienia: stałe 50%",
+      "legendaCzestosc": "punkt odniesienia: częstość z historii",
+      "pokazBrier": "Pokaż dane (Brier dziennie)",
+      "brierPrzewijany": "Brier dziennie, przewijany",
+      "dzien": "Dzień (UTC)",
+      "prognoz": "Prognoz",
+      "brierAgenta": "Brier agenta",
+      "kol50": "Stałe 50%",
+      "kolCzestosc": "Częstość z historii"
+    }
+  },
+  "prywatnosc": {
+    "tytul": "Polityka prywatności",
+    "kicker": "Konto · Prywatność",
+    "lead": "Jakie dane zbiera GoatCash, po co, gdzie i jak długo są przechowywane, oraz jak je pobrać i usunąć. Stan na {data}.",
+    "data": "31 grudnia 2026",
+    "spis": ["W skrócie", "Administrator", "Dane", "AI", "Odbiorcy", "Przeglądarka", "Prawa"],
+    "skrot": {
+      "h2": "W skrócie",
+      "karty": [
+        {
+          "tytul": "Bez konta",
+          "tekst": "Przegląd rynku, strony aktywów, laboratorium i metody działają bez konta i bez zbierania danych osobowych."
+        },
+        {
+          "tytul": "Co zapisuje konto",
+          "tekst": "Konto jest potrzebne tylko do funkcji AI (czat z pytaniami o rynek i opis strategii słowami). Przechowuje adres e-mail, nazwę, sesje logowania, obserwowane aktywa i zapisane strategie."
+        },
+        {
+          "tytul": "Dostęp modelu AI",
+          "tekst": "Model językowy nie dostaje adresu e-mail, nazwy ani identyfikatora konta. Pytania z czatu nie są zapisywane w bazie."
+        },
+        {
+          "tytul": "Kontrola nad danymi",
+          "tekst": "Bez reklam, bez analityki i bez przekazywania danych reklamodawcom. Kopię danych konta można pobrać, a konto usunąć w każdej chwili w zakładce „Moje konto”."
+        }
+      ]
+    },
+    "administrator": {
+      "h2": "Kto przetwarza dane",
+      "tekst": "GoatCash to darmowy projekt open source (praca inżynierska, Politechnika Krakowska). Administratorem danych jest autor projektu. Pytania i wnioski dotyczące danych przyjmujemy przez zgłoszenie w {link}. Zgłoszenie nie wymaga danych konta: odpowiedź wskazuje sposób kontaktu bez publikowania adresu.",
+      "link": "repozytorium projektu"
+    },
+    "dane": {
+      "h2": "Jakie dane, po co i jak długo",
+      "podpis": "Dane osobowe w GoatCash",
+      "kolumny": ["Dane", "Po co", "Jak długo"],
+      "wiersze": [
+        [
+          "Adres e-mail, nazwa, skrót hasła (scrypt), zdjęcie z profilu Google",
+          "Logowanie i rozpoznanie konta",
+          "Do usunięcia konta"
+        ],
+        [
+          "Połączone konto Google (identyfikator Google)",
+          "Logowanie przez Google",
+          "Do odłączenia Google albo usunięcia konta"
+        ],
+        [
+          "Sesje: adres IP, opis przeglądarki, czas logowania",
+          "Utrzymanie zalogowania, lista urządzeń w „Moje konto”",
+          "Do wylogowania albo 7 dni bez użycia; wygasły wpis znika przy najbliższym logowaniu na serwerze"
+        ],
+        [
+          "Obserwowane aktywa, zapisane strategie (także na koncie papierowym)",
+          "Funkcje konta",
+          "Do usunięcia przez użytkownika albo usunięcia konta"
+        ],
+        [
+          "Linki z wiadomości (potwierdzenie adresu, nowe hasło)",
+          "Potwierdzenie, że adres jest użytkownika",
+          "Godzina"
+        ],
+        [
+          "Liczniki limitów (skróty adresu IP i identyfikatora konta)",
+          "Ochrona przed nadużyciami i kosztem modelu językowego",
+          "Najdłużej dobę, także po usunięciu konta"
+        ],
+        [
+          "Logi techniczne (błędy, czasy odpowiedzi)",
+          "Działanie i bezpieczeństwo serwera",
+          "Na serwerze do rotacji plików, w Grafana Cloud 14 dni"
+        ],
+        [
+          "Kopie zapasowe bazy (szyfrowane)",
+          "Odtworzenie po awarii",
+          "30 dni, także dla danych usuniętego konta"
+        ]
+      ],
+      "podstawa": "Podstawą przetwarzania jest umowa o świadczenie usługi konta (art. 6 ust. 1 lit. b RODO), a dla limitów, logów i kopii prawnie uzasadniony interes w bezpieczeństwie usługi (art. 6 ust. 1 lit. f). Bez konta panel nie zapisuje danych osobowych; logi techniczne nie zawierają haseł ani treści pytań z czatu."
+    },
+    "ai": {
+      "h2": "Funkcje AI i model językowy",
+      "tekst": "Czat z pytaniami o rynek i opis strategii słowami wysyłają do dostawcy modelu językowego (Anthropic, USA) tylko treść pytania albo opisu oraz dane rynkowe z GoatCash, bez adresu e-mail, nazwy i identyfikatora konta. Dlatego w pytaniach lepiej nie wpisywać danych osobowych. Dostawca przetwarza zapytania według swoich warunków dla API. Treść pytań i odpowiedzi nie jest zapisywana w bazie GoatCash; zapisujemy tylko liczniki limitów i koszt zapytań.",
+      "narracje": "Opisy rynku (narracje) i „Adwokat diabła” powstają z danych rynkowych i nie dotyczą użytkowników."
+    },
+    "odbiorcy": {
+      "h2": "Kto jeszcze widzi dane",
+      "lista": [
+        {
+          "nazwa": "Oracle Cloud",
+          "tekst": " (serwer w Amsterdamie): baza danych i aplikacja."
+        },
+        {
+          "nazwa": "Cloudflare",
+          "tekst": ": sieć, certyfikaty, ochrona przed atakami, przechowywanie szyfrowanych kopii zapasowych (R2)."
+        },
+        {
+          "nazwa": "Google",
+          "tekst": ": tylko przy logowaniu przez Google (adres, nazwa, zdjęcie z profilu)."
+        },
+        {
+          "nazwa": "Resend",
+          "tekst": ": wysyłka wiadomości z linkami (adres e-mail odbiorcy i treść wiadomości)."
+        },
+        {
+          "nazwa": "Anthropic",
+          "tekst": ": treść pytań do czatu i opisów strategii, bez danych konta."
+        },
+        {
+          "nazwa": "Grafana Cloud",
+          "tekst": ": logi techniczne i metryki serwera."
+        }
+      ],
+      "uwaga": "Część z tych firm działa poza Europejskim Obszarem Gospodarczym (USA); przekazanie opiera się na mechanizmach z ich warunków (standardowe klauzule umowne albo EU-US Data Privacy Framework)."
+    },
+    "przegladarka": {
+      "h2": "Ciasteczka i pamięć przeglądarki",
+      "lista": [
+        {
+          "kod": "better-auth.session_token",
+          "tekst": "Ciasteczko sesji {kod} (tylko po zalogowaniu): niezbędne do zalogowania, niedostępne dla skryptów strony."
+        },
+        {
+          "kod": "better-auth.state",
+          "tekst": "Ciasteczko {kod} (tylko w czasie logowania kontem Google albo łączenia konta z Google, najwyżej 5 minut): losowa wartość, która chroni powrót od Google przed podszyciem."
+        },
+        {
+          "kod": "porada",
+          "tekst": "Ciasteczko {kod} (do końca sesji przeglądarki): zapamiętuje zwinięcie baneru z zastrzeżeniem; pełny tekst zastrzeżenia zostaje w stopce."
+        },
+        {
+          "kod": "strefa",
+          "tekst": "Ciasteczko {kod}: strefa czasu przeglądarki, żeby godziny na stronie były lokalne (rok)."
+        },
+        {
+          "kod": "jezyk",
+          "tekst": "Ciasteczko {kod} (tylko po zmianie języka przełącznikiem, rok): wybrany język strony, polski albo angielski."
+        },
+        {
+          "kod": "gc_kapital",
+          "tekst": "Ciasteczko {kod} (tylko po zapisaniu w „Moim koncie”, rok): kapitał i ryzyko na transakcję, z których plan transakcji liczy ilość waluty; bez konta i bez zapisu na serwerze."
+        }
+      ],
+      "pamiec": "Pamięć przeglądarki: ustawienie przełącznika animacji.",
+      "przedrostek": "Na stronie z szyfrowanym połączeniem nazwy ciasteczek logowania mają przedrostek {kod}, który przeglądarka sprawdza.",
+      "wszystkie": "Wszystkie są niezbędne do działania strony; GoatCash nie używa ciasteczek reklamowych ani analitycznych."
+    },
+    "prawa": {
+      "h2": "Prawa użytkownika",
+      "lista": [
+        {
+          "nazwa": "Dostęp i przeniesienie:",
+          "tekst": " „Moje konto” → „Dane” → pobranie pliku JSON z danymi konta: profil (ze zdjęciem z Google, gdy jest), sposoby logowania (z identyfikatorem konta Google), sesje z adresem IP i pełnym opisem przeglądarki (bez tokenów), obserwowane aktywa i strategie. Ustawienia języka i strefy w bazie to wartości domyślne, wspólne dla wszystkich kont, więc w pliku ich nie ma."
+        },
+        {
+          "nazwa": "Sprostowanie:",
+          "tekst": " zmiana nazwy i adresu e-mail w „Moje konto” → „Profil”."
+        },
+        {
+          "nazwa": "Usunięcie:",
+          "tekst": " „Moje konto” → „Profil” → usunięcie konta. Dane konta znikają z bazy od razu; z szyfrowanych kopii zapasowych po 30 dniach."
+        },
+        {
+          "nazwa": "Sprzeciw i ograniczenie:",
+          "tekst": " zgłoszenie w repozytorium projektu (sekcja „Kto przetwarza dane”)."
+        },
+        {
+          "nazwa": "Skarga:",
+          "tekst": " do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl)."
+        }
+      ],
+      "konto": "Moje konto"
+    }
   }
 }

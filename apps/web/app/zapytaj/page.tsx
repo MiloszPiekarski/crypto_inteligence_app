@@ -7,39 +7,50 @@ import { Karta } from "@/components/kino/Wskazniki";
 import { logowanieDostepne } from "@/lib/auth";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { pobierzUzytkownika } from "@/lib/sesja";
+import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
 
 // Zapytaj rynek w kinowym frontendzie (plan zamiany, decyzja Z4): te same stany i ten sam czat
 // co app/zapytaj/page.tsx, w scenie bez nowego miejsca w świecie (przygaszone tło Panoramy).
-export const metadata: Metadata = { title: "Pytania o rynek" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { s } = await slownik();
+  return { title: s.zapytaj.tytul };
+}
 export const dynamic = "force-dynamic";
 
 export default async function ZapytajKino() {
   const dostepne = logowanieDostepne();
-  const [uzytkownik, czasDanych] = await Promise.all([
+  const [uzytkownik, czasDanych, { s }] = await Promise.all([
     dostepne ? pobierzUzytkownika() : Promise.resolve(null),
     strefaZadania().then((strefa) => czasDanychSceny(strefa)),
+    slownik(),
   ]);
+  const t = s.zapytaj;
   return (
     <div data-widok="zapytaj" className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
-        <Pokoj typ="zapytaj" />
-        <p className="kino-kicker">Czat · Pytania o rynek</p>
+        <Pokoj
+          typ="zapytaj"
+          napisy={{
+            planBiura: s.rama.planBiura,
+            doTresci: s.rama.doTresci,
+            ilustracja: s.rama.ilustracja,
+            sale: s.rama.sale,
+          }}
+        />
+        <p className="kino-kicker">{t.kicker}</p>
         <h1 className="kino-h1" id="tytul-czatu">
-          Pytania o rynek (czat)
+          {t.h1}
         </h1>
         <div className="wynik-siatka">
-          <Karta ikona="zapytaj" tytul="Zakres pytań">
-            Czat odpowiada na pytania o rynek i ceny aktywów, o to, jak działa platforma, oraz o
-            pojęcia ze świata kryptowalut.
+          <Karta ikona="zapytaj" tytul={t.kartaZakres}>
+            {t.kartaZakresOpis}
           </Karta>
-          <Karta ikona="mozg" tytul="Źródła odpowiedzi">
-            Odpowiedź z danych platformy pokazuje, z których danych korzystał i do których dowodów
-            prowadzi; odpowiedź z wiedzy ogólnej ma etykietę „Wiedza ogólna” i nie zawiera liczb z
-            danych platformy.
+          <Karta ikona="mozg" tytul={t.kartaZrodla}>
+            {t.kartaZrodlaOpis}
           </Karta>
         </div>
-        <p className="kino-drugorzedny">Porad finansowych czat nie daje.</p>
+        <p className="kino-drugorzedny">{t.bezPorad}</p>
       </header>
       <section
         className="kino-panel kino-panel--czytanie stos"
@@ -48,20 +59,16 @@ export default async function ZapytajKino() {
       >
         {!dostepne ? (
           <div className="stan stan--pusty" data-stan="logowanie-wylaczone">
-            <p>
-              Czat wymaga konta, a logowanie jest wyłączone na tym serwerze (brak konfiguracji
-              klienta Google i poczty).
-            </p>
+            <p>{t.bezLogowania}</p>
           </div>
         ) : uzytkownik === null ? (
           <div className="stan stan--pusty" data-stan="niezalogowany">
             <p>
-              Czat jest dostępny po zalogowaniu (limit pytań liczony na konto).{" "}
-              <Link href="/konto">Logowanie i nowe konto</Link>
+              {t.niezalogowany} <Link href="/konto">{t.logowanie}</Link>
             </p>
           </div>
         ) : (
-          <Czat />
+          <Czat napisy={{ ...t.czat, ladowanie: s.stany.ladowanie }} />
         )}
       </section>
       <MiejsceSceny miejsce="rozmowa" dane={{ ryzyko: null, stozek: null, czasDanych }} />

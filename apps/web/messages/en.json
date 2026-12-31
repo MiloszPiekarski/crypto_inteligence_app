@@ -763,5 +763,373 @@
       "wersjaModelu": "Model version",
       "techniczne": "Technical details"
     }
+  },
+  "stany": {
+    "brakDanych": "No data",
+    "ostatnie": "Latest data",
+    "ladowanie": "Loading data",
+    "ponow": "Try again",
+    "pobieram": "Loading…",
+    "widokTytul": "This view could not be shown",
+    "widokOpis": "Something went wrong in the application. No data was changed."
+  },
+  "brak": {
+    "tytul": "Page not found",
+    "kicker": "Error 404",
+    "lead": "There is nothing at this address. The list of all pairs is in the market overview.",
+    "przycisk": "Market overview"
+  },
+  "laboratorium": {
+    "tytul": "Strategy lab",
+    "kicker": "Strategy test on price history",
+    "kartaAktywo": "Pick an asset",
+    "dostepne": "Available assets",
+    "kartaStrategia": "Set the strategy",
+    "kartaStrategiaOpis": "Test period and parameters",
+    "kartaPorownaj": "Compare results",
+    "kartaPorownajOpis": "Strategy vs buying, after costs",
+    "opis": "This shows how much a simple strategy would have earned or lost on real past prices, after exchange costs, compared with simply holding the asset.",
+    "przeszlosc": "A past result does not tell what happens next.",
+    "linkGeneratora": "Prefer to describe a strategy in words? Go to the generator ↓",
+    "sekcjaListy": "Asset list",
+    "pustaLista": "The asset list is empty, so the test has nothing to run on.",
+    "generatorTytul": "Strategy described in words",
+    "generatorOpis": "One sentence is enough, e.g. \"ETH, 20 and 50 hour averages, 5% stop loss\". We show the test settings for you to check; the test starts only after you confirm them.",
+    "bezLogowania": "Describing in words needs an account, and sign-in is turned off on this server (no Google client or mail configured). The form above works without an account.",
+    "niezalogowany": "Describing in words is available after signing in (the limit is counted per account).",
+    "logowanie": "Sign in and new account"
+  },
+  "zapytaj": {
+    "tytul": "Questions about the market",
+    "kicker": "Chat · Questions about the market",
+    "h1": "Questions about the market (chat)",
+    "kartaZakres": "What you can ask",
+    "kartaZakresOpis": "The chat answers questions about the market and asset prices, how the platform works, and concepts from the crypto world.",
+    "kartaZrodla": "Sources of answers",
+    "kartaZrodlaOpis": "An answer from platform data shows which data it used and which evidence it links to; an answer from general knowledge is labelled \"General knowledge\" and contains no numbers from platform data.",
+    "bezPorad": "The chat gives no financial advice.",
+    "bezLogowania": "The chat needs an account, and sign-in is turned off on this server (no Google client or mail configured).",
+    "niezalogowany": "The chat is available after signing in (the question limit is counted per account).",
+    "logowanie": "Sign in and new account",
+    "czat": {
+      "pytanie": "Question about the market",
+      "podpowiedz": "The chat answers questions about the market and prices, how the platform works and concepts from the crypto world. Examples: {przyklady}",
+      "przyklady": [
+        "Why did BTC fall recently?",
+        "What does the no-edge verdict mean?",
+        "What is a stablecoin?"
+      ],
+      "trwa": "Answering…",
+      "zapytaj": "Ask",
+      "nowa": "New conversation",
+      "sesja": "Your session has expired. {link} to ask a question.",
+      "zalogujPonownie": "Sign in again",
+      "limit": {
+        "pytanie": "The question limit is used up.",
+        "kolejne": "The next question",
+        "pozniej": "{limit} {kolejne} will be possible later.",
+        "sekundy": "{limit} {kolejne} in {ile} s.",
+        "minuty": "{limit} {kolejne} in {ile} min.",
+        "godziny": "{limit} {kolejne} in {ile} h."
+      }
+    }
+  },
+  "metody": {
+    "tytul": "Model accuracy",
+    "kicker": "How often the models are right",
+    "nieDotyczy": "not applicable",
+    "bezRoznicy": "■ no difference",
+    "nizszy": "▲ Brier lower by {ile}",
+    "wyzszy": "▼ Brier higher by {ile}",
+    "miara": "Models with an edge in forecasting direction",
+    "lead": "Every 24 h forecast is later checked against what really happened to the price. {lepsi} of {oceniani} models predicted direction better than plain guessing (source: {zrodlo}). We show this even when there is no edge, because over 24 h it is usually small.",
+    "zrodla": {
+      "historia": "test on history",
+      "zywo": "forecasts checked live"
+    },
+    "naCzym": "What we check on",
+    "okres": "period: {okres}",
+    "sekcjaListy": "Agent list",
+    "sekcjaMetryk": "Metrics of some agents",
+    "brakRozliczonych": "No settled forecasts",
+    "brakZywo": "The first forecasts will be settled 24 h after launch.",
+    "brakHistorii": "Historical test results are not available yet.",
+    "spis": ["Comparison", "Calibration", "Brier", "Methods"],
+    "porownanie": "How does each model do?",
+    "jakCzytac": "How to read the table columns?",
+    "objasnienia": [
+      "Brier: the average error of the stated chance of a rise. Lower is better; 0.25 is the coin-toss level.",
+      "90% interval coverage: how often the price landed in the \"9 out of 10\" range. A good model is close to 90% here.",
+      "\"Versus...\": whether the model has a lower error than simple guessing (a constant 50% or the frequency of rises in history)."
+    ],
+    "kolumny": {
+      "agent": "Agent",
+      "prognoz": "Forecasts",
+      "brier": "Brier",
+      "logLoss": "Log-loss",
+      "ece": "ECE",
+      "pokrycie": "90% interval coverage",
+      "wzgl50": "Versus a constant 50%",
+      "wzglHistorii": "Versus frequency in history",
+      "status": "Status",
+      "stanRynku": "Market state"
+    },
+    "zaMalo": "too few checked forecasts ({n} of {minimum})",
+    "odniesienie": "baseline",
+    "eksperymentalny": "experimental",
+    "aktywny": "active",
+    "zaawansowane": "Details for advanced users",
+    "zaawansowaneOpis": "Brier and log-loss: lower = better. ECE (calibration error) above 0.05 marks an agent as experimental. 90% coverage: how often the outcome fell within the q05-q95 interval (target: 90%).",
+    "kalibracja": "Do the stated chances come true?",
+    "agentNaWykresach": "Agent on the charts",
+    "brakKoszykow": "For the chosen source there are no calibration bins for any agent yet.",
+    "stanyPrzewijane": "Market states, scrollable",
+    "podpisRezimow": "How the {nazwa} model does in different market states. Forecasts: how many there were. Brier: average error of the chance (lower is better). ECE: average gap between the stated chance and how often the price rose (lower is better).",
+    "brierModelu": "Is the \"{nazwa}\" model better than guessing, day by day?",
+    "brierOgolnie": "Is the model better than guessing, day by day?",
+    "brierOpis": "Only forecasts checked live, day by day (regardless of the choice above). Lower is better.",
+    "zaMaloDanych": "Not enough data",
+    "zaMaloDanychPowod": "The chart appears once forecasts from at least two days are settled.",
+    "jakDzialaja": "How the models work",
+    "metodaNizej": "method described below",
+    "wersja": "version {wersja}",
+    "model": " · model {model}",
+    "zasady": "Rules",
+    "listaZasad": [
+      "No looking into the future: every assessment uses only data known at the time of the assessment.",
+      "Every forecast is saved and checked after 24 h against what happened to the price; hence the \"live\" results.",
+      "We show results honestly, also when an agent has no edge over a simple baseline.",
+      "The combined assessment is built from models that improve the result in the test on history."
+    ],
+    "odpowiedz": {
+      "kalibracjaBrak": "Too few forecasts from the \"{nazwa}\" model to judge this.",
+      "kalibracja": "The chances stated by the \"{nazwa}\" model differed from how often the price really rose by {pp} percentage points on average. {ocena} On the chart: the closer to the diagonal, the better.",
+      "kalibracjaDobra": "That is within the 5 percentage point limit we treat as good agreement.",
+      "kalibracjaZla": "That is more than 5 percentage points, so we treat this model as experimental.",
+      "brierBrak": "For these days there is no comparison with guessing.",
+      "brier": "On {lepsze} of {dni} days the model had a smaller error than guessing from the frequency of rises."
+    },
+    "przewaga": {
+      "tak": "same as guessing",
+      "lepiej": "{ile} more accurate than guessing",
+      "gorzej": "{ile} less accurate than guessing",
+      "opisTak": "same as the baseline",
+      "opisNizszy": "Brier lower by {ile}",
+      "opisWyzszy": "Brier higher by {ile}"
+    },
+    "przyrzad": {
+      "tytul": "Do the models guess direction better than chance?",
+      "opis": "The line in the middle of each bar is \"guessing\": always stating how often the price rose in the past. A marker to the right of the line: the model does better; to the left: worse. The further from the line, the bigger the difference.",
+      "brakOdczytu": "no reading",
+      "bezOceny": "no direction assessment",
+      "zaMalo": "too few forecasts ({n} of {minimum})",
+      "gorzej": "worse by {ile}",
+      "zgadywanie": "guessing",
+      "lepiej": "better by {ile}"
+    },
+    "wykresy": {
+      "dymek": "predicted {p}<br/>rises {w}<br/>forecasts: {n}",
+      "osX": "predicted chance of a rise",
+      "osY": "share of rises",
+      "ariaKalibracji": "Calibration chart: the agent's points against the diagonal of perfect calibration. The same data is in the bin table below the chart.",
+      "opisKalibracji": "A point on the dashed diagonal = perfect calibration; point size = number of forecasts.",
+      "ece": " ECE (average calibration error): {ece}; lower = better.",
+      "pokazKoszyki": "Show data (bin table)",
+      "koszykiPrzewijane": "Bins, scrollable",
+      "koszyk": "Bin",
+      "srednia": "Average predicted chance",
+      "odsetek": "Share of rises",
+      "liczba": "Number of forecasts",
+      "brak": "none",
+      "osBriera": "Brier (lower = better)",
+      "agent": "agent",
+      "stale50": "constant 50%",
+      "czestosc": "frequency in history",
+      "ariaBriera": "The agent's Brier score day by day against two baselines. The same data is in the table below the chart.",
+      "legenda": "Brier chart legend",
+      "legenda50": "baseline: constant 50%",
+      "legendaCzestosc": "baseline: frequency in history",
+      "pokazBrier": "Show data (daily Brier)",
+      "brierPrzewijany": "Daily Brier, scrollable",
+      "dzien": "Day (UTC)",
+      "prognoz": "Forecasts",
+      "brierAgenta": "Agent Brier",
+      "kol50": "Constant 50%",
+      "kolCzestosc": "Frequency in history"
+    }
+  },
+  "prywatnosc": {
+    "tytul": "Privacy policy",
+    "kicker": "Account · Privacy",
+    "lead": "What data GoatCash collects, why, where and for how long it is stored, and how to download and delete it. As of {data}.",
+    "data": "31 December 2026",
+    "spis": ["In short", "Controller", "Data", "AI", "Recipients", "Browser", "Rights"],
+    "skrot": {
+      "h2": "In short",
+      "karty": [
+        {
+          "tytul": "No account",
+          "tekst": "The market overview, asset pages, the lab and the methods work without an account and without collecting personal data."
+        },
+        {
+          "tytul": "What an account stores",
+          "tekst": "An account is needed only for AI features (the market questions chat and describing a strategy in words). It stores the e-mail address, name, sign-in sessions, watched assets and saved strategies."
+        },
+        {
+          "tytul": "What the AI model sees",
+          "tekst": "The language model does not get the e-mail address, name or account identifier. Chat questions are not stored in the database."
+        },
+        {
+          "tytul": "Control over your data",
+          "tekst": "No ads, no analytics and no sharing of data with advertisers. You can download a copy of your account data and delete the account at any time in the \"My account\" tab."
+        }
+      ]
+    },
+    "administrator": {
+      "h2": "Who processes the data",
+      "tekst": "GoatCash is a free open-source project (an engineering thesis, Cracow University of Technology). The data controller is the author of the project. Questions and requests about data are accepted through an issue in the {link}. An issue needs no account data: the reply points to a way of contact without publishing an address.",
+      "link": "project repository"
+    },
+    "dane": {
+      "h2": "What data, why and for how long",
+      "podpis": "Personal data in GoatCash",
+      "kolumny": ["Data", "Why", "How long"],
+      "wiersze": [
+        [
+          "E-mail address, name, password hash (scrypt), Google profile photo",
+          "Signing in and recognising the account",
+          "Until the account is deleted"
+        ],
+        [
+          "Linked Google account (Google identifier)",
+          "Signing in with Google",
+          "Until Google is unlinked or the account is deleted"
+        ],
+        [
+          "Sessions: IP address, browser description, sign-in time",
+          "Keeping you signed in, the device list in \"My account\"",
+          "Until sign-out or 7 days without use; an expired entry disappears at the next sign-in on the server"
+        ],
+        [
+          "Watched assets, saved strategies (also on the paper account)",
+          "Account features",
+          "Until deleted by the user or until the account is deleted"
+        ],
+        [
+          "Links from messages (address confirmation, new password)",
+          "Confirming that the address belongs to the user",
+          "One hour"
+        ],
+        [
+          "Limit counters (hashes of the IP address and account identifier)",
+          "Protection against abuse and language model cost",
+          "At most one day, also after the account is deleted"
+        ],
+        [
+          "Technical logs (errors, response times)",
+          "Running and securing the server",
+          "On the server until log rotation, in Grafana Cloud 14 days"
+        ],
+        [
+          "Database backups (encrypted)",
+          "Recovery after a failure",
+          "30 days, also for data of a deleted account"
+        ]
+      ],
+      "podstawa": "The legal basis is the contract for the account service (Art. 6(1)(b) GDPR), and for limits, logs and backups the legitimate interest in the security of the service (Art. 6(1)(f)). Without an account the panel stores no personal data; technical logs contain no passwords and no chat questions."
+    },
+    "ai": {
+      "h2": "AI features and the language model",
+      "tekst": "The market questions chat and describing a strategy in words send to the language model provider (Anthropic, USA) only the text of the question or description and market data from GoatCash, without the e-mail address, name or account identifier. So it is better not to type personal data into questions. The provider processes requests under its API terms. Questions and answers are not stored in the GoatCash database; we store only limit counters and the cost of requests.",
+      "narracje": "Market descriptions (narratives) and the \"Devil's advocate\" are made from market data and do not concern users."
+    },
+    "odbiorcy": {
+      "h2": "Who else sees the data",
+      "lista": [
+        {
+          "nazwa": "Oracle Cloud",
+          "tekst": " (server in Amsterdam): database and application."
+        },
+        {
+          "nazwa": "Cloudflare",
+          "tekst": ": network, certificates, attack protection, storage of encrypted backups (R2)."
+        },
+        {
+          "nazwa": "Google",
+          "tekst": ": only when signing in with Google (address, name, profile photo)."
+        },
+        {
+          "nazwa": "Resend",
+          "tekst": ": sending messages with links (recipient e-mail address and message content)."
+        },
+        {
+          "nazwa": "Anthropic",
+          "tekst": ": the text of chat questions and strategy descriptions, without account data."
+        },
+        {
+          "nazwa": "Grafana Cloud",
+          "tekst": ": technical logs and server metrics."
+        }
+      ],
+      "uwaga": "Some of these companies operate outside the European Economic Area (USA); the transfer relies on mechanisms in their terms (standard contractual clauses or the EU-US Data Privacy Framework)."
+    },
+    "przegladarka": {
+      "h2": "Cookies and browser storage",
+      "lista": [
+        {
+          "kod": "better-auth.session_token",
+          "tekst": "Session cookie {kod} (only after signing in): needed to stay signed in, not available to page scripts."
+        },
+        {
+          "kod": "better-auth.state",
+          "tekst": "Cookie {kod} (only while signing in with Google or linking an account with Google, at most 5 minutes): a random value that protects the return from Google against impersonation."
+        },
+        {
+          "kod": "porada",
+          "tekst": "Cookie {kod} (until the browser session ends): remembers that the disclaimer banner was collapsed; the full disclaimer stays in the footer."
+        },
+        {
+          "kod": "strefa",
+          "tekst": "Cookie {kod}: the browser time zone, so times on the page are local (one year)."
+        },
+        {
+          "kod": "jezyk",
+          "tekst": "Cookie {kod} (only after changing the language with the switch, one year): the chosen page language, Polish or English."
+        },
+        {
+          "kod": "gc_kapital",
+          "tekst": "Cookie {kod} (only after saving in \"My account\", one year): capital and risk per trade, from which the trade plan computes the coin amount; no account and nothing stored on the server."
+        }
+      ],
+      "pamiec": "Browser storage: the animation switch setting.",
+      "przedrostek": "On a page with an encrypted connection the sign-in cookie names have the {kod} prefix, which the browser checks.",
+      "wszystkie": "All of them are needed for the page to work; GoatCash uses no advertising or analytics cookies."
+    },
+    "prawa": {
+      "h2": "User rights",
+      "lista": [
+        {
+          "nazwa": "Access and portability:",
+          "tekst": " \"My account\" → \"Data\" → download a JSON file with the account data: profile (with the Google photo, if any), sign-in methods (with the Google account identifier), sessions with IP address and full browser description (no tokens), watched assets and strategies. Language and time zone settings in the database are default values shared by all accounts, so they are not in the file."
+        },
+        {
+          "nazwa": "Rectification:",
+          "tekst": " change the name and e-mail address in \"My account\" → \"Profile\"."
+        },
+        {
+          "nazwa": "Erasure:",
+          "tekst": " \"My account\" → \"Profile\" → delete account. Account data disappears from the database at once; from encrypted backups after 30 days."
+        },
+        {
+          "nazwa": "Objection and restriction:",
+          "tekst": " an issue in the project repository (section \"Who processes the data\")."
+        },
+        {
+          "nazwa": "Complaint:",
+          "tekst": " to the President of the Personal Data Protection Office in Poland (uodo.gov.pl)."
+        }
+      ],
+      "konto": "My account"
+    }
   }
 }
