@@ -136,16 +136,18 @@ class Invalidator:
         self._last_ids: dict[str, str] | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        # Pokolenie danych świec dla cache w procesie (`datacache.CachedMarketReader`): rośnie
-        # przy każdym `candle.closed` i każdym (ponownym) połączeniu (mogły przepaść zdarzenia).
-        self._generation = 0
-        # Wersje w pamięci procesu (kopia odpowiedzi w procesie): te same klucze co w Valkey,
-        # podbijane razem z nimi; odczyt bez polecenia do Valkey.
+        # Wersje w pamięci procesu (kopia odpowiedzi w procesie i cache świec
+        # `datacache.CachedMarketReader`): te same klucze co w Valkey, podbijane razem z nimi;
+        # odczyt bez polecenia do Valkey.
         self._local: dict[str, int] = {}
 
-    @property
-    def generation(self) -> int:
-        return self._generation
+    def candle_versions(self, public_id: UUID) -> tuple[int, int]:
+        """Wersja świec aktywa w procesie: (wspólna, aktywa). `candle.closed` jednej pary podbija
+        tylko jej aktywo (wcześniej jedno pokolenie dla wszystkich unieważniało świece każdego
+        aktywa przy każdym zamknięciu świecy, czyli wiele razy w minutach po pełnej godzinie,
+        soak 31.12.2026); ponowne połączenie i zdarzenie bez aktywa podbijają wspólną."""
+        local = self._local
+        return local.get(GLOBAL, 0), local.get(asset_version_key(public_id), 0)
 
     def local_versions(self, keys: tuple[str, ...]) -> tuple[int, ...]:
         """Wersje kluczy w pamięci procesu (0 = jeszcze nie podbita)."""
@@ -169,7 +171,6 @@ class Invalidator:
         self._last_ids = last
         self._client.incr(GLOBAL)
         self._bump(GLOBAL)
-        self._generation += 1
         self._last_ok = self._clock()
 
     def poll(self, block_ms: int = BLOCK_MS) -> int:
@@ -191,7 +192,6 @@ class Invalidator:
                         key = GLOBAL if asset is None else asset_version_key(asset)
                         self._client.incr(key)
                         self._bump(key)
-                        self._generation += 1
                     self._client.incr(OVERVIEW)
                     self._bump(OVERVIEW)
                     last[name] = _id(entry_id)
