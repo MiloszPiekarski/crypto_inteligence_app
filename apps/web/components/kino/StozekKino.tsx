@@ -2,20 +2,25 @@
 import { useEffect, useRef, useState } from "react";
 import { cenaZLiczby } from "@/lib/format";
 import { PODPIS_WASKI, STOZEK_WASKI, ukladStozka } from "@/lib/kino/uklad";
+import { type NapisyAktywa, wstaw } from "@/lib/napisy";
 import { cenyScenariuszy } from "@/lib/ocena";
 import type { Quantiles } from "@/lib/typy";
 
 /** Podpisy granic stożka po ludzku (poprawki interfejsu 10.12.2026, punkt 5): zamiast „95%
  * 99,50” mówią, co znaczy granica. Dwie linie: nazwa z ceną i krótkie wyjaśnienie. */
-export const PODPISY_STOZKA: readonly {
+export type NapisyStozka = NapisyAktywa["stozek"];
+
+export function podpisyStozka(n: NapisyStozka): readonly {
   k: keyof Quantiles;
   nazwa: string;
   wyjasnienie: string;
-}[] = [
-  { k: "q95", nazwa: "górna granica", wyjasnienie: "tylko 5% szans na wyżej" },
-  { k: "q50", nazwa: "środek", wyjasnienie: "tyle samo szans na wyżej i niżej" },
-  { k: "q05", nazwa: "dolna granica", wyjasnienie: "tylko 5% szans na niżej" },
-];
+}[] {
+  return [
+    { k: "q95", nazwa: n.gorna, wyjasnienie: n.gornaOpis },
+    { k: "q50", nazwa: n.srodek, wyjasnienie: n.srodekOpis },
+    { k: "q05", nazwa: n.dolna, wyjasnienie: n.dolnaOpis },
+  ];
+}
 
 /**
  * Oś i podpisy stożka scenariuszy. Same scenariusze rysują cząstki (silnik), tutaj tylko
@@ -38,12 +43,15 @@ export function StozekKino({
   zamkniecie,
   q,
   symbol,
+  napisy,
 }: {
   zamkniecia: number[];
   zamkniecie: number;
   q: Quantiles;
   symbol: string;
+  napisy: NapisyStozka;
 }) {
+  const PODPISY_STOZKA = podpisyStozka(napisy);
   const ref = useRef<HTMLDivElement>(null);
   const [wym, setWym] = useState<{ w: number; h: number }>({ w: 1000, h: 520 });
   useEffect(() => {
@@ -84,7 +92,9 @@ export function StozekKino({
       : null;
   // podpis ceny oceny nad punktem tylko na szerokim obszarze: na telefonie (fala 4) wchodził
   // na linię historii; cenę oceny podaje oś („ocena”) i nagłówek strony aktywa
-  const podpisOceny = waski ? null : `cena przy ocenie ${cenaZLiczby(zamkniecie)}`;
+  const podpisOceny = waski
+    ? null
+    : wstaw(napisy.cenaPrzyOcenie, { cena: cenaZLiczby(zamkniecie) });
   return (
     <>
       <div
@@ -96,7 +106,12 @@ export function StozekKino({
           viewBox={`0 0 ${W} ${H}`}
           className="kino-stozek__svg"
           role="img"
-          aria-label={`Możliwe ceny ${symbol} za 24 h według modelu: górna granica ${cenaZLiczby(ceny.q95)}, środek ${cenaZLiczby(ceny.q50)}, dolna granica ${cenaZLiczby(ceny.q05)} USDT.`}
+          aria-label={wstaw(napisy.kinoAria, {
+            symbol,
+            gorna: cenaZLiczby(ceny.q95),
+            srodek: cenaZLiczby(ceny.q50),
+            dolna: cenaZLiczby(ceny.q05),
+          })}
         >
           <line x1={x0} x2={x0} y1={H * 0.04} y2={H * 0.94} className="kino-stozek__teraz" />
           <line x1={x1} x2={x1} y1={H * 0.04} y2={H * 0.94} className="kino-stozek__horyzont" />
@@ -141,13 +156,13 @@ export function StozekKino({
             </text>
           ) : null}
           <text x={6} y={H - 4} className="kino-stozek__os">
-            3 dni temu
+            {napisy.osTrzyDni}
           </text>
           <text x={x0} y={H - 4} textAnchor="middle" className="kino-stozek__os">
-            ocena
+            {napisy.osOcena}
           </text>
           <text x={x1} y={H - 4} textAnchor="middle" className="kino-stozek__os">
-            za 24 h
+            {napisy.osZa24}
           </text>
         </svg>
       </div>

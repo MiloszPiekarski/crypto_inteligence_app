@@ -1,8 +1,13 @@
 import { Tabela } from "@/components/kino/Tabela";
-import { CECHY, nazwaCechy, podsumowanieShap, punktyProcentowe, wartoscCechy } from "@/lib/cechy";
+import { cechy, nazwaCechy, podsumowanieShap, punktyProcentowe, wartoscCechy } from "@/lib/cechy";
 import { liczba, szansa } from "@/lib/format";
-import { BEZ_POTWIERDZONEJ_PRZEWAGI, szansaAgentaDoPokazania } from "@/lib/sygnaly";
+import type { Jezyk } from "@/lib/jezyk";
+import { type NapisyAktywa, type NapisyEtykiet, wstaw } from "@/lib/napisy";
+import { szansaAgentaDoPokazania } from "@/lib/sygnaly";
 import type { ForecastExplanation, ShapPart } from "@/lib/typy";
+import pl from "@/messages/pl.json";
+
+type NapisyShap = NapisyAktywa["shap"];
 
 /** „Dlaczego?” dla prognozy modelu ML (E8, G8p2, F-15), w dwóch warstwach (poprawki
  * interfejsu 10.12.2026, punkt 6): na wierzchu podsumowanie słowami i cechy po ludzku z wpływem
@@ -22,11 +27,11 @@ export function szerokosc(x: number, maks: number): number {
   return Math.min(100, (Math.abs(x) / maks) * 100);
 }
 
-function zapisPunktow(pp: number): string {
-  if (!Number.isFinite(pp)) return "brak danych";
+function zapisPunktow(pp: number, n: NapisyShap): string {
+  if (!Number.isFinite(pp)) return n.brakDanych;
   const t = liczba(Math.abs(pp), 1);
-  if (t === "0,0") return "ok. 0 pkt proc.";
-  return `${pp > 0 ? "+" : "−"}${t} pkt proc.`;
+  if (t === "0,0") return n.okZero;
+  return wstaw(n.punkty, { znak: pp > 0 ? "+" : "−", t });
 }
 
 const kierunekZnaku = (x: number) => (x > 0 ? "wzrost" : x < 0 ? "spadek" : "neutralny");
@@ -41,20 +46,30 @@ function Slupek({ x, maks }: { x: number; maks: number }) {
 }
 
 /** Wierzch: cechy kierunku po ludzku, wpływ w punktach procentowych szansy wzrostu. */
-function Kierunek({ czesc, p }: { czesc: ShapPart; p: number | null }) {
+function Kierunek({
+  czesc,
+  p,
+  n,
+  jezyk,
+}: {
+  czesc: ShapPart;
+  p: number | null;
+  n: NapisyShap;
+  jezyk: Jezyk;
+}) {
   const pp = (u: number) => (p === null ? Number.NaN : punktyProcentowe(u, p));
   const wiersze = [
     ...czesc.top.map((c) => ({
       klucz: c.feature,
-      nazwa: nazwaCechy(c.feature, c.description),
-      objasnienie: CECHY[c.feature]?.objasnienie ?? null,
-      wartosc: wartoscCechy(c.feature, c.value),
+      nazwa: nazwaCechy(c.feature, c.description, jezyk),
+      objasnienie: cechy(jezyk)[c.feature]?.objasnienie ?? null,
+      wartosc: wartoscCechy(c.feature, c.value, jezyk),
       pp: pp(c.contribution),
       udzial: c.contribution,
     })),
     {
       klucz: "rest",
-      nazwa: "Pozostałe cechy razem",
+      nazwa: n.pozostale,
       objasnienie: null,
       wartosc: "",
       pp: pp(czesc.rest),
@@ -64,13 +79,13 @@ function Kierunek({ czesc, p }: { czesc: ShapPart; p: number | null }) {
   const maks = Math.max(0, ...wiersze.map((w) => Math.abs(w.udzial)).filter(Number.isFinite));
   return (
     <div className="stos-maly" data-testid="shap-logit">
-      <h3 id="shap-kierunek">Co najmocniej wpływa na szansę wzrostu</h3>
+      <h3 id="shap-kierunek">{n.tytul}</h3>
       <Tabela className="shap" aria-labelledby="shap-kierunek">
         <thead>
           <tr>
-            <th scope="col">Cecha rynku</th>
-            <th scope="col">Teraz</th>
-            <th scope="col">Wpływ na szansę wzrostu</th>
+            <th scope="col">{n.cecha}</th>
+            <th scope="col">{n.teraz}</th>
+            <th scope="col">{n.wplyw}</th>
           </tr>
         </thead>
         <tbody>
@@ -91,7 +106,7 @@ function Kierunek({ czesc, p }: { czesc: ShapPart; p: number | null }) {
                     <span aria-hidden="true">
                       {k === "wzrost" ? "▲ " : k === "spadek" ? "▼ " : ""}
                     </span>
-                    {zapisPunktow(w.pp)}
+                    {zapisPunktow(w.pp, n)}
                   </span>
                 </td>
               </tr>
@@ -99,16 +114,23 @@ function Kierunek({ czesc, p }: { czesc: ShapPart; p: number | null }) {
           })}
         </tbody>
       </Tabela>
-      <p className="drugorzedny">
-        Punkty procentowe to przybliżenie: mówią, o ile mniej więcej dana cecha podnosi (▲) albo
-        obniża (▼) szansę wzrostu przy obecnej ocenie modelu.
-      </p>
+      <p className="drugorzedny">{n.punktyOpis}</p>
     </div>
   );
 }
 
 /** Szczegóły: pełna tabela udziałów SHAP części (logit kierunku albo mediana zwrotu). */
-function TabelaTechniczna({ czesc, id, tytul }: { czesc: ShapPart; id: string; tytul: string }) {
+function TabelaTechniczna({
+  czesc,
+  id,
+  tytul,
+  n,
+}: {
+  czesc: ShapPart;
+  id: string;
+  tytul: string;
+  n: NapisyShap;
+}) {
   const wiersze = [
     ...czesc.top.map((c) => ({
       klucz: c.feature,
@@ -116,13 +138,10 @@ function TabelaTechniczna({ czesc, id, tytul }: { czesc: ShapPart; id: string; t
       wartosc: c.value,
       udzial: c.contribution,
     })),
-    { klucz: "rest", nazwa: "Pozostałe cechy razem", wartosc: null, udzial: czesc.rest },
+    { klucz: "rest", nazwa: n.pozostale, wartosc: null, udzial: czesc.rest },
   ];
   const maks = Math.max(0, ...wiersze.map((w) => Math.abs(w.udzial)).filter(Number.isFinite));
-  const jednostka =
-    czesc.space === "logit"
-      ? "udział w logicie kierunku (przed kalibracją)"
-      : "udział w medianie zwrotu logarytmicznego 24 h";
+  const jednostka = czesc.space === "logit" ? n.jednostkaLogit : n.jednostkaMediana;
   return (
     <div
       className="stos-maly"
@@ -132,9 +151,9 @@ function TabelaTechniczna({ czesc, id, tytul }: { czesc: ShapPart; id: string; t
       <Tabela className="shap" aria-labelledby={id}>
         <thead>
           <tr>
-            <th scope="col">Cecha (wzór)</th>
-            <th scope="col">Wartość cechy</th>
-            <th scope="col">Udział SHAP</th>
+            <th scope="col">{n.cechaWzor}</th>
+            <th scope="col">{n.wartoscCechy}</th>
+            <th scope="col">{n.udzialShap}</th>
           </tr>
         </thead>
         <tbody>
@@ -142,11 +161,15 @@ function TabelaTechniczna({ czesc, id, tytul }: { czesc: ShapPart; id: string; t
             const k = kierunekZnaku(w.udzial);
             return (
               <tr key={w.klucz}>
-                <th scope="row" className="shap__nazwa mono">
+                <th
+                  scope="row"
+                  className="shap__nazwa mono"
+                  data-z-api={w.klucz === "rest" ? undefined : ""}
+                >
                   {w.nazwa}
                 </th>
                 <td className="liczby">
-                  {w.klucz === "rest" ? "" : w.wartosc === null ? "brak" : liczba(w.wartosc, 4)}
+                  {w.klucz === "rest" ? "" : w.wartosc === null ? n.brak : liczba(w.wartosc, 4)}
                 </td>
                 <td className="shap__udzial">
                   <Slupek x={w.udzial} maks={maks} />
@@ -158,48 +181,62 @@ function TabelaTechniczna({ czesc, id, tytul }: { czesc: ShapPart; id: string; t
         </tbody>
       </Tabela>
       <p className="drugorzedny liczby">
-        Wartość bazowa {zapisUdzialu(czesc.base)} + suma udziałów = wynik modelu{" "}
-        {zapisUdzialu(czesc.output)} ({jednostka}).
+        {wstaw(n.bilans, {
+          baza: zapisUdzialu(czesc.base),
+          wynik: zapisUdzialu(czesc.output),
+          jednostka,
+        })}
       </p>
     </div>
   );
 }
 
-export function WyjasnienieShap({ wyjasnienie }: { wyjasnienie: ForecastExplanation }) {
+export function WyjasnienieShap({
+  wyjasnienie,
+  napisy: n = pl.aktywo.shap,
+  etykiety: e = pl.etykiety,
+  jezyk = "pl",
+}: {
+  wyjasnienie: ForecastExplanation;
+  napisy?: NapisyShap;
+  etykiety?: NapisyEtykiet;
+  jezyk?: Jezyk;
+}) {
   const p = wyjasnienie.p_up;
-  const zdania = podsumowanieShap(wyjasnienie.direction.top);
+  const zdania = podsumowanieShap(wyjasnienie.direction.top, jezyk);
   return (
     <div className="stos" data-testid="wyjasnienie-shap">
       <p data-testid="shap-podsumowanie">
         {p === null
-          ? "Model ML nie podał w tej godzinie szansy wzrostu."
+          ? n.brakSzansy
           : szansaAgentaDoPokazania("ml_forecaster", p)
-            ? `Model ML ocenia szansę wzrostu w 24 h na ${szansa(p)}.`
-            : `Model ML: ${BEZ_POTWIERDZONEJ_PRZEWAGI}.`}{" "}
+            ? wstaw(n.szansa, { p: szansa(p) })
+            : wstaw(n.bezPrzewagi, { opis: e.bezPotwierdzonejPrzewagi })}{" "}
         {zdania.join(" ")}
       </p>
-      <Kierunek czesc={wyjasnienie.direction} p={p} />
-      <p className="drugorzedny">
-        To opis działania modelu, nie przyczyny ruchu ceny: model widzi tylko ceny i obroty, nie zna
-        wiadomości.
-      </p>
+      <Kierunek czesc={wyjasnienie.direction} p={p} n={n} jezyk={jezyk} />
+      <p className="drugorzedny">{n.uwaga}</p>
       <details className="szczegoly-zaawansowane">
-        <summary>Szczegóły dla zaawansowanych</summary>
+        <summary>{n.szczegoly}</summary>
         <div className="stos">
-          <p className="drugorzedny">{wyjasnienie.note}</p>
+          <p className="drugorzedny" data-z-api="">
+            {wyjasnienie.note}
+          </p>
           <TabelaTechniczna
             czesc={wyjasnienie.direction}
             id="shap-kierunek-szczegoly"
-            tytul="Kierunek: udziały SHAP w logicie"
+            tytul={n.tytulLogit}
+            n={n}
           />
           <TabelaTechniczna
             czesc={wyjasnienie.median}
             id="shap-mediana"
-            tytul="Mediana zwrotu: co przesunęło środek scenariuszy"
+            tytul={n.tytulMediana}
+            n={n}
           />
           {wyjasnienie.model_version ? (
             <p className="drugorzedny">
-              Wersja modelu: <span className="mono">{wyjasnienie.model_version}</span>
+              {n.wersja} <span className="mono">{wyjasnienie.model_version}</span>
             </p>
           ) : null}
         </div>

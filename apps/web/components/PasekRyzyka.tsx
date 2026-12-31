@@ -1,7 +1,11 @@
 import { StanBrakDanych } from "@/components/Stany";
 import { POZIOMY_RYZYKA, TOKEN_RYZYKA, zEtykietamiAgentow } from "@/lib/etykiety";
 import { procent } from "@/lib/format";
+import { type NapisyAktywa, type NapisyEtykiet, ryzykoN, wstaw } from "@/lib/napisy";
 import type { Assessment, Outlook } from "@/lib/typy";
+import pl from "@/messages/pl.json";
+
+type NapisyRyzyka = NapisyAktywa["ryzyko"];
 
 /** Od tego percentyla wahań tej waluty poziom „niskie” albo „podwyższone” dostaje zastrzeżenie. */
 export const PROG_WAHAN_ZASTRZEZENIA = 0.8;
@@ -12,40 +16,45 @@ export const PROG_WAHAN_ZASTRZEZENIA = 0.8;
 export function zastrzezenieRyzyka(
   ryzyko: Assessment["risk"] | null,
   zmiennosc: Outlook["volatility"] | null | undefined,
+  n: NapisyRyzyka = pl.aktywo.ryzyko,
+  e: NapisyEtykiet = pl.etykiety,
 ): string | null {
   if (!ryzyko || ryzyko.level === "wysokie" || !zmiennosc) return null;
   if (!(zmiennosc.percentile >= PROG_WAHAN_ZASTRZEZENIA)) return null;
-  return (
-    `Poziom „${ryzyko.level}” liczymy względem jednego progu dla wszystkich par. ` +
-    `Na tle własnej historii wahania tej waluty są wysokie: większe niż w ` +
-    `${procent(zmiennosc.percentile, 0)} okresów ${zmiennosc.window_days}-dniowych z ostatnich ` +
-    `${zmiennosc.days} dni.`
-  );
+  return wstaw(n.zastrzezenie, {
+    poziom: ryzykoN(e, ryzyko.level),
+    procent: procent(zmiennosc.percentile, 0),
+    okno: String(zmiennosc.window_days),
+    dni: String(zmiennosc.days),
+  });
 }
 
 /** Poziom ryzyka słowem i pozycją znacznika; kolor jest dodatkiem. */
 export function PasekRyzyka({
   ryzyko,
   zmiennosc = null,
+  napisy: n = pl.aktywo.ryzyko,
+  etykiety: e = pl.etykiety,
 }: {
   ryzyko: Assessment["risk"] | null;
   /** wahania tej waluty z `/outlook` tej samej oceny; `null` = brak */
   zmiennosc?: Outlook["volatility"] | null;
+  napisy?: NapisyRyzyka;
+  etykiety?: NapisyEtykiet;
 }) {
-  const zastrzezenie = zastrzezenieRyzyka(ryzyko, zmiennosc);
+  const zastrzezenie = zastrzezenieRyzyka(ryzyko, zmiennosc, n, e);
   return (
     <section className="karta stos" aria-labelledby="ryzyko-tytul" data-testid="pasek-ryzyka">
-      <h2 id="ryzyko-tytul">Ryzyko</h2>
+      <h2 id="ryzyko-tytul">{n.tytul}</h2>
       {ryzyko === null ? (
-        <StanBrakDanych
-          tytul="Brak oceny ryzyka"
-          powod="Poziom ryzyka pojawi się razem z aktualną oceną łączną."
-        />
+        <StanBrakDanych tytul={n.brakTytul} powod={n.brak} />
       ) : (
         <>
           <p className="karta-oceny__zdanie">
-            Ryzyko:{" "}
-            <span className={`plakietka--${TOKEN_RYZYKA[ryzyko.level]}`}>{ryzyko.level}</span>
+            {n.ryzyko}{" "}
+            <span className={`plakietka--${TOKEN_RYZYKA[ryzyko.level]}`}>
+              {ryzykoN(e, ryzyko.level)}
+            </span>
           </p>
           <div aria-hidden="true">
             <div className="pasek-ryzyka">
@@ -58,7 +67,7 @@ export function PasekRyzyka({
             </div>
             <div className="pasek-ryzyka__podpisy">
               {POZIOMY_RYZYKA.map((p) => (
-                <span key={p}>{p}</span>
+                <span key={p}>{ryzykoN(e, p)}</span>
               ))}
             </div>
           </div>
@@ -68,13 +77,15 @@ export function PasekRyzyka({
             </p>
           ) : null}
           {ryzyko.reasons.length === 0 ? (
-            <p className="drugorzedny">Żadna reguła ryzyka nie została przekroczona.</p>
+            <p className="drugorzedny">{n.zadna}</p>
           ) : (
             <div className="stos-maly">
-              <p className="etykieta-karty">Powody</p>
+              <p className="etykieta-karty">{n.powody}</p>
               <ul className="lista">
                 {ryzyko.reasons.map((r) => (
-                  <li key={r.code}>{zEtykietamiAgentow(r.text)}</li>
+                  <li key={r.code} data-z-api="">
+                    {zEtykietamiAgentow(r.text)}
+                  </li>
                 ))}
               </ul>
             </div>

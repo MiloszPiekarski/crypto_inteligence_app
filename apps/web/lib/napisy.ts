@@ -1,11 +1,12 @@
-import { WERDYKT } from "@/lib/etykiety";
+import { createElement, Fragment, type ReactNode } from "react";
+import { KOLEJNOSC_AGENTOW, WERDYKT } from "@/lib/etykiety";
 import type { Direction, DqStatus, RiskLevel } from "@/lib/typy";
 import type pl from "@/messages/pl.json";
 
 /** Napisy ramy sceny dla komponentów klienckich (E12-5). Tłumaczy serwer (`next-intl`
  * w układzie), a klient dostaje gotowe teksty we właściwościach: bez runtime'u next-intl
  * i parsera ICU w przeglądarce (+41 KB JS ponad budżet G12p3). Kształt = słownik polski. */
-export type Napisy = Pick<typeof pl, "rama" | "animacje" | "jezyk" | "porada">;
+export type Napisy = Pick<typeof pl, "rama" | "animacje" | "jezyk" | "porada" | "stany">;
 
 /** Wstawia wartości w miejsca `{nazwa}` (słowniki ramy nie używają liczby mnogiej ani wyboru;
  * pilnuje tego lib/jezyk.test.ts). */
@@ -42,3 +43,47 @@ export type NapisySali = Pick<Napisy["rama"], "planBiura" | "doTresci" | "ilustr
 
 export type NapisyTabeli = (typeof pl)["tabela"] & { etykiety: NapisyEtykiet };
 export type NapisyGrani = (typeof pl)["gran"] & { etykiety: NapisyEtykiet };
+
+/** Jak `wstaw`, ale wartościami mogą być elementy (liczby w `<strong>`, odnośniki): zdanie
+ * zostaje jednym tekstem w słowniku, a kod wstawia w nie znaczniki (E12, EN część 3). */
+export function wstawElementy(szablon: string, wartosci: Record<string, ReactNode>): ReactNode[] {
+  return szablon
+    .split(/(\{\w+\})/)
+    .filter((c) => c !== "")
+    .map((czesc, i) => {
+      const k = /^\{(\w+)\}$/.exec(czesc)?.[1];
+      const w = k !== undefined && k in wartosci ? wartosci[k] : czesc;
+      return createElement(Fragment, { key: i }, w);
+    });
+}
+
+/** Napisy strony aktywa (komponenty serwerowe i klienckie dostają swoją część). */
+export type NapisyAktywa = (typeof pl)["aktywo"];
+
+/** Nazwa agenta w języku interfejsu; nieznany agent jak w lib/etykiety.ts `agent`. */
+export function agentN(e: NapisyEtykiet, nazwa: string): string {
+  return nazwa in e.agenci
+    ? e.agenci[nazwa as keyof NapisyEtykiet["agenci"]].etykieta
+    : wstaw(e.agentNieznany, { nazwa });
+}
+
+export function opisAgentaN(
+  e: NapisyEtykiet,
+  nazwa: string,
+): { etykieta: string; krotko: string; poLudzku?: string } | undefined {
+  return nazwa in e.agenci ? e.agenci[nazwa as keyof NapisyEtykiet["agenci"]] : undefined;
+}
+
+/** Napisy wirtualnego biura agentów (komponent kliencki, start i strona aktywa): stanowiska
+ * w kolejności `KOLEJNOSC_AGENTOW` z nazwą i opisem po ludzku w języku interfejsu. */
+export type NapisyBiura = (typeof pl)["biuro"] & { agenci: { nazwa: string; opis: string }[] };
+
+export function napisyBiura(s: Pick<typeof pl, "biuro" | "etykiety">): NapisyBiura {
+  return {
+    ...s.biuro,
+    agenci: KOLEJNOSC_AGENTOW.map((a) => ({
+      nazwa: agentN(s.etykiety, a),
+      opis: opisAgentaN(s.etykiety, a)?.poLudzku ?? "",
+    })),
+  };
+}

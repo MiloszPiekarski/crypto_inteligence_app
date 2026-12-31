@@ -68,8 +68,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     getMessages(),
   ]);
   const jezyk = jezykZCiasteczka(locale);
-  // napisy ramy dla komponentów klienckich (bez next-intl w przeglądarce, lib/napisy.ts)
-  const napisy = slownik as unknown as Napisy;
+  // napisy ramy dla komponentów klienckich (bez next-intl w przeglądarce, lib/napisy.ts):
+  // tylko przestrzenie typu `Napisy`, bez reszty słownika w danych każdej strony (E12, EN część 4)
+  const { rama: r, animacje, jezyk: j, porada, stany } = slownik as unknown as Napisy;
+  const napisy: Napisy = { rama: r, animacje, jezyk: j, porada, stany };
   // podpowiedzi wyszukiwarki: tylko id, symbol i nazwa (bez reszty odpowiedzi API w HTML)
   const doSzukania = aktywa.ok
     ? aktywa.data.items.map(({ id, symbol, name }) => ({ id, symbol, name }))
