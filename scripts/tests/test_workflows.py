@@ -2331,6 +2331,25 @@ def test_load_test_staging_soak_runs_in_bounded_portions() -> None:
     assert 'PROFILE === "soak"' in beta  # bez podmetryk per endpoint w soak (pamięć k6)
 
 
+def test_load_test_staging_soak_stop_keeps_threshold_names() -> None:
+    """soak-stop (soak 31.12.2026): przerwanie najpierw zatrzymuje kontener i pokazuje porcje
+    z progami (te same pliki co soak-wynik po końcu, bez dowiązań), dopiero potem sprząta;
+    inaczej nazwa przekroczonego progu przepada razem z katalogiem wyników."""
+    wf = load_wf("load-test-staging.yml")
+    steps = cast(list[dict[str, object]], job_by_name(wf, "k6-staging")["steps"])
+    stop = next(str(s["run"]) for s in steps if s.get("if") == "inputs.akcja == 'soak-stop'")
+    assert "set -o pipefail" in stop
+    i_stop = stop.index("docker stop -t 30 goatcash-k6-soak")
+    i_show = stop.index('sed -n "/THRESHOLDS/,/TOTAL RESULTS/p" "$f"')
+    i_json = stop.index('cat "$j"')
+    i_rm = stop.index("docker rm -f goatcash-k6-soak")
+    i_clean = stop.index('rm -rf "$d"')
+    assert i_stop < i_show < i_json < i_rm < i_clean
+    assert '[ -L "$d/out/kody" ] || cat "$d/out/kody"' in stop
+    assert '[ ! -L "$f" ]' in stop
+    assert '[ ! -L "$j" ]' in stop
+
+
 def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
     """Pełny ZAP (E15-2): tempo w limicie odczytu 300/min per IP, dowód, że skan widział
     aplikację (blokada Cloudflare nie daje pustego PASS; recenzja E15-pr3, R5),
