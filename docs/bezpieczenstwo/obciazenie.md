@@ -269,6 +269,26 @@ Na obecnym serwerze (2 OCPU) beta10 przechodzi, więc decyzja W4 nie jest już w
 pozostaje argumentem zapasu na produkcję. Następny krok: soak 24 h na tym samym profilu,
 w oknie bez wdrożeń.
 
+## Soak 24 h — pierwsza próba przerwana 30.12.2026 (staging `fe97c36`)
+
+Start 21:51:47 UTC ([52847250136](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/52847250136))
+po zielonym wdrożeniu `fe97c36` (52836947755), okno od rozmowy 01 ze strażnikiem anulującym
+deploy-staging. Przerwany przez rozmowę 09 o 23:05:55 UTC (soak-stop 52858651771), bez
+podsumowania k6.
+
+Przyczyna leży w teście, nie w serwerze: pamięć samego kontenera k6 rosła ok. 10 MiB/min
+(545 MiB o 22:55, 646 MiB o 23:05 przy limicie 768 MiB; soak-wynik 52856987064 i 52858536369),
+więc ok. 23:15 k6 zostałby zabity przez OOM. k6 trzyma w pamięci wszystkie próbki metryk Trend
+do podsumowania i progów; przy ok. 480 żądaniach/s każda godzina to kilkaset MiB, a wpisy p95
+per endpoint z #582 dublują próbki w podmetrykach. Serwer przez 1 h 13 min był stabilny: api
+ok. 110% CPU, loadavg ok. 5,8, wszystkie kontenery działały, 0 wdrożeń w oknie.
+
+**Poprawka:** soak biegnie jako 48 porcji k6 po 30 min w jednym odłączonym kontenerze
+(`tests/k6/soak.sh`); każda porcja ma własne progi i podsumowanie, profil soak nie ma podmetryk
+per endpoint, a soak-wynik pokazuje kody i progi wszystkich porcji. Przerwa między porcjami to
+zejście 10 s i rozbieg 30 s, więc serwer jest obciążony praktycznie bez przerwy przez 24 h;
+dowodem G15 jest komplet 48 porcji z zielonymi progami.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
