@@ -47,6 +47,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -290,6 +291,12 @@ class ResponseCache:
         self._invalidator = invalidator
         self._now = now
         self._local = local if local is not None else LocalResponses()
+        # Jedno liczenie naraz na klucz kopii w procesie (soak rozmowy 09, 31.12.2026): po
+        # `candle.closed` i nowych ocenach o pełnej godzinie każde równoczesne chybienie liczyło
+        # przegląd rynku osobno, przeglądy zajmowały całą pulę czytnika i odpowiedzi kończyły się
+        # po ok. 30 s 503 z `Retry-After`. Teraz pierwsze chybienie liczy, a pozostałe w tym
+        # procesie czekają na jego odpowiedź 200; gdy jej nie ma (błąd, rozłączenie), liczą same.
+        self._inflight: dict[Hashable, asyncio.Future[bytes | None]] = {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
@@ -310,12 +317,28 @@ class ResponseCache:
         hit = self._local.get(local_key, now)
         if hit is not None:
             await _send_cached(send, hit)
-        elif short:
-            body = await self._forward(scope, receive, send, "miss")
+            return
+        leader = self._inflight.get(local_key)
+        if leader is not None:
+            body = await asyncio.shield(leader)
             if body is not None:
-                self._local.put(local_key, body, now + SHORT_TTL_S)
-        else:
-            await self._shared(client, (scope, receive, send), local_key, query, now)
+                await _send_cached(send, body)
+            else:
+                await self._forward(scope, receive, send, "bypass")
+            return
+        result: asyncio.Future[bytes | None] = asyncio.get_running_loop().create_future()
+        self._inflight[local_key] = result
+        body = None
+        try:
+            if short:
+                body = await self._forward(scope, receive, send, "miss")
+                if body is not None:
+                    self._local.put(local_key, body, now + SHORT_TTL_S)
+            else:
+                body = await self._shared(client, (scope, receive, send), local_key, query, now)
+        finally:
+            del self._inflight[local_key]
+            result.set_result(body)
 
     async def _shared(
         self,
@@ -324,8 +347,9 @@ class ResponseCache:
         local_key: Hashable,
         query: list[tuple[str, str]],
         now: float,
-    ) -> None:
-        """Odpowiedź z Valkey albo policzona i zapisana w Valkey; w obu razach też w procesie."""
+    ) -> bytes | None:
+        """Odpowiedź z Valkey albo policzona i zapisana w Valkey; w obu razach też w procesie.
+        Zwraca ciało odpowiedzi 200 (dla czekających na to samo liczenie) albo None."""
         scope, receive, send = asgi
         path = scope.get("path", "")
         ttl = ttl_seconds(path, query, now)
@@ -335,12 +359,12 @@ class ResponseCache:
         except Exception as exc:
             log.warning("cache: odczyt nieudany (%s)", type(exc).__name__)
             await self._forward(scope, receive, send, "bypass")
-            return
+            return None
         if stored is not None:
             body = stored if isinstance(stored, bytes) else str(stored).encode()
             self._local.put(local_key, body, now + ttl)
             await _send_cached(send, body)
-            return
+            return body
         body = await self._forward(scope, receive, send, "miss")
         if body is not None:
             self._local.put(local_key, body, now + ttl)
@@ -348,6 +372,7 @@ class ResponseCache:
                 client.set(key, body, ex=ttl)
             except Exception as exc:
                 log.warning("cache: zapis nieudany (%s)", type(exc).__name__)
+        return body
 
     @staticmethod
     def _key(client: Valkey, path: str, query: list[tuple[str, str]]) -> str:
