@@ -5,9 +5,9 @@ import { Tabela } from "@/components/kino/Tabela";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { useStrefa } from "@/components/Strefa";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
-import { jakoscDanych, OPIS_WERDYKTU, rezim, TOKEN_RYZYKA, WERDYKT, werdykt } from "@/lib/etykiety";
+import { rezim, TOKEN_RYZYKA, WERDYKT } from "@/lib/etykiety";
 import { cena, czas, procent, wolumen } from "@/lib/format";
-import { BRAK_AKTUALNEJ_OCENY } from "@/lib/ocena";
+import { jakoscDanychN, type NapisyTabeli, rezimN, ryzykoN, werdyktN, wstaw } from "@/lib/napisy";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
 import { szansaDoPokazania } from "@/lib/sygnaly";
 
@@ -31,7 +31,11 @@ const DQ_RANGA = { ok: 0, degraded: 1, stale: 2, down: 3 } as const;
 const RANGA_WERDYKTU = { down: 0, no_edge: 2, up: 4 } as const;
 
 /** Wartość do sortowania; `null` (brak danych) zawsze na końcu, w obu kierunkach. */
-function klucz(w: Wiersz, k: Sortowalna): number | string | null {
+function klucz(
+  w: Wiersz,
+  k: Sortowalna,
+  etykietaRezimu: (kod: string) => string,
+): number | string | null {
   switch (k) {
     case "aktywo":
       return w.symbol;
@@ -47,75 +51,68 @@ function klucz(w: Wiersz, k: Sortowalna): number | string | null {
     case "ryzyko":
       return w.ocena ? RYZYKO_RANGA[w.ocena.ryzyko] : null;
     case "rezim":
-      return w.ocena?.rezim ? rezim(w.ocena.rezim) : null;
+      return w.ocena?.rezim ? etykietaRezimu(w.ocena.rezim) : null;
     case "dane":
       return w.dq ? DQ_RANGA[w.dq] : null;
   }
 }
 
-export function posortowane(w: Wiersz[], sort: Sort): Wiersz[] {
+/** `etykietaRezimu` i `jezyk`: stan rynku sortowany po nazwie w języku interfejsu. */
+export function posortowane(
+  w: Wiersz[],
+  sort: Sort,
+  etykietaRezimu: (kod: string) => string = rezim,
+  jezyk = "pl",
+): Wiersz[] {
   if (!sort) return w;
   const kopia = [...w];
   kopia.sort((a, b) => {
-    const x = klucz(a, sort.kolumna);
-    const y = klucz(b, sort.kolumna);
+    const x = klucz(a, sort.kolumna, etykietaRezimu);
+    const y = klucz(b, sort.kolumna, etykietaRezimu);
     if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    const wynik = typeof x === "string" ? x.localeCompare(String(y), "pl") : x - Number(y);
+    const wynik = typeof x === "string" ? x.localeCompare(String(y), jezyk) : x - Number(y);
     return sort.rosnaco ? wynik : -wynik;
   });
   return kopia;
 }
 
-const KOLUMNY: {
+type OpisKolumny = {
   id: Kolumna;
-  nazwa: string;
   liczba: boolean;
-  podpowiedz?: string;
+  podpowiedz?: "opisSygnalu" | "opisWolumenu" | "opisWerdyktu";
   bezSortowania?: boolean;
-}[] = [
-  { id: "aktywo", nazwa: "Aktywo", liczba: false },
-  {
-    id: "sygnal",
-    nazwa: "Sygnał",
-    liczba: false,
-    bezSortowania: true,
-    podpowiedz:
-      "Kup albo Sprzedaj tylko wtedy, gdy silnik sygnałów ma pewność co najmniej 60% i dodatni oczekiwany wynik po kosztach; inaczej kreska. Plan krok po kroku na stronie waluty.",
-  },
-  { id: "cena", nazwa: "Cena (USDT)", liczba: true },
-  { id: "zmiana", nazwa: "Zmiana 24 h", liczba: true },
-  {
-    id: "wolumen",
-    nazwa: "Wolumen 24 h",
-    liczba: true,
-    // API podaje wolumen w walucie bazowej pary (BTC, ETH, …): między parami to różne
-    // jednostki, więc kolumna nie ma sortowania (audyt E12b, nr 3)
-    bezSortowania: true,
-    podpowiedz:
-      "Ilość aktywa, która zmieniła właściciela w ostatnich 24 h, w jednostkach tego aktywa (np. BTC dla pary BTC/USDT). Liczb z różnych wierszy nie da się wprost porównać.",
-  },
-  {
-    id: "szansa",
-    nazwa: "Kierunek 24 h",
-    liczba: false,
-    podpowiedz: OPIS_WERDYKTU,
-  },
-  { id: "ryzyko", nazwa: "Ryzyko", liczba: false },
-  { id: "rezim", nazwa: "Stan rynku", liczba: false },
-  { id: "dane", nazwa: "Dane", liczba: false },
+};
+
+const KOLUMNY: OpisKolumny[] = [
+  { id: "aktywo", liczba: false },
+  { id: "sygnal", liczba: false, bezSortowania: true, podpowiedz: "opisSygnalu" },
+  { id: "cena", liczba: true },
+  { id: "zmiana", liczba: true },
+  // API podaje wolumen w walucie bazowej pary (BTC, ETH, …): między parami to różne
+  // jednostki, więc kolumna nie ma sortowania (audyt E12b, nr 3)
+  { id: "wolumen", liczba: true, bezSortowania: true, podpowiedz: "opisWolumenu" },
+  { id: "szansa", liczba: false, podpowiedz: "opisWerdyktu" },
+  { id: "ryzyko", liczba: false },
+  { id: "rezim", liczba: false },
+  { id: "dane", liczba: false },
 ];
 
-function BrakOceny({ w }: { w: Wiersz }) {
+function podpowiedzKolumny(n: NapisyTabeli, k: OpisKolumny): string | undefined {
+  if (!k.podpowiedz) return undefined;
+  return k.podpowiedz === "opisWerdyktu" ? n.etykiety.opisWerdyktu : n[k.podpowiedz];
+}
+
+function BrakOceny({ w, n }: { w: Wiersz; n: NapisyTabeli }) {
   const strefa = useStrefa();
   return (
     <span className="drugorzedny">
-      brak oceny{" "}
+      {n.brakOceny}{" "}
       <Podpowiedz
-        nazwa="Dlaczego brak oceny"
+        nazwa={n.dlaczegoBrakOceny}
         tresc={
           w.ocenaWygasla
-            ? `Brak aktualnej oceny: ostatnia jest z ${czas(w.ocenaWygasla, strefa)}, starsza niż 2 h.`
-            : `Brak aktualnej oceny: ${BRAK_AKTUALNEJ_OCENY}`
+            ? wstaw(n.ocenaWygasla, { czas: czas(w.ocenaWygasla, strefa) })
+            : wstaw(n.brakAktualnejOceny, { powod: n.etykiety.brakAktualnejOceny })
         }
       />
     </span>
@@ -124,11 +121,16 @@ function BrakOceny({ w }: { w: Wiersz }) {
 
 export function TabelaPrzegladu({
   wiersze,
+  napisy: n,
+  jezyk = "pl",
   szukaj = "",
   sygnaly = {},
   testowe = new Set<string>(),
 }: {
   wiersze: Wiersz[];
+  /** gotowe napisy w języku interfejsu (z serwera; bez next-intl w przeglądarce) */
+  napisy: NapisyTabeli;
+  jezyk?: string;
   szukaj?: string;
   /** aktywne i otwarte sygnały (E19b): symbol → strona; brak wpisu = brak sygnału */
   sygnaly?: Readonly<Record<string, "long" | "short">>;
@@ -143,8 +145,10 @@ export function TabelaPrzegladu({
       posortowane(
         wiersze.filter((w) => pasuje(w, fraza) && (!tylkoSygnaly || w.symbol in sygnaly)),
         sort,
+        (kod) => rezimN(n.etykiety, kod),
+        jezyk,
       ),
-    [wiersze, fraza, sort, tylkoSygnaly, sygnaly],
+    [wiersze, fraza, sort, tylkoSygnaly, sygnaly, n, jezyk],
   );
 
   function sortuj(k: Sortowalna) {
@@ -158,16 +162,16 @@ export function TabelaPrzegladu({
   return (
     <section className="stos" aria-labelledby="tabela-tytul">
       <div className="rzad rzad--miedzy">
-        <h2 id="tabela-tytul">Wszystkie pary</h2>
+        <h2 id="tabela-tytul">{n.tytul}</h2>
         <div className="rzad">
-          <label htmlFor="filtr-tabeli">Filtr tabeli</label>
+          <label htmlFor="filtr-tabeli">{n.filtr}</label>
           <input
             id="filtr-tabeli"
             className="pole"
             type="search"
             value={fraza}
             onChange={(e) => setFraza(e.target.value)}
-            placeholder="symbol albo nazwa"
+            placeholder={n.podpowiedzFiltra}
           />
           <label className="rzad">
             <input
@@ -176,10 +180,13 @@ export function TabelaPrzegladu({
               onChange={(e) => setTylkoSygnaly(e.target.checked)}
               data-testid="tylko-sygnaly"
             />
-            tylko z sygnałem
+            {n.tylkoSygnaly}
           </label>
           <p className="drugorzedny" aria-live="polite">
-            Widoczne pary: {widoczne.length} z {wiersze.length}
+            {wstaw(n.widoczne, {
+              n: String(widoczne.length),
+              razem: String(wiersze.length),
+            })}
           </p>
         </div>
       </div>
@@ -202,20 +209,25 @@ export function TabelaPrzegladu({
                 }
               >
                 {k.bezSortowania ? (
-                  k.nazwa
+                  n.kolumny[k.id]
                 ) : (
                   <button
                     type="button"
                     className="sortuj"
                     onClick={() => sortuj(k.id as Sortowalna)}
                   >
-                    {k.nazwa}
+                    {n.kolumny[k.id]}
                     <span aria-hidden="true">
                       {sort?.kolumna === k.id ? (sort.rosnaco ? " ↑" : " ↓") : " ↕"}
                     </span>
                   </button>
                 )}
-                {k.podpowiedz ? <Podpowiedz tresc={k.podpowiedz} /> : null}
+                {k.podpowiedz ? (
+                  <Podpowiedz
+                    nazwa={n.etykiety.wyjasnienie}
+                    tresc={podpowiedzKolumny(n, k) ?? ""}
+                  />
+                ) : null}
               </th>
             ))}
           </tr>
@@ -230,18 +242,18 @@ export function TabelaPrzegladu({
               </th>
               <td data-testid="kolumna-sygnal">
                 {sygnaly[w.symbol] === "long" ? (
-                  <span className="kierunek-wzrost">▲ Kup</span>
+                  <span className="kierunek-wzrost">{n.kup}</span>
                 ) : sygnaly[w.symbol] === "short" ? (
-                  <span className="kierunek-spadek">▼ Sprzedaj</span>
+                  <span className="kierunek-spadek">{n.sprzedaj}</span>
                 ) : null}
                 {sygnaly[w.symbol] && testowe.has(w.symbol) ? (
                   <span className="drugorzedny" data-testid="sygnal-testowy">
                     {" "}
-                    (testowy)
+                    {n.testowy}
                   </span>
                 ) : null}
                 {sygnaly[w.symbol] ? null : (
-                  <span className="drugorzedny" title="brak sygnału">
+                  <span className="drugorzedny" title={n.brakSygnalu}>
                     —
                   </span>
                 )}
@@ -252,7 +264,7 @@ export function TabelaPrzegladu({
               </td>
               <td className="do-prawej liczby">
                 {w.wolumen === null ? (
-                  <span className="drugorzedny">brak danych</span>
+                  <span className="drugorzedny">{n.brakDanych}</span>
                 ) : (
                   <>
                     {wolumen(w.wolumen)} <span className="drugorzedny">{w.symbol}</span>
@@ -261,16 +273,16 @@ export function TabelaPrzegladu({
               </td>
               <td>
                 {w.ocena === null ? (
-                  <BrakOceny w={w} />
+                  <BrakOceny w={w} n={n} />
                 ) : w.ocena.pUp === null || !w.ocena.kierunek ? (
-                  <span className="drugorzedny">brak oceny kierunku</span>
+                  <span className="drugorzedny">{n.etykiety.werdykt.brak}</span>
                 ) : (
                   <>
                     <span
                       className={WERDYKT[w.ocena.kierunek].klasa}
                       data-werdykt={w.ocena.kierunek}
                     >
-                      {werdykt(w.ocena.kierunek)}
+                      {werdyktN(n.etykiety, w.ocena.kierunek)}
                     </span>{" "}
                     {/* ADR-0011 pkt 2: przy braku przewagi bez liczby „około 50%” */}
                     {w.ocena.kierunek !== "no_edge" && szansaDoPokazania(w.ocena.pUp) ? (
@@ -282,18 +294,22 @@ export function TabelaPrzegladu({
               <td>
                 {w.ocena ? (
                   <span className={`plakietka plakietka--${TOKEN_RYZYKA[w.ocena.ryzyko]}`}>
-                    {w.ocena.ryzyko}
+                    {ryzykoN(n.etykiety, w.ocena.ryzyko)}
                   </span>
                 ) : (
-                  <span className="drugorzedny">brak oceny</span>
+                  <span className="drugorzedny">{n.brakOceny}</span>
                 )}
               </td>
               <td>
-                {w.ocena ? rezim(w.ocena.rezim) : <span className="drugorzedny">brak oceny</span>}
+                {w.ocena ? (
+                  rezimN(n.etykiety, w.ocena.rezim)
+                ) : (
+                  <span className="drugorzedny">{n.brakOceny}</span>
+                )}
               </td>
               <td>
                 <span className={w.dq === "ok" ? undefined : "plakietka"}>
-                  {jakoscDanych(w.dq)}
+                  {jakoscDanychN(n.etykiety, w.dq)}
                 </span>
               </td>
             </tr>
@@ -301,11 +317,7 @@ export function TabelaPrzegladu({
         </tbody>
       </Tabela>
       {widoczne.length === 0 ? (
-        <p role="status">
-          {tylkoSygnaly
-            ? "Teraz żadna para nie ma sygnału (albo nie pasuje do filtra)."
-            : `Żadna para nie pasuje do filtra „${fraza}”.`}
-        </p>
+        <p role="status">{tylkoSygnaly ? n.zadnaZSygnalem : wstaw(n.zadnaPasujaca, { fraza })}</p>
       ) : null}
     </section>
   );

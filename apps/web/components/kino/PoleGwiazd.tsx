@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { uruchom } from "@/lib/kino/teatr";
 
-export function PoleGwiazd() {
+/** `napis`: etykieta przycisku w języku interfejsu (z serwera). */
+export function PoleGwiazd({ napis = "Powtórz wejście" }: { napis?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const scena = useRef<ReturnType<typeof uruchom>>(undefined);
   useEffect(() => {
@@ -61,7 +62,7 @@ export function PoleGwiazd() {
         >
           <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
         </svg>{" "}
-        Powtórz wejście
+        {napis}
       </button>
     </>
   );

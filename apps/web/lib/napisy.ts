@@ -1,3 +1,5 @@
+import { WERDYKT } from "@/lib/etykiety";
+import type { Direction, DqStatus, RiskLevel } from "@/lib/typy";
 import type pl from "@/messages/pl.json";
 
 /** Napisy ramy sceny dla komponentów klienckich (E12-5). Tłumaczy serwer (`next-intl`
@@ -10,3 +12,29 @@ export type Napisy = Pick<typeof pl, "rama" | "animacje" | "jezyk" | "porada">;
 export function wstaw(szablon: string, wartosci: Record<string, string>): string {
   return szablon.replace(/\{(\w+)\}/g, (calosc, klucz: string) => wartosci[klucz] ?? calosc);
 }
+
+/** Etykiety nazw technicznych z API (stan rynku, ryzyko, jakość danych, werdykt) w języku
+ * interfejsu (E12, EN część 2). Słownik polski = etykiety z lib/etykiety.ts (pilnuje
+ * lib/jezyk.test.ts), więc polska strona wygląda tak samo jak przed tłumaczeniem. */
+export type NapisyEtykiet = (typeof pl)["etykiety"];
+
+export function rezimN(e: NapisyEtykiet, kod: string | null | undefined): string {
+  if (kod == null) return e.brakOceny;
+  return kod in e.rezim ? e.rezim[kod as keyof NapisyEtykiet["rezim"]] : wstaw(e.nieznany, { kod });
+}
+
+export function ryzykoN(e: NapisyEtykiet, poziom: RiskLevel): string {
+  return e.ryzyko[poziom === "podwyższone" ? "podwyzszone" : poziom];
+}
+
+export function jakoscDanychN(e: NapisyEtykiet, status: DqStatus | null | undefined): string {
+  return status == null ? e.dq.brak : e.dq[status];
+}
+
+export function werdyktN(e: NapisyEtykiet, k: Direction | null | undefined): string {
+  return k ? `${WERDYKT[k].znak} ${e.werdykt[k]}` : e.werdykt.brak;
+}
+
+/** Napisy tabeli „Wszystkie pary” i wykresu zmian na Przeglądzie rynku (komponenty klienckie). */
+export type NapisyTabeli = (typeof pl)["tabela"] & { etykiety: NapisyEtykiet };
+export type NapisyGrani = (typeof pl)["gran"] & { etykiety: NapisyEtykiet };

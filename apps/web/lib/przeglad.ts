@@ -1,5 +1,6 @@
 /** Model widoku „Przegląd rynku”: wiersze tabeli i podsumowanie z odpowiedzi API. */
 import { zmiana } from "@/lib/format";
+import type { Jezyk } from "@/lib/jezyk";
 import { czyAktualna } from "@/lib/ocena";
 import type { Direction, DqStatus, OverviewItem, Regime, RiskLevel } from "@/lib/typy";
 
@@ -100,8 +101,10 @@ export function pasuje(w: Wiersz, fraza: string): boolean {
   return f === "" || w.symbol.toLowerCase().includes(f) || w.nazwa.toLowerCase().includes(f);
 }
 
-/** Forma rzeczownika po liczebniku: 1 para, 2–4 pary, 5 par (i 12–14 par). */
-export function pary(n: number): string {
+/** Forma rzeczownika po liczebniku: 1 para, 2–4 pary, 5 par (i 12–14 par); po angielsku
+ * 1 pair, 2 pairs. */
+export function pary(n: number, jezyk: Jezyk = "pl"): string {
+  if (jezyk === "en") return n === 1 ? "pair" : "pairs";
   if (n === 1) return "para";
   const d = n % 10;
   const s = n % 100;
@@ -113,7 +116,12 @@ export function pary(n: number): string {
  * większość par spada: 16 z 20. Wysokie ryzyko mają 2 pary. BTC jest w trendzie spadkowym.”
  * Liczby z `podsumowanie` (te same co w kaflach i tabeli).
  */
-export function zdaniaRynku(p: Podsumowanie, rezimBtcSlowo: string | null): string[] {
+export function zdaniaRynku(
+  p: Podsumowanie,
+  rezimBtcSlowo: string | null,
+  jezyk: Jezyk = "pl",
+): string[] {
+  if (jezyk === "en") return zdaniaRynkuEn(p, rezimBtcSlowo);
   const z: string[] = [];
   const zDanymi = p.rosnace + p.spadajace + p.bezZmiany;
   if (zDanymi > 0) {
@@ -141,6 +149,35 @@ export function zdaniaRynku(p: Podsumowanie, rezimBtcSlowo: string | null): stri
     else z.push("Wszystkie pary z oceną mają niskie ryzyko.");
   }
   if (rezimBtcSlowo) z.push(`Stan rynku BTC: ${rezimBtcSlowo}.`);
+  return z;
+}
+
+/** Te same zdania po angielsku (E12, EN część 2): te same warunki i liczby co wersja polska. */
+function zdaniaRynkuEn(p: Podsumowanie, rezimBtcSlowo: string | null): string[] {
+  const z: string[] = [];
+  const zDanymi = p.rosnace + p.spadajace + p.bezZmiany;
+  if (zDanymi > 0) {
+    if (p.spadajace > zDanymi / 2)
+      z.push(`In the last 24 h most pairs are falling: ${p.spadajace} of ${zDanymi}.`);
+    else if (p.rosnace > zDanymi / 2)
+      z.push(`In the last 24 h most pairs are rising: ${p.rosnace} of ${zDanymi}.`);
+    else
+      z.push(
+        `In the last 24 h the market is split: ${p.rosnace} ${pary(p.rosnace, "en")} rising, ${p.spadajace} falling.`,
+      );
+  }
+  const zOcena = p.pary - p.bezOceny;
+  if (zOcena > 0) {
+    const w = p.ryzyko.wysokie;
+    const pw = p.ryzyko.podwyższone;
+    if (w > 0) z.push(`${w} ${pary(w, "en")} ${w === 1 ? "has" : "have"} high risk.`);
+    else if (pw > 0)
+      z.push(
+        `No pair has high risk; ${pw} ${pary(pw, "en")} ${pw === 1 ? "has" : "have"} elevated risk.`,
+      );
+    else z.push("All rated pairs have low risk.");
+  }
+  if (rezimBtcSlowo) z.push(`BTC market state: ${rezimBtcSlowo}.`);
   return z;
 }
 
