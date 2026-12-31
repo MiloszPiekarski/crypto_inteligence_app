@@ -1624,6 +1624,12 @@ rozmowa dopisuje na końcu pliku).
   (28.12 deploy c5f2ab8 ruszył w trakcie trzeciej beta10; 30.12 dwa takie wdrożenia czekały
   przy zielonym #572). Przed startem patrzymy na wszystkie niezakończone przebiegi deploy-staging
   i czekamy, aż kolejka będzie pusta; najczystsze okno to 00:00–01:30 UTC, gdy nie ma scaleń.
+- **Długi test obciążeniowy liczy pamięć narzędzia, nie tylko serwera (rozmowa 09, E15):**
+  pierwszy soak 24 h (30.12.2026) trzeba było przerwać po 1 h 13 min, bo sam k6 rósł ok.
+  10 MiB/min do limitu 768 MiB: trzyma wszystkie próbki metryk Trend, a dodatkowe podmetryki
+  (p95 per endpoint) je dublują. Przed długim przebiegiem sprawdzamy w krótkim teście tempo
+  wzrostu pamięci narzędzia (beta10 pokazywała ok. 8,5 MiB/min, czego nie przeliczyliśmy na
+  24 h) i dzielimy przebieg na porcje, które się mieszczą (`tests/k6/soak.sh`, 48 × 30 min).
 - **Test odporności buduje klienta tą samą fabryką co produkcja (rozmowa 09, #461):** test
   z własnym klientem bazy zgłosił fałszywą awarię, której produkcja nie miała.
 - **Wybrane katalogi testów to nie cały zestaw (#549).** Lokalnie szły `tests/{brain,api,…}`, a listę

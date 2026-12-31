@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -176,6 +177,30 @@ def test_baseline_persistence_hand_formula_and_direction() -> None:
     assert p_same > 0.5
     last = y[-1] - y[-25]
     assert ev.p_up == pytest.approx(p_same if last > 0 else 1 - p_same, abs=1e-15)
+
+
+def test_baseline_persistence_neutral_without_last_direction() -> None:
+    """1.1.0: zmiana ceny w ostatnich 24 h dokładnie 0 (gruby krok notowań) albo brak ceny
+    sprzed 24 h daje dowód neutralny z powodem w faktach, a nie brak dowodu (luka w G7)."""
+    rng = random.Random(2)
+    returns = [rng.gauss(0.0, 0.004) for _ in range(N)]
+    bars = bars_from_returns(returns, seed=2)
+    c = bars[-25].close
+    flat = replace(bars[-1], close=c, high=max(bars[-1].high, c), low=min(bars[-1].low, c))
+    ev = _eval(BaselinePersistenceAgent(spec("baseline_persistence")), [*bars[:-1], flat])
+    assert ev.p_up == 0.5
+    assert ev.facts["no_direction"] == "brak zmiany ceny w ostatnich 24 h"
+    assert ev.facts["last_24h_log_return"] == 0.0
+    assert int(ev.facts["n_windows"]) >= 720
+
+    gap = [*bars[:-25], *bars[-24:]]  # brak świecy dokładnie 24 h przed bieżącą
+    panel = panel_at(source({BTC: gap}), bars[-1].ts_ms + H, [BTC])
+    ev_gap = check_evidence(
+        BaselinePersistenceAgent(spec("baseline_persistence")).evaluate(panel, BTC)
+    )
+    assert ev_gap.p_up == 0.5
+    assert ev_gap.facts["no_direction"] == "brak ceny sprzed 24 h"
+    assert "last_24h_log_return" not in ev_gap.facts
 
 
 def test_baseline_vol_hand_quantiles() -> None:
