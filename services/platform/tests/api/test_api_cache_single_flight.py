@@ -10,7 +10,9 @@ Middleware z atrapą aplikacji ASGI, atrapą Valkey i słuchaczem z `test_api_ca
 - różne klucze liczą się równolegle;
 - zapas przeglądu (beta10 31.12.2026: 11 × 503 `QueryCanceled` przeglądu o pełnej godzinie):
   po zdarzeniu czekający dostają od razu ostatni dobry przegląd, liczący też, gdy liczenie
-  skończy się 503; zapas żyje najwyżej `STALE_S` od pierwszego chybienia i nie dotyczy oceny.
+  skończy się 503; zapas żyje najwyżej `STALE_S` od pierwszego chybienia;
+- zapas oceny, prognozy i sygnału (beta10 01.01.2027: 243 + 5 × 503 „czytnik zajęty” po
+  `assessment.updated`) na tych samych zasadach; nie dotyczy świec; limit kluczy i bajtów.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import pytest
 from test_api_cache import BTC, Clock, FakeValkey
 
 from goatcash.http_api import cache
@@ -25,6 +28,12 @@ from goatcash.http_api import cache
 OVERVIEW = "/v1/market/overview"
 ASSESSMENT = f"/v1/assets/{BTC}/assessment"
 CANDLES = f"/v1/assets/{BTC}/candles"
+STALE = [
+    OVERVIEW,
+    ASSESSMENT,
+    f"/v1/assets/{BTC}/outlook",
+    f"/v1/assets/{BTC}/signal",
+]
 
 
 class App:
@@ -147,15 +156,16 @@ async def _warm(h: Harness, app: App, path: str = OVERVIEW) -> bytes:
     return body
 
 
-def test_overview_waiters_get_stale_copy_without_waiting() -> None:
+@pytest.mark.parametrize("path", STALE)
+def test_waiters_get_stale_copy_without_waiting(path: str) -> None:
     async def run() -> None:
         app = App()
         h = Harness(app)
-        old = await _warm(h, app)
+        old = await _warm(h, app, path)
         h.candle_closed()
-        leader = asyncio.create_task(_get_full(h.mw, OVERVIEW))
+        leader = asyncio.create_task(_get_full(h.mw, path))
         await app.started.wait()
-        waiters = await asyncio.gather(*[_get_full(h.mw, OVERVIEW) for _ in range(5)])
+        waiters = await asyncio.gather(*[_get_full(h.mw, path) for _ in range(5)])
         assert not app.release.is_set()  # odpowiedzieli, zanim liczenie skończyło się
         assert {(s, b) for s, b, _ in waiters} == {(200, old)}
         assert {hd[b"cache-status"] for *_, hd in waiters} == {cache.STALE_HIT}
@@ -163,63 +173,122 @@ def test_overview_waiters_get_stale_copy_without_waiting() -> None:
         status, fresh, headers = await leader
         assert (status, headers[b"cache-status"]) == (200, b"goatcash; fwd=miss")
         assert fresh != old
-        assert app.calls[OVERVIEW] == 2
-        assert await _get(h.mw, OVERVIEW) == (200, fresh)  # nowy przegląd w kopii
-        assert app.calls[OVERVIEW] == 2
+        assert app.calls[path] == 2
+        assert await _get(h.mw, path) == (200, fresh)  # nowy przegląd w kopii
+        assert app.calls[path] == 2
 
     asyncio.run(run())
 
 
-def test_overview_leader_error_serves_stale_copy() -> None:
+@pytest.mark.parametrize("path", STALE)
+def test_leader_error_serves_stale_copy(path: str) -> None:
     async def run() -> None:
         app = App()
         h = Harness(app)
-        old = await _warm(h, app)
+        old = await _warm(h, app, path)
         h.candle_closed()
         app.status = 503
         app.release.set()
-        status, body, headers = await _get_full(h.mw, OVERVIEW)
+        status, body, headers = await _get_full(h.mw, path)
         assert (status, body, headers[b"cache-status"]) == (200, old, cache.STALE_HIT)
-        assert app.calls[OVERVIEW] == 2  # policzone naprawdę, zapas dopiero po błędzie
+        assert app.calls[path] == 2  # policzone naprawdę, zapas dopiero po błędzie
         app.status = 200
-        status, fresh, _ = await _get_full(h.mw, OVERVIEW)
+        status, fresh, _ = await _get_full(h.mw, path)
         assert status == 200
         assert fresh != old
 
     asyncio.run(run())
 
 
-def test_overview_stale_copy_expires_after_window() -> None:
+@pytest.mark.parametrize("path", STALE)
+def test_stale_copy_expires_after_window(path: str) -> None:
     async def run() -> None:
         app = App()
         h = Harness(app)
-        old = await _warm(h, app)
+        old = await _warm(h, app, path)
         h.candle_closed()
         app.status = 503
         app.release.set()
-        assert await _get(h.mw, OVERVIEW) == (200, old)  # pierwsze chybienie: start okna
+        assert await _get(h.mw, path) == (200, old)  # pierwsze chybienie: start okna
         h.advance(cache.STALE_S)
-        assert await _get(h.mw, OVERVIEW) == (200, old)  # granica okna włącznie
+        assert await _get(h.mw, path) == (200, old)  # granica okna włącznie
         h.advance(1)
-        status, _ = await _get(h.mw, OVERVIEW)
+        status, _ = await _get(h.mw, path)
         assert status == 503  # po oknie błąd idzie do klienta
 
     asyncio.run(run())
 
 
-def test_stale_copy_only_for_overview() -> None:
+def test_no_stale_copy_for_candles() -> None:
     async def run() -> None:
-        for path in (ASSESSMENT, CANDLES):
-            app = App()
-            h = Harness(app)
-            await _warm(h, app, path)
-            h.candle_closed()
-            app.status = 503
-            app.release.set()
-            status, _ = await _get(h.mw, path)
-            assert status == 503, path
+        app = App()
+        h = Harness(app)
+        await _warm(h, app, CANDLES)
+        h.candle_closed()
+        app.status = 503
+        app.release.set()
+        status, _ = await _get(h.mw, CANDLES)
+        assert status == 503
 
     asyncio.run(run())
+
+
+def test_stale_copy_key_limit_drops_oldest(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cache, "STALE_MAX_KEYS", 2)
+
+    async def run() -> None:
+        app = App()
+        h = Harness(app)
+        for path in STALE[1:]:  # ocena, prognoza, sygnał: ocena wypada jako najstarsza
+            await _warm(h, app, path)
+        h.candle_closed()
+        app.status = 503
+        app.release.set()
+        assert (await _get(h.mw, STALE[1]))[0] == 503
+        for path in STALE[2:]:
+            assert (await _get(h.mw, path))[0] == 200, path
+
+    asyncio.run(run())
+
+
+def test_stale_copy_byte_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def run(limit: int) -> tuple[int, int]:
+        monkeypatch.setattr(cache, "STALE_MAX_BYTES", limit)
+        app = App()
+        h = Harness(app)
+        await _warm(h, app, STALE[1])
+        await _warm(h, app, STALE[2])
+        h.candle_closed()
+        app.status = 503
+        app.release.set()
+        return (await _get(h.mw, STALE[1]))[0], (await _get(h.mw, STALE[2]))[0]
+
+    size = len(b'{"path":"%s","n":1}' % STALE[1].encode())
+    size2 = len(b'{"path":"%s","n":1}' % STALE[2].encode())
+    assert asyncio.run(run(size + size2)) == (200, 200)  # mieści się dokładnie
+    assert asyncio.run(run(size + size2 - 1)) == (503, 200)  # najstarsza wypada
+    assert asyncio.run(run(size2 - 1)) == (503, 503)  # treść większa niż limit: bez zapasu
+
+
+def test_stale_copy_byte_accounting() -> None:
+    """Odświeżenie tego samego klucza nie liczy starej treści podwójnie, a treść większa niż
+    limit nie wypycha innych zapasów."""
+    mw = _middleware(App())
+    small = b"x" * 10
+    limit = 3 * len(small)
+    put = mw._stale_put  # pyright: ignore[reportPrivateUsage]
+    orig = cache.STALE_MAX_BYTES
+    cache.STALE_MAX_BYTES = limit
+    try:
+        for path in STALE[1:]:
+            put(path, [], path, small)
+        for _ in range(5):
+            put(STALE[1], [], STALE[1], small)  # odświeżenie: rozmiar bez zmian
+        put(STALE[0], [], STALE[0], b"y" * (limit + 1))  # za duża: pomijana
+    finally:
+        cache.STALE_MAX_BYTES = orig
+    assert list(mw._stale) == [(p, ()) for p in (STALE[2], STALE[3], STALE[1])]  # pyright: ignore[reportPrivateUsage]
+    assert mw._stale_bytes == limit  # pyright: ignore[reportPrivateUsage]
 
 
 def test_cancelled_leader_releases_waiters() -> None:

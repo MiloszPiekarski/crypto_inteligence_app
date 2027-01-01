@@ -55,6 +55,12 @@
   detail=stale`). Przegląd bywa więc do 60 s starszy niż ostatnie zdarzenie, nigdy dłużej
   (decyzja asystenta, zgoda ogólna właściciela 16.12.2026); po 60 s bez udanego liczenia
   błąd idzie do klienta jak dotąd.
+  Beta10 po #607 (01.01.2027): przegląd 0 × 503, ale to samo zjawisko przeszło na ocenę
+  i prognozę (243 + 5 × 503 „czytnik danych rynkowych zajęty”): po `assessment.updated` kopie
+  15 s wszystkich aktywów znikają naraz. Zapas obejmuje więc także ocenę, prognozę i sygnał
+  aktywa (`SHORT`), na tych samych zasadach i z tym samym limitem 60 s (decyzja asystenta,
+  zgoda ogólna właściciela 16.12.2026); sygnał pochodzi dalej wyłącznie z silnika sygnałów,
+  zapas podaje tylko jego ostatnią odpowiedź sprzed najwyżej 60 s.
 """
 
 from __future__ import annotations
@@ -102,7 +108,8 @@ LOCAL_MAX_ENTRIES = 4096
 ASSET_IN_PATH = re.compile(rf"^/v1/assets/({UUID_RE})")
 STALE_PATHS = frozenset({OVERVIEW_PATH})  # ścieżki z zapasem ostatniej dobrej odpowiedzi
 STALE_S = 60  # jak długo po pierwszym chybieniu wolno podać zapas
-STALE_MAX_KEYS = 16  # zapas na proces: ścieżka z parametrami, najstarsze wypadają
+STALE_MAX_KEYS = 512  # zapas na proces: ścieżka z parametrami, najstarsze wypadają
+STALE_MAX_BYTES = 8 * 1024 * 1024  # łączny rozmiar zapasu na proces
 
 
 class Valkey(Protocol):
@@ -339,6 +346,7 @@ class ResponseCache:
         # procesie czekają na jego odpowiedź (każdą); po anulowaniu liczenia liczą same.
         self._inflight: dict[Hashable, asyncio.Future[_Outcome | None]] = {}
         self._stale: OrderedDict[Hashable, _Stale] = OrderedDict()
+        self._stale_bytes = 0
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
@@ -360,7 +368,7 @@ class ResponseCache:
         if hit is not None:
             await _send_cached(send, hit)
             return
-        stale = None if short else self._stale_body(path, query, local_key, now)
+        stale = self._stale_body(path, query, local_key, now)
         leader = self._inflight.get(local_key)
         if leader is not None:
             await self._follow(leader, stale, (scope, receive, send))
@@ -409,13 +417,13 @@ class ResponseCache:
         query = _query(scope)
         now = self._now()
         if short:
-            out = await self._forward(scope, receive, send, "miss")
+            out = await self._forward(scope, receive, send, "miss", hold=stale is not None)
             if out.ok:
                 self._local.put(local_key, out.body, now + SHORT_TTL_S)
         else:
             out = await self._shared(client, asgi, local_key, now, hold=stale is not None)
-            if out.ok:
-                self._stale_put(path, query, local_key, out.body)
+        if out.ok:
+            self._stale_put(path, query, local_key, out.body)
         if not out.sent:
             if stale is not None and out.status != OK:
                 await _send_cached(send, stale, STALE_HIT)
@@ -428,7 +436,7 @@ class ResponseCache:
     ) -> bytes | None:
         """Zapas ścieżki przy chybieniu kopii w procesie: ostatnia dobra treść, najwyżej
         `STALE_S` od pierwszego chybienia po niej."""
-        if path not in STALE_PATHS:
+        if not _has_stale(path):
             return None
         entry = self._stale.get((path, tuple(_canonical(query))))
         if entry is None:
@@ -440,13 +448,17 @@ class ResponseCache:
     def _stale_put(
         self, path: str, query: list[tuple[str, str]], local_key: Hashable, body: bytes
     ) -> None:
-        if path not in STALE_PATHS:
+        if not _has_stale(path) or len(body) > STALE_MAX_BYTES:
             return
         name = (path, tuple(_canonical(query)))
-        self._stale.pop(name, None)
+        old = self._stale.pop(name, None)
+        if old is not None:
+            self._stale_bytes -= len(old.body)
         self._stale[name] = _Stale(local_key, body)
-        while len(self._stale) > STALE_MAX_KEYS:
-            self._stale.popitem(last=False)
+        self._stale_bytes += len(body)
+        while len(self._stale) > STALE_MAX_KEYS or self._stale_bytes > STALE_MAX_BYTES:
+            _, dropped = self._stale.popitem(last=False)
+            self._stale_bytes -= len(dropped.body)
 
     async def _shared(
         self,
@@ -529,6 +541,11 @@ def _version_keys(path: str) -> list[str]:
     if match:
         return [GLOBAL, asset_version_key(match.group(1))]
     return [GLOBAL, OVERVIEW if path == OVERVIEW_PATH else f"{PREFIX}:ver:none"]
+
+
+def _has_stale(path: str) -> bool:
+    """Czy ścieżka ma zapas ostatniej dobrej odpowiedzi (przegląd, ocena, prognoza, sygnał)."""
+    return path in STALE_PATHS or SHORT.match(path) is not None
 
 
 def _local_key(
