@@ -439,14 +439,17 @@
         "tytul": "Choosing a strategy",
         "kroki": [
           {
+            "id": "buy_and_hold",
             "nazwa": "Buy and hold",
             "opis": "all capital in the asset from the start to the end of the period; a baseline for the others"
           },
           {
+            "id": "ema_cross",
             "nazwa": "EMA crossover",
             "opis": "capital in the asset when the shorter-period average price is above the longer one; out of it when it falls below"
           },
           {
+            "id": "assessment_threshold",
             "nazwa": "Combined rating signal",
             "opis": "capital in the asset when our rating gives a chance of a rise above a threshold; out of it when the chance falls below a second threshold"
           }

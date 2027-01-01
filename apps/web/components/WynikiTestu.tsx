@@ -13,6 +13,7 @@ import {
   procent,
 } from "@/lib/format";
 import { type NapisyWynikow, wstaw, wstawElementy } from "@/lib/napisy";
+import { nazwaStrategiiN } from "@/lib/nazwa-strategii";
 import type { Backtest } from "@/lib/typy";
 
 type Metryki = Backtest["result"]["metrics"];
@@ -100,7 +101,7 @@ export function podsumowanieTestu(
     start: cenaZLiczby(wynik.initial_capital, jf),
     q,
     symbol: wynik.asset.symbol,
-    nazwa: napisy.nazwyStrategii[wynik.strategy.type],
+    nazwa: nazwaStrategiiN(napisy.nazwyStrategii, wynik.strategy.type),
     koniec: cenaZLiczby(r.final_capital, jf),
     zmiana: zw(r.metrics.total_return),
   });
