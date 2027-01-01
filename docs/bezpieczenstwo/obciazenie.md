@@ -360,6 +360,31 @@ niepełny: worker zaczął zużywać CPU dopiero ok. 19:03, więc objął głów
 godzinnego. p95 jest wyższe niż w beta10 z 30.12 bez pełnej godziny (71 i 65 ms). Pozostałe 503
 analizuje rozmowa 02; kolejne sprawdzenie zacznie się ok. xx:57, żeby objąć :00–:10.
 
+## Beta10 przez cały cykl godzinny 01.01.2027 (staging `cbf613bc`: #607)
+
+Po #607 (czekający na przegląd rynku dostają kopię sprzed ≤ 60 s, a błąd liczącego nie wywołuje
+ponownego liczenia). k6 od ok. 23:57:30, 500 VU od ok. 23:59:30 do 00:09:30 UTC
+([53058654807](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53058654807)),
+reset `pg_stat_statements` 23:52 (02, 53058113059). Tym razem test objął cały cykl workera:
+worker 42–65% CPU od ok. 00:02 do 00:07, api w tych minutach 59–83%.
+
+| Metryka              | Wynik                                   | Próg       |
+| -------------------- | --------------------------------------- | ---------- |
+| p95 z cache          | 604 ms                                  | ≤ 300 ms ✗ |
+| p95 bez cache        | 606 ms                                  | ≤ 1 s ✓    |
+| 503 z Retry-After    | 248 (ocena 243, prognoza 5, przegląd 0) | —          |
+| `server_5xx`         | 0,08% (248 z 308 762)                   | ≤ 0,1% ✓   |
+| `checks`             | 99,91%                                  | 100% ✗     |
+| 429                  | 0                                       | 0 ✓        |
+| backtesty            | 50/50 (48 odrzuceń 503 z ponowieniem)   | 50 ✓       |
+| max czasu odpowiedzi | 10,4 s                                  | —          |
+
+Ruch 419 żądań/s (w teście z 18:52: 467). **Wynik: ❌** (`checks` i p95 z cache). #607 usunął
+503 na przeglądzie rynku (0), ale to samo zjawisko przeszło na ocenę (`/assessment`): po nowych
+ocenach o pełnej godzinie kopia 15 s znika, żądania idą do bazy, a worker zajmuje w tych minutach
+około połowy CPU serwera. Poprawkę (ten sam mechanizm co w #607 dla oceny, prognozy i sygnału)
+robi rozmowa 02; nowy soak 24 h dopiero po niej.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
