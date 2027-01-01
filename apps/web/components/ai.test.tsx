@@ -82,6 +82,26 @@ describe("WyjasnienieShap", () => {
     expect(zdanie).not.toContain("53%");
   });
 
+  it("udział zaokrąglony do zera: „ok. 0” także po angielsku, bez znaku", () => {
+    const male = structuredClone(WYJ);
+    (male.direction.top[0] as { contribution: number }).contribution = 0.0001;
+    const { unmount } = render(
+      <WyjasnienieShap
+        wyjasnienie={male}
+        napisy={en.aktywo.shap}
+        etykiety={en.etykiety}
+        jezyk="en"
+      />,
+    );
+    const wiersz = screen.getAllByTestId("shap-wiersz-ret_log_24h")[0] as HTMLElement;
+    expect(within(wiersz).getByText(en.aktywo.shap.okZero)).toBeTruthy();
+    expect(wiersz.textContent).not.toMatch(/[+−]0\.0/);
+    unmount();
+    render(<WyjasnienieShap wyjasnienie={male} />);
+    const wierszPl = screen.getAllByTestId("shap-wiersz-ret_log_24h")[0] as HTMLElement;
+    expect(within(wierszPl).getByText(pl.aktywo.shap.okZero)).toBeTruthy();
+  });
+
   it("brak szansy wzrostu i wartości cechy: napisane wprost", () => {
     const bez = structuredClone(WYJ);
     bez.p_up = null;

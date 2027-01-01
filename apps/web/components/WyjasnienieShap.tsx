@@ -30,7 +30,8 @@ export function szerokosc(x: number, maks: number): number {
 function zapisPunktow(pp: number, n: NapisyShap, jf: JezykFormatu): string {
   if (!Number.isFinite(pp)) return n.brakDanych;
   const t = liczba(Math.abs(pp), 1, false, jf);
-  if (t === "0,0") return n.okZero;
+  // „0,0” po polsku i „0.0” po angielsku (uwaga Graphify na #612)
+  if (/^0.0$/.test(t)) return n.okZero;
   return wstaw(n.punkty, { znak: pp > 0 ? "+" : "−", t });
 }
 
