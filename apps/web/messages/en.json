@@ -100,7 +100,73 @@
     },
     "opisWerdyktu": "A side (up or down) appears only when the rating has an edge verified on history and the chance is at least 60% in one direction (up or down); closer to 50% the panel shows no number. When no model predicts the 24 h direction better than the historical frequency of rises, the rating says “no edge” instead of guessing.",
     "brakAktualnejOceny": "There is no combined rating from the last 2 h. We do not show an older rating as current.",
-    "wyjasnienie": "Explanation"
+    "wyjasnienie": "Explanation",
+    "agenci": {
+      "trend": {
+        "etykieta": "Trend",
+        "krotko": "EMA averages, ADX, Kalman filter, Donchian channel and momentum",
+        "poLudzku": "Checks whether the price has recently been rising or falling, and how clear the move is."
+      },
+      "risk": {
+        "etykieta": "Risk and volatility",
+        "krotko": "volatility (GARCH), VaR and scenarios",
+        "poLudzku": "Estimates how much the price may swing and how much can be lost on a bad day."
+      },
+      "regime": {
+        "etykieta": "Market state",
+        "krotko": "market state from a hidden-state model (HMM)",
+        "poLudzku": "Recognises the market state: uptrend or downtrend, sideways, large or extreme swings."
+      },
+      "historical": {
+        "etykieta": "Historical (analogues)",
+        "krotko": "k nearest neighbours in a library of past situations",
+        "poLudzku": "Looks for the most similar situations in history and checks what happened after them."
+      },
+      "ml_forecaster": {
+        "etykieta": "ML model",
+        "krotko": "return interval forecast (LightGBM)",
+        "poLudzku": "A machine learning model: from 19 price and volume features it estimates the possible range of changes."
+      },
+      "mean_reversion": {
+        "etykieta": "Mean reversion",
+        "krotko": "Ornstein-Uhlenbeck process: fair value and reversion half-life",
+        "poLudzku": "Checks whether the price clearly returns to its mean; if not, it does not guess (50%)."
+      },
+      "levels": {
+        "etykieta": "Levels",
+        "krotko": "support and resistance from turning points and the volume profile",
+        "poLudzku": "Looks for prices at which the market turned before, and checks how it reacted there."
+      },
+      "derivatives": {
+        "etykieta": "Derivatives",
+        "krotko": "funding, open interest change and market overheating",
+        "poLudzku": "Checks how much leveraged traders pay and whether the market is overheated; assesses what happened after similar funding."
+      },
+      "baseline_50": {
+        "etykieta": "Baseline: constant 50%",
+        "krotko": "always 50%"
+      },
+      "baseline_freq": {
+        "etykieta": "Baseline: historical frequency",
+        "krotko": "frequency of rises in history"
+      },
+      "baseline_persistence": {
+        "etykieta": "Baseline: same direction as last time",
+        "krotko": "direction of the last 24 h"
+      },
+      "baseline_vol": {
+        "etykieta": "Baseline: historical volatility",
+        "krotko": "range of changes from the pair's history"
+      }
+    },
+    "agentNieznany": "agent “{nazwa}”",
+    "metoda": {
+      "fusion": "combination of agents",
+      "best_agent": "best single agent"
+    },
+    "bezPrzewagi": "no edge (chance below 60% in either direction)",
+    "bezPotwierdzonejPrzewagi": "no confirmed edge (live, it does not guess better than the usual frequency of rises)",
+    "bezSprawdzonejTrafnosci": "no number: accuracy not verified"
   },
   "tabela": {
     "tytul": "All pairs",
@@ -367,6 +433,934 @@
       "kod": "Code on GitHub",
       "licencja": "AGPL-3.0 licence",
       "bezPorad": "Information, not advice."
+    },
+    "pokazy": {
+      "laboratorium": {
+        "tytul": "Choosing a strategy",
+        "kroki": [
+          {
+            "id": "buy_and_hold",
+            "nazwa": "Buy and hold",
+            "opis": "all capital in the asset from the start to the end of the period; a baseline for the others"
+          },
+          {
+            "id": "ema_cross",
+            "nazwa": "EMA crossover",
+            "opis": "capital in the asset when the shorter-period average price is above the longer one; out of it when it falls below"
+          },
+          {
+            "id": "assessment_threshold",
+            "nazwa": "Combined rating signal",
+            "opis": "capital in the asset when our rating gives a chance of a rise above a threshold; out of it when the chance falls below a second threshold"
+          }
+        ]
+      },
+      "stacja": {
+        "tytul": "How we check forecasts",
+        "kroki": [
+          {
+            "nazwa": "24 h forecast",
+            "opis": "The model gives the chance of a price rise. Later this forecast can be checked against others."
+          },
+          {
+            "nazwa": "Actual price",
+            "opis": "After a day we check whether the price rose since the forecast."
+          },
+          {
+            "nazwa": "Comparison with a baseline",
+            "opis": "The accuracy table shows how the model compares with the usual frequency of rises."
+          }
+        ]
+      },
+      "rozmowa": {
+        "tytul": "Example questions",
+        "kroki": [
+          {
+            "nazwa": "What is the rating for BTC?",
+            "opis": "On the BTC page you will find the rating in words and the evidence behind it."
+          },
+          {
+            "nazwa": "How large is the risk?",
+            "opis": "On the asset page you can compare the risk with the range of possible prices over a day."
+          },
+          {
+            "nazwa": "Which models agree?",
+            "opis": "In the “What the agents say” section you can compare the results of individual models."
+          }
+        ]
+      }
+    }
+  },
+  "biuro": {
+    "calosc": "Whole office",
+    "wybor": "Choose a desk",
+    "podpowiedz": "Choose a desk to see what each model analyses.",
+    "zobacz": "See the {symbol} analysis",
+    "ilustracja": "Illustration of the models at work. The charts on the monitors are for illustration only.",
+    "stanowiska": "Agent desks"
+  },
+  "aktywo": {
+    "strona": {
+      "tytul": "Asset",
+      "okruszki": "Breadcrumbs",
+      "rynek": "Market overview",
+      "cena": "Price",
+      "zmiana24": "change 24 h",
+      "dane": "Data: {stan}",
+      "cenaZGodziny": "price for the hour {od}–{do}",
+      "historia": "History for the rating · {n} 1 h candles",
+      "cenaNiedostepna": "Price temporarily unavailable (no data from the market overview).",
+      "obserwowanie": "Watching the asset",
+      "usun": "Remove from watchlist",
+      "dodaj": "Add to watchlist",
+      "spis": "Go to section",
+      "spisScenariusze": "Scenarios",
+      "spisNarracja": "Rating in words",
+      "spisWyjasnienie": "Explanation",
+      "spisAgenci": "Agents",
+      "sekcjaDane": "Asset data",
+      "sekcjaOcena": "Combined rating",
+      "komunikaty": "Warnings and tips",
+      "plan": "Trade plan",
+      "sciezki": "Possible price paths and stop calculator",
+      "scenariuszeTytul": "Possible prices in 24 h",
+      "scenariuszeOpis": "On the left the price of {symbol} over the last 3 days, on the right possible prices in 24 h according to the model (rating from {czas}).",
+      "brakCenTytul": "No possible prices for this asset",
+      "brakCenBezCeny": "No price at the time of the rating (hour ending {czas}), so possible prices from that moment cannot be shown.",
+      "brakCenBezZakresu": "The current rating does not include a range of possible price changes.",
+      "brakCenBezOceny": "Possible prices will appear together with the current rating.",
+      "sekcjaWykres": "Price chart",
+      "brakDanych": "No data",
+      "brakSwiec": "There are no candles for this asset in the selected interval yet.",
+      "narracjaTytul": "Rating in words",
+      "brakNarracjiTytul": "No description in words",
+      "brakNarracji": "The description in words is written after each new combined rating; it is not ready for the current rating yet.",
+      "dlaczegoTytul": "Why does the model rate it this way?",
+      "brakWyjasnieniaTytul": "No explanation",
+      "brakWyjasnienia": "The ML model has no current forecast with an explanation for this asset.",
+      "sekcjaWyjasnienie": "Forecast explanation",
+      "agenciTytul": "What the agents say",
+      "sekcjaDowody": "Agent evidence"
+    },
+    "ocena": {
+      "tytul": "Price direction",
+      "brakTytul": "No current rating",
+      "starsza": "The latest rating is older than 2 h, so we do not show it as current.",
+      "ostatnieDane": "Latest data",
+      "brakKierunkuTytul": "No direction rating",
+      "brakKierunku": "No agent gave a chance of a rise for this asset.",
+      "kierunek24": "Direction over 24 h:",
+      "powodMetoda": "Verified on history: no model predicts the 24 h direction better than the frequency of rises, so the rating does not pick a side.",
+      "powodPonizej60": "The chance of a rise and of a fall is below 60%, so neither side's edge is large enough to point to it.",
+      "powodInny": "The rating has no direction edge verified on history, so it does not pick a side.",
+      "slaba": "The edge is weak: the chance in the direction is below 60%, so we do not give a number.",
+      "szansa24": "Chance of a rise in 24 h:",
+      "opisSzansy": "Estimated probability that the price in 24 h will be higher than at the time of the rating. The rating describes the model, not certainty.",
+      "stanRynku": "Market state:",
+      "ryzyko": "risk:",
+      "zakres": "price change in 24 h in 9 out of 10 cases:",
+      "odDo": "from {od} to {do}",
+      "czasOceny": "Rating time",
+      "modele": "Models in the rating",
+      "zKolei": "{w} of {razem}",
+      "szczegoly": "Details for advanced users",
+      "sposob": "Method",
+      "wersjaFuzji": "Fusion version",
+      "bezAgenta": "Rating without agent: {agent} (no evidence)"
+    },
+    "ryzyko": {
+      "tytul": "Risk",
+      "brakTytul": "No risk rating",
+      "brak": "The risk level will appear together with the current combined rating.",
+      "ryzyko": "Risk:",
+      "zadna": "No risk rule was exceeded.",
+      "powody": "Reasons",
+      "zastrzezenie": "We measure the “{poziom}” level against one threshold for all pairs. Against its own history, this coin's swings are high: larger than in {procent} of {okno}-day periods in the last {dni} days."
+    },
+    "komunikat": {
+      "ostrzezenie": "Warning",
+      "podpowiedz": "Tip"
+    },
+    "perspektywa": {
+      "tytul": "What may happen within 24 h",
+      "mniejNiz": "less than {p}",
+      "ponad": "over {p}",
+      "razy": "{x} times",
+      "opisTestu": "Checked on {pary} pairs over {od}–{do}: the range covered {pokrycie} of cases (at every hour and at different volatility levels {min}–{maks}), and the chances given were off by at most {blad} pts.",
+      "zakres": "In 24 h the price of {symbol} will most likely (in 8 out of 10 cases) be between {od} and {do} USDT.",
+      "zakresPodpowiedz": "From the Risk agent's volatility forecast and from how the price moved at similar volatility. {test} This is a distribution of possibilities, not a certain forecast.",
+      "zakresMakro": "FOMC or CPI data are released within 24 h: on such days the price range covered clearly fewer than 8 out of 10 cases in the test, so we do not give it.",
+      "zakresBrak": "The price range will appear when there is a current volatility forecast from the Risk agent, the price at the time of the rating and at least 30 days of hourly candles.",
+      "szansaSpadku": "Chance of a fall of more than {prog}",
+      "szansaWzrostu": "Chance of a rise of more than {prog}",
+      "szanseRuchu": "Chances of a move of more than {prog}",
+      "szanseMakro": "FOMC or CPI data are released within 24 h: on such days the chances were clearly lower than forecast in the test, so we do not give them",
+      "wahania": "Price swings",
+      "wiekszeNizTypowo": "larger than usual in the last {dni} days",
+      "mniejszeNizTypowo": "smaller than usual in the last {dni} days",
+      "percentyl": "larger than in {procent} of {okno}-day periods in the last {dni} days",
+      "stanRynku": "Market state",
+      "stanRynkuOpis": "according to a statistical model; its accuracy has not been verified, so no percentage",
+      "zlyDzien": "A bad day with {kapital} USDT",
+      "strataPonad": "a loss of over {kwota} USDT",
+      "zlyDzienOpis": "happens roughly 1 day in 20; on such days {kwota} USDT on average",
+      "analogie": "{k} most similar situations in history",
+      "analogiePo": "after 24 h a rise in {wzrosty}, a fall in {spadki}",
+      "analogieBezPrzewagi": "the agent based on similar situations does not guess the direction better than the usual frequency of rises, so no number",
+      "mediana": "typical change (median):",
+      "kierunek": "Direction:",
+      "kierunekBrak": "We checked on history: the models do not predict whether the price in 24 h will be higher any better than the usual frequency of rises. So we do not pick a side; we show the range and the risk instead.",
+      "kierunekStrona": "This side has an edge verified on history, but it is still a probability, not a certainty.",
+      "szczegoly": "Details for advanced users",
+      "szczegolyZakres": "The 8 out of 10 range and the chances of a move of more than 5%: the 24 h price change divided by the Risk agent's volatility forecast, measured separately for each hour of the day and in calm and turbulent markets (20 pairs, Binance), with the chances also aligned to historical frequencies. We give the chance as a number from 3% to 12.5%; below that only “less than 3%”, and from 12.5% only a bound (“over 10%” or “over 5%”), because the test did not confirm the number there. On days with FOMC or CPI releases we give neither the range nor the chances (computed by the API).",
+      "kwantyle": "Quantiles of the combined rating:",
+      "szczegolyWahania": "Swings: the Risk agent's forecast of the 24 h return deviation (GARCH, {sigma}) against the median daily volatility ({norma}) in {okna} {okno}-day windows from daily candles.",
+      "szczegolyStan": "Market state: hidden-state filter (HMM) of the “Market state” agent.",
+      "szczegolyZlyDzien": "Bad day: VaR 95% (loss exceeded on 5% of days) and CVaR 95% (average loss on those days) of the Risk agent, converted to a loss on 1000 USDT.",
+      "szczegolyAnalogie": "Similar situations: k nearest neighbours of the Historical agent in the library of situations whose outcome was known before the time of the rating."
+    },
+    "stozek": {
+      "gorna": "upper bound",
+      "gornaOpis": "only a 5% chance of higher",
+      "srodek": "middle",
+      "srodekOpis": "equal chances of higher and lower",
+      "dolna": "lower bound",
+      "dolnaOpis": "only a 5% chance of lower",
+      "cenaPrzyOcenie": "price at rating {cena}",
+      "osTrzyDni": "3 days ago",
+      "osOcena": "rating",
+      "osZa24": "in 24 h",
+      "kinoAria": "Possible prices of {symbol} in 24 h according to the model: upper bound {gorna}, middle {srodek}, lower bound {dolna} USDT.",
+      "opis": "How to read the chart: each dot is one possible price scenario in 24 h; the denser, the more likely. According to the model, in 9 out of 10 cases the price would be between {q05} and {q95} USDT, and in half of the cases between {q25} and {q75} USDT. This is a distribution of possibilities, not a certain forecast.",
+      "cena": "price",
+      "wykresAria": "Price over the last 3 days and possible prices for 24 hours from {czas}. The bounds are described below the chart.",
+      "legenda": "Cone legend",
+      "legendaCena": "price over the last 3 days",
+      "legendaSrodek": "middle (equal chances of higher and lower)",
+      "legendaGranice": "bounds: only a 5% chance of higher and 5% of lower (light band); darker band: half of the cases"
+    },
+    "wykres": {
+      "dzienUtc": "UTC day",
+      "dniUtc": "days in UTC",
+      "czasWStrefie": "time in the {strefa} zone",
+      "tytul": "{symbol}/USDT price",
+      "interwal": "Candle interval",
+      "wskazniki": "Indicators",
+      "nazwyWskaznikow": {
+        "ema": "EMA 20 and 50",
+        "bb": "Bollinger Bands",
+        "rsi": "RSI 14"
+      },
+      "wskaznikiNiedostepne": "indicators temporarily unavailable",
+      "aria": "Candlestick chart of {symbol}/USDT, interval {interwal}, {strefa}. The same data are in the “Show data” table below the chart.",
+      "legenda": "Chart legend",
+      "swiecaWzrostowa": "rising candle (filled)",
+      "swiecaSpadkowa": "falling candle (outline only)",
+      "legendaBollinger": "Bollinger Bands (20, 2)",
+      "legendaRsi": "lower panel: RSI 14 (lines at 30 and 70)",
+      "luka": "no data {od} – {do} (grey band on the chart, missing candles: {brakuje})",
+      "pokazDane": "Show data (last 24 candles)",
+      "tabelaAria": "Candle table, scrollable",
+      "tabelaPodpis": "Last 24 candles of {symbol}/USDT, interval {interwal}",
+      "czas": "Time",
+      "otwarcie": "Open",
+      "najwyzsza": "High",
+      "najnizsza": "Low",
+      "zamkniecie": "Close",
+      "liczbaSwiec": "Number of candles on the chart: {n}."
+    },
+    "narracja": {
+      "zrodloLlm": "Text: language model {model} ({prompt}), checked against the rating data, {kiedy}",
+      "zrodloSzablon": "Text: platform template (language model off or unavailable), {kiedy}",
+      "dowod": "evidence:",
+      "narrator": "Narrator: the rating in words",
+      "coStoi": "What is behind it",
+      "ryzyka": "Risks",
+      "podwazy": "What would undermine this picture:",
+      "pewnosc": "Confidence:",
+      "adwokat": "Devil's advocate: the strongest counterargument",
+      "brakKontrargumentu": "No counterargument to this rating (no evidence points to the opposite side)."
+    },
+    "lina": {
+      "tytulBez": "Do the models see a direction? Chance of a rise in 24 h",
+      "zadenModel": "No model has a confirmed edge right now: live, none guessed the direction better than the usual frequency of rises, or its rating is below 60% in either direction, so we do not show their numbers.",
+      "tytul": "Do the models agree? Chance of a rise in 24 h",
+      "opis": "Each row is one model; the dot sits at its chance of a rise. Dots close together: the models agree; far apart: they differ. The dashed line is 50%.",
+      "szansaCzytnik": ": chance of a rise",
+      "laczna": "Combined rating",
+      "bezPrzewagi": "No confirmed edge or below 60% in either direction (no number): {nazwy}.",
+      "szczegoly": "Details for advanced users",
+      "rozrzut": "Spread of ratings (standard deviation of the agents' chances):",
+      "rozrzutOpis": "pct pts. Baselines (constant 50% and historical frequency) are on the chart for comparison, but are not counted in the gold band."
+    },
+    "shap": {
+      "brakDanych": "no data",
+      "okZero": "approx. 0 pct pts",
+      "punkty": "{znak}{t} pct pts",
+      "pozostale": "Other features combined",
+      "tytul": "What affects the chance of a rise most",
+      "cecha": "Market feature",
+      "teraz": "Now",
+      "wplyw": "Effect on the chance of a rise",
+      "punktyOpis": "Percentage points are an approximation: they say roughly by how much a feature raises (▲) or lowers (▼) the chance of a rise at the model's current rating.",
+      "jednostkaLogit": "contribution to the direction logit (before calibration)",
+      "jednostkaMediana": "contribution to the median 24 h log return",
+      "cechaWzor": "Feature (formula)",
+      "wartoscCechy": "Feature value",
+      "udzialShap": "SHAP contribution",
+      "brak": "none",
+      "bilans": "Base value {baza} + sum of contributions = model output {wynik} ({jednostka}).",
+      "brakSzansy": "The ML model did not give a chance of a rise in this hour.",
+      "szansa": "The ML model rates the chance of a rise in 24 h at {p}.",
+      "bezPrzewagi": "ML model: {opis}.",
+      "uwaga": "This describes how the model works, not why the price moves: the model sees only prices and volumes, not the news.",
+      "szczegoly": "Details for advanced users",
+      "tytulLogit": "Direction: SHAP contributions to the logit",
+      "tytulMediana": "Median return: what shifted the middle of the scenarios",
+      "wersja": "Model version:"
+    },
+    "agent": {
+      "porownanieNiedostepne": "comparison unavailable",
+      "takSamo": "the same as the baseline",
+      "brierNizszy": "Brier lower by {o}",
+      "brierWyzszy": "Brier higher by {o}",
+      "kiedyZywo": "In forecasts checked live",
+      "kiedyHistoria": "In history",
+      "trafnoscTakSamo": "{kiedy} this agent guessed the direction just like the usual frequency of rises, i.e. no better than a coin toss.",
+      "trafnoscGorzej": "{kiedy} this agent guessed the direction worse than the usual frequency of rises.",
+      "trafnoscNieWykazano": "{kiedy} it was not shown that this agent guesses the direction better than the usual frequency of rises (Brier lower by {o}, without a significance test).",
+      "trafnoscPokrycie": "{kiedy} its “9 out of 10” range contained {procent} of outcomes (target: about 90%).",
+      "opisBloku": "{nazwa} ({zrodlo}, n = {n})",
+      "nazwaHistoria": "Accuracy in history",
+      "nazwaZywo": "Live accuracy",
+      "zrodloHistoria": "historical test",
+      "zrodloZywo": "forecasts settled live",
+      "brier": "{opis}: Brier {brier} (baseline {odniesienie}, {porownanie}; lower = better).",
+      "pokrycie90": "{opis}: the 90% interval contained {procent} of outcomes.",
+      "brakMiary": "{opis}: no measure for this agent.",
+      "zaMalo": "Too few checked forecasts to assess accuracy ({n} of {min}).",
+      "szczegoly": "Details for advanced users",
+      "zakresNiezmierzony": "Model range for 24 h (coverage not measured yet):",
+      "zakres9na10": "Price change in 24 h in 9 out of 10 cases:",
+      "zakresInny": "Model range for 24 h (it was meant to cover 9 out of 10 outcomes and covered {procent}):",
+      "szansa24": "Chance of a rise in 24 h:",
+      "kierunek24": "Direction over 24 h:",
+      "zakresOdDo": "{opis} from {od} to {do}.",
+      "stanRynku": "Recognised market state: {stan}.",
+      "brakOceny": "The agent gave no rating in this hour.",
+      "eksperymentalny": "experimental",
+      "metoda": "Method: {metoda}.",
+      "opisWTrafnosci": "description in the Model accuracy tab",
+      "brakDowoduTytul": "No evidence",
+      "brakDowodu": "This agent has not issued evidence for this asset yet.",
+      "brakAktualnegoTytul": "No current evidence",
+      "ostatniDowod": "Latest evidence: {czas}, {stan}.",
+      "wygasl": "expired",
+      "uniewazniony": "invalidated",
+      "rozliczony": "settled",
+      "naCzym": "What this rating is based on",
+      "traciWaznosc": "When the evidence stops being valid:",
+      "czasOceny": "Rating time",
+      "daneDo": "Data up to",
+      "wersjaAgenta": "Agent version",
+      "wersjaModelu": "Model version",
+      "techniczne": "Technical details"
+    }
+  },
+  "stany": {
+    "brakDanych": "No data",
+    "ostatnie": "Latest data",
+    "ladowanie": "Loading data",
+    "ponow": "Try again",
+    "pobieram": "Loading…",
+    "widokTytul": "This view could not be shown",
+    "widokOpis": "Something went wrong in the application. No data was changed."
+  },
+  "brak": {
+    "tytul": "Page not found",
+    "kicker": "Error 404",
+    "lead": "There is nothing at this address. The list of all pairs is in the market overview.",
+    "przycisk": "Market overview"
+  },
+  "laboratorium": {
+    "tytul": "Strategy lab",
+    "kicker": "Strategy test on price history",
+    "kartaAktywo": "Pick an asset",
+    "dostepne": "Available assets",
+    "kartaStrategia": "Set the strategy",
+    "kartaStrategiaOpis": "Test period and parameters",
+    "kartaPorownaj": "Compare results",
+    "kartaPorownajOpis": "Strategy vs buying, after costs",
+    "opis": "This shows how much a simple strategy would have earned or lost on real past prices, after exchange costs, compared with simply holding the asset.",
+    "przeszlosc": "A past result does not tell what happens next.",
+    "linkGeneratora": "Prefer to describe a strategy in words? Go to the generator ↓",
+    "sekcjaListy": "Asset list",
+    "pustaLista": "The asset list is empty, so the test has nothing to run on.",
+    "generatorTytul": "Strategy described in words",
+    "generatorOpis": "One sentence is enough, e.g. \"ETH, 20 and 50 hour averages, 5% stop loss\". We show the test settings for you to check; the test starts only after you confirm them.",
+    "bezLogowania": "Describing in words needs an account, and sign-in is turned off on this server (no Google client or mail configured). The form above works without an account.",
+    "niezalogowany": "Describing in words is available after signing in (the limit is counted per account).",
+    "logowanie": "Sign in and new account",
+    "nazwyStrategii": {
+      "buy_and_hold": "Buy and hold",
+      "ema_cross": "EMA crossover",
+      "assessment_threshold": "Combined rating signal",
+      "rsi": "RSI",
+      "rebalance": "Rebalance"
+    },
+    "formularz": {
+      "przyklady": "Examples to start with (the test runs right after the click):",
+      "przyklad": [
+        "Buy and hold: BTC, last year",
+        "20- and 50-hour averages on ETH, 2 years",
+        "12- and 26-hour averages on SOL with a 5% loss guard"
+      ],
+      "aktywo": "Asset",
+      "od": "Period from",
+      "do": "Period to",
+      "zakres": "Data from 01.01.2023; period up to 3 years. Dates in UTC.",
+      "strategia": "Strategy",
+      "parametryEma": "EMA crossover parameters (1 h candles)",
+      "emaSzybka": "Fast EMA",
+      "emaWolna": "Slow EMA",
+      "sl": "Fixed SL (%), optional",
+      "tp": "Fixed TP (%), optional",
+      "progi": "Rise chance thresholds from the combined rating",
+      "progStart": "Trade start threshold (%)",
+      "progKoniec": "Trade end threshold (%)",
+      "koszty": "Costs (per fill)",
+      "prowizja": "Taker fee (%)",
+      "poslizg": "Slippage (%)",
+      "licze": "Calculating…",
+      "uruchom": "Run the test on history",
+      "bledy": "The form has errors: {ile}. The description is next to the fields.",
+      "sekcjaWyniku": "Test result",
+      "bladTestu": "Test on history:",
+      "dopisekZakres": "Data is available from 01.01.2023. After changing the period, the test can be run again.",
+      "dopisekPonow": "The test can be run again in a moment.",
+      "pustyTytul": "No result yet",
+      "pustyOpis": "The result will appear here: metrics, the equity curve and the list of trades, always next to the “buy and hold” result for the same period.",
+      "ilustracjaEtykieta": "Example shape of an equity curve (illustration, not a result)",
+      "ilustracja": "Example illustration, not a result."
+    },
+    "bledy": {
+      "aktywo": "Choosing an asset from the list is required.",
+      "data": "A date in the YYYY-MM-DD format is required.",
+      "odPoczatek": "Data is available from 01.01.2023.",
+      "doPrzyszlosc": "The end of the period cannot be in the future.",
+      "doPozniej": "The end of the period must be later than the start.",
+      "doMaks": "The test period is at most 3 years (1096 days).",
+      "ulamek": "A value from 0 to 1 (percent).",
+      "emaSzybka": "A whole number from 2 to 500.",
+      "emaWolna": "A whole number from 3 to 1000.",
+      "emaKolejnosc": "The slow EMA period must be greater than the fast one.",
+      "opcjonalny": "A value greater than 0 and less than {maks} (percent), or an empty field.",
+      "prog": "A value between 0 and 100 (percent).",
+      "progKolejnosc": "The end threshold cannot be higher than the start threshold.",
+      "strategia": "Choosing a strategy is required."
+    },
+    "wyniki": {
+      "nieDotyczy": "not applicable (0 trades)",
+      "brakDanych": "no data",
+      "odniesienie": "just holding the asset: {wartosc}",
+      "kafle": {
+        "zysk": {
+          "nazwa": "Profit or loss",
+          "opis": "How much the capital changed from the start to the end of the test, after costs."
+        },
+        "cagr": {
+          "nazwa": "Average per year (CAGR)",
+          "opis": "What the profit would be each year if the result were spread evenly over the years."
+        },
+        "sharpe": {
+          "nazwa": "Return relative to swings (Sharpe)",
+          "opis": "How much profit there is per nervous swing of the capital. Higher means a calmer profit; below 0 is a loss."
+        },
+        "sortino": {
+          "nazwa": "Return relative to drops (Sortino)",
+          "opis": "Like the previous number, but it counts only downward swings. Higher is better."
+        },
+        "spadek": {
+          "nazwa": "Largest drop",
+          "opis": "The most the capital lost from a peak to a trough, and how long the recovery took (or until the end of the test)."
+        },
+        "udane": {
+          "nazwa": "Winning trades",
+          "opis": "What share of trades ended with a profit."
+        },
+        "zyskiDoStrat": {
+          "nazwa": "Profits to losses (profit factor)",
+          "opis": "The sum of profits divided by the sum of losses. Above 1, profits outweigh losses."
+        },
+        "transakcje": {
+          "nazwa": "Number of trades",
+          "opis": "How many completed trades there were in the test."
+        }
+      },
+      "zdanieKup": "Had you exchanged {start} {q} for {symbol} on {od} and changed nothing until {do}, after costs you would have {koniec} {q} ({zmiana}).",
+      "zdanieStrategia": "Had you put {start} {q} into {symbol} on {od} following the “{nazwa}” strategy, by {do} after costs you would have {koniec} {q} ({zmiana}).",
+      "punktOdniesienia": "This is the reference point: other strategies are compared with exactly this result.",
+      "tyleSamo": "Just holding the asset for the whole period would have given the same: {kwota} {q}.",
+      "lepiej": "Just holding the asset for the whole period would have given {kwota} {q} ({zmiana}), so the strategy did {roznica} {q} better.",
+      "gorzej": "Just holding the asset for the whole period would have given {kwota} {q} ({zmiana}), so the strategy did {roznica} {q} worse.",
+      "zwrotStrategii": "Strategy · return after costs",
+      "zwrotKup": "Buy and hold · return after costs",
+      "zakres": "{para}, {od} – {do} (UTC days); starting capital {start}, final {koniec} {q} (buy and hold: {kup}).",
+      "luka": "In the chosen period, {brak} of {wszystkie} hourly candles are missing.",
+      "kapital": "How the capital changed",
+      "transakcje": "Trades",
+      "brakTransakcji": "The strategy made no trades in this period.",
+      "listaTransakcji": "List of trades, scrollable",
+      "podpisTabeli": "List of strategy trades",
+      "poczatek": "Start",
+      "koniec": "End",
+      "wynik": "Result",
+      "powod": "Exit reason",
+      "powody": {
+        "signal": "signal",
+        "stop_loss": "SL",
+        "take_profit": "TP",
+        "trailing_stop": "trailing SL",
+        "time_limit": "time limit",
+        "drawdown_stop": "loss breaker",
+        "liquidation": "liquidation",
+        "end_of_test": "end of test"
+      },
+      "uwagi": "Notes on the result",
+      "uproszczenia": "Test simplifications: no funding cost and a fixed slippage that does not depend on volume.",
+      "krzywa": {
+        "opis": "Equity curve of the strategy and of the reference point, and the strategy drawdown over time. Final values are in the metric tiles, trades in the table below the chart.",
+        "legenda": "Equity curve legend",
+        "strategia": "strategy",
+        "kup": "buy and hold (reference point)",
+        "obsuniecie": "lower chart: strategy drawdown (drop from the last capital peak)",
+        "seriaStrategia": "strategy (USDT)",
+        "seriaKup": "buy and hold (USDT)",
+        "seriaObsuniecie": "strategy drawdown"
+      }
+    },
+    "stol": {
+      "tytulWynik": "The strategy versus just holding the asset",
+      "tytulCena": "{symbol} price",
+      "tytulHistoria": "Price history",
+      "opisWynik": "Light line: capital from just holding {symbol} for the whole period. Gold line: strategy capital after costs. Both are on the same scale, so a gold line below the light one means a result worse than just holding.",
+      "opisTeren": "{symbol} price at the end of each day, last {dni} days. After the test, a gold line will appear here: how the strategy capital would have changed.",
+      "opisBrak": "No price history to draw the terrain. The test result will appear below.",
+      "podpisStrategia": "Strategy: {kwota} {q}",
+      "podpisKup": "Buy and hold: {kwota} {q}",
+      "podpisStart": "Start: {kwota} {q}",
+      "zapisEtykieta": "Saving the strategy to the account",
+      "zapisPrzycisk": "Save the strategy to the account",
+      "nazwaStrategii": "Strategy name",
+      "zapisNiezalogowany": "Saving the strategy to the account works after signing in. {link}",
+      "logowanie": "Sign in"
+    },
+    "papierowe": {
+      "etykieta": "Strategy on a paper account",
+      "przycisk": "Turn on in a paper account",
+      "opis": "A paper account keeps running the strategy on new prices with virtual money. It accepts only a strategy that made money in this test also with doubled costs. A profit in the test is not proof of an edge.",
+      "nazwa": "Paper account name"
+    },
+    "generator": {
+      "opisPola": "Strategy description in one sentence",
+      "podpowiedz": "Example: “EMA 20 and 50 on ETH over the last year, stop loss 5%”. A language model turns the description into a test configuration; the numbers are checked against the sentence.",
+      "trwa": "Describing…",
+      "pokaz": "Show the configuration",
+      "sesja": "The session has expired. {link} to describe a strategy.",
+      "zalogujPonownie": "Sign in again",
+      "bezKonfiguracji": "The description did not give a test configuration.",
+      "pozaZakresem": "Out of range: {pola}.",
+      "podglad": "Configuration preview",
+      "domyslne": "Default values (the description does not give them): {pola}.",
+      "okresPominiety": "The period “{okres}” is not on the list of supported ones ({okresy}); the test uses the default period.",
+      "okresy": "1, 3 and 6 months and 1, 2 and 3 years",
+      "czeka": "The test has not started yet: the configuration is waiting for confirmation.",
+      "trwaTest": "Testing…",
+      "uruchom": "Run the test with this configuration",
+      "pola": {
+        "asset_id": "asset",
+        "start": "period start",
+        "end": "period end",
+        "period": "period",
+        "initial_capital": "starting capital",
+        "strategy_fast": "fast EMA",
+        "strategy_slow": "slow EMA",
+        "strategy_stop_loss": "stop loss",
+        "strategy_take_profit": "take profit",
+        "strategy_enter_above": "entry threshold",
+        "strategy_exit_below": "exit threshold",
+        "costs_taker_fee": "fee",
+        "costs_slippage": "slippage"
+      },
+      "wiersze": {
+        "aktywo": "Asset",
+        "spozaListy": "asset outside the list",
+        "okres": "Period",
+        "okresWartosc": "{od} – {do} (UTC days)",
+        "strategia": "Strategy",
+        "ema": "Fast / slow EMA",
+        "emaWartosc": "{szybka} / {wolna} (1 h candles)",
+        "sl": "Stop loss",
+        "tp": "Take profit",
+        "brak": "none",
+        "progWejscia": "Entry threshold (rise chance)",
+        "progWyjscia": "Exit threshold",
+        "kapital": "Starting capital",
+        "prowizja": "Fee",
+        "poslizg": "Slippage"
+      },
+      "limit": {
+        "pytanie": "The strategy description limit has been used up.",
+        "kolejne": "The next description",
+        "pozniej": "{limit} {kolejne} will be possible later.",
+        "sekundy": "{limit} {kolejne} in {ile} s.",
+        "minuty": "{limit} {kolejne} in {ile} min.",
+        "godziny": "{limit} {kolejne} in {ile} h."
+      }
+    },
+    "akcje": {
+      "pusteZdanie": "The description field is empty (example: “EMA 20 and 50 on ETH over the last year”).",
+      "dlugieZdanie": "The description can have at most {maks} characters.",
+      "konfiguracja": "Invalid configuration",
+      "brakWyniku": "No test result to save.",
+      "nazwa": "Name: 1 to 80 characters, no control characters.",
+      "sesjaZapis": "The session has expired; saving a strategy works after signing in.",
+      "zapisano": "Strategy saved; the list is in “My account” → “Data”.",
+      "sesjaPapierowe": "The session has expired; the paper account works after signing in.",
+      "wlaczono": "The strategy runs on the paper account from the next full hour. The money is virtual and orders do not go to the exchange. This is a check, not proof of an edge. Account status: “My account” → “Data”."
+    }
+  },
+  "zapytaj": {
+    "tytul": "Questions about the market",
+    "kicker": "Chat · Questions about the market",
+    "h1": "Questions about the market (chat)",
+    "kartaZakres": "What you can ask",
+    "kartaZakresOpis": "The chat answers questions about the market and asset prices, how the platform works, and concepts from the crypto world.",
+    "kartaZrodla": "Sources of answers",
+    "kartaZrodlaOpis": "An answer from platform data shows which data it used and which evidence it links to; an answer from general knowledge is labelled \"General knowledge\" and contains no numbers from platform data.",
+    "bezPorad": "The chat gives no financial advice.",
+    "bezLogowania": "The chat needs an account, and sign-in is turned off on this server (no Google client or mail configured).",
+    "niezalogowany": "The chat is available after signing in (the question limit is counted per account).",
+    "logowanie": "Sign in and new account",
+    "czat": {
+      "pytanie": "Question about the market",
+      "podpowiedz": "The chat answers questions about the market and prices, how the platform works and concepts from the crypto world. Examples: {przyklady}",
+      "przyklady": [
+        "Why did BTC fall recently?",
+        "What does the no-edge verdict mean?",
+        "What is a stablecoin?"
+      ],
+      "trwa": "Answering…",
+      "zapytaj": "Ask",
+      "nowa": "New conversation",
+      "sesja": "Your session has expired. {link} to ask a question.",
+      "zalogujPonownie": "Sign in again",
+      "limit": {
+        "pytanie": "The question limit is used up.",
+        "kolejne": "The next question",
+        "pozniej": "{limit} {kolejne} will be possible later.",
+        "sekundy": "{limit} {kolejne} in {ile} s.",
+        "minuty": "{limit} {kolejne} in {ile} min.",
+        "godziny": "{limit} {kolejne} in {ile} h."
+      }
+    }
+  },
+  "metody": {
+    "tytul": "Model accuracy",
+    "kicker": "How often the models are right",
+    "nieDotyczy": "not applicable",
+    "bezRoznicy": "■ no difference",
+    "nizszy": "▲ Brier lower by {ile}",
+    "wyzszy": "▼ Brier higher by {ile}",
+    "miara": "Models with an edge in forecasting direction",
+    "lead": "Every 24 h forecast is later checked against what really happened to the price. {lepsi} of {oceniani} models predicted direction better than plain guessing (source: {zrodlo}). We show this even when there is no edge, because over 24 h it is usually small.",
+    "zrodla": {
+      "historia": "test on history",
+      "zywo": "forecasts checked live"
+    },
+    "naCzym": "What we check on",
+    "okres": "period: {okres}",
+    "sekcjaListy": "Agent list",
+    "sekcjaMetryk": "Metrics of some agents",
+    "brakRozliczonych": "No settled forecasts",
+    "brakZywo": "The first forecasts will be settled 24 h after launch.",
+    "brakHistorii": "Historical test results are not available yet.",
+    "spis": ["Comparison", "Calibration", "Brier", "Methods"],
+    "porownanie": "How does each model do?",
+    "jakCzytac": "How to read the table columns?",
+    "objasnienia": [
+      "Brier: the average error of the stated chance of a rise. Lower is better; 0.25 is the coin-toss level.",
+      "90% interval coverage: how often the price landed in the \"9 out of 10\" range. A good model is close to 90% here.",
+      "\"Versus...\": whether the model has a lower error than simple guessing (a constant 50% or the frequency of rises in history)."
+    ],
+    "kolumny": {
+      "agent": "Agent",
+      "prognoz": "Forecasts",
+      "brier": "Brier",
+      "logLoss": "Log-loss",
+      "ece": "ECE",
+      "pokrycie": "90% interval coverage",
+      "wzgl50": "Versus a constant 50%",
+      "wzglHistorii": "Versus frequency in history",
+      "status": "Status",
+      "stanRynku": "Market state"
+    },
+    "zaMalo": "too few checked forecasts ({n} of {minimum})",
+    "odniesienie": "baseline",
+    "eksperymentalny": "experimental",
+    "aktywny": "active",
+    "zaawansowane": "Details for advanced users",
+    "zaawansowaneOpis": "Brier and log-loss: lower = better. ECE (calibration error) above 0.05 marks an agent as experimental. 90% coverage: how often the outcome fell within the q05-q95 interval (target: 90%).",
+    "kalibracja": "Do the stated chances come true?",
+    "agentNaWykresach": "Agent on the charts",
+    "brakKoszykow": "For the chosen source there are no calibration bins for any agent yet.",
+    "stanyPrzewijane": "Market states, scrollable",
+    "podpisRezimow": "How the {nazwa} model does in different market states. Forecasts: how many there were. Brier: average error of the chance (lower is better). ECE: average gap between the stated chance and how often the price rose (lower is better).",
+    "brierModelu": "Is the \"{nazwa}\" model better than guessing, day by day?",
+    "brierOgolnie": "Is the model better than guessing, day by day?",
+    "brierOpis": "Only forecasts checked live, day by day (regardless of the choice above). Lower is better.",
+    "zaMaloDanych": "Not enough data",
+    "zaMaloDanychPowod": "The chart appears once forecasts from at least two days are settled.",
+    "jakDzialaja": "How the models work",
+    "metodaNizej": "method described below",
+    "wersja": "version {wersja}",
+    "model": " · model {model}",
+    "zasady": "Rules",
+    "listaZasad": [
+      "No looking into the future: every assessment uses only data known at the time of the assessment.",
+      "Every forecast is saved and checked after 24 h against what happened to the price; hence the \"live\" results.",
+      "We show results honestly, also when an agent has no edge over a simple baseline.",
+      "The combined assessment is built from models that improve the result in the test on history."
+    ],
+    "odpowiedz": {
+      "kalibracjaBrak": "Too few forecasts from the \"{nazwa}\" model to judge this.",
+      "kalibracja": "The chances stated by the \"{nazwa}\" model differed from how often the price really rose by {pp} percentage points on average. {ocena} On the chart: the closer to the diagonal, the better.",
+      "kalibracjaDobra": "That is within the 5 percentage point limit we treat as good agreement.",
+      "kalibracjaZla": "That is more than 5 percentage points, so we treat this model as experimental.",
+      "brierBrak": "For these days there is no comparison with guessing.",
+      "brier": "On {lepsze} of {dni} days the model had a smaller error than guessing from the frequency of rises."
+    },
+    "przewaga": {
+      "tak": "same as guessing",
+      "lepiej": "{ile} more accurate than guessing",
+      "gorzej": "{ile} less accurate than guessing",
+      "opisTak": "same as the baseline",
+      "opisNizszy": "Brier lower by {ile}",
+      "opisWyzszy": "Brier higher by {ile}"
+    },
+    "przyrzad": {
+      "tytul": "Do the models guess direction better than chance?",
+      "opis": "The line in the middle of each bar is \"guessing\": always stating how often the price rose in the past. A marker to the right of the line: the model does better; to the left: worse. The further from the line, the bigger the difference.",
+      "brakOdczytu": "no reading",
+      "bezOceny": "no direction assessment",
+      "zaMalo": "too few forecasts ({n} of {minimum})",
+      "gorzej": "worse by {ile}",
+      "zgadywanie": "guessing",
+      "lepiej": "better by {ile}"
+    },
+    "wykresy": {
+      "dymek": "predicted {p}<br/>rises {w}<br/>forecasts: {n}",
+      "osX": "predicted chance of a rise",
+      "osY": "share of rises",
+      "ariaKalibracji": "Calibration chart: the agent's points against the diagonal of perfect calibration. The same data is in the bin table below the chart.",
+      "opisKalibracji": "A point on the dashed diagonal = perfect calibration; point size = number of forecasts.",
+      "ece": " ECE (average calibration error): {ece}; lower = better.",
+      "pokazKoszyki": "Show data (bin table)",
+      "koszykiPrzewijane": "Bins, scrollable",
+      "koszyk": "Bin",
+      "srednia": "Average predicted chance",
+      "odsetek": "Share of rises",
+      "liczba": "Number of forecasts",
+      "brak": "none",
+      "osBriera": "Brier (lower = better)",
+      "agent": "agent",
+      "stale50": "constant 50%",
+      "czestosc": "frequency in history",
+      "ariaBriera": "The agent's Brier score day by day against two baselines. The same data is in the table below the chart.",
+      "legenda": "Brier chart legend",
+      "legenda50": "baseline: constant 50%",
+      "legendaCzestosc": "baseline: frequency in history",
+      "pokazBrier": "Show data (daily Brier)",
+      "brierPrzewijany": "Daily Brier, scrollable",
+      "dzien": "Day (UTC)",
+      "prognoz": "Forecasts",
+      "brierAgenta": "Agent Brier",
+      "kol50": "Constant 50%",
+      "kolCzestosc": "Frequency in history"
+    }
+  },
+  "prywatnosc": {
+    "tytul": "Privacy policy",
+    "kicker": "Account · Privacy",
+    "lead": "What data GoatCash collects, why, where and for how long it is stored, and how to download and delete it. As of {data}.",
+    "data": "31 December 2026",
+    "spis": ["In short", "Controller", "Data", "AI", "Recipients", "Browser", "Rights"],
+    "skrot": {
+      "h2": "In short",
+      "karty": [
+        {
+          "tytul": "No account",
+          "tekst": "The market overview, asset pages, the lab and the methods work without an account and without collecting personal data."
+        },
+        {
+          "tytul": "What an account stores",
+          "tekst": "An account is needed only for AI features (the market questions chat and describing a strategy in words). It stores the e-mail address, name, sign-in sessions, watched assets and saved strategies."
+        },
+        {
+          "tytul": "What the AI model sees",
+          "tekst": "The language model does not get the e-mail address, name or account identifier. Chat questions are not stored in the database."
+        },
+        {
+          "tytul": "Control over your data",
+          "tekst": "No ads, no analytics and no sharing of data with advertisers. You can download a copy of your account data and delete the account at any time in the \"My account\" tab."
+        }
+      ]
+    },
+    "administrator": {
+      "h2": "Who processes the data",
+      "tekst": "GoatCash is a free open-source project (an engineering thesis, Cracow University of Technology). The data controller is the author of the project. Questions and requests about data are accepted through an issue in the {link}. An issue needs no account data: the reply points to a way of contact without publishing an address.",
+      "link": "project repository"
+    },
+    "dane": {
+      "h2": "What data, why and for how long",
+      "podpis": "Personal data in GoatCash",
+      "kolumny": ["Data", "Why", "How long"],
+      "wiersze": [
+        [
+          "E-mail address, name, password hash (scrypt), Google profile photo",
+          "Signing in and recognising the account",
+          "Until the account is deleted"
+        ],
+        [
+          "Linked Google account (Google identifier)",
+          "Signing in with Google",
+          "Until Google is unlinked or the account is deleted"
+        ],
+        [
+          "Sessions: IP address, browser description, sign-in time",
+          "Keeping you signed in, the device list in \"My account\"",
+          "Until sign-out or 7 days without use; an expired entry disappears at the next sign-in on the server"
+        ],
+        [
+          "Watched assets, saved strategies (also on the paper account)",
+          "Account features",
+          "Until deleted by the user or until the account is deleted"
+        ],
+        [
+          "Links from messages (address confirmation, new password)",
+          "Confirming that the address belongs to the user",
+          "One hour"
+        ],
+        [
+          "Limit counters (hashes of the IP address and account identifier)",
+          "Protection against abuse and language model cost",
+          "At most one day, also after the account is deleted"
+        ],
+        [
+          "Technical logs (errors, response times)",
+          "Running and securing the server",
+          "On the server until log rotation, in Grafana Cloud 14 days"
+        ],
+        [
+          "Database backups (encrypted)",
+          "Recovery after a failure",
+          "30 days, also for data of a deleted account"
+        ]
+      ],
+      "podstawa": "The legal basis is the contract for the account service (Art. 6(1)(b) GDPR), and for limits, logs and backups the legitimate interest in the security of the service (Art. 6(1)(f)). Without an account the panel stores no personal data; technical logs contain no passwords and no chat questions."
+    },
+    "ai": {
+      "h2": "AI features and the language model",
+      "tekst": "The market questions chat and describing a strategy in words send to the language model provider (Anthropic, USA) only the text of the question or description and market data from GoatCash, without the e-mail address, name or account identifier. So it is better not to type personal data into questions. The provider processes requests under its API terms. Questions and answers are not stored in the GoatCash database; we store only limit counters and the cost of requests.",
+      "narracje": "Market descriptions (narratives) and the \"Devil's advocate\" are made from market data and do not concern users."
+    },
+    "odbiorcy": {
+      "h2": "Who else sees the data",
+      "lista": [
+        {
+          "nazwa": "Oracle Cloud",
+          "tekst": " (server in Amsterdam): database and application."
+        },
+        {
+          "nazwa": "Cloudflare",
+          "tekst": ": network, certificates, attack protection, storage of encrypted backups (R2)."
+        },
+        {
+          "nazwa": "Google",
+          "tekst": ": only when signing in with Google (address, name, profile photo)."
+        },
+        {
+          "nazwa": "Resend",
+          "tekst": ": sending messages with links (recipient e-mail address and message content)."
+        },
+        {
+          "nazwa": "Anthropic",
+          "tekst": ": the text of chat questions and strategy descriptions, without account data."
+        },
+        {
+          "nazwa": "Grafana Cloud",
+          "tekst": ": technical logs and server metrics."
+        }
+      ],
+      "uwaga": "Some of these companies operate outside the European Economic Area (USA); the transfer relies on mechanisms in their terms (standard contractual clauses or the EU-US Data Privacy Framework)."
+    },
+    "przegladarka": {
+      "h2": "Cookies and browser storage",
+      "lista": [
+        {
+          "kod": "better-auth.session_token",
+          "tekst": "Session cookie {kod} (only after signing in): needed to stay signed in, not available to page scripts."
+        },
+        {
+          "kod": "better-auth.state",
+          "tekst": "Cookie {kod} (only while signing in with Google or linking an account with Google, at most 5 minutes): a random value that protects the return from Google against impersonation."
+        },
+        {
+          "kod": "porada",
+          "tekst": "Cookie {kod} (until the browser session ends): remembers that the disclaimer banner was collapsed; the full disclaimer stays in the footer."
+        },
+        {
+          "kod": "strefa",
+          "tekst": "Cookie {kod}: the browser time zone, so times on the page are local (one year)."
+        },
+        {
+          "kod": "jezyk",
+          "tekst": "Cookie {kod} (only after changing the language with the switch, one year): the chosen page language, Polish or English."
+        },
+        {
+          "kod": "gc_kapital",
+          "tekst": "Cookie {kod} (only after saving in \"My account\", one year): capital and risk per trade, from which the trade plan computes the coin amount; no account and nothing stored on the server."
+        }
+      ],
+      "pamiec": "Browser storage: the animation switch setting.",
+      "przedrostek": "On a page with an encrypted connection the sign-in cookie names have the {kod} prefix, which the browser checks.",
+      "wszystkie": "All of them are needed for the page to work; GoatCash uses no advertising or analytics cookies."
+    },
+    "prawa": {
+      "h2": "User rights",
+      "lista": [
+        {
+          "nazwa": "Access and portability:",
+          "tekst": " \"My account\" → \"Data\" → download a JSON file with the account data: profile (with the Google photo, if any), sign-in methods (with the Google account identifier), sessions with IP address and full browser description (no tokens), watched assets and strategies. Language and time zone settings in the database are default values shared by all accounts, so they are not in the file."
+        },
+        {
+          "nazwa": "Rectification:",
+          "tekst": " change the name and e-mail address in \"My account\" → \"Profile\"."
+        },
+        {
+          "nazwa": "Erasure:",
+          "tekst": " \"My account\" → \"Profile\" → delete account. Account data disappears from the database at once; from encrypted backups after 30 days."
+        },
+        {
+          "nazwa": "Objection and restriction:",
+          "tekst": " an issue in the project repository (section \"Who processes the data\")."
+        },
+        {
+          "nazwa": "Complaint:",
+          "tekst": " to the President of the Personal Data Protection Office in Poland (uodo.gov.pl)."
+        }
+      ],
+      "konto": "My account"
     }
   }
 }

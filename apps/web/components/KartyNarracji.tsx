@@ -1,6 +1,7 @@
-import { agent as etykietaAgenta } from "@/lib/etykiety";
 import { czas } from "@/lib/format";
+import { agentN, type NapisyAktywa, type NapisyEtykiet, wstaw } from "@/lib/napisy";
 import type { AssetNarrative, Evidence } from "@/lib/typy";
+import pl from "@/messages/pl.json";
 
 /** Narrator i Adwokat diabła (rozszerzenie 07.12.2026, ADR-0009 pkt 6, F-18): opis oceny
  * słowami i najmocniejszy kontrargument. Każde zdanie z dowodem ma odnośnik do karty agenta,
@@ -8,18 +9,30 @@ import type { AssetNarrative, Evidence } from "@/lib/typy";
  * jest napisane wprost. */
 
 type Blok = AssetNarrative["narrative"];
+type NapisyNarracji = NapisyAktywa["narracja"];
 
 export function zrodlo(
   blok: Pick<Blok, "source" | "model" | "prompt" | "generated_at">,
   strefa?: string,
+  n: NapisyNarracji = pl.aktywo.narracja,
 ): string {
   const kiedy = czas(blok.generated_at, strefa);
   return blok.source === "llm"
-    ? `Tekst: model językowy ${blok.model} (${blok.prompt}), sprawdzony z danymi oceny, ${kiedy}`
-    : `Tekst: szablon platformy (model językowy wyłączony albo niedostępny), ${kiedy}`;
+    ? wstaw(n.zrodloLlm, { model: String(blok.model), prompt: String(blok.prompt), kiedy })
+    : wstaw(n.zrodloSzablon, { kiedy });
 }
 
-function Odnosniki({ ids, dowody }: { ids: string[]; dowody: Evidence[] }) {
+function Odnosniki({
+  ids,
+  dowody,
+  n,
+  e,
+}: {
+  ids: string[];
+  dowody: Evidence[];
+  n: NapisyNarracji;
+  e: NapisyEtykiet;
+}) {
   const agenci = [
     ...new Set(
       ids
@@ -31,11 +44,11 @@ function Odnosniki({ ids, dowody }: { ids: string[]; dowody: Evidence[] }) {
   return (
     <span className="odnosniki-dowodow">
       {" "}
-      (dowód:{" "}
-      {agenci.map((n, i) => (
-        <span key={n}>
+      ({n.dowod}{" "}
+      {agenci.map((a, i) => (
+        <span key={a}>
           {i > 0 ? ", " : ""}
-          <a href={`#agent-${n}`}>{etykietaAgenta(n)}</a>
+          <a href={`#agent-${a}`}>{agentN(e, a)}</a>
         </span>
       ))}
       )
@@ -47,10 +60,14 @@ export function KartyNarracji({
   narracja,
   dowody,
   strefa,
+  napisy: t = pl.aktywo.narracja,
+  etykiety: e = pl.etykiety,
 }: {
   narracja: AssetNarrative;
   dowody: Evidence[];
   strefa?: string;
+  napisy?: NapisyNarracji;
+  etykiety?: NapisyEtykiet;
 }) {
   const n = narracja.narrative.content;
   const k = narracja.counterpoint;
@@ -59,65 +76,67 @@ export function KartyNarracji({
       <article className="karta stos" data-testid="karta-narratora" aria-labelledby="narrator">
         <div className="stos-maly">
           <p className="etykieta-karty" id="narrator">
-            Narrator: ocena słowami
+            {t.narrator}
           </p>
-          <h3>{n.headline}</h3>
+          <h3 data-z-api="">{n.headline}</h3>
         </div>
-        <p>{n.summary}</p>
+        <p data-z-api="">{n.summary}</p>
         <div className="stos-maly">
-          <h4>Co za tym stoi</h4>
+          <h4>{t.coStoi}</h4>
           <ul className="lista">
             {n.drivers.map((d) => (
               <li key={d.text}>
-                {d.text}
-                <Odnosniki ids={d.evidence} dowody={dowody} />
+                <span data-z-api="">{d.text}</span>
+                <Odnosniki ids={d.evidence} dowody={dowody} n={t} e={e} />
               </li>
             ))}
           </ul>
         </div>
         {n.risks.length > 0 ? (
           <div className="stos-maly">
-            <h4>Ryzyka</h4>
+            <h4>{t.ryzyka}</h4>
             <ul className="lista">
               {n.risks.map((r) => (
-                <li key={r}>{r}</li>
+                <li key={r} data-z-api="">
+                  {r}
+                </li>
               ))}
             </ul>
           </div>
         ) : null}
         <p>
-          <span className="drugorzedny">Co podważy ten obraz: </span>
-          {n.invalidation}
+          <span className="drugorzedny">{t.podwazy} </span>
+          <span data-z-api="">{n.invalidation}</span>
         </p>
         <p>
-          <span className="drugorzedny">Pewność: </span>
-          {n.confidence_text}
+          <span className="drugorzedny">{t.pewnosc} </span>
+          <span data-z-api="">{n.confidence_text}</span>
         </p>
         <p className="drugorzedny" data-testid="zrodlo-narratora">
-          {zrodlo(narracja.narrative, strefa)}
+          {zrodlo(narracja.narrative, strefa, t)}
         </p>
       </article>
       <article className="karta stos" data-testid="karta-adwokata" aria-labelledby="adwokat">
         <p className="etykieta-karty" id="adwokat">
-          Adwokat diabła: najmocniejszy kontrargument
+          {t.adwokat}
         </p>
         {k === null ? (
-          <p className="drugorzedny">
-            Brak kontrargumentu do tej oceny (żaden dowód nie wskazuje przeciwnej strony).
-          </p>
+          <p className="drugorzedny">{t.brakKontrargumentu}</p>
         ) : (
           <>
             <p>
-              {k.content.argument}
-              <Odnosniki ids={k.content.evidence} dowody={dowody} />
+              <span data-z-api="">{k.content.argument}</span>
+              <Odnosniki ids={k.content.evidence} dowody={dowody} n={t} e={e} />
             </p>
             <p className="drugorzedny" data-testid="zrodlo-adwokata">
-              {zrodlo(k, strefa)}
+              {zrodlo(k, strefa, t)}
             </p>
           </>
         )}
       </article>
-      <p className="drugorzedny karty-narracji__uwaga">{narracja.note}</p>
+      <p className="drugorzedny karty-narracji__uwaga" data-z-api="">
+        {narracja.note}
+      </p>
     </div>
   );
 }

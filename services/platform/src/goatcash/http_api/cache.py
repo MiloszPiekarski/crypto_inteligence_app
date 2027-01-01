@@ -43,10 +43,29 @@
   procesu: zdarzenie widzi on najpóźniej po `STALE_AFTER_S`, inaczej jest niezdrowy, a cache
   omijany (recenzja N2). Odpowiedzi nie
   zależą od konta ani nagłówków (endpointy publiczne, bez zależności od użytkownika).
+- **Jedno liczenie naraz i zapas przeglądu (E15, soak i beta10 rozmowy 09, 31.12.2026):**
+  równoczesne chybienia tego samego klucza w procesie czekają na jedno liczenie i dostają jego
+  odpowiedź, także inną niż 200 (np. 503 z `Retry-After`: kolejne liczenie pod tym samym
+  obciążeniem tylko dokłada pracy bazie); po anulowaniu liczenia czekający liczą sami.
+  Przegląd rynku liczy się o pełnej godzinie (po `candle.closed` i nowych ocenach) kilka
+  zapytań na aktywo w jednym terminie `OVERVIEW_BUDGET_S`; pod beta10 przekraczał termin
+  (11 × 503 `QueryCanceled`). Dlatego proces trzyma ostatni dobry przegląd i przez
+  `STALE_S` (60 s) od pierwszego chybienia po nim podaje go czekającym od razu, a liczącemu,
+  gdy liczenie skończy się inaczej niż 200 (nagłówek `Cache-Status: goatcash; hit;
+  detail=stale`). Przegląd bywa więc do 60 s starszy niż ostatnie zdarzenie, nigdy dłużej
+  (decyzja asystenta, zgoda ogólna właściciela 16.12.2026); po 60 s bez udanego liczenia
+  błąd idzie do klienta jak dotąd.
+  Beta10 po #607 (01.01.2027): przegląd 0 × 503, ale to samo zjawisko przeszło na ocenę
+  i prognozę (243 + 5 × 503 „czytnik danych rynkowych zajęty”): po `assessment.updated` kopie
+  15 s wszystkich aktywów znikają naraz. Zapas obejmuje więc także ocenę, prognozę i sygnał
+  aktywa (`SHORT`), na tych samych zasadach i z tym samym limitem 60 s (decyzja asystenta,
+  zgoda ogólna właściciela 16.12.2026); sygnał pochodzi dalej wyłącznie z silnika sygnałów,
+  zapas podaje tylko jego ostatnią odpowiedź sprzed najwyżej 60 s.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -55,6 +74,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Hashable
+from dataclasses import dataclass
 from typing import Any, Protocol, cast
 from urllib.parse import parse_qsl
 from uuid import UUID
@@ -86,6 +106,10 @@ SHORT_TTL_S = 15
 LOCAL_MAX_BYTES = 32 * 1024 * 1024
 LOCAL_MAX_ENTRIES = 4096
 ASSET_IN_PATH = re.compile(rf"^/v1/assets/({UUID_RE})")
+STALE_PATHS = frozenset({OVERVIEW_PATH})  # ścieżki z zapasem ostatniej dobrej odpowiedzi
+STALE_S = 60  # jak długo po pierwszym chybieniu wolno podać zapas
+STALE_MAX_KEYS = 512  # zapas na proces: ścieżka z parametrami, najstarsze wypadają
+STALE_MAX_BYTES = 8 * 1024 * 1024  # łączny rozmiar zapasu na proces
 
 
 class Valkey(Protocol):
@@ -136,16 +160,18 @@ class Invalidator:
         self._last_ids: dict[str, str] | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        # Pokolenie danych świec dla cache w procesie (`datacache.CachedMarketReader`): rośnie
-        # przy każdym `candle.closed` i każdym (ponownym) połączeniu (mogły przepaść zdarzenia).
-        self._generation = 0
-        # Wersje w pamięci procesu (kopia odpowiedzi w procesie): te same klucze co w Valkey,
-        # podbijane razem z nimi; odczyt bez polecenia do Valkey.
+        # Wersje w pamięci procesu (kopia odpowiedzi w procesie i cache świec
+        # `datacache.CachedMarketReader`): te same klucze co w Valkey, podbijane razem z nimi;
+        # odczyt bez polecenia do Valkey.
         self._local: dict[str, int] = {}
 
-    @property
-    def generation(self) -> int:
-        return self._generation
+    def candle_versions(self, public_id: UUID) -> tuple[int, int]:
+        """Wersja świec aktywa w procesie: (wspólna, aktywa). `candle.closed` jednej pary podbija
+        tylko jej aktywo (wcześniej jedno pokolenie dla wszystkich unieważniało świece każdego
+        aktywa przy każdym zamknięciu świecy, czyli wiele razy w minutach po pełnej godzinie,
+        soak 31.12.2026); ponowne połączenie i zdarzenie bez aktywa podbijają wspólną."""
+        local = self._local
+        return local.get(GLOBAL, 0), local.get(asset_version_key(public_id), 0)
 
     def local_versions(self, keys: tuple[str, ...]) -> tuple[int, ...]:
         """Wersje kluczy w pamięci procesu (0 = jeszcze nie podbita)."""
@@ -169,7 +195,6 @@ class Invalidator:
         self._last_ids = last
         self._client.incr(GLOBAL)
         self._bump(GLOBAL)
-        self._generation += 1
         self._last_ok = self._clock()
 
     def poll(self, block_ms: int = BLOCK_MS) -> int:
@@ -191,7 +216,6 @@ class Invalidator:
                         key = GLOBAL if asset is None else asset_version_key(asset)
                         self._client.incr(key)
                         self._bump(key)
-                        self._generation += 1
                     self._client.incr(OVERVIEW)
                     self._bump(OVERVIEW)
                     last[name] = _id(entry_id)
@@ -225,6 +249,31 @@ class Invalidator:
 
 def _id(value: Any) -> str:
     return value.decode() if isinstance(value, bytes) else str(value)
+
+
+@dataclass
+class _Outcome:
+    """Odpowiedź aplikacji zebrana przez middleware (do zapisu, podziału i ponownego wysłania)."""
+
+    status: int
+    headers: list[tuple[bytes, bytes]]
+    body: bytes
+    json: bool
+    sent: bool  # czy już poszła do klienta
+
+    @property
+    def ok(self) -> bool:
+        return self.status == OK and self.json
+
+
+@dataclass
+class _Stale:
+    """Ostatnia dobra odpowiedź ścieżki z zapasem: klucz kopii w procesie, treść i chwila
+    pierwszego chybienia po niej (None, póki jest aktualna)."""
+
+    key: Hashable
+    body: bytes
+    missed_at: float | None = None
 
 
 class LocalResponses:
@@ -290,6 +339,14 @@ class ResponseCache:
         self._invalidator = invalidator
         self._now = now
         self._local = local if local is not None else LocalResponses()
+        # Jedno liczenie naraz na klucz kopii w procesie (soak rozmowy 09, 31.12.2026): po
+        # `candle.closed` i nowych ocenach o pełnej godzinie każde równoczesne chybienie liczyło
+        # przegląd rynku osobno, przeglądy zajmowały całą pulę czytnika i odpowiedzi kończyły się
+        # po ok. 30 s 503 z `Retry-After`. Teraz pierwsze chybienie liczy, a pozostałe w tym
+        # procesie czekają na jego odpowiedź (każdą); po anulowaniu liczenia liczą same.
+        self._inflight: dict[Hashable, asyncio.Future[_Outcome | None]] = {}
+        self._stale: OrderedDict[Hashable, _Stale] = OrderedDict()
+        self._stale_bytes = 0
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
@@ -310,44 +367,133 @@ class ResponseCache:
         hit = self._local.get(local_key, now)
         if hit is not None:
             await _send_cached(send, hit)
-        elif short:
-            body = await self._forward(scope, receive, send, "miss")
-            if body is not None:
-                self._local.put(local_key, body, now + SHORT_TTL_S)
+            return
+        stale = self._stale_body(path, query, local_key, now)
+        leader = self._inflight.get(local_key)
+        if leader is not None:
+            await self._follow(leader, stale, (scope, receive, send))
+            return
+        result: asyncio.Future[_Outcome | None] = asyncio.get_running_loop().create_future()
+        self._inflight[local_key] = result
+        out: _Outcome | None = None
+        try:
+            out = await self._lead(client, (scope, receive, send), local_key, short, stale)
+        finally:
+            del self._inflight[local_key]
+            result.set_result(out)
+
+    async def _follow(
+        self,
+        leader: asyncio.Future[_Outcome | None],
+        stale: bytes | None,
+        asgi: tuple[Scope, Receive, Send],
+    ) -> None:
+        """Chybienie przy liczeniu w toku: zapas od razu, inaczej odpowiedź liczącego (każda);
+        po anulowaniu liczenia liczy samo, bez cache."""
+        scope, receive, send = asgi
+        if stale is not None:
+            await _send_cached(send, stale, STALE_HIT)
+            return
+        done = await asyncio.shield(leader)
+        if done is None:
+            await self._forward(scope, receive, send, "bypass")
+        elif done.ok:
+            await _send_cached(send, done.body)
         else:
-            await self._shared(client, (scope, receive, send), local_key, query, now)
+            await _replay(send, done)
+
+    async def _lead(
+        self,
+        client: Valkey,
+        asgi: tuple[Scope, Receive, Send],
+        local_key: Hashable,
+        short: bool,
+        stale: bytes | None,
+    ) -> _Outcome:
+        """Liczenie chybienia; przy zapasie odpowiedź wstrzymana, a 503 i inne błędy zastępuje
+        zapas."""
+        scope, receive, send = asgi
+        path = scope.get("path", "")
+        query = _query(scope)
+        now = self._now()
+        if short:
+            out = await self._forward(scope, receive, send, "miss", hold=stale is not None)
+            if out.ok:
+                self._local.put(local_key, out.body, now + SHORT_TTL_S)
+        else:
+            out = await self._shared(client, asgi, local_key, now, hold=stale is not None)
+        if out.ok:
+            self._stale_put(path, query, local_key, out.body)
+        if not out.sent:
+            if stale is not None and out.status != OK:
+                await _send_cached(send, stale, STALE_HIT)
+            else:
+                await _replay(send, out)
+        return out
+
+    def _stale_body(
+        self, path: str, query: list[tuple[str, str]], local_key: Hashable, now: float
+    ) -> bytes | None:
+        """Zapas ścieżki przy chybieniu kopii w procesie: ostatnia dobra treść, najwyżej
+        `STALE_S` od pierwszego chybienia po niej."""
+        if not _has_stale(path):
+            return None
+        entry = self._stale.get((path, tuple(_canonical(query))))
+        if entry is None:
+            return None
+        if entry.missed_at is None:
+            entry.missed_at = now
+        return entry.body if now - entry.missed_at <= STALE_S else None
+
+    def _stale_put(
+        self, path: str, query: list[tuple[str, str]], local_key: Hashable, body: bytes
+    ) -> None:
+        if not _has_stale(path) or len(body) > STALE_MAX_BYTES:
+            return
+        name = (path, tuple(_canonical(query)))
+        old = self._stale.pop(name, None)
+        if old is not None:
+            self._stale_bytes -= len(old.body)
+        self._stale[name] = _Stale(local_key, body)
+        self._stale_bytes += len(body)
+        while len(self._stale) > STALE_MAX_KEYS or self._stale_bytes > STALE_MAX_BYTES:
+            _, dropped = self._stale.popitem(last=False)
+            self._stale_bytes -= len(dropped.body)
 
     async def _shared(
         self,
         client: Valkey,
         asgi: tuple[Scope, Receive, Send],
         local_key: Hashable,
-        query: list[tuple[str, str]],
         now: float,
-    ) -> None:
-        """Odpowiedź z Valkey albo policzona i zapisana w Valkey; w obu razach też w procesie."""
+        *,
+        hold: bool,
+    ) -> _Outcome:
+        """Odpowiedź z Valkey albo policzona i zapisana w Valkey; w obu razach też w procesie.
+        Trafienie w Valkey nie jest wysyłane (wysyła wołający); policzona odpowiedź idzie do
+        klienta od razu, chyba że `hold`."""
         scope, receive, send = asgi
         path = scope.get("path", "")
+        query = _query(scope)
         ttl = ttl_seconds(path, query, now)
         try:
             key = self._key(client, path, query)
             stored = client.get(key)
         except Exception as exc:
             log.warning("cache: odczyt nieudany (%s)", type(exc).__name__)
-            await self._forward(scope, receive, send, "bypass")
-            return
+            return await self._forward(scope, receive, send, "bypass", hold=hold)
         if stored is not None:
             body = stored if isinstance(stored, bytes) else str(stored).encode()
             self._local.put(local_key, body, now + ttl)
-            await _send_cached(send, body)
-            return
-        body = await self._forward(scope, receive, send, "miss")
-        if body is not None:
-            self._local.put(local_key, body, now + ttl)
+            return _Outcome(OK, _hit_headers(body, HIT), body, json=True, sent=False)
+        out = await self._forward(scope, receive, send, "miss", hold=hold)
+        if out.ok:
+            self._local.put(local_key, out.body, now + ttl)
             try:
-                client.set(key, body, ex=ttl)
+                client.set(key, out.body, ex=ttl)
             except Exception as exc:
                 log.warning("cache: zapis nieudany (%s)", type(exc).__name__)
+        return out
 
     @staticmethod
     def _key(client: Valkey, path: str, query: list[tuple[str, str]]) -> str:
@@ -357,30 +503,35 @@ class ResponseCache:
         return f"{PREFIX}:resp:{versions[0]}:{versions[1]}:{digest}"
 
     async def _forward(
-        self, scope: Scope, receive: Receive, send: Send, state: str
-    ) -> bytes | None:
-        """Przekazuje zapytanie do aplikacji; zwraca ciało odpowiedzi 200 JSON (do zapisu)."""
-        state_box: dict[str, int | bool] = {"status": 0, "json": False}
+        self, scope: Scope, receive: Receive, send: Send, state: str, *, hold: bool = False
+    ) -> _Outcome:
+        """Przekazuje zapytanie do aplikacji i zbiera odpowiedź; z `hold` nic nie wysyła
+        (wysyła wołający po ocenie wyniku). `ok` tylko dla 200 JSON policzonego jako `miss`."""
+        start: dict[str, Any] = {"status": 0, "headers": [], "json": False}
         chunks: list[bytes] = []
 
         async def capture(message: Message) -> None:
             if message["type"] == "http.response.start":
-                state_box["status"] = int(message["status"])
                 headers = list(message.get("headers", []))
-                state_box["json"] = any(
+                start["status"] = int(message["status"])
+                start["json"] = state == "miss" and any(
                     k.lower() == b"content-type" and v == b"application/json" for k, v in headers
                 )
                 headers.append((b"cache-status", f"goatcash; fwd={state}".encode()))
+                start["headers"] = headers
                 message["headers"] = headers
             elif message["type"] == "http.response.body":
                 chunks.append(message.get("body", b""))
-            await send(message)
+            if not hold:
+                await send(message)
 
         await self.app(scope, receive, capture)
-        return (
-            b"".join(chunks)
-            if state == "miss" and state_box["status"] == OK and state_box["json"]
-            else None
+        return _Outcome(
+            int(start["status"]),
+            cast(list[tuple[bytes, bytes]], start["headers"]),
+            b"".join(chunks),
+            json=bool(start["json"]),
+            sent=not hold,
         )
 
 
@@ -390,6 +541,11 @@ def _version_keys(path: str) -> list[str]:
     if match:
         return [GLOBAL, asset_version_key(match.group(1))]
     return [GLOBAL, OVERVIEW if path == OVERVIEW_PATH else f"{PREFIX}:ver:none"]
+
+
+def _has_stale(path: str) -> bool:
+    """Czy ścieżka ma zapas ostatniej dobrej odpowiedzi (przegląd, ocena, prognoza, sygnał)."""
+    return path in STALE_PATHS or SHORT.match(path) is not None
 
 
 def _local_key(
@@ -413,16 +569,23 @@ def _query(scope: Scope) -> list[tuple[str, str]]:
     return parse_qsl(raw, keep_blank_values=True)
 
 
-async def _send_cached(send: Send, body: bytes) -> None:
-    await send(
-        {
-            "type": "http.response.start",
-            "status": 200,
-            "headers": [
-                (b"content-type", b"application/json"),
-                (b"content-length", str(len(body)).encode()),
-                (b"cache-status", b"goatcash; hit"),
-            ],
-        }
-    )
-    await send({"type": "http.response.body", "body": body})
+HIT = b"goatcash; hit"
+STALE_HIT = b"goatcash; hit; detail=stale"
+
+
+def _hit_headers(body: bytes, status: bytes) -> list[tuple[bytes, bytes]]:
+    return [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode()),
+        (b"cache-status", status),
+    ]
+
+
+async def _send_cached(send: Send, body: bytes, status: bytes = HIT) -> None:
+    await _replay(send, _Outcome(OK, _hit_headers(body, status), body, json=True, sent=False))
+
+
+async def _replay(send: Send, out: _Outcome) -> None:
+    """Wysyła zebraną odpowiedź jednym ciałem (nagłówki jak u liczącego)."""
+    await send({"type": "http.response.start", "status": out.status, "headers": out.headers})
+    await send({"type": "http.response.body", "body": out.body})

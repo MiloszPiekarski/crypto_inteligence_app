@@ -10,8 +10,10 @@ import { pobierzAktywa, pobierzPrzeglad, pobierzSwiece } from "@/lib/api";
 import { logowanieDostepne } from "@/lib/auth";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { domyslne } from "@/lib/laboratorium";
+import { napisyLaboratorium } from "@/lib/napisy-laboratorium";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { pobierzUzytkownika } from "@/lib/sesja";
+import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import { swieceRosnaco } from "@/lib/wykresy";
 
@@ -20,11 +22,20 @@ import { swieceRosnaco } from "@/lib/wykresy";
 // w dotychczasowym Laboratorium; teren stołu przed testem z dziennych zamknięć domyślnego aktywa.
 // Generator „Strategia opisana słowami” (rozszerzenie 07.12.2026) ten sam co na `main`, pod
 // stołem, w osobnym panelu; jego wynik nie przebudowuje stołu (stół pokazuje test formularza).
-export const metadata: Metadata = { title: "Laboratorium strategii" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { s } = await slownik();
+  return { title: s.laboratorium.tytul };
+}
 
 export default async function StolReliefowyStrona() {
   const teraz = new Date();
-  const [aktywa, przeglad] = await Promise.all([pobierzAktywa(), pobierzPrzeglad()]);
+  const [aktywa, przeglad, { s }] = await Promise.all([
+    pobierzAktywa(),
+    pobierzPrzeglad(),
+    slownik(),
+  ]);
+  const t = s.laboratorium;
+  const napisy = napisyLaboratorium(s);
   const lista = aktywa.ok
     ? [...aktywa.data.items].sort((a, b) => a.symbol.localeCompare(b.symbol))
     : [];
@@ -49,43 +60,52 @@ export default async function StolReliefowyStrona() {
   return (
     <div data-widok="laboratorium" className="kino-tresc">
       <header className="kino-tytul">
-        <Pokoj typ="laboratorium" />
-        <p className="kino-kicker">Test strategii na historii cen</p>
-        <h1 className="kino-h1">Laboratorium strategii</h1>
+        <Pokoj
+          typ="laboratorium"
+          napisy={{
+            planBiura: s.rama.planBiura,
+            doTresci: s.rama.doTresci,
+            ilustracja: s.rama.ilustracja,
+            sale: s.rama.sale,
+          }}
+        />
+        <p className="kino-kicker">{t.kicker}</p>
+        <h1 className="kino-h1">{t.tytul}</h1>
         <div className="wynik-siatka wynik-kroki">
-          <Karta ikona="aktywo" tytul="Wybierz aktywo">
+          <Karta ikona="aktywo" tytul={t.kartaAktywo}>
             {aktywa.ok ? (
               <>
-                Dostępne aktywa <b className="liczby">{lista.length}</b>
+                {t.dostepne} <b className="liczby">{lista.length}</b>
               </>
             ) : null}
           </Karta>
-          <Karta ikona="laboratorium" tytul="Ustaw strategię">
-            Okres testu i parametry
+          <Karta ikona="laboratorium" tytul={t.kartaStrategia}>
+            {t.kartaStrategiaOpis}
           </Karta>
-          <Karta ikona="metody" tytul="Porównaj wyniki">
-            Strategia i kupno po kosztach
+          <Karta ikona="metody" tytul={t.kartaPorownaj}>
+            {t.kartaPorownajOpis}
           </Karta>
         </div>
-        <p className="kino-drugorzedny">
-          Tu widać, ile zarobiłaby albo straciła prosta strategia na prawdziwych cenach z
-          przeszłości, po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.
-        </p>
-        <p className="kino-drugorzedny">Wynik z przeszłości nie mówi, co stanie się dalej.</p>
+        <p className="kino-drugorzedny">{t.opis}</p>
+        <p className="kino-drugorzedny">{t.przeszlosc}</p>
         {uzytkownik !== null ? (
           <p data-testid="link-generatora">
-            <a href="#generator-tytul">Wolisz opisać strategię słowami? Przejdź do generatora ↓</a>
+            <a href="#generator-tytul">{t.linkGeneratora}</a>
           </p>
         ) : null}
       </header>
       {!aktywa.ok ? (
         <div className="kino-panel" data-kino-panel>
-          <StanBledu blad={aktywa.blad} sekcja="Lista aktywów" />
+          <StanBledu blad={aktywa.blad} sekcja={t.sekcjaListy} />
           <MiejsceSceny miejsce="laboratorium" dane={bezDanych(czasDanych)} />
         </div>
       ) : btc === undefined ? (
         <div className="kino-panel" data-kino-panel>
-          <StanBrakDanych powod="Lista aktywów jest pusta, więc test nie ma na czym działać." />
+          <StanBrakDanych
+            tytul={s.stany.brakDanych}
+            powod={t.pustaLista}
+            napisOstatnie={s.stany.ostatnie}
+          />
           <MiejsceSceny miejsce="laboratorium" dane={bezDanych(czasDanych)} />
         </div>
       ) : (
@@ -95,6 +115,7 @@ export default async function StolReliefowyStrona() {
           teren={teren}
           czasDanych={czasDanych}
           konto={!dostepne ? null : uzytkownik === null ? "niezalogowany" : "zalogowany"}
+          napisy={napisy}
         />
       )}
       <section
@@ -105,29 +126,22 @@ export default async function StolReliefowyStrona() {
       >
         <div className="stos-maly">
           <h2 id="generator-tytul" className="kino-h3">
-            Strategia opisana słowami
+            {t.generatorTytul}
           </h2>
-          <p>
-            Wystarczy jedno zdanie, np. „ETH, średnie 20 i 50 godzin, ochrona strat 5%”. Pokażemy
-            ustawienia testu do sprawdzenia; test ruszy dopiero, gdy je potwierdzisz.
-          </p>
+          <p>{t.generatorOpis}</p>
         </div>
         {!dostepne ? (
           <div className="stan stan--pusty" data-stan="logowanie-wylaczone">
-            <p>
-              Opis słowami wymaga konta, a logowanie jest wyłączone na tym serwerze (brak
-              konfiguracji klienta Google i poczty). Formularz wyżej działa bez konta.
-            </p>
+            <p>{t.bezLogowania}</p>
           </div>
         ) : uzytkownik === null ? (
           <div className="stan stan--pusty" data-stan="niezalogowany">
             <p>
-              Opis słowami jest dostępny po zalogowaniu (limit liczony na konto).{" "}
-              <Link href="/konto">Logowanie i nowe konto</Link>
+              {t.niezalogowany} <Link href="/konto">{t.logowanie}</Link>
             </p>
           </div>
         ) : !aktywa.ok || lista.length === 0 ? null : (
-          <GeneratorStrategii aktywa={lista} />
+          <GeneratorStrategii aktywa={lista} napisy={napisy} />
         )}
       </section>
     </div>

@@ -20,6 +20,7 @@ import { posortowane, TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { KAFLE, KafelMetryki, podsumowanieTestu, WynikiTestu } from "@/components/WynikiTestu";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { wierszeMetod } from "@/lib/metody";
+import { napisyLaboratorium } from "@/lib/napisy-laboratorium";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { opisPrzewagi, zakresToru } from "@/lib/przewaga";
 import type { Regime } from "@/lib/typy";
@@ -40,6 +41,8 @@ import {
 
 /** Polskie napisy tabeli przeglądu (z serwera w aplikacji, tu wprost ze słownika). */
 const NAPISY_TABELI = { ...pl.tabela, etykiety: pl.etykiety };
+/** Polskie napisy Laboratorium (formularz, wyniki, generator). */
+const LAB = napisyLaboratorium(pl);
 
 const W = wiersze(PRZEGLAD.items, TERAZ);
 
@@ -560,7 +563,7 @@ describe("lina agentów i wyścig", () => {
 
 describe("wynik testu na historii", () => {
   it("kafle: wartość strategii i „kup i trzymaj” pod spodem", () => {
-    render(<WynikiTestu wynik={TEST_EMA} />);
+    render(<WynikiTestu wynik={TEST_EMA} napisy={LAB} />);
     const kafle = screen.getAllByTestId("kafel-metryki").map((k) => k.textContent);
     expect(kafle).toHaveLength(8);
     expect(kafle[0]).toContain("−56,8%");
@@ -573,7 +576,7 @@ describe("wynik testu na historii", () => {
     );
   });
   it("0 transakcji: „nie dotyczy”, nie 0%; brak tabeli transakcji", () => {
-    render(<WynikiTestu wynik={TEST_PROG} />);
+    render(<WynikiTestu wynik={TEST_PROG} napisy={LAB} />);
     const kafle = screen.getAllByTestId("kafel-metryki").map((k) => k.textContent ?? "");
     expect(kafle[5]).toContain("nie dotyczy (0 transakcji)");
     expect(kafle[6]).toContain("nie dotyczy (0 transakcji)");
@@ -584,7 +587,7 @@ describe("wynik testu na historii", () => {
   });
   it("brakujące świece w okresie są zgłoszone", () => {
     const zLuka = { ...TEST_EMA, coverage: { ...TEST_EMA.coverage, missing_bars: 5, bars: 95 } };
-    render(<WynikiTestu wynik={zLuka} />);
+    render(<WynikiTestu wynik={zLuka} napisy={LAB} />);
     expect(screen.getByTestId("wyniki-testu").textContent).toContain(
       "W wybranym okresie brakuje 5 z 100 świec godzinowych.",
     );
@@ -592,7 +595,7 @@ describe("wynik testu na historii", () => {
   it("podsumowanie zwykłym językiem: liczby z API, różnica kapitałów policzona osobno", () => {
     // fikstura e2e/fixtures/backtest-ema.json: 10 000 USDT, strategia 4 315,444…,
     // odniesienie 4 600,996…; różnica 285,552… → „285,55” (policzone ręcznie)
-    expect(podsumowanieTestu(TEST_EMA)).toEqual([
+    expect(podsumowanieTestu(TEST_EMA, LAB)).toEqual([
       "Gdyby 05.12.2024 przeznaczyć 10 000,00 USDT na BTC według strategii „Przecięcie EMA”, do 05.12.2026 po kosztach byłoby 4 315,44 USDT (−56,8%).",
       "Samo posiadanie aktywa przez cały okres dałoby 4 601,00 USDT (−54,0%), czyli strategia wypadła o 285,55 USDT gorzej.",
     ]);
@@ -601,7 +604,7 @@ describe("wynik testu na historii", () => {
       strategy: { type: "buy_and_hold" },
       result: TEST_EMA.benchmark,
     } as unknown as typeof TEST_EMA;
-    expect(podsumowanieTestu(kup)[0]).toBe(
+    expect(podsumowanieTestu(kup, LAB)[0]).toBe(
       "Gdyby 05.12.2024 zamienić 10 000,00 USDT na BTC i nic nie zmieniać do 05.12.2026, po kosztach byłoby 4 601,00 USDT (−54,0%).",
     );
   });
@@ -613,12 +616,14 @@ describe("wynik testu na historii", () => {
           kafel={k}
           wynik={TEST_EMA.result.metrics}
           odniesienie={TEST_EMA.benchmark.metrics}
+          napisy={LAB.wyniki}
         />,
       );
       // definicja widoczna pod liczbą (poprawki interfejsu 10.12.2026, pkt 8), nie w dymku
       const opis = document.querySelector(".kafel__opis");
-      expect(opis?.textContent).toBe(k.opis);
-      expect(k.opis.length).toBeGreaterThan(20);
+      const { opis: definicja } = LAB.wyniki.kafle[k.klucz];
+      expect(opis?.textContent).toBe(definicja);
+      expect(definicja.length).toBeGreaterThan(20);
       unmount();
     }
   });
