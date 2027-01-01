@@ -15,10 +15,12 @@ import { FormularzStrategii } from "@/components/FormularzStrategii";
 import { type DaneSceny, useScena } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
+import { useJezykFormatu } from "@/components/Strefa";
 import { cenaZLiczby, dzienDanych } from "@/lib/format";
 import { naReliefie, ukladReliefu, wygladz } from "@/lib/kino/uklad";
 import type { Pola } from "@/lib/laboratorium";
 import { type NapisyLaboratorium, wstaw, wstawElementy } from "@/lib/napisy";
+import { nazwaStrategiiN } from "@/lib/nazwa-strategii";
 import type { Asset, Backtest } from "@/lib/typy";
 
 export type TerenStartowy = {
@@ -72,6 +74,7 @@ export function StolReliefowy({
 }) {
   const { webgl } = useScena();
   const t = napisy.stol;
+  const jf = useJezykFormatu();
   const [wynik, setWynik] = useState<Backtest | null>(null);
   const naStan = useCallback((stan: StanTestu, trwa: boolean) => {
     if (trwa) return;
@@ -104,7 +107,7 @@ export function StolReliefowy({
       const start = naReliefie(0, wynik.initial_capital, 0, u);
       const a: Podpis = {
         tekst: wstaw(t.podpisStrategia, {
-          kwota: cenaZLiczby(wynik.result.final_capital),
+          kwota: cenaZLiczby(wynik.result.final_capital, jf),
           q: wynik.quote,
         }),
         x: koniecTrasy[0],
@@ -113,7 +116,7 @@ export function StolReliefowy({
       };
       const b: Podpis = {
         tekst: wstaw(t.podpisKup, {
-          kwota: cenaZLiczby(wynik.benchmark.final_capital),
+          kwota: cenaZLiczby(wynik.benchmark.final_capital, jf),
           q: wynik.quote,
         }),
         x: koniecTerenu[0],
@@ -124,7 +127,7 @@ export function StolReliefowy({
       return [
         {
           tekst: wstaw(t.podpisStart, {
-            kwota: cenaZLiczby(wynik.initial_capital),
+            kwota: cenaZLiczby(wynik.initial_capital, jf),
             q: wynik.quote,
           }),
           x: start[0],
@@ -138,7 +141,7 @@ export function StolReliefowy({
     if (teren) {
       return [
         {
-          tekst: `${teren.symbol}: ${cenaZLiczby(teren.zamkniecia.at(-1) as number)} USDT`,
+          tekst: `${teren.symbol}: ${cenaZLiczby(teren.zamkniecia.at(-1) as number, jf)} USDT`,
           x: koniecTerenu[0],
           y: koniecTerenu[1],
           rodzaj: "teren",
@@ -146,7 +149,7 @@ export function StolReliefowy({
       ];
     }
     return [];
-  }, [seria, u, wynik, teren, t]);
+  }, [seria, u, wynik, teren, t, jf]);
 
   const od = wynik ? wynik.coverage.data_start : teren?.od;
   const do_ = wynik ? wynik.coverage.data_end : teren?.do;
@@ -213,8 +216,8 @@ export function StolReliefowy({
         </div>
         {od && do_ ? (
           <p className="kino-relief__daty liczby" aria-hidden="true">
-            <span>{dzienDanych(od)}</span>
-            <span>{dzienDanych(do_)}</span>
+            <span>{dzienDanych(od, jf)}</span>
+            <span>{dzienDanych(do_, jf)}</span>
           </p>
         ) : null}
       </section>
@@ -240,7 +243,7 @@ export function StolReliefowy({
                 nazwa="nazwa"
                 etykieta={t.nazwaStrategii}
                 autouzupelnianie="off"
-                wartosc={`${wynik.asset.symbol}: ${napisy.nazwyStrategii[wynik.strategy.type]}`}
+                wartosc={`${wynik.asset.symbol}: ${nazwaStrategiiN(napisy.nazwyStrategii, wynik.strategy.type)}`}
                 min={1}
                 maks={80}
               />

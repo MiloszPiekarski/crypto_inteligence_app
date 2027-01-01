@@ -439,14 +439,17 @@
         "tytul": "Choosing a strategy",
         "kroki": [
           {
+            "id": "buy_and_hold",
             "nazwa": "Buy and hold",
             "opis": "all capital in the asset from the start to the end of the period; a baseline for the others"
           },
           {
+            "id": "ema_cross",
             "nazwa": "EMA crossover",
             "opis": "capital in the asset when the shorter-period average price is above the longer one; out of it when it falls below"
           },
           {
+            "id": "assessment_threshold",
             "nazwa": "Combined rating signal",
             "opis": "capital in the asset when our rating gives a chance of a rise above a threshold; out of it when the chance falls below a second threshold"
           }
@@ -815,7 +818,7 @@
       "aktywo": "Asset",
       "od": "Period from",
       "do": "Period to",
-      "zakres": "Data from 01.01.2023; period up to 3 years. Dates in UTC.",
+      "zakres": "Data from 1 Jan 2023; period up to 3 years. Dates in UTC.",
       "strategia": "Strategy",
       "parametryEma": "EMA crossover parameters (1 h candles)",
       "emaSzybka": "Fast EMA",
@@ -833,7 +836,7 @@
       "bledy": "The form has errors: {ile}. The description is next to the fields.",
       "sekcjaWyniku": "Test result",
       "bladTestu": "Test on history:",
-      "dopisekZakres": "Data is available from 01.01.2023. After changing the period, the test can be run again.",
+      "dopisekZakres": "Data is available from 1 Jan 2023. After changing the period, the test can be run again.",
       "dopisekPonow": "The test can be run again in a moment.",
       "pustyTytul": "No result yet",
       "pustyOpis": "The result will appear here: metrics, the equity curve and the list of trades, always next to the “buy and hold” result for the same period.",
@@ -843,7 +846,7 @@
     "bledy": {
       "aktywo": "Choosing an asset from the list is required.",
       "data": "A date in the YYYY-MM-DD format is required.",
-      "odPoczatek": "Data is available from 01.01.2023.",
+      "odPoczatek": "Data is available from 1 Jan 2023.",
       "doPrzyszlosc": "The end of the period cannot be in the future.",
       "doPozniej": "The end of the period must be later than the start.",
       "doMaks": "The test period is at most 3 years (1096 days).",

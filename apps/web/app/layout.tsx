@@ -87,7 +87,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           napisy={{ ...napisy.porada, metody: napisy.rama.metody }}
         />
         <main id="tresc" className="ramka widok">
-          <StrefaCzasu strefa={strefa}>
+          <StrefaCzasu strefa={strefa} jezyk={jezyk}>
             <Scena stopka={<Stopka />} aktywa={doSzukania} napisy={napisy} jezyk={jezyk}>
               {children}
             </Scena>

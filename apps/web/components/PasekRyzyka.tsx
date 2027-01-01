@@ -1,6 +1,6 @@
 import { StanBrakDanych } from "@/components/Stany";
 import { POZIOMY_RYZYKA, TOKEN_RYZYKA, zEtykietamiAgentow } from "@/lib/etykiety";
-import { procent } from "@/lib/format";
+import { type JezykFormatu, procent } from "@/lib/format";
 import { type NapisyAktywa, type NapisyEtykiet, ryzykoN, wstaw } from "@/lib/napisy";
 import type { Assessment, Outlook } from "@/lib/typy";
 import pl from "@/messages/pl.json";
@@ -18,12 +18,13 @@ export function zastrzezenieRyzyka(
   zmiennosc: Outlook["volatility"] | null | undefined,
   n: NapisyRyzyka = pl.aktywo.ryzyko,
   e: NapisyEtykiet = pl.etykiety,
+  jf: JezykFormatu = "pl",
 ): string | null {
   if (!ryzyko || ryzyko.level === "wysokie" || !zmiennosc) return null;
   if (!(zmiennosc.percentile >= PROG_WAHAN_ZASTRZEZENIA)) return null;
   return wstaw(n.zastrzezenie, {
     poziom: ryzykoN(e, ryzyko.level),
-    procent: procent(zmiennosc.percentile, 0),
+    procent: procent(zmiennosc.percentile, 0, jf),
     okno: String(zmiennosc.window_days),
     dni: String(zmiennosc.days),
   });
@@ -35,14 +36,16 @@ export function PasekRyzyka({
   zmiennosc = null,
   napisy: n = pl.aktywo.ryzyko,
   etykiety: e = pl.etykiety,
+  jezyk: jf = "pl",
 }: {
   ryzyko: Assessment["risk"] | null;
   /** wahania tej waluty z `/outlook` tej samej oceny; `null` = brak */
   zmiennosc?: Outlook["volatility"] | null;
   napisy?: NapisyRyzyka;
   etykiety?: NapisyEtykiet;
+  jezyk?: JezykFormatu;
 }) {
-  const zastrzezenie = zastrzezenieRyzyka(ryzyko, zmiennosc, n, e);
+  const zastrzezenie = zastrzezenieRyzyka(ryzyko, zmiennosc, n, e, jf);
   return (
     <section className="karta stos" aria-labelledby="ryzyko-tytul" data-testid="pasek-ryzyka">
       <h2 id="ryzyko-tytul">{n.tytul}</h2>

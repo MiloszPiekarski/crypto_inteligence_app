@@ -19,11 +19,12 @@ export function napisyLaboratorium(
     papierowe: l.papierowe,
     generator: l.generator,
     przeszlosc: l.przeszlosc,
-    strategie: STRATEGIE_FORMULARZA.map((id, i) => ({
-      id,
-      nazwa: s.start.pokazy.laboratorium.kroki[i]?.nazwa ?? l.nazwyStrategii[id],
-      opis: s.start.pokazy.laboratorium.kroki[i]?.opis ?? "",
-    })),
+    // krok podglądu dobierany po `id`, nie po pozycji: zmiana kolejności w słowniku nie
+    // pomyli etykiet (uwaga N4 recenzji E12-en-laboratorium)
+    strategie: STRATEGIE_FORMULARZA.map((id) => {
+      const krok = s.start.pokazy.laboratorium.kroki.find((k) => k.id === id);
+      return { id, nazwa: krok?.nazwa ?? l.nazwyStrategii[id], opis: krok?.opis ?? "" };
+    }),
     komunikat: s.aktywo.komunikat,
     ladowanie: s.stany.ladowanie,
   };

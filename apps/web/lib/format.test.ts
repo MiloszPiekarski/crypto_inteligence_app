@@ -176,3 +176,74 @@ describe("czas w strefie użytkownika (decyzja właściciela 08.12.2026)", () =>
     expect(czasTrwania(16419)).toBe("684 d 3 h");
   });
 });
+
+describe("format angielski (E12, EN część 6)", () => {
+  it("polski bez zmian: jawne „pl” daje to samo co domyślne wywołanie", () => {
+    for (const x of [0, 0.5, -0.5, 1234.5678, -98765.4321, 0.000123]) {
+      expect(liczba(x, 2, true, "pl")).toBe(liczba(x, 2, true));
+      expect(procent(x, 1, "pl")).toBe(procent(x));
+      expect(zmiana(x, 2, "pl")).toEqual(zmiana(x));
+    }
+    expect(cena("96432.1", "pl")).toBe(cena("96432.1"));
+    expect(wolumen("1234567", "pl")).toBe(wolumen("1234567"));
+    expect(czas("2026-12-08T12:00:00Z", "Europe/Warsaw", "pl")).toBe(
+      czas("2026-12-08T12:00:00Z", "Europe/Warsaw"),
+    );
+  });
+
+  it("liczby: kropka dziesiętna, przecinek tysięcy, minus U+2212, bez „−0”", () => {
+    expect(liczba(1234.5678, 2, true, "en")).toBe("1,234.57");
+    expect(liczba(-1234.5, 1, true, "en")).toBe("−1,234.5");
+    expect(liczba(1234.5, 1, false, "en")).toBe("1234.5");
+    expect(liczba(-0.0004, 3, false, "en")).toBe("0.000");
+    expect(liczba(Number.NaN, 2, false, "en")).toBe("no data");
+  });
+
+  it("procenty, szansa, ceny i wolumen", () => {
+    expect(procent(0.0321, 1, "en")).toBe("3.2%");
+    expect(procent(-0.579, 1, "en")).toBe("−57.9%");
+    expect(procent(Number.POSITIVE_INFINITY, 1, "en")).toBe("no data");
+    expect(szansa(0.523, "en")).toBe("52%");
+    expect(cena("96432.104", "en")).toBe("96,432.10");
+    expect(cena("0.012345", "en")).toBe("0.0123");
+    expect(cenaZLiczby(Number.NaN, "en")).toBe("no data");
+    expect(wolumen("1234567", "en")).toBe("1.2 M");
+    expect(wolumen("512345", "en")).toBe("512.3 K");
+    expect(wolumen("2500000000", "en")).toBe("2.5 B");
+    expect(wolumen("999950", "en")).toBe("1.0 M");
+    expect(wolumen("1234", "en")).toBe("1.2 K");
+    expect(wolumen("999", "en")).toBe("999");
+  });
+
+  it("zmiana: tekst i czytnik ekranu po angielsku", () => {
+    expect(zmiana(0.01234, 2, "en")).toEqual({
+      kierunek: "wzrost",
+      tekst: "▲ +1.23%",
+      czytnik: "up 1.23 percent",
+    });
+    expect(zmiana(-0.05, 2, "en")).toEqual({
+      kierunek: "spadek",
+      tekst: "▼ −5.00%",
+      czytnik: "down 5.00 percent",
+    });
+    expect(zmiana(-0.00004, 2, "en")).toEqual({
+      kierunek: "neutralny",
+      tekst: "■ ±0.00%",
+      czytnik: "no change",
+    });
+    expect(zmiana(Number.NaN, 2, "en").tekst).toBe("no data");
+  });
+
+  it("daty: „8 Dec 2026”, zegar 24-godzinny, nazwa strefy", () => {
+    expect(czas("2026-12-08T12:00:00Z", "Europe/Warsaw", "en")).toBe("8 Dec 2026, 13:00 CET");
+    expect(czas("2026-07-01T22:30:00Z", "Europe/Warsaw", "en")).toBe("2 Jul 2026, 00:30 CEST");
+    expect(data("2026-12-31T23:30:00Z", "Europe/Warsaw", "en")).toBe("1 Jan 2027");
+    expect(dzienDanych("2026-12-08", "en")).toBe("8 Dec 2026");
+    expect(godzina("2026-12-08T12:00:00Z", "UTC", "en")).toBe("12:00 UTC");
+    expect(etykietaOsi(Date.UTC(2026, 11, 8, 13, 0), "UTC", "en")).toBe("8 Dec 13:00");
+    expect(czas("x", undefined, "en")).toBe("unknown time");
+    expect(data("x", undefined, "en")).toBe("unknown date");
+    expect(godzina("x", undefined, "en")).toBe("unknown time");
+    expect(liczba(Number.NaN, 1, false)).toBe(BRAK_LICZBY);
+  });
+});

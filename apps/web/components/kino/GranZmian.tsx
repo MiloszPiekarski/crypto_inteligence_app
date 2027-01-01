@@ -8,13 +8,13 @@
  */
 import Link from "next/link";
 import { useState } from "react";
-import { cena, zmiana } from "@/lib/format";
+import { cena, type JezykFormatu, zmiana } from "@/lib/format";
 import { pozycjeGrani } from "@/lib/kino/uklad";
 import { type NapisyGrani, rezimN, ryzykoN, werdyktN, wstaw } from "@/lib/napisy";
 import type { Wiersz } from "@/lib/przeglad";
 
-function opis(w: Wiersz, n: NapisyGrani): string {
-  const z = w.zmiana === null ? n.brakDanychZmiany : zmiana(w.zmiana).czytnik;
+function opis(w: Wiersz, n: NapisyGrani, jf: JezykFormatu): string {
+  const z = w.zmiana === null ? n.brakDanychZmiany : zmiana(w.zmiana, 2, jf).czytnik;
   const r = w.ocena
     ? wstaw(n.ryzykoCzytnik, { ryzyko: ryzykoN(n.etykiety, w.ocena.ryzyko) })
     : n.brakAktualnejOceny;
@@ -27,10 +27,12 @@ export function GranZmian({
   pary,
   bezDanych,
   napisy: n,
+  jezyk: jf = "pl",
 }: {
   pary: Wiersz[];
   bezDanych: number;
   napisy: NapisyGrani;
+  jezyk?: JezykFormatu;
 }) {
   const [wybrany, setWybrany] = useState<string | null>(null);
   const aktywny = pary.find((p) => p.id === wybrany) ?? pary[0];
@@ -38,7 +40,7 @@ export function GranZmian({
   const { zero, slupy } = pozycjeGrani(pary.map((p) => p.zmiana as number));
   const lider = pary[0] === aktywny;
   // kierunek po zaokrągleniu, jak w kolumnie „Zmiana 24 h” (zero to nie „spadek”)
-  const kierunekLidera = aktywny.zmiana === null ? null : zmiana(aktywny.zmiana).kierunek;
+  const kierunekLidera = aktywny.zmiana === null ? null : zmiana(aktywny.zmiana, 2, jf).kierunek;
   const liderOpis =
     kierunekLidera === "wzrost"
       ? n.liderWzrost
@@ -71,7 +73,8 @@ export function GranZmian({
             {lider ? <span className="kgran__lider"> · {liderOpis}</span> : null}
           </p>
           <p className="liczby">
-            {cena(a.cena)} USDT · {a.zmiana === null ? n.brakDanych : zmiana(a.zmiana).tekst}
+            {cena(a.cena, jf)} USDT ·{" "}
+            {a.zmiana === null ? n.brakDanych : zmiana(a.zmiana, 2, jf).tekst}
             {a.ocena?.pUp != null
               ? ` · ${wstaw(n.kierunek, { werdykt: werdyktN(n.etykiety, a.ocena.kierunek) })}`
               : ""}
@@ -93,7 +96,7 @@ export function GranZmian({
       >
         {pary.map((p, i) => {
           const s = slupy[i] as { a: number; l: number };
-          const z = zmiana(p.zmiana as number, 1);
+          const z = zmiana(p.zmiana as number, 1, jf);
           const ryzyko = p.ocena?.ryzyko ?? "brak";
           const wzrost = (p.zmiana as number) >= 0;
           return (
@@ -121,7 +124,7 @@ export function GranZmian({
                 <span className="kgran__zmiana liczby" aria-hidden="true">
                   {z.tekst}
                 </span>
-                <span className="tylko-czytnik">{opis(p, n)}</span>
+                <span className="tylko-czytnik">{opis(p, n, jf)}</span>
               </Link>
             </li>
           );
