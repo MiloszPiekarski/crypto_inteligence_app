@@ -56,6 +56,13 @@
     "przelacz": "Polski",
     "opis": "Przełącz na polski"
   },
+  "motyw": {
+    "etykieta": "Colour mode",
+    "jasny": "Light mode",
+    "ciemny": "Dark mode",
+    "opisJasny": "Switch to light mode",
+    "opisCiemny": "Switch to dark mode"
+  },
   "porada": {
     "tekst": "This is not investment advice. GoatCash shows analysis results for information only; investment decisions are yours.",
     "obszar": "Information that this is not investment advice",

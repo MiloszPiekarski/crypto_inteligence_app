@@ -45,5 +45,44 @@
       "$value": "#F2B84B",
       "$description": "akcent: bieżąca zakładka, główna czynność, odnośnik; nigdy tło dużych powierzchni"
     }
+  },
+  "kino-jasny": {
+    "$description": "E12-6: tryb jasny sceny (ciasteczko `motyw`, atrybut data-motyw=\"jasny\" na <html>). Zmienne --kino-* w bloku `:root[data-motyw=\"jasny\"] .kino { … }` w apps/web/app/jasny.css. Szkło jasne: tekst ma kontrast WCAG AA nawet nad najciemniejszym pikselem tła (czerń), bo jasne panele leżą też nad ciemnymi obrazami sal.",
+    "tlo": {
+      "$type": "color",
+      "$value": "#F4F1EA"
+    },
+    "szklo": {
+      "$type": "color",
+      "$value": "#FFFFFF",
+      "alpha": 0.9
+    },
+    "szklo-mocne": {
+      "$type": "color",
+      "$value": "#FFFFFF",
+      "alpha": 0.94
+    },
+    "krawedz": {
+      "$type": "color",
+      "$value": "#1B2333",
+      "alpha": 0.12
+    },
+    "krawedz-mocna": {
+      "$type": "color",
+      "$value": "#1B2333",
+      "alpha": 0.22
+    },
+    "tekst": {
+      "$type": "color",
+      "$value": "#141A26"
+    },
+    "tekst-2": {
+      "$type": "color",
+      "$value": "#465062"
+    },
+    "zloto": {
+      "$type": "color",
+      "$value": "#8A5A00"
+    }
   }
 }

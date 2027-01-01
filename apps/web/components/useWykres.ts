@@ -2,6 +2,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 import { type RefObject, useEffect, useRef } from "react";
 import { useBlisko } from "@/components/useBlisko";
+import { naMotyw } from "@/lib/tokeny";
 
 // ECharts (ok. 600 KB) wczytywany dynamicznie przy pierwszym wykresie, nie w paczce pierwszego
 // wczytania strony: Lighthouse liczył go do LCP stron z wykresami (aktywo, Laboratorium,
@@ -50,7 +51,7 @@ export function useWykres(opcje: EChartsCoreOption): RefObject<HTMLDivElement | 
       if (!zyje) return;
       const wykres = init(el, null, { renderer: "svg" });
       const animacja = document.documentElement.dataset.animacje !== "wyl";
-      wykres.setOption({ animation: animacja, animationDuration: 700, ...opcje });
+      wykres.setOption({ animation: animacja, animationDuration: 700, ...naMotyw(opcje) });
       // stan animacji wykresu dla testu (ECharts animuje w JS, poza document.getAnimations())
       el.dataset.animacja = String(wykres.getOption().animation);
       const obserwator = new ResizeObserver(() => wykres.resize());
