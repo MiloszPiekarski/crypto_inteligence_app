@@ -87,6 +87,7 @@ for (const [ekran, rozmiar] of EKRANY) {
       await page.setViewportSize(rozmiar);
       await page.goto(adres);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.locator("[data-sala] canvas")).toBeVisible();
       await porownaj(page, `${nazwa}-${ekran}`);
     });
   }

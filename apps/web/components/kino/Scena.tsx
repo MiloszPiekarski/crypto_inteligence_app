@@ -362,8 +362,7 @@ export function Scena({
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     silnik?.rozmiar(szer, wys, dpr);
     let biuro: ReturnType<typeof kamera>;
-    // Bez akceleracji początkowo wystarczy statyczny kadr. Otwieranie
-    // drugiego kontekstu WebGL przy ładowaniu blokuje dane na wolnym CPU.
+    // Pierwszy kadr także na telefonie bez akceleracji, po inicjalizacji treści.
     const sygnal = new AbortController();
     const uruchomBiuro = (poInterakcji = false) => {
       sygnal.abort();
@@ -377,6 +376,8 @@ export function Scena({
     };
     if (silnik || szer > 860 || spokojnie) uruchomBiuro();
     else {
+      const czekaj = setTimeout(() => uruchomBiuro(), 950);
+      sygnal.signal.addEventListener("abort", () => clearTimeout(czekaj));
       const obudz = (e: Event) => {
         if (e.target instanceof Element && e.target.closest(".sala, #plan-biura"))
           uruchomBiuro(true);
@@ -721,7 +722,7 @@ export function Scena({
       // nie tylko go zwalnia); czas sceny zamarza w chwili przełączenia
       if (!spokojnie) czasRuchu = t;
       const czasSceny = czasRuchu;
-      biuro?.klatka(t, spokojnie, mysz.gx);
+      biuro?.klatka(t, spokojnie);
       let postep = 1;
       let srodek: [number, number] = [szer * 0.5, wys * 0.46];
       let promien = Math.min(szer, wys) * 0.2;

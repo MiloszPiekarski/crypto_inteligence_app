@@ -7,6 +7,7 @@ import { Tabela } from "@/components/kino/Tabela";
 import { Porownanie } from "@/components/kino/Wskazniki";
 import { Biurko } from "@/components/mozg/Biurko";
 import { StanBledu, StanPusty } from "@/components/Stany";
+import { Zdania } from "@/components/Zdania";
 import { pobierzDaneMozgu } from "@/lib/api";
 import { cenaZLiczby, czas, liczba } from "@/lib/format";
 import {
@@ -260,11 +261,12 @@ export default async function MozgAI({ searchParams }: Parametry) {
             </dl>
           ) : null}
           <p className="kino-lead" data-testid="mozg-wniosek">
-            {wniosekMozgu(s)}
+            <Zdania tekst={wniosekMozgu(s)} />
           </p>
           <p className="kino-drugorzedny">
             {s.updated_at ? `Stan z ${czas(s.updated_at, strefa)}` : "Brak stanu"}
-            {dziala ? `; proces zbierania działa od ${dziala}` : ""}. {s.note}
+            {dziala ? `; proces zbierania działa od ${dziala}` : ""}.{" "}
+            <span className="opis-miary">{s.note}</span>
           </p>
         </Naglowek>
 
