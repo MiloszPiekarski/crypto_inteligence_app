@@ -25,13 +25,24 @@
 // `node scripts/motyw-jasny.mjs --check` (kod 1, gdy `app/jasny.css` jest nieaktualny).
 // Zgodność i pokrycie sprawdza też `test/motyw-jasny.test.ts`.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KATALOG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP = path.join(KATALOG, "app");
 export const WYJSCIE = path.join(APP, "jasny.css");
+/** Poprawki ręczne (po regułach generowanych, w tym samym pakiecie). */
+export const RECZNE = path.join(APP, "jasny-reczne.css");
+/** Pakiet dla przeglądarki: `jasny.css` + `jasny-reczne.css` zwarte i bez @scope (`splaszcz`), w nazwie
+ * skrót treści (plik niezmienny, `Cache-Control: immutable` w next.config.ts). Wczytuje go
+ * tylko tryb jasny: `<link rel="stylesheet">` w app/layout.tsx przy ciasteczku `motyw=jasny`,
+ * więc tryb ciemny nie pobiera ani bajta arkusza jasnego. */
+export const KATALOG_PAKIETU = path.join(KATALOG, "public", "style");
+export const ADRES_PAKIETU = "/style";
+/** Moduł z adresem pakietu dla układu (generowany razem z pakietem). */
+export const MODUL_ADRESU = path.join(KATALOG, "lib", "arkusz-jasny.ts");
 export const PRZEDROSTEK = ':root[data-motyw="jasny"]';
 
 /** Arkusze w kolejności importu (globals.css importuje tokens.css, który ma własny blok). */
@@ -457,6 +468,15 @@ export function generuj() {
     "/* Plik generowany: node scripts/motyw-jasny.mjs (E12-6, tryb jasny). Nie edytuj ręcznie:",
     "   zasada działania w nagłówku generatora, poprawki ręczne w app/jasny-reczne.css. */",
     "",
+    "/* tokeny aplikacji w trybie jasnym (design/tokens.json, grupa motyw-jasny) */",
+    `@scope (${PRZEDROSTEK}) {`,
+    "  :scope {",
+    ...Object.entries(czytajJson("tokens.json")["motyw-jasny"])
+      .filter(([k]) => !k.startsWith("$"))
+      .map(([k, v]) => `    --kolor-${k}: ${v.$value};`),
+    "  }",
+    "}",
+    "",
     "/* tokeny sceny w trybie jasnym (design/kino-tokens.json, grupa kino-jasny) */",
     `${ZAKRES} {`,
     "  .kino {",
@@ -473,7 +493,10 @@ export function generuj() {
   linie.push("", "/* kolory tokenów w stylach wpisanych (legendy wykresów) */", `${ZAKRES} {`);
   for (const [ciemny, jasny] of pary) {
     linie.push(
-      `  :is([style^="color:${ciemny}" i], [style*=";color:${ciemny}" i]) {`,
+      // dwa selektory zamiast `:is(…)`: przeglądarka sprawdza je tylko na elementach z atrybutem
+      // `style` (kubełek atrybutu), a `:is` z listą sprawdzała na każdym elemencie strony
+      `  [style^="color:${ciemny}" i],`,
+      `  [style*=";color:${ciemny}" i] {`,
       `    color: ${jasny} !important;`,
       "  }",
     );
@@ -545,19 +568,137 @@ export function generuj() {
   return `${linie.join("\n")}\n`;
 }
 
+// Pakiet dla przeglądarki bez @scope (E12-6, pomiar w docs/gates/G12.md): reguły w @scope
+// kosztują w Chromium ok. 2× więcej przy przeliczaniu stylów niż te same reguły zwykłe
+// (pełne przeliczenie strony aktywa na telefonie: ciemny 37 ms, jasny w @scope 82 ms, jasny
+// bez @scope 50 ms przy 4× wolniejszym procesorze), a TBT na telefonie to głównie przeliczanie
+// stylów przy hydratacji. Pliki źródłowe zostają w @scope (czytelne, testy kaskady), a pakiet
+// dostaje te same reguły jako zwykłe selektory o tej samej specyficzności:
+//   `@scope (R) to (W) { X {…} }` → `:where(R) X:where(:not(W, W *)) {…}`
+// (`:where` nie dodaje specyficzności, jak korzeń i granica w @scope; granica `to (W)` wyklucza
+// samą wyspę i jej wnętrze, jak `:not(W, W *)`). `:where(:scope)` → `:where(R)`, `:scope` →
+// `:root:where([data-motyw="jasny"])` (specyficzność pseudoklasy jak `:scope`). Kolejność reguł
+// bez zmian, a wszystkie reguły pakietu mają ten sam korzeń, więc bliskość zakresu (kryterium
+// kaskady @scope) niczego nie rozstrzygała: wygrywa ta sama deklaracja co w @scope.
+
+const PSEUDOELEMENT =
+  /::?(before|after|first-line|first-letter|placeholder|selection|marker|backdrop|file-selector-button)\b|::[\w-]+/;
+
+/** Pozycja pseudoelementu w selektorze złożonym (poza nawiasami i napisami), inaczej długość. */
+function pozycjaPseudoelementu(sel) {
+  let glebokosc = 0;
+  let cudzyslow = "";
+  for (let i = 0; i < sel.length; i++) {
+    const c = sel[i];
+    if (cudzyslow) {
+      if (c === cudzyslow) cudzyslow = "";
+    } else if (c === '"' || c === "'") cudzyslow = c;
+    else if (c === "(" || c === "[") glebokosc++;
+    else if (c === ")" || c === "]") glebokosc--;
+    else if (
+      c === ":" &&
+      glebokosc === 0 &&
+      PSEUDOELEMENT.test(sel.slice(i)) &&
+      sel.slice(i).search(PSEUDOELEMENT) === 0
+    )
+      return i;
+  }
+  return sel.length;
+}
+
+/** Selektor względny z bloku @scope jako zwykły selektor o tej samej specyficzności. */
+export function bezZakresu(sel, korzen, granica) {
+  const s = sel.replace(/\s+/g, " ").trim();
+  let wynik;
+  if (s.startsWith(":where(:scope)"))
+    wynik = `:where(${korzen})${s.slice(":where(:scope)".length)}`;
+  else if (s.startsWith(":scope"))
+    wynik = `${korzen.replace(/^:root/, ":root:where(")})${s.slice(":scope".length)}`;
+  else wynik = `:where(${korzen}) ${s}`;
+  if (wynik.includes(":scope")) throw new Error(`:scope w środku selektora: ${sel}`);
+  if (!granica) return wynik;
+  const w = podziel(granica, ",");
+  const wyklucz = `:where(:not(${[...w, ...w.map((x) => `${x} *`)].join(",")}))`;
+  const k = pozycjaPseudoelementu(wynik);
+  return `${wynik.slice(0, k)}${wyklucz}${wynik.slice(k)}`;
+}
+
+/** Arkusz trybu jasnego (z @scope) jako zwarty CSS bez @scope, do pakietu. */
+export function splaszcz(css) {
+  const wypisz = (wezly, zakres) =>
+    wezly
+      .map((w) => {
+        if (w.dzieci) {
+          const m = w.at.match(/^@scope\s*\((.*?)\)(?:\s*to\s*\((.*)\))?$/s);
+          if (m) {
+            if (zakres) throw new Error(`@scope w @scope: ${w.at}`);
+            if (m[1].trim() !== PRZEDROSTEK) throw new Error(`nieznany korzeń: ${w.at}`);
+            return wypisz(w.dzieci, { korzen: PRZEDROSTEK, granica: m[2]?.trim() });
+          }
+          const wnetrze = wypisz(w.dzieci, zakres);
+          return wnetrze ? `${w.at.replace(/\s+/g, " ")}{${wnetrze}}` : "";
+        }
+        const sel = podziel(w.sel, ",")
+          .map((x) =>
+            zakres ? bezZakresu(x, zakres.korzen, zakres.granica) : x.replace(/\s+/g, " "),
+          )
+          .join(",");
+        return `${sel}{${w.decl.map((d) => `${d.wl}:${d.wart}`).join(";")}}`;
+      })
+      .join("");
+  return wypisz(parsuj(css), null);
+}
+
+/** Pakiet trybu jasnego: nazwa pliku ze skrótem treści, treść i moduł z adresem. */
+export function pakiet(jasny = generuj(), reczne = readFileSync(RECZNE, "utf8")) {
+  const tresc = `${splaszcz(jasny)}${splaszcz(reczne)}\n`;
+  const skrot = createHash("sha256").update(tresc).digest("hex").slice(0, 12);
+  const nazwa = `jasny-${skrot}.css`;
+  const adres = `${ADRES_PAKIETU}/${nazwa}`;
+  const modul = [
+    "// Plik generowany: node scripts/motyw-jasny.mjs (E12-6). Nie edytuj ręcznie.",
+    "/** Arkusz trybu jasnego (public/style, nazwa ze skrótem treści); wczytuje go tylko tryb",
+    " * jasny (app/layout.tsx), więc tryb ciemny nie pobiera go wcale. */",
+    `export const ARKUSZ_JASNY = "${adres}";`,
+    "",
+  ].join("\n");
+  return { nazwa, tresc, adres, modul };
+}
+
+const czytaj = (p) => {
+  try {
+    return readFileSync(p, "utf8");
+  } catch {
+    return null;
+  }
+};
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const tekst = generuj();
-  if (process.argv.includes("--check")) {
-    let obecny = "";
+  const p = pakiet(tekst);
+  const obecne = (() => {
     try {
-      obecny = readFileSync(WYJSCIE, "utf8");
-    } catch {}
-    if (obecny !== tekst) {
-      console.error("FAIL  app/jasny.css nieaktualny: node scripts/motyw-jasny.mjs");
+      return readdirSync(KATALOG_PAKIETU).filter((f) => /^jasny-.*\.css$/.test(f));
+    } catch {
+      return [];
+    }
+  })();
+  if (process.argv.includes("--check")) {
+    const bledy = [];
+    if (czytaj(WYJSCIE) !== tekst) bledy.push("app/jasny.css nieaktualny");
+    if (czytaj(path.join(KATALOG_PAKIETU, p.nazwa)) !== p.tresc || obecne.length !== 1)
+      bledy.push(`public/style: oczekiwany jedyny pakiet ${p.nazwa}`);
+    if (czytaj(MODUL_ADRESU) !== p.modul) bledy.push("lib/arkusz-jasny.ts nieaktualny");
+    if (bledy.length) {
+      console.error(`FAIL  ${bledy.join("; ")}: node scripts/motyw-jasny.mjs`);
       process.exit(1);
     }
-    console.log("PASS  app/jasny.css zgodny z arkuszami");
+    console.log(`PASS  app/jasny.css, ${p.adres} i lib/arkusz-jasny.ts zgodne z arkuszami`);
   } else {
     writeFileSync(WYJSCIE, tekst);
+    mkdirSync(KATALOG_PAKIETU, { recursive: true });
+    for (const f of obecne) if (f !== p.nazwa) rmSync(path.join(KATALOG_PAKIETU, f));
+    writeFileSync(path.join(KATALOG_PAKIETU, p.nazwa), p.tresc);
+    writeFileSync(MODUL_ADRESU, p.modul);
   }
 }

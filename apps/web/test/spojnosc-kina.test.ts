@@ -112,6 +112,12 @@ type Wezel = { sel?: string; decl?: { wl: string; wart: string }[]; at?: string;
 type Generator = {
   ARKUSZE: string[];
   WYJSCIE: string;
+  RECZNE: string;
+  KATALOG_PAKIETU: string;
+  MODUL_ADRESU: string;
+  pakiet: () => { nazwa: string; tresc: string; adres: string; modul: string };
+  bezZakresu: (sel: string, korzen: string, granica?: string) => string;
+  specyficznosc: (sel: string) => number[];
   PRZEDROSTEK: string;
   KOLOR: RegExp;
   MASKA: RegExp;
@@ -155,14 +161,82 @@ describe("spójność frontendu: tryb jasny (E12-6)", () => {
     expect(readFileSync(g.WYJSCIE, "utf8")).toBe(g.generuj());
   });
 
-  it("układ wczytuje arkusze trybu jasnego po wszystkich arkuszach sceny", async () => {
+  it("pakiet trybu jasnego (public/style) i jego adres są aktualne, jeden plik ze skrótem", async () => {
+    const g = await wczytajGenerator();
+    const p = g.pakiet();
+    expect(readdirSync(g.KATALOG_PAKIETU)).toEqual([p.nazwa]);
+    expect(readFileSync(path.join(g.KATALOG_PAKIETU, p.nazwa), "utf8")).toBe(p.tresc);
+    expect(readFileSync(g.MODUL_ADRESU, "utf8")).toBe(p.modul);
+    // zwarcie bezpieczne: napisy w arkuszach jasnych bez tabulatorów, nowych linii i podwójnych
+    // odstępów (`splaszcz` zwija odstępy w selektorach i wartościach do jednej spacji)
+    for (const plik of [g.WYJSCIE, g.RECZNE]) {
+      const napisy = readFileSync(plik, "utf8").match(/"[^"\n]*"/g) ?? [];
+      expect(
+        napisy.filter((n) => /[\t\n]|\s\s/.test(n)),
+        plik,
+      ).toEqual([]);
+    }
+    // pakiet bez @scope (koszt przeliczania stylów), z tą samą liczbą reguł i deklaracji
+    expect(p.tresc).not.toContain("@scope");
+    const liczba = (css: string) => {
+      const r = reguly(g.parsuj(css));
+      return [r.length, r.reduce((n, x) => n + (x.decl?.length ?? 0), 0)];
+    };
+    const [r1, d1] = liczba(readFileSync(g.WYJSCIE, "utf8"));
+    const [r2, d2] = liczba(readFileSync(g.RECZNE, "utf8"));
+    expect(liczba(p.tresc)).toEqual([(r1 ?? 0) + (r2 ?? 0), (d1 ?? 0) + (d2 ?? 0)]);
+  });
+
+  it("pakiet bez @scope: ta sama specyficzność, korzeń trybu jasnego i granica wysp", async () => {
+    const g = await wczytajGenerator();
+    const R = g.PRZEDROSTEK;
+    const W = ".kino-start__hero, .sala, .kino-etykiety, #plan-biura";
+    const granica =
+      ":where(:not(.kino-start__hero,.sala,.kino-etykiety,#plan-biura,.kino-start__hero *,.sala *,.kino-etykiety *,#plan-biura *))";
+    expect(g.bezZakresu(".kino .x", R, W)).toBe(`:where(${R}) .kino .x${granica}`);
+    expect(g.bezZakresu(".a:hover::before", R, W)).toBe(`:where(${R}) .a:hover${granica}::before`);
+    expect(g.bezZakresu(".plan-siatka:before", R, W)).toBe(
+      `:where(${R}) .plan-siatka${granica}:before`,
+    );
+    expect(g.bezZakresu(":where(:scope) body", R, undefined)).toBe(`:where(${R}) body`);
+    expect(g.bezZakresu(":scope", R, undefined)).toBe(':root:where([data-motyw="jasny"])');
+    // specyficzność każdej reguły pakietu = specyficzność reguły w @scope (korzeń i granica
+    // w @scope jej nie zmieniają; `:scope` liczy się jak pseudoklasa)
+    const rozne: string[] = [];
+    for (const plik of [g.WYJSCIE, g.RECZNE]) {
+      const zbierz = (wezly: Wezel[], zakres: string | null, granicaW?: string) => {
+        for (const w of wezly) {
+          if (w.dzieci) {
+            const m = w.at?.match(/^@scope\s*\((.*?)\)(?:\s*to\s*\((.*)\))?$/s);
+            zbierz(w.dzieci, m ? (m[1] ?? "") : zakres, m ? m[2] : granicaW);
+            continue;
+          }
+          if (!zakres) continue;
+          for (const s of g.podziel(w.sel ?? "", ",")) {
+            const [a, b] = [g.specyficznosc(s), g.specyficznosc(g.bezZakresu(s, zakres, granicaW))];
+            if (String(a) !== String(b)) rozne.push(`${s}: ${a} ≠ ${b}`);
+          }
+        }
+      };
+      zbierz(g.parsuj(readFileSync(plik, "utf8")), null);
+    }
+    expect(rozne).toEqual([]);
+  });
+
+  it("układ wczytuje arkusz jasny tylko w trybie jasnym, po arkuszach sceny", async () => {
     const g = await wczytajGenerator();
     const uklad = readFileSync(path.join(APP, "layout.tsx"), "utf8");
-    const pozycje = [...g.ARKUSZE, "jasny.css", "jasny-reczne.css"].map((p) =>
-      uklad.indexOf(`import "./${p}"`),
-    );
+    const pozycje = g.ARKUSZE.map((p) => uklad.indexOf(`import "./${p}"`));
     expect(pozycje.every((p) => p >= 0)).toBe(true);
     expect(pozycje).toEqual([...pozycje].sort((a, b) => a - b));
+    // arkusz jasny nie jest importowany (trafiłby do CSS każdej strony, także w ciemnym)
+    for (const p of ["jasny.css", "jasny-reczne.css"]) expect(uklad).not.toContain(`"./${p}"`);
+    expect(uklad).toMatch(
+      /motyw === "jasny" \? \(\s*<link rel="stylesheet" href=\{ARKUSZ_JASNY\} precedence="motyw-jasny" \/>/,
+    );
+    // arkusze ciemne (i tokeny) bez reguł trybu jasnego: ciemny nie pobiera ani bajta jasnego
+    for (const p of [...g.ARKUSZE, "tokens.css"])
+      expect(readFileSync(path.join(APP, p), "utf8"), p).not.toContain("data-motyw");
     // każdy arkusz z app/ (poza tokenami, importowanymi przez globals.css) jest w generatorze
     const arkusze = readdirSync(APP).filter(
       (p) => p.endsWith(".css") && !["tokens.css", "jasny.css", "jasny-reczne.css"].includes(p),
@@ -249,11 +323,13 @@ describe("spójność frontendu: tryb jasny (E12-6)", () => {
     }
   });
 
-  it("zmienne tokenów mają wariant jasny (tokens.css i blok .kino w jasny.css)", async () => {
+  it("zmienne tokenów mają wariant jasny (bloki :scope i .kino w jasny.css)", async () => {
     const g = await wczytajGenerator();
-    const tokeny = readFileSync(path.join(APP, "tokens.css"), "utf8");
-    const [ciemny, jasny] = tokeny.split(`@scope (${g.PRZEDROSTEK}) {`);
-    expect(jasny, "tokens.css: blok trybu jasnego w @scope").toBeDefined();
+    const ciemny = readFileSync(path.join(APP, "tokens.css"), "utf8");
+    const jasny = readFileSync(g.WYJSCIE, "utf8").match(
+      /^\/\* tokeny aplikacji w trybie jasnym[^\n]*\n@scope \([^\n]*\) \{\n {2}:scope \{([\s\S]*?)^ {2}\}/m,
+    )?.[1];
+    expect(jasny, "jasny.css: blok tokenów aplikacji w @scope").toBeDefined();
     const nazwy = (t = "") => [...t.matchAll(/(--kolor-(?!scena-)[a-z0-9-]+):/g)].map((m) => m[1]);
     expect(nazwy(jasny).sort()).toEqual(nazwy(ciemny).sort());
     const kino = readFileSync(path.join(APP, "kino.css"), "utf8").match(

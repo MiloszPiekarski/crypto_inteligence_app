@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { ARKUSZ_JASNY } from "../lib/arkusz-jasny";
 import { expect, naglowekKina, otworzWidok, scenariusz, test, WIDOKI } from "./pomoc";
 
 // E12-6 (G12): tryb jasny i ciemny. Ciemny domyślny (bez atrybutu na <html>), jasny tylko
@@ -93,6 +94,38 @@ test("bez mignięcia: HTML z serwera ma już tryb jasny i jasny pasek przegląda
   // nieznana wartość ciasteczka = ciemny
   const zla = await (await request.get("/rynek", { headers: { cookie: "motyw=rozowy" } })).text();
   expect(zla).toMatch(/^<!DOCTYPE html><html lang="pl">/);
+});
+
+test("arkusz jasny tylko w trybie jasnym: w <head> po arkuszach sceny, plik niezmienny", async ({
+  request,
+  page,
+}) => {
+  await scenariusz("dane");
+  const jasny = await (await request.get("/rynek", { headers: { cookie: "motyw=jasny" } })).text();
+  const glowa = jasny.slice(0, jasny.indexOf("</head>"));
+  const link = `<link rel="stylesheet" href="${ARKUSZ_JASNY}"`;
+  // w <head> z HTML serwera (blokuje malowanie jak arkusze sceny: bez mignięcia ciemnego),
+  // po ostatnim arkuszu sceny (ta sama kaskada co przy imporcie w układzie)
+  expect(glowa).toContain(link);
+  expect(glowa.indexOf(link)).toBeGreaterThan(
+    glowa.lastIndexOf('<link rel="stylesheet" href="/_next/'),
+  );
+  // tryb ciemny (także nieznana wartość ciasteczka) nie pobiera arkusza jasnego
+  for (const cookie of [undefined, "motyw=ciemny", "motyw=rozowy"]) {
+    const html = await (await request.get("/rynek", { headers: cookie ? { cookie } : {} })).text();
+    expect(html, String(cookie)).not.toContain("/style/jasny-");
+  }
+  // ten sam plik w przeglądarce ciemnej: żadne żądanie po arkusz jasny
+  const zadania: string[] = [];
+  page.on("request", (r) => zadania.push(r.url()));
+  await page.goto("/rynek");
+  await expect(naglowekKina(page)).toBeVisible();
+  expect(zadania.filter((u) => u.includes("/style/"))).toEqual([]);
+  // skrót treści w nazwie: plik niezmienny, CSS z tego samego źródła (CSP `style-src 'self'`)
+  const arkusz = await request.get(ARKUSZ_JASNY);
+  expect(arkusz.status()).toBe(200);
+  expect(arkusz.headers()["content-type"]).toContain("text/css");
+  expect(arkusz.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
 });
 
 test("działa bez JavaScriptu (zwykły formularz)", async ({ browser, baseURL }) => {

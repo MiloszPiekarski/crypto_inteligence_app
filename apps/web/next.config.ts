@@ -19,11 +19,19 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@goatcash/contracts"],
   // PWA (E12-7, recenzja: uwaga 2): worker i strona offline bez pamięci pośredników
   // (Cloudflare, przeglądarka), żeby poprawka albo wersja awaryjna `sw.js` docierała od razu.
+  // Arkusz trybu jasnego (E12-6, public/style/jasny-<skrót>.css): skrót treści w nazwie, więc
+  // plik niezmienny (nowa treść = nowa nazwa z scripts/motyw-jasny.mjs).
   async headers() {
-    return ["/sw.js", "/offline.html"].map((source) => ({
-      source,
-      headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
-    }));
+    return [
+      ...["/sw.js", "/offline.html"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      })),
+      {
+        source: "/style/:plik",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
   },
   // Dawne adresy kina (przed zamianą, ADR-0010): 308 na adresy zakładek, parametry zostają.
   // Tylko adresy stron: obrazy sceny leżą w public/kino i mają zostać pod /kino/*.webp.
