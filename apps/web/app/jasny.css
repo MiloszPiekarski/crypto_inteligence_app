@@ -1,6 +1,34 @@
 /* Plik generowany: node scripts/motyw-jasny.mjs (E12-6, tryb jasny). Nie edytuj ręcznie:
    zasada działania w nagłówku generatora, poprawki ręczne w app/jasny-reczne.css. */
 
+/* tokeny aplikacji w trybie jasnym (design/tokens.json, grupa motyw-jasny) */
+@scope (:root[data-motyw="jasny"]) {
+  :scope {
+    --kolor-tlo: #F6F4EF;
+    --kolor-powierzchnia: #FFFFFF;
+    --kolor-obramowanie: #DCD6C9;
+    --kolor-obramowanie-kontrolki: #6F7787;
+    --kolor-tekst: #141A26;
+    --kolor-tekst-drugorzedny: #4A5363;
+    --kolor-akcent: #8A5A00;
+    --kolor-fokus: #8A5A00;
+    --kolor-wzrost: #0B63C4;
+    --kolor-spadek: #B54708;
+    --kolor-neutralny: #4A5363;
+    --kolor-ryzyko-niskie: #0B7A4B;
+    --kolor-ryzyko-podwyzszone: #845C00;
+    --kolor-ryzyko-wysokie: #B4233C;
+    --kolor-ostrzezenie-tlo: #FFF1CC;
+    --kolor-ostrzezenie-tekst: #6B4A00;
+    --kolor-blad: #B42318;
+    --kolor-wykres-os: #6F7787;
+    --kolor-stozek-pasmo: #DCE8F7;
+    --kolor-stozek-pasmo-wewnetrzne: #B7D0EE;
+    --kolor-stozek-mediana: #0B63C4;
+    --kolor-kalibracja-idealna: #6F7787;
+  }
+}
+
 /* tokeny sceny w trybie jasnym (design/kino-tokens.json, grupa kino-jasny) */
 @scope (:root[data-motyw="jasny"]) to (.kino-start__hero, .sala, .kino-etykiety, #plan-biura) {
   .kino {
@@ -17,52 +45,68 @@
 
 /* kolory tokenów w stylach wpisanych (legendy wykresów) */
 @scope (:root[data-motyw="jasny"]) to (.kino-start__hero, .sala, .kino-etykiety, #plan-biura) {
-  :is([style^="color:#0B101B" i], [style*=";color:#0B101B" i]) {
+  [style^="color:#0B101B" i],
+  [style*=";color:#0B101B" i] {
     color: #F6F4EF !important;
   }
-  :is([style^="color:#151D2E" i], [style*=";color:#151D2E" i]) {
+  [style^="color:#151D2E" i],
+  [style*=";color:#151D2E" i] {
     color: #FFFFFF !important;
   }
-  :is([style^="color:#26324A" i], [style*=";color:#26324A" i]) {
+  [style^="color:#26324A" i],
+  [style*=";color:#26324A" i] {
     color: #DCD6C9 !important;
   }
-  :is([style^="color:#7C879B" i], [style*=";color:#7C879B" i]) {
+  [style^="color:#7C879B" i],
+  [style*=";color:#7C879B" i] {
     color: #6F7787 !important;
   }
-  :is([style^="color:#F5F6F8" i], [style*=";color:#F5F6F8" i]) {
+  [style^="color:#F5F6F8" i],
+  [style*=";color:#F5F6F8" i] {
     color: #141A26 !important;
   }
-  :is([style^="color:#B6BECC" i], [style*=";color:#B6BECC" i]) {
+  [style^="color:#B6BECC" i],
+  [style*=";color:#B6BECC" i] {
     color: #4A5363 !important;
   }
-  :is([style^="color:#F2B84B" i], [style*=";color:#F2B84B" i]) {
+  [style^="color:#F2B84B" i],
+  [style*=";color:#F2B84B" i] {
     color: #8A5A00 !important;
   }
-  :is([style^="color:#6CB4FF" i], [style*=";color:#6CB4FF" i]) {
+  [style^="color:#6CB4FF" i],
+  [style*=";color:#6CB4FF" i] {
     color: #0B63C4 !important;
   }
-  :is([style^="color:#FF8A50" i], [style*=";color:#FF8A50" i]) {
+  [style^="color:#FF8A50" i],
+  [style*=";color:#FF8A50" i] {
     color: #B54708 !important;
   }
-  :is([style^="color:#5FD3A0" i], [style*=";color:#5FD3A0" i]) {
+  [style^="color:#5FD3A0" i],
+  [style*=";color:#5FD3A0" i] {
     color: #0B7A4B !important;
   }
-  :is([style^="color:#FFD166" i], [style*=";color:#FFD166" i]) {
+  [style^="color:#FFD166" i],
+  [style*=";color:#FFD166" i] {
     color: #6B4A00 !important;
   }
-  :is([style^="color:#FF7A90" i], [style*=";color:#FF7A90" i]) {
+  [style^="color:#FF7A90" i],
+  [style*=";color:#FF7A90" i] {
     color: #B4233C !important;
   }
-  :is([style^="color:#33290F" i], [style*=";color:#33290F" i]) {
+  [style^="color:#33290F" i],
+  [style*=";color:#33290F" i] {
     color: #FFF1CC !important;
   }
-  :is([style^="color:#FF8A7A" i], [style*=";color:#FF8A7A" i]) {
+  [style^="color:#FF8A7A" i],
+  [style*=";color:#FF8A7A" i] {
     color: #B42318 !important;
   }
-  :is([style^="color:#1A2F4A" i], [style*=";color:#1A2F4A" i]) {
+  [style^="color:#1A2F4A" i],
+  [style*=";color:#1A2F4A" i] {
     color: #DCE8F7 !important;
   }
-  :is([style^="color:#27496F" i], [style*=";color:#27496F" i]) {
+  [style^="color:#27496F" i],
+  [style*=";color:#27496F" i] {
     color: #B7D0EE !important;
   }
 }
