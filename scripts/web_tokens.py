@@ -59,6 +59,13 @@ def render(tokens: Path = TOKENS) -> str:
         *_group(data, "promien", "promien"),
         *[line for line in _group(data, "siatka", "siatka") if "kolumny" not in line],
         "}",
+        # E12-6: tryb jasny z jawnego wyboru (ciasteczko `motyw`, atrybut na <html> z serwera);
+        # w @scope jak cały arkusz jasny: przeglądarka bez @scope zostaje w całości przy ciemnym
+        '@scope (:root[data-motyw="jasny"]) {',
+        "  :scope {",
+        *[f"  {line}" for line in _group(data, "motyw-jasny", "kolor")],
+        "  }",
+        "}",
         "",
     ]
     return "\n".join(lines)

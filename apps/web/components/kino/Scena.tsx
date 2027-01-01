@@ -205,12 +205,15 @@ function trybSpokojny(): boolean {
 export function Scena({
   children,
   stopka,
+  motyw,
   aktywa = [],
   napisy,
   jezyk,
 }: {
   children: ReactNode;
   stopka: ReactNode;
+  /** przełącznik trybu jasny/ciemny: formularz renderowany na serwerze (E12-6, bez JS) */
+  motyw: ReactNode;
   /** napisy ramy w języku interfejsu (tłumaczy serwer, lib/napisy.ts; E12-5) */
   napisy: Napisy;
   jezyk: Jezyk;
@@ -1594,6 +1597,7 @@ export function Scena({
           <div className="kino-animacje" id="ustawienia-kina">
             <PrzelacznikAnimacji napisy={napisy.animacje} />
             <PrzelacznikJezyka jezyk={jezyk} napisy={napisy.jezyk} />
+            {motyw}
           </div>
           {/* czas ostatniej świecy z danych zakładki; przy braku danych napisany wprost */}
           <p className="kino-czas liczby" data-testid="czas-danych">

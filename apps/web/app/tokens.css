@@ -55,3 +55,29 @@
   --siatka-odstep-kolumn: 24px;
   --siatka-min-szerokosc: 1280px;
 }
+@scope (:root[data-motyw="jasny"]) {
+  :scope {
+    --kolor-tlo: #F6F4EF;
+    --kolor-powierzchnia: #FFFFFF;
+    --kolor-obramowanie: #DCD6C9;
+    --kolor-obramowanie-kontrolki: #6F7787;
+    --kolor-tekst: #141A26;
+    --kolor-tekst-drugorzedny: #4A5363;
+    --kolor-akcent: #8A5A00;
+    --kolor-fokus: #8A5A00;
+    --kolor-wzrost: #0B63C4;
+    --kolor-spadek: #B54708;
+    --kolor-neutralny: #4A5363;
+    --kolor-ryzyko-niskie: #0B7A4B;
+    --kolor-ryzyko-podwyzszone: #845C00;
+    --kolor-ryzyko-wysokie: #B4233C;
+    --kolor-ostrzezenie-tlo: #FFF1CC;
+    --kolor-ostrzezenie-tekst: #6B4A00;
+    --kolor-blad: #B42318;
+    --kolor-wykres-os: #6F7787;
+    --kolor-stozek-pasmo: #DCE8F7;
+    --kolor-stozek-pasmo-wewnetrzne: #B7D0EE;
+    --kolor-stozek-mediana: #0B63C4;
+    --kolor-kalibracja-idealna: #6F7787;
+  }
+}

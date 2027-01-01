@@ -56,6 +56,13 @@
     "przelacz": "English",
     "opis": "Switch to English"
   },
+  "motyw": {
+    "etykieta": "Tryb kolorów",
+    "jasny": "Tryb jasny",
+    "ciemny": "Tryb ciemny",
+    "opisJasny": "Przełącz na tryb jasny",
+    "opisCiemny": "Przełącz na tryb ciemny"
+  },
   "porada": {
     "tekst": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.",
     "obszar": "Informacja o braku porady inwestycyjnej",
