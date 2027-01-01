@@ -317,3 +317,78 @@ describe("polski słownik = dawne teksty metod, czatu, prywatności i stanów (E
     expect(pl.metody.listaZasad).toHaveLength(en.metody.listaZasad.length);
   });
 });
+
+describe("polski słownik = dawne teksty Laboratorium (E12, EN część 5: PL bez zmian)", () => {
+  it("nazwy strategii, powody zakończenia, okresy generatora jak w kodzie", async () => {
+    const { NAZWA_STRATEGII } = await import("./laboratorium");
+    const { powodWyjscia } = await import("./etykiety");
+    const { OKRESY_GENERATORA, opisOkresuPominietego } = await import("./ai");
+    const { wstaw } = await import("./napisy");
+    expect(pl.laboratorium.nazwyStrategii).toEqual(NAZWA_STRATEGII);
+    for (const [kod, tekst] of Object.entries(pl.laboratorium.wyniki.powody)) {
+      expect(tekst).toBe(powodWyjscia(kod));
+    }
+    const g = pl.laboratorium.generator;
+    expect(g.okresy).toBe(OKRESY_GENERATORA);
+    expect(wstaw(g.okresPominiety, { okres: "45 dni", okresy: g.okresy })).toBe(
+      opisOkresuPominietego("45 dni"),
+    );
+    expect(Object.keys(en.laboratorium.nazwyStrategii)).toEqual(Object.keys(NAZWA_STRATEGII));
+  });
+
+  it("opcje formularza = STRATEGIE (te same co podgląd na starcie), trzy przykłady", async () => {
+    const { STRATEGIE } = await import("@/components/strategie");
+    const { napisyLaboratorium } = await import("./napisy-laboratorium");
+    expect(napisyLaboratorium(pl).strategie).toEqual(STRATEGIE);
+    expect(napisyLaboratorium(en).strategie.map((s) => s.id)).toEqual(STRATEGIE.map((s) => s.id));
+    // ta sama nazwa strategii w formularzu, w wyniku, w podglądzie generatora i na koncie
+    for (const s of [pl, en]) {
+      for (const o of napisyLaboratorium(s).strategie) {
+        expect(
+          s.laboratorium.nazwyStrategii[o.id as keyof typeof s.laboratorium.nazwyStrategii],
+        ).toBe(o.nazwa);
+      }
+    }
+    expect(pl.laboratorium.formularz.przyklad).toHaveLength(3);
+    expect(en.laboratorium.formularz.przyklad).toHaveLength(3);
+  });
+
+  it("walidacja formularza: te same reguły, komunikaty w języku słownika", async () => {
+    const { domyslne, sprawdz } = await import("./laboratorium");
+    const teraz = new Date("2026-12-31T12:00:00Z");
+    const zle = {
+      ...domyslne("00000000-0000-0000-0000-000000000001", teraz),
+      strategia: "ema_cross",
+      emaSzybka: "abc",
+      sl: "100",
+      od: "2022-01-01",
+    };
+    const p = sprawdz(zle, teraz, pl.laboratorium.bledy);
+    const e = sprawdz(zle, teraz, en.laboratorium.bledy);
+    expect(p.ok || e.ok).toBe(false);
+    if (p.ok || e.ok) return;
+    expect(Object.keys(e.bledy).sort()).toEqual(Object.keys(p.bledy).sort());
+    expect(p.bledy).toMatchObject({
+      emaSzybka: "Liczba całkowita od 2 do 500.",
+      sl: "Wartość większa od 0 i mniejsza od 100 (procent) albo puste pole.",
+      od: "Dane są dostępne od 01.01.2023.",
+    });
+    expect(e.bledy).toMatchObject({
+      emaSzybka: "A whole number from 2 to 500.",
+      sl: "A value greater than 0 and less than 100 (percent), or an empty field.",
+    });
+  });
+
+  it("podsumowanie testu po angielsku: te same liczby co po polsku", async () => {
+    const { podsumowanieTestu } = await import("@/components/WynikiTestu");
+    const { napisyLaboratorium } = await import("./napisy-laboratorium");
+    const { TEST_EMA } = await import("@/test/dane");
+    const [pierwsze, drugie] = podsumowanieTestu(TEST_EMA, napisyLaboratorium(en));
+    expect(pierwsze).toBe(
+      "Had you put 10 000,00 USDT into BTC on 05.12.2024 following the \u201cEMA crossover\u201d strategy, by 05.12.2026 after costs you would have 4 315,44 USDT (\u221256,8%).",
+    );
+    expect(drugie).toBe(
+      "Just holding the asset for the whole period would have given 4 601,00 USDT (\u221254,0%), so the strategy did 285,55 USDT worse.",
+    );
+  });
+});

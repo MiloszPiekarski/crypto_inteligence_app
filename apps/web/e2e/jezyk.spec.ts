@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { expect, naglowekKina, PORADA, scenariusz, test, zaloguj, zapiszTekst } from "./pomoc";
+import {
+  expect,
+  naglowekKina,
+  otworzLaboratorium,
+  PORADA,
+  scenariusz,
+  test,
+  zaloguj,
+  zapiszTekst,
+} from "./pomoc";
 
 // E12-5 (G12): przełącznik PL/EN w nagłówku sceny. Język w ciasteczku `jezyk` (te same
 // adresy), `<html lang>` zgodny z językiem, rama sceny (nawigacja, baner porady, stopka,
@@ -205,16 +214,65 @@ test("EN: Trafność modeli po angielsku, bez polskich liter poza opisami z API"
   expect(await polskieWTresci(page)).toEqual([]);
 });
 
-test("EN: Laboratorium (nagłówek i generator) po angielsku", async ({ page }) => {
+// EN część 5: formularz testu, wynik (kafle, krzywa, transakcje), stół reliefowy, błędy
+// walidacji z akcji serwera i generator strategii po angielsku; komunikaty z API (błąd testu,
+// uwagi wyniku, opis i notatka szkicu) zostają w `data-z-api`.
+test("EN: Laboratorium po angielsku: formularz, wynik testu i błędy walidacji", async ({
+  page,
+}) => {
   await poAngielsku(page);
-  await page.goto("/laboratorium");
+  await otworzLaboratorium(page);
   await expect(page).toHaveTitle("Strategy lab · GoatCash");
   await expect(page.locator("h1")).toHaveText("Strategy lab");
   await expect(page.locator(".kino-tytul")).toContainText("Available assets");
   await expect(page.locator("#generator-tytul")).toHaveText("Strategy described in words");
-  expect(await polskieWTresci(page, "[data-testid='stol-reliefowy'], .kino-laboratorium")).toEqual(
-    [],
+  await expect(page.locator("#relief-tytul")).toHaveText("BTC price");
+  await expect(page.getByTestId("przyklady-strategii")).toContainText(
+    "Buy and hold: BTC, last year",
   );
+  expect(await polskieWTresci(page)).toEqual([]);
+
+  await page.getByLabel("EMA crossover").check();
+  await page.getByRole("button", { name: "Run the test on history" }).click();
+  const wyniki = page.getByTestId("wyniki-testu");
+  await expect(wyniki).toBeVisible();
+  await expect(page.getByTestId("wyniki-podsumowanie")).toContainText("following the");
+  await expect(page.locator("#relief-tytul")).toHaveText(
+    "The strategy versus just holding the asset",
+  );
+  await expect(wyniki.getByTestId("kafel-metryki").first()).toContainText("Profit or loss");
+  await expect(wyniki.getByTestId("tabela-transakcji").locator("thead")).toContainText(
+    "Exit reason",
+  );
+  expect(await polskieWTresci(page)).toEqual([]);
+  await zapiszTekst(page, "kino-laboratorium-wynik-en");
+
+  await page.getByLabel("Fast EMA").fill("abc");
+  await page.getByRole("button", { name: "Run the test on history" }).click();
+  await expect(page.getByText("A whole number from 2 to 500.")).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "The form has errors: 1." }),
+  ).toBeVisible();
+  expect(await polskieWTresci(page)).toEqual([]);
+});
+
+test("EN: generator strategii po angielsku: podgląd i wynik", async ({ page }) => {
+  await zaloguj(page);
+  await poAngielsku(page);
+  await page.goto("/laboratorium");
+  await expect(page.getByTestId("formularz-generatora")).toHaveAttribute("data-gotowy", "tak");
+  await page.getByLabel("Strategy description in one sentence").fill("EMA 20 and 50 on ETH");
+  await page.getByRole("button", { name: "Show the configuration" }).click();
+  const podglad = page.getByTestId("podglad-szkicu");
+  await expect(podglad).toContainText("Configuration preview");
+  await expect(podglad).toContainText("20 / 50 (1 h candles)");
+  await expect(page.getByTestId("wartosci-domyslne")).toContainText("starting capital");
+  await podglad.getByRole("button", { name: "Run the test with this configuration" }).click();
+  await expect(podglad.getByTestId("wyniki-testu")).toBeVisible();
+  await expect(podglad.getByTestId("konto-papierowe-generator")).toContainText(
+    "Turn on in a paper account",
+  );
+  expect(await polskieWTresci(page)).toEqual([]);
 });
 
 test("EN: Zapytaj rynek z czatem po angielsku", async ({ page }) => {
@@ -290,6 +348,10 @@ test("PL domyślnie bez zmian: Trafność modeli, Laboratorium i polityka prywat
   await page.goto("/laboratorium");
   await expect(page.locator("h1")).toHaveText("Laboratorium strategii");
   await expect(page.locator("#generator-tytul")).toHaveText("Strategia opisana słowami");
+  await expect(page.getByRole("button", { name: "Uruchom test na historii" })).toBeVisible();
+  await expect(page.getByTestId("formularz-strategii")).toContainText(
+    "Koszty (na każde wypełnienie)",
+  );
   await page.goto("/prywatnosc");
   await expect(page.locator("h1")).toHaveText("Polityka prywatności");
   await expect(page.getByTestId("lista-ciasteczek")).toContainText("Ciasteczko sesji");

@@ -24,7 +24,7 @@ const LIMIT_PL: Omit<SzablonyLimitu, "pytanie" | "kolejne"> = {
 };
 
 /** Tekst stanu „limit wyczerpany” (429 z `Retry-After`, G6p2); szablony czatu w języku
- * interfejsu, domyślnie polskie (generator strategii zostaje po polsku, docs/gates/G12.md). */
+ * interfejsu (czat i generator strategii podają swoje), domyślnie polskie. */
 export function opisLimitu(
   sekundy: number | undefined,
   rzecz: keyof typeof LIMIT,
