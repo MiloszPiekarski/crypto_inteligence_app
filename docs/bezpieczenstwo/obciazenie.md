@@ -385,6 +385,30 @@ ocenach o pełnej godzinie kopia 15 s znika, żądania idą do bazy, a worker za
 około połowy CPU serwera. Poprawkę (ten sam mechanizm co w #607 dla oceny, prognozy i sygnału)
 robi rozmowa 02; nowy soak 24 h dopiero po niej.
 
+## Beta10 przez cały cykl godzinny 01.01.2027 (staging `6fd51138`: #609)
+
+Po #609 (zapas ≤ 60 s także dla oceny, prognozy i sygnału). k6 od ok. 05:57:30, 500 VU od ok.
+05:59:30 do 06:09:30 UTC ([53097428424](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53097428424)),
+reset `pg_stat_statements` 05:45 (02, 53096245461). Worker 38–75% CPU od ok. 06:02 do 06:07,
+api w tych minutach 58–83%; #610 (`cpu_shares` workera) jeszcze nie był na stagingu.
+
+| Metryka              | Wynik                                 | Próg       |
+| -------------------- | ------------------------------------- | ---------- |
+| p95 z cache          | 474 ms                                | ≤ 300 ms ✗ |
+| p95 bez cache        | 448 ms                                | ≤ 1 s ✓    |
+| p95 per endpoint     | 441–528 ms                            | —          |
+| 503 z Retry-After    | 0                                     | —          |
+| `server_5xx`         | 0,00% (0 z 325 298)                   | ≤ 0,1% ✓   |
+| `checks`             | 100,00%                               | 100% ✓     |
+| 429                  | 0                                     | 0 ✓        |
+| backtesty            | 50/50 (39 odrzuceń 503 z ponowieniem) | 50 ✓       |
+| max czasu odpowiedzi | 12,7 s                                | —          |
+
+Ruch 442 żądania/s. **Wynik: ❌** (tylko p95 z cache). #609 usunął 503 na ocenie, prognozie
+i sygnale: po raz pierwszy w teście obejmującym cykl godzinny wszystkie odpowiedzi są poprawne.
+p95 jest równe na wszystkich endpointach, więc ogranicza już nie cache ani baza, tylko procesor
+dzielony z workerem. Następny krok: #610 (niższy udział CPU workera), potem beta10 i soak 24 h.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
