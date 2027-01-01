@@ -107,6 +107,8 @@ SCENE_DISTINGUISHABLE = (("scena-wzrost", "scena-spadek"),)
 # E12b: motyw aplikacji (grupa `motyw`): te same nazwy i reguły co `color`; tło przycisku
 # głównego to `akcent`, a jego tekst to `tlo`.
 THEME_GROUP = "motyw"
+# E12-6: tryb jasny (grupa `motyw-jasny`, atrybut data-motyw="jasny"): te same reguły co `motyw`.
+LIGHT_THEME_GROUP = "motyw-jasny"
 THEME_PAIRS_TEXT = (("tlo", "akcent"),)
 
 
@@ -252,6 +254,11 @@ def _check_group(tokens: dict[str, object], group: str) -> list[Result]:
     results: list[Result] = []
     scene = group == "color"
     label = "" if scene else f"[{group}] "
+    # tryb jasny ma dokładnie te same nazwy co motyw ciemny (wykresy i CSS przełączają nazwy 1:1)
+    if group == LIGHT_THEME_GROUP:
+        dark = set(_colors(tokens, THEME_GROUP))
+        for name in sorted(dark ^ set(colors)):
+            results.append(Result(ok=False, text=f"{label}nazwa {name} tylko w jednym trybie"))
 
     def need(name: str) -> str | None:
         if name not in colors:
@@ -303,6 +310,8 @@ def check_tokens(tokens: dict[str, object]) -> list[Result]:
     results = _check_group(tokens, "color")
     # Motyw aplikacji (E12b) jest obowiązkowy: bez grupy `motyw` kontrola pada.
     results.extend(_check_group(tokens, THEME_GROUP))
+    # Tryb jasny (E12-6) też obowiązkowy: bez grupy `motyw-jasny` kontrola pada.
+    results.extend(_check_group(tokens, LIGHT_THEME_GROUP))
     results.extend(_check_direction(tokens))
     return results
 

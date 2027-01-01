@@ -170,7 +170,31 @@ def test_app_tokens_pass() -> None:
     # E12b: motyw aplikacji (grupa `motyw`): te same reguły co `color` bez sceny, plus tekst
     # przycisku głównego (tlo na akcent).
     base = 20 + 2 + 10 + 3
-    assert len(results) == base + scene + (base + 1) + 1
+    # E12-6: tryb jasny (grupa `motyw-jasny`), te same reguły co `motyw`.
+    assert len(results) == base + scene + (base + 1) + (base + 1) + 1
+
+
+def test_light_theme_missing_group_fails() -> None:
+    t = copy.deepcopy(TOKENS)
+    del t["motyw-jasny"]
+    with pytest.raises(ValueError, match="motyw-jasny"):
+        dt.check_tokens(t)
+
+
+def test_light_theme_names_must_match_dark() -> None:
+    t = copy.deepcopy(TOKENS)
+    del t["motyw-jasny"]["neutralny"]
+    t["motyw-jasny"]["nowy"] = {"$type": "color", "$value": "#000000"}
+    bledy = _failed(t)
+    assert any("[motyw-jasny] nazwa neutralny tylko w jednym trybie" in b for b in bledy)
+    assert any("[motyw-jasny] nazwa nowy tylko w jednym trybie" in b for b in bledy)
+
+
+def test_light_theme_low_contrast_fails() -> None:
+    # złoto marki z ciemnego motywu na jasnym tle: 1,6:1 (dlatego akcent jasny to #8A5A00)
+    t = copy.deepcopy(TOKENS)
+    t["motyw-jasny"]["akcent"]["$value"] = "#F2B84B"
+    assert any("[motyw-jasny] kontrast tekstu akcent na tlo" in b for b in _failed(t))
 
 
 def _mutate(path: list[str], value: object) -> dict[str, Any]:

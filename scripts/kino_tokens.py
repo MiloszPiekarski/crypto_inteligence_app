@@ -15,6 +15,11 @@
 Kontrast i parsowanie kolorów: te same funkcje co `scripts/design_tokens.py` (wartości
 referencyjne w `scripts/tests/test_design_tokens.py`).
 
+Tryb jasny (E12-6): grupa `kino-jasny` i blok `.kino { … }` w pierwszym `@scope
+(:root[data-motyw="jasny"]) …` w `apps/web/app/jasny.css` (generator
+`apps/web/scripts/motyw-jasny.mjs`), te same reguły; jasne szkło leży też nad ciemnymi
+obrazami sal, więc najgorszy podkład to czerń i tło sceny.
+
 Uruchomienie: `uv run python scripts/kino_tokens.py`.
 """
 
@@ -33,10 +38,17 @@ from design_tokens import contrast_ratio, parse_hex
 ROOT = Path(__file__).resolve().parent.parent
 TOKENS = ROOT / "apps" / "web" / "design" / "kino-tokens.json"
 CSS = ROOT / "apps" / "web" / "app" / "kino.css"
+CSS_JASNY = ROOT / "apps" / "web" / "app" / "jasny.css"
 MIN_TEXT = 4.5
 TEXT = ("tekst", "tekst-2", "zloto")
 GLASS = ("szklo", "szklo-mocne")
 WORST_UNDER = ("#FFFFFF", "tlo")
+WORST_UNDER_LIGHT = ("#000000", "tlo")
+LIGHT_BLOCK = re.compile(
+    r'^/\* tokeny sceny w trybie jasnym[^\n]*\*/\n@scope \(:root\[data-motyw="jasny"\]\)[^{\n]*\{\n'
+    r"  \.kino \{(.*?)^  \}",
+    re.S | re.M,
+)
 COLOR_OK = re.compile(r"var\(--kino-(?:tekst|tekst-2|zloto)\)|inherit|currentColor", re.I)
 
 
@@ -52,11 +64,11 @@ class Result:
     text: str
 
 
-def load_tokens(path: Path = TOKENS) -> dict[str, Token]:
+def load_tokens(path: Path = TOKENS, group_name: str = "kino") -> dict[str, Token]:
     raw = cast(dict[str, object], json.loads(path.read_text("utf-8")))
-    group = raw.get("kino")
+    group = raw.get(group_name)
     if not isinstance(group, dict):
-        raise ValueError("brak grupy 'kino' w tokenach sceny")
+        raise ValueError(f"brak grupy '{group_name}' w tokenach sceny")
     out: dict[str, Token] = {}
     for name, tok in cast(dict[str, object], group).items():
         if name.startswith("$"):
@@ -97,6 +109,49 @@ def scene_block(css: str) -> str:
     return m.group(1)
 
 
+def light_block(css: str) -> str:
+    m = LIGHT_BLOCK.search(css)
+    if m is None:
+        raise ValueError("jasny.css: brak bloku tokenów `.kino { … }` w @scope trybu jasnego")
+    return m.group(1)
+
+
+def check_light(tokens: dict[str, Token], dark: dict[str, Token], css: str) -> list[Result]:
+    """Tryb jasny: zmienne bloku jasnego = tokeny `kino-jasny`, te same nazwy co w ciemnym,
+    kontrast tekstu na jasnym szkle nad czernią i nad tłem sceny."""
+    results = [
+        Result(ok=False, text=f"kino-jasny.{n}: nazwa tylko w jednym trybie")
+        for n in sorted(set(tokens) ^ set(dark))
+    ]
+    declared = dict(re.findall(r"--kino-([a-z0-9-]+):\s*([^;]+);", light_block(css)))
+    for name, tok in tokens.items():
+        want, got = css_value(tok), declared.get(name, "").strip() or None
+        results.append(Result(ok=got == want, text=f"[jasny] --kino-{name}: {got} (token: {want})"))
+    results.extend(_contrast(tokens, WORST_UNDER_LIGHT, "[jasny] "))
+    return results
+
+
+def _contrast(tokens: dict[str, Token], under_list: tuple[str, str], label: str) -> list[Result]:
+    results: list[Result] = []
+    for fg in TEXT:
+        for glass in GLASS:
+            for under in under_list:
+                if fg not in tokens or glass not in tokens:
+                    results.append(Result(ok=False, text=f"brak tokenu kino.{fg} albo {glass}"))
+                    continue
+                base = tokens[under].hex if under in tokens else under
+                bg = composite(tokens[glass], base)
+                ratio = contrast_ratio(tokens[fg].hex, bg)
+                results.append(
+                    Result(
+                        ok=ratio >= MIN_TEXT,
+                        text=f"{label}kontrast {fg} na {glass} nad {under}: {ratio:.2f}:1 "
+                        f"(min. {MIN_TEXT}:1)",
+                    )
+                )
+    return results
+
+
 def check(tokens: dict[str, Token], css: str) -> list[Result]:
     results: list[Result] = []
     declared = dict(re.findall(r"--kino-([a-z0-9-]+):\s*([^;]+);", scene_block(css)))
@@ -112,27 +167,16 @@ def check(tokens: dict[str, Token], css: str) -> list[Result]:
         m = re.match(r"\s*color:\s*([^;]+);", line)
         if m and not COLOR_OK.fullmatch(m.group(1).strip()):
             results.append(Result(ok=False, text=f"kino.css:{no}: kolor tekstu spoza tokenów"))
-    for fg in TEXT:
-        for glass in GLASS:
-            for under in WORST_UNDER:
-                if fg not in tokens or glass not in tokens:
-                    results.append(Result(ok=False, text=f"brak tokenu kino.{fg} albo {glass}"))
-                    continue
-                base = tokens[under].hex if under in tokens else under
-                bg = composite(tokens[glass], base)
-                ratio = contrast_ratio(tokens[fg].hex, bg)
-                results.append(
-                    Result(
-                        ok=ratio >= MIN_TEXT,
-                        text=f"kontrast {fg} na {glass} nad {under}: {ratio:.2f}:1 "
-                        f"(min. {MIN_TEXT}:1)",
-                    )
-                )
+    results.extend(_contrast(tokens, WORST_UNDER, ""))
     return results
 
 
 def main() -> int:
-    results = check(load_tokens(), CSS.read_text("utf-8"))
+    dark = load_tokens()
+    results = check(dark, CSS.read_text("utf-8"))
+    results.extend(
+        check_light(load_tokens(group_name="kino-jasny"), dark, CSS_JASNY.read_text("utf-8"))
+    )
     for r in results:
         print(f"{'PASS' if r.ok else 'FAIL'} {r.text}")
     failed = [r for r in results if not r.ok]

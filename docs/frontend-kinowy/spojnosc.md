@@ -62,6 +62,14 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    w `lib/kino/mapa.ts` (dekoracja na ok. 2 s, P10; nazwa zakładki i tak stoi w `h1`).
    Nie są tokenami, więc `kino_tokens.py` ich nie sprawdza; nowe kolory w komponentach
    nadal tylko ze zmiennych.
+   **Tryb jasny (E12-6, 01.01.2027):** każdy kolor arkuszy sceny ma wariant jasny w
+   `app/jasny.css`, generowany (`node scripts/motyw-jasny.mjs` w `apps/web`) z arkuszy i grup
+   tokenów `motyw-jasny` i `kino-jasny`; ręczne poprawki w `app/jasny-reczne.css`, tylko pod
+   `:root[data-motyw="jasny"]`. Po zmianie koloru w arkuszu sceny uruchom generator (test
+   spójności pada, gdy `jasny.css` jest nieaktualny). Elementy na obrazach sal (pas sali,
+   orbita startu, etykiety giełd, plan biura) są „wyspami ciemnymi” i w obu trybach wyglądają
+   tak samo (lista `WYSPY` i `WSPOLNE` w generatorze). Kolory wpisane w komponentach
+   (`style={{ color: kolor(…) }}`) dostają wariant jasny tylko dla tokenów `motyw`.
 5. **Typografia.** Krój szeryfowy (Fraunces) tylko w `h1` zakładki i `h2` paneli; reszta
    to krój panelu. Etykiety kart: wersaliki z rozstrzeleniem (warstwa spójności).
 6. **Przyciski.** Jedna główna czynność na panel (`przycisk--glowny`, złoty); pozostałe
@@ -126,4 +134,6 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
       przyjmuje obrazów (PR otwierany przez API), w `docs/praca/gui/<katalog>` z odnośnikiem
       w opisie PR (wygląd sprawdzony okiem, nie tylko testem); bez zrzutu pole zostaje
       puste `[ ]` z powodem;
-- [ ] bez nowych kolorów, czcionek i animacji w komponencie.
+- [ ] bez nowych kolorów, czcionek i animacji w komponencie;
+- [ ] tryb jasny: `node scripts/motyw-jasny.mjs` po zmianie arkuszy, zrzut w trybie jasnym
+      (ciasteczko `motyw=jasny`), axe w trybie jasnym (`e2e/motyw.spec.ts`, widok w `WIDOKI`).
