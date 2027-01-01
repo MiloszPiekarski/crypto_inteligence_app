@@ -234,7 +234,11 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
 - **Okna bez wdrożeń (od 24.12.2026, wzór z dnia dowodu G20a):** pomiar, który restart
   kontenerów by zepsuł (dowód G20a, test wytrzymałości 24 h z `load-test-staging.yml`), dostaje
   okno ogłoszone przez rozmowę 01 wszystkim rozmowom, Mózgowi AI, E19 i przeglądowi Dependabota:
-  (a) zamrożenie scaleń z godziną końca; (b) strażnik rozmowy 01 anuluje każde
+  (a) zamrożenie scaleń z godziną końca (od 01.01.2027 dla testu wytrzymałości i beta10 zamiast
+  zamrożenia: scalanie idzie kolejką, a do KONIEC nie wolno scalać zmian w narzędziach testu:
+  `load-test-staging.yml`, `staging-admin.yml`, `staging-logs.yml`, `tests/k6`,
+  `infra/compose/staging`; skrypty k6 trafiają na serwer raz przy `soak-start`; decyzja
+  rozmowy 01, bo 24 h zamrożenia zatrzymywało dziesięć rozmów); (b) strażnik rozmowy 01 anuluje każde
   `deploy-staging` utworzone w oknie, póki czeka na CI (bez restartu, kod wchodzi z pierwszym
   wdrożeniem po oknie; 24.12 anulował wdrożenie #509 scalonego mimo zamrożenia przez rozmowę,
   do której 01 nie ma dostępu); (c) druga warstwa w `infra/compose/staging/deploy.sh`: przy
@@ -243,6 +247,9 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   brain-study, przełączenia workera) uruchamiasz w oknie przydzielonym przez 01 i zgłaszasz
   jego start i koniec. Przebieg jako osobny `docker run --rm` poza compose (jak brain-study)
   przeżywa restart wdrożenia; zapytaj właściciela przebiegu, zanim wstrzymasz kolejkę.
+  Po KONIEC 01 najpierw zatrzymuje strażnika, a dopiero potem wznawia ostatnie anulowane
+  wdrożenie (`POST …/actions/runs/<id>/rerun`): wznowiony przebieg zachowuje pierwotne
+  `created_at`, więc działający strażnik anulowałby go jeszcze raz.
 - **Macierz `gate-next` w `ci.yml` (od 21.12.2026, propozycja rozmowy 09, #442):** lista
   wielowierszowa, jedna bramka w wierszu (`- "20a"`, `- "15"` …); każda rozmowa dopisuje
   własny wiersz, kto scala później, zostawia oba. Tak samo wiersz po wierszu: kontrakty

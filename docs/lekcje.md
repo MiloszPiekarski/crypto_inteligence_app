@@ -1680,3 +1680,22 @@ rozmowa dopisuje na końcu pliku).
 - 30.12.2026, analityk newsów: 80 wymyślonych tytułów nie pokazało, że kod nie zna słowa „Ether”, bo ich autor
   pisał „Ethereum”. Pokazał to dopiero pierwszy tydzień prawdziwych tytułów. Zestaw pisany z głowy sprawdza tylko
   to, o czym autor pomyślał; prawdziwe dane trzeba obejrzeć przed płatną próbą.
+
+## Soak i beta10 na stagingu (30.12.2026–01.01.2027, rozmowa koordynacyjna)
+
+- **Strażnika zatrzymujemy przed wznowieniem wdrożenia.** Wznowiony przebieg (`…/rerun`)
+  zachowuje pierwotne `created_at`, więc działający strażnik anulowałby go od razu. Kolejność:
+  plik stopu albo zatrzymanie zadania, potem `rerun`.
+- **Pierwszeństwo dla PR-a z krytycznej ścieżki wymaga wyjątku w pętlach innych rozmów.** Pętla
+  rozmowy 02 ustępowała niższym numerom (#598, #599), a te czekały na pierwszeństwo #604:
+  wzajemna blokada, aż 02 dostało wprost polecenie wzięcia `scalanie`. Ogłaszając pierwszeństwo,
+  prosimy niższe numery o dopisanie wyjątku, a właściciela pierwszeństwa o wzięcie etykiety.
+- **Test, który oblewa w przewidywalny sposób, przerywamy.** Drugi soak oblewał co drugą porcję
+  (każdą z pełną godziną) od pierwszych godzin; 01 przerwało go po 9 h zamiast 24 h, a krótkie
+  beta10 od xx:57 (cały cykl workera) dały w ciągu ok. 14 h cztery pomiary i trzy poprawki.
+- **Jedno wąskie gardło zasłania następne.** Po usunięciu 503 na przeglądzie (#607) wyszły 503
+  na ocenie aktywa, a po #609 równe p95 na wszystkich końcówkach (CPU dzielone z workerem). Po
+  każdej poprawce pytamy, co teraz jest najwolniejsze, zamiast ogłaszać koniec.
+- **Pełne zamrożenie scaleń nie jest potrzebne, gdy staging chronią strażnik i `deploy.sh`.**
+  Dla wyniku soaka liczy się niezmienny staging i narzędzia testu, a nie `main`; od 01.01.2027
+  scalanie idzie kolejką, a zakaz obejmuje tylko pliki testu (`koordynacja.md`).
