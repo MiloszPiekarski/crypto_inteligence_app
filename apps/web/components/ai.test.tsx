@@ -100,6 +100,7 @@ describe("WyjasnienieShap", () => {
     render(<WyjasnienieShap wyjasnienie={male} />);
     const wierszPl = screen.getAllByTestId("shap-wiersz-ret_log_24h")[0] as HTMLElement;
     expect(within(wierszPl).getByText(pl.aktywo.shap.okZero)).toBeTruthy();
+    expect(wierszPl.textContent).not.toMatch(/[+−]0[,.]0/);
   });
 
   it("brak szansy wzrostu i wartości cechy: napisane wprost", () => {
