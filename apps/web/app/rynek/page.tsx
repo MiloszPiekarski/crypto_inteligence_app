@@ -68,6 +68,7 @@ export default async function PrzegladRynku({
   const mapa = gran.flatMap(({ id, symbol, zmiana: ruch, wyszarzony }) =>
     ruch === null || wyszarzony ? [] : [{ id, symbol, ...zmiana(ruch, 2, jf) }],
   );
+  const ruchBtc = mapa.find((para) => para.symbol === "BTC");
   const zOcena = p ? p.pary - p.bezOceny : 0;
   // światło tła = stan rynku BTC z aktualnej oceny (scena bez opisu słowami, ADR-0010 „Zmiany”)
   const rezimBtc = p?.rezimBtc ?? null;
@@ -98,6 +99,31 @@ export default async function PrzegladRynku({
                     key={z}
                     ikona={ruch ? "rynek" : ryzyko ? "skaner" : "sygnaly"}
                     tytul={ruch ? n.kartaKierunek : ryzyko ? n.kartaRyzyko : n.kartaBitcoin}
+                    miary={
+                      ruch || ryzyko ? (
+                        <dl className="bilans-liczby">
+                          <div>
+                            <dt>{ruch ? n.rosnace : e.ryzyko.niskie}</dt>
+                            <dd>{ruch ? p.rosnace : p.ryzyko.niskie}</dd>
+                          </div>
+                          <div>
+                            <dt>{ruch ? n.bezZmiany : e.ryzyko.podwyzszone}</dt>
+                            <dd>{ruch ? p.bezZmiany : p.ryzyko.podwyższone}</dd>
+                          </div>
+                          <div>
+                            <dt>{ruch ? n.spadajace : e.ryzyko.wysokie}</dt>
+                            <dd>{ruch ? p.spadajace : p.ryzyko.wysokie}</dd>
+                          </div>
+                        </dl>
+                      ) : ruchBtc ? (
+                        <dl className="bilans-liczby">
+                          <div>
+                            <dt>BTC · 24 h</dt>
+                            <dd>{ruchBtc.tekst}</dd>
+                          </div>
+                        </dl>
+                      ) : null
+                    }
                   >
                     {z}{" "}
                     {ruch ? (

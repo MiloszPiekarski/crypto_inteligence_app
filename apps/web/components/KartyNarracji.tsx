@@ -1,3 +1,4 @@
+import { Zdania } from "@/components/Zdania";
 import { czas, type JezykFormatu } from "@/lib/format";
 import { agentN, type NapisyAktywa, type NapisyEtykiet, wstaw } from "@/lib/napisy";
 import type { AssetNarrative, Evidence } from "@/lib/typy";
@@ -83,7 +84,9 @@ export function KartyNarracji({
           </p>
           <h3 data-z-api="">{n.headline}</h3>
         </div>
-        <p data-z-api="">{n.summary}</p>
+        <p data-z-api="">
+          <Zdania tekst={n.summary} />
+        </p>
         <div className="stos-maly">
           <h4>{t.coStoi}</h4>
           <ul className="lista">

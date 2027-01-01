@@ -9,6 +9,7 @@ import { Tabela } from "@/components/kino/Tabela";
 import { Pierscien } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
+import { Zdania } from "@/components/Zdania";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
 import { type JezykFormatu, liczba, procent } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
@@ -158,11 +159,13 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               </strong>{" "}
               {t.miara}
             </span>
-            {wstaw(t.lead, {
-              lepsi: String(p.lepsi),
-              oceniani: String(p.oceniani),
-              zrodlo: t.zrodla[zrodlo],
-            })}
+            <span className="opis-miary">
+              {wstaw(t.lead, {
+                lepsi: String(p.lepsi),
+                oceniani: String(p.oceniani),
+                zrodlo: t.zrodla[zrodlo],
+              })}
+            </span>
           </p>
         )}
       </Naglowek>
@@ -399,7 +402,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               </h2>
               {pelne && pelne.brier_by_day.length >= 2 ? (
                 <p data-testid="odpowiedz-briera">
-                  {odpowiedzBriera(pelne.brier_by_day, t.odpowiedz)}
+                  <Zdania tekst={odpowiedzBriera(pelne.brier_by_day, t.odpowiedz)} />
                 </p>
               ) : null}
               <p className="drugorzedny">{t.brierOpis}</p>

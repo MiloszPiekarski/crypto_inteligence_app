@@ -49,6 +49,8 @@ export function renderer(canvas: HTMLCanvasElement) {
       mouse: number,
       rooms: number[][],
       panorama = false,
+      pion = 0,
+      blask = 0,
     ) {
       const dpr = Math.min(devicePixelRatio, 2, 1660 / w, 1150 / h);
       const width = Math.round(w * dpr),
@@ -63,14 +65,15 @@ export function renderer(canvas: HTMLCanvasElement) {
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       } else gl.disable(gl.BLEND);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const rozstaw = Math.min(1.46, Math.max(1, (w / h) * 0.56));
       gl.uniform4f(
         parametry,
-        matchMedia("(max-width:650px)").matches ? 2 : 4,
-        panorama ? 1 : 0,
+        panorama ? blask : matchMedia("(max-width:650px)").matches ? 2 : 4,
+        panorama ? rozstaw : 0,
         0,
         -1,
       );
-      gl.uniform4f(czas, t, mouse, 0, tilt);
+      gl.uniform4f(czas, t, mouse, pion, tilt);
       for (const [i = 0, x = 0, y = 0, s = 0] of rooms) {
         if (x + s * 0.5 < 0 || y + s * 0.4 < 0 || x - s * 0.5 > w || y - s * 0.4 > h) continue;
         let model = modele.get(i);
@@ -81,7 +84,7 @@ export function renderer(canvas: HTMLCanvasElement) {
           modele.set(i, model);
         }
         gl.bindVertexArray(model.vao);
-        const k = panorama ? s : s / (10.82 + 0.24 * tilt);
+        const k = panorama ? s : s / (8.66 + 0.24 * tilt);
         gl.uniform4f(
           rzut,
           (x * 2) / w - 1,
@@ -92,7 +95,7 @@ export function renderer(canvas: HTMLCanvasElement) {
         gl.uniform3fv(barwa, kolory[i] ?? [1, 1, 1]);
         gl.drawArrays(gl.TRIANGLES, 0, model.liczba);
         if (panorama) {
-          gl.uniform4f(parametry, 0, 1, i, dpr * Math.min(1.5, Math.max(0.55, k / 80)));
+          gl.uniform4f(parametry, 0, rozstaw, i, dpr * Math.min(1.2, Math.max(0.43, k / 106)));
           gl.depthMask(false);
           gl.blendFunc(gl.ONE, gl.ONE);
           gl.drawArrays(gl.POINTS, 0, 1800);

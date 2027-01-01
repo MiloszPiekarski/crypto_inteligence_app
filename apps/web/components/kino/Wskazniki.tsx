@@ -6,10 +6,12 @@ type SymbolKarty = ComponentProps<typeof Ikona>["nazwa"];
 export function Karta({
   ikona,
   tytul,
+  miary,
   children,
 }: {
   ikona: SymbolKarty;
   tytul: string;
+  miary?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -18,6 +20,7 @@ export function Karta({
         <Ikona nazwa={ikona} />
         {tytul}
       </strong>
+      {miary}
       {children && <div>{children}</div>}
     </div>
   );

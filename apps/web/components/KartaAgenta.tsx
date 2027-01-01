@@ -153,7 +153,16 @@ function Trafnosc({
     .filter((z): z is string => z !== null);
   return (
     <div className="stos-maly" data-testid="trafnosc">
-      {zdania.length > 0 ? <p data-testid="trafnosc-po-ludzku">{zdania.join(" ")}</p> : null}
+      {zdania.length > 0 ? (
+        <p data-testid="trafnosc-po-ludzku">
+          {zdania.map((z, i) => (
+            <span key={z}>
+              {i ? " " : ""}
+              {z}
+            </span>
+          ))}
+        </p>
+      ) : null}
       <details className="szczegoly-zaawansowane">
         <summary>{n.szczegoly}</summary>
         <div className="stos-maly">
