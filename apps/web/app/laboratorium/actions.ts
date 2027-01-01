@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { type BledyPol, type Pola, sprawdz } from "@/lib/laboratorium";
 import { adresKlienta, daneDlaApi } from "@/lib/sesja";
+import { slownik } from "@/lib/slownik";
 import type {
   Backtest,
   BacktestRequest,
@@ -46,25 +47,32 @@ export async function uruchomTest(_poprzedni: StanTestu, dane: FormData): Promis
       return [p, typeof w === "string" ? w.slice(0, 64) : ""];
     }),
   ) as Pola;
-  const sprawdzone = sprawdz(pola, new Date());
+  const { s } = await slownik();
+  const sprawdzone = sprawdz(pola, new Date(), s.laboratorium.bledy);
   if (!sprawdzone.ok) return { rodzaj: "bledy", bledy: sprawdzone.bledy };
   const wynik = await uruchomBacktest(sprawdzone.zadanie, await adresKlienta());
   return wynik.ok ? { rodzaj: "wynik", wynik: wynik.data } : { rodzaj: "blad", blad: wynik.blad };
 }
 
-const BRAK_WYNIKU = "Brak wyniku testu do zapisania.";
 const blad = (tekst: string): StanFormularza => ({ rodzaj: "blad", tekst });
 
+/** Komunikaty akcji w języku interfejsu (słownik żądania, E12, EN część 5). */
+type Komunikaty = Awaited<ReturnType<typeof slownik>>["s"]["laboratorium"]["akcje"];
+const komunikaty = async (): Promise<Komunikaty> => (await slownik()).s.laboratorium.akcje;
+
 /** Nazwa i konfiguracja z formularza pod wynikiem testu albo tekst błędu. */
-function nazwaIKonfiguracja(dane: FormData): { nazwa: string; konfiguracja: object } | string {
+function nazwaIKonfiguracja(
+  dane: FormData,
+  k: Komunikaty,
+): { nazwa: string; konfiguracja: object } | string {
   const pole = dane.get("nazwa");
   const surowa = dane.get("konfiguracja");
   const nazwa = typeof pole === "string" ? pole.trim() : "";
   const sterujacy = [...nazwa].some((z) => z.charCodeAt(0) < 32 || z.charCodeAt(0) === 127);
   if (nazwa === "" || nazwa.length > 80 || sterujacy) {
-    return "Nazwa: od 1 do 80 znaków, bez znaków sterujących.";
+    return k.nazwa;
   }
-  if (typeof surowa !== "string" || surowa.length > 2000) return BRAK_WYNIKU;
+  if (typeof surowa !== "string" || surowa.length > 2000) return k.brakWyniku;
   try {
     const konfiguracja: unknown = JSON.parse(surowa);
     if (typeof konfiguracja === "object" && konfiguracja !== null && !Array.isArray(konfiguracja)) {
@@ -73,7 +81,7 @@ function nazwaIKonfiguracja(dane: FormData): { nazwa: string; konfiguracja: obje
   } catch {
     // nie-JSON: ten sam komunikat co brak wyniku
   }
-  return BRAK_WYNIKU;
+  return k.brakWyniku;
 }
 
 /** Zapis strategii z wyniku testu na koncie (audyt końcowy, F1): nazwa od użytkownika,
@@ -81,36 +89,34 @@ function nazwaIKonfiguracja(dane: FormData): { nazwa: string; konfiguracja: obje
  * (`POST /v1/me/strategies`, te same co backtest; zła konfiguracja = 422), tu tylko
  * granice wejścia. Lista jest w „Moje konto” → „Dane”. */
 export async function zapiszStrategie(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
-  const wejscie = nazwaIKonfiguracja(dane);
+  const k = await komunikaty();
+  const wejscie = nazwaIKonfiguracja(dane, k);
   if (typeof wejscie === "string") return blad(wejscie);
   const { strategy, costs } = wejscie.konfiguracja as Partial<SavedStrategyInput>;
-  if (strategy === undefined || costs === undefined) return blad(BRAK_WYNIKU);
+  if (strategy === undefined || costs === undefined) return blad(k.brakWyniku);
   const konto = await daneDlaApi();
-  if (!konto) return blad("Sesja wygasła; zapis strategii działa po zalogowaniu.");
+  if (!konto) return blad(k.sesjaZapis);
   const zapis = await zapiszStrategieApi({ name: wejscie.nazwa, strategy, costs }, konto);
   if (!zapis.ok) return blad(zapis.blad.detail ?? zapis.blad.title);
   revalidatePath("/konto");
-  return { rodzaj: "ok", tekst: "Strategia zapisana; lista jest w „Moje konto” → „Dane”." };
+  return { rodzaj: "ok", tekst: k.zapisano };
 }
 
 /** Strategia z wyniku testu na koncie papierowym (Mózg AI BA7). O wstępie decyduje API: jeszcze
  * raz liczy ten sam test, także przy podwojonych kosztach, i odmawia z powodem. */
 export async function wlaczNaKoncie(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
-  const wejscie = nazwaIKonfiguracja(dane);
+  const k = await komunikaty();
+  const wejscie = nazwaIKonfiguracja(dane, k);
   if (typeof wejscie === "string") return blad(wejscie);
   const konto = await daneDlaApi();
-  if (!konto) return blad("Sesja wygasła; konto papierowe działa po zalogowaniu.");
+  if (!konto) return blad(k.sesjaPapierowe);
   const wynik = await wlaczKontoPapierowe(
     { name: wejscie.nazwa, request: wejscie.konfiguracja as BacktestRequest },
     konto,
   );
   if (!wynik.ok) return blad(wynik.blad.detail ?? wynik.blad.title);
   revalidatePath("/konto");
-  return {
-    rodzaj: "ok",
-    tekst:
-      "Strategia działa na koncie papierowym od następnej pełnej godziny. Pieniądze są wirtualne, a zlecenia nie trafiają na giełdę. To sprawdzian, nie dowód przewagi. Stan konta: „Moje konto” → „Dane”.",
-  };
+  return { rodzaj: "ok", tekst: k.wlaczono };
 }
 
 /** Generator strategii (ADR-0009 pkt 8, F-20): zdanie → konfiguracja E11 z API (po walidacji
@@ -131,12 +137,10 @@ export async function opiszSlowami(
   const surowe = dane.get("zdanie");
   const zdanie = typeof surowe === "string" ? surowe.trim() : "";
   if (zdanie === "" || zdanie.length > MAKS_ZDANIA) {
+    const k = await komunikaty();
     return {
       rodzaj: "zdanie",
-      tekst:
-        zdanie === ""
-          ? "Pole opisu jest puste (przykład: „EMA 20 i 50 na ETH przez ostatni rok”)."
-          : `Opis może mieć najwyżej ${MAKS_ZDANIA} znaków.`,
+      tekst: zdanie === "" ? k.pusteZdanie : k.dlugieZdanie.replace("{maks}", String(MAKS_ZDANIA)),
     };
   }
   const konto = await daneDlaApi();
@@ -166,7 +170,7 @@ export async function uruchomSzkic(_poprzedni: StanSzkicu, dane: FormData): Prom
   } catch {
     return {
       rodzaj: "blad",
-      blad: { status: 400, title: "Niepoprawna konfiguracja", detail: null },
+      blad: { status: 400, title: (await komunikaty()).konfiguracja, detail: null },
     };
   }
   const wynik = await uruchomBacktest(zadanie, await adresKlienta());

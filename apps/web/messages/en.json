@@ -797,7 +797,235 @@
     "generatorOpis": "One sentence is enough, e.g. \"ETH, 20 and 50 hour averages, 5% stop loss\". We show the test settings for you to check; the test starts only after you confirm them.",
     "bezLogowania": "Describing in words needs an account, and sign-in is turned off on this server (no Google client or mail configured). The form above works without an account.",
     "niezalogowany": "Describing in words is available after signing in (the limit is counted per account).",
-    "logowanie": "Sign in and new account"
+    "logowanie": "Sign in and new account",
+    "nazwyStrategii": {
+      "buy_and_hold": "Buy and hold",
+      "ema_cross": "EMA crossover",
+      "assessment_threshold": "Combined rating signal",
+      "rsi": "RSI",
+      "rebalance": "Rebalance"
+    },
+    "formularz": {
+      "przyklady": "Examples to start with (the test runs right after the click):",
+      "przyklad": [
+        "Buy and hold: BTC, last year",
+        "20- and 50-hour averages on ETH, 2 years",
+        "12- and 26-hour averages on SOL with a 5% loss guard"
+      ],
+      "aktywo": "Asset",
+      "od": "Period from",
+      "do": "Period to",
+      "zakres": "Data from 01.01.2023; period up to 3 years. Dates in UTC.",
+      "strategia": "Strategy",
+      "parametryEma": "EMA crossover parameters (1 h candles)",
+      "emaSzybka": "Fast EMA",
+      "emaWolna": "Slow EMA",
+      "sl": "Fixed SL (%), optional",
+      "tp": "Fixed TP (%), optional",
+      "progi": "Rise chance thresholds from the combined rating",
+      "progStart": "Trade start threshold (%)",
+      "progKoniec": "Trade end threshold (%)",
+      "koszty": "Costs (per fill)",
+      "prowizja": "Taker fee (%)",
+      "poslizg": "Slippage (%)",
+      "licze": "Calculating…",
+      "uruchom": "Run the test on history",
+      "bledy": "The form has errors: {ile}. The description is next to the fields.",
+      "sekcjaWyniku": "Test result",
+      "bladTestu": "Test on history:",
+      "dopisekZakres": "Data is available from 01.01.2023. After changing the period, the test can be run again.",
+      "dopisekPonow": "The test can be run again in a moment.",
+      "pustyTytul": "No result yet",
+      "pustyOpis": "The result will appear here: metrics, the equity curve and the list of trades, always next to the “buy and hold” result for the same period.",
+      "ilustracjaEtykieta": "Example shape of an equity curve (illustration, not a result)",
+      "ilustracja": "Example illustration, not a result."
+    },
+    "bledy": {
+      "aktywo": "Choosing an asset from the list is required.",
+      "data": "A date in the YYYY-MM-DD format is required.",
+      "odPoczatek": "Data is available from 01.01.2023.",
+      "doPrzyszlosc": "The end of the period cannot be in the future.",
+      "doPozniej": "The end of the period must be later than the start.",
+      "doMaks": "The test period is at most 3 years (1096 days).",
+      "ulamek": "A value from 0 to 1 (percent).",
+      "emaSzybka": "A whole number from 2 to 500.",
+      "emaWolna": "A whole number from 3 to 1000.",
+      "emaKolejnosc": "The slow EMA period must be greater than the fast one.",
+      "opcjonalny": "A value greater than 0 and less than {maks} (percent), or an empty field.",
+      "prog": "A value between 0 and 100 (percent).",
+      "progKolejnosc": "The end threshold cannot be higher than the start threshold.",
+      "strategia": "Choosing a strategy is required."
+    },
+    "wyniki": {
+      "nieDotyczy": "not applicable (0 trades)",
+      "brakDanych": "no data",
+      "odniesienie": "just holding the asset: {wartosc}",
+      "kafle": {
+        "zysk": {
+          "nazwa": "Profit or loss",
+          "opis": "How much the capital changed from the start to the end of the test, after costs."
+        },
+        "cagr": {
+          "nazwa": "Average per year (CAGR)",
+          "opis": "What the profit would be each year if the result were spread evenly over the years."
+        },
+        "sharpe": {
+          "nazwa": "Return relative to swings (Sharpe)",
+          "opis": "How much profit there is per nervous swing of the capital. Higher means a calmer profit; below 0 is a loss."
+        },
+        "sortino": {
+          "nazwa": "Return relative to drops (Sortino)",
+          "opis": "Like the previous number, but it counts only downward swings. Higher is better."
+        },
+        "spadek": {
+          "nazwa": "Largest drop",
+          "opis": "The most the capital lost from a peak to a trough, and how long the recovery took (or until the end of the test)."
+        },
+        "udane": {
+          "nazwa": "Winning trades",
+          "opis": "What share of trades ended with a profit."
+        },
+        "zyskiDoStrat": {
+          "nazwa": "Profits to losses (profit factor)",
+          "opis": "The sum of profits divided by the sum of losses. Above 1, profits outweigh losses."
+        },
+        "transakcje": {
+          "nazwa": "Number of trades",
+          "opis": "How many completed trades there were in the test."
+        }
+      },
+      "zdanieKup": "Had you exchanged {start} {q} for {symbol} on {od} and changed nothing until {do}, after costs you would have {koniec} {q} ({zmiana}).",
+      "zdanieStrategia": "Had you put {start} {q} into {symbol} on {od} following the “{nazwa}” strategy, by {do} after costs you would have {koniec} {q} ({zmiana}).",
+      "punktOdniesienia": "This is the reference point: other strategies are compared with exactly this result.",
+      "tyleSamo": "Just holding the asset for the whole period would have given the same: {kwota} {q}.",
+      "lepiej": "Just holding the asset for the whole period would have given {kwota} {q} ({zmiana}), so the strategy did {roznica} {q} better.",
+      "gorzej": "Just holding the asset for the whole period would have given {kwota} {q} ({zmiana}), so the strategy did {roznica} {q} worse.",
+      "zwrotStrategii": "Strategy · return after costs",
+      "zwrotKup": "Buy and hold · return after costs",
+      "zakres": "{para}, {od} – {do} (UTC days); starting capital {start}, final {koniec} {q} (buy and hold: {kup}).",
+      "luka": "In the chosen period, {brak} of {wszystkie} hourly candles are missing.",
+      "kapital": "How the capital changed",
+      "transakcje": "Trades",
+      "brakTransakcji": "The strategy made no trades in this period.",
+      "listaTransakcji": "List of trades, scrollable",
+      "podpisTabeli": "List of strategy trades",
+      "poczatek": "Start",
+      "koniec": "End",
+      "wynik": "Result",
+      "powod": "Exit reason",
+      "powody": {
+        "signal": "signal",
+        "stop_loss": "SL",
+        "take_profit": "TP",
+        "trailing_stop": "trailing SL",
+        "time_limit": "time limit",
+        "drawdown_stop": "loss breaker",
+        "liquidation": "liquidation",
+        "end_of_test": "end of test"
+      },
+      "uwagi": "Notes on the result",
+      "uproszczenia": "Test simplifications: no funding cost and a fixed slippage that does not depend on volume.",
+      "krzywa": {
+        "opis": "Equity curve of the strategy and of the reference point, and the strategy drawdown over time. Final values are in the metric tiles, trades in the table below the chart.",
+        "legenda": "Equity curve legend",
+        "strategia": "strategy",
+        "kup": "buy and hold (reference point)",
+        "obsuniecie": "lower chart: strategy drawdown (drop from the last capital peak)",
+        "seriaStrategia": "strategy (USDT)",
+        "seriaKup": "buy and hold (USDT)",
+        "seriaObsuniecie": "strategy drawdown"
+      }
+    },
+    "stol": {
+      "tytulWynik": "The strategy versus just holding the asset",
+      "tytulCena": "{symbol} price",
+      "tytulHistoria": "Price history",
+      "opisWynik": "Light line: capital from just holding {symbol} for the whole period. Gold line: strategy capital after costs. Both are on the same scale, so a gold line below the light one means a result worse than just holding.",
+      "opisTeren": "{symbol} price at the end of each day, last {dni} days. After the test, a gold line will appear here: how the strategy capital would have changed.",
+      "opisBrak": "No price history to draw the terrain. The test result will appear below.",
+      "podpisStrategia": "Strategy: {kwota} {q}",
+      "podpisKup": "Buy and hold: {kwota} {q}",
+      "podpisStart": "Start: {kwota} {q}",
+      "zapisEtykieta": "Saving the strategy to the account",
+      "zapisPrzycisk": "Save the strategy to the account",
+      "nazwaStrategii": "Strategy name",
+      "zapisNiezalogowany": "Saving the strategy to the account works after signing in. {link}",
+      "logowanie": "Sign in"
+    },
+    "papierowe": {
+      "etykieta": "Strategy on a paper account",
+      "przycisk": "Turn on in a paper account",
+      "opis": "A paper account keeps running the strategy on new prices with virtual money. It accepts only a strategy that made money in this test also with doubled costs. A profit in the test is not proof of an edge.",
+      "nazwa": "Paper account name"
+    },
+    "generator": {
+      "opisPola": "Strategy description in one sentence",
+      "podpowiedz": "Example: “EMA 20 and 50 on ETH over the last year, stop loss 5%”. A language model turns the description into a test configuration; the numbers are checked against the sentence.",
+      "trwa": "Describing…",
+      "pokaz": "Show the configuration",
+      "sesja": "The session has expired. {link} to describe a strategy.",
+      "zalogujPonownie": "Sign in again",
+      "bezKonfiguracji": "The description did not give a test configuration.",
+      "pozaZakresem": "Out of range: {pola}.",
+      "podglad": "Configuration preview",
+      "domyslne": "Default values (the description does not give them): {pola}.",
+      "okresPominiety": "The period “{okres}” is not on the list of supported ones ({okresy}); the test uses the default period.",
+      "okresy": "1, 3 and 6 months and 1, 2 and 3 years",
+      "czeka": "The test has not started yet: the configuration is waiting for confirmation.",
+      "trwaTest": "Testing…",
+      "uruchom": "Run the test with this configuration",
+      "pola": {
+        "asset_id": "asset",
+        "start": "period start",
+        "end": "period end",
+        "period": "period",
+        "initial_capital": "starting capital",
+        "strategy_fast": "fast EMA",
+        "strategy_slow": "slow EMA",
+        "strategy_stop_loss": "stop loss",
+        "strategy_take_profit": "take profit",
+        "strategy_enter_above": "entry threshold",
+        "strategy_exit_below": "exit threshold",
+        "costs_taker_fee": "fee",
+        "costs_slippage": "slippage"
+      },
+      "wiersze": {
+        "aktywo": "Asset",
+        "spozaListy": "asset outside the list",
+        "okres": "Period",
+        "okresWartosc": "{od} – {do} (UTC days)",
+        "strategia": "Strategy",
+        "ema": "Fast / slow EMA",
+        "emaWartosc": "{szybka} / {wolna} (1 h candles)",
+        "sl": "Stop loss",
+        "tp": "Take profit",
+        "brak": "none",
+        "progWejscia": "Entry threshold (rise chance)",
+        "progWyjscia": "Exit threshold",
+        "kapital": "Starting capital",
+        "prowizja": "Fee",
+        "poslizg": "Slippage"
+      },
+      "limit": {
+        "pytanie": "The strategy description limit has been used up.",
+        "kolejne": "The next description",
+        "pozniej": "{limit} {kolejne} will be possible later.",
+        "sekundy": "{limit} {kolejne} in {ile} s.",
+        "minuty": "{limit} {kolejne} in {ile} min.",
+        "godziny": "{limit} {kolejne} in {ile} h."
+      }
+    },
+    "akcje": {
+      "pusteZdanie": "The description field is empty (example: “EMA 20 and 50 on ETH over the last year”).",
+      "dlugieZdanie": "The description can have at most {maks} characters.",
+      "konfiguracja": "Invalid configuration",
+      "brakWyniku": "No test result to save.",
+      "nazwa": "Name: 1 to 80 characters, no control characters.",
+      "sesjaZapis": "The session has expired; saving a strategy works after signing in.",
+      "zapisano": "Strategy saved; the list is in “My account” → “Data”.",
+      "sesjaPapierowe": "The session has expired; the paper account works after signing in.",
+      "wlaczono": "The strategy runs on the paper account from the next full hour. The money is virtual and orders do not go to the exchange. This is a check, not proof of an edge. Account status: “My account” → “Data”."
+    }
   },
   "zapytaj": {
     "tytul": "Questions about the market",

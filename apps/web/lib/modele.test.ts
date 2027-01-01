@@ -14,6 +14,7 @@ import {
 import { pasuje, podsumowanie, wiersze } from "@/lib/przeglad";
 import { BEZ_SPRAWDZONEJ_TRAFNOSCI } from "@/lib/sygnaly";
 import { brakujaceCzasy, KROK_MS, luki, seriaWskaznika, swieceRosnaco } from "@/lib/wykresy";
+import pl from "@/messages/pl.json";
 import {
   AGENCI,
   dowod,
@@ -24,6 +25,9 @@ import {
   SWIECE,
   TERAZ,
 } from "@/test/dane";
+
+/** Komunikaty walidacji po polsku (słownik; akcja serwera podaje słownik języka żądania). */
+const BLEDY = pl.laboratorium.bledy;
 
 describe("etykiety zamiast nazw technicznych (przekazane z E9)", () => {
   it("każdy agent z API ma etykietę po polsku", () => {
@@ -214,7 +218,7 @@ describe("formularz Laboratorium", () => {
   it("wartości domyślne: ostatnie 2 lata, kup i trzymaj, poprawne żądanie", () => {
     const p = domyslne(AKTYWO, teraz);
     expect(p).toMatchObject({ od: "2024-12-05", do: "2026-12-05", strategia: "buy_and_hold" });
-    const s = sprawdz(p, teraz);
+    const s = sprawdz(p, teraz, BLEDY);
     expect(s).toEqual({
       ok: true,
       zadanie: {
@@ -233,7 +237,7 @@ describe("formularz Laboratorium", () => {
   it("okres: przed danymi, w przyszłości, odwrócony, dłuższy niż 3 lata", () => {
     const p = domyslne(AKTYWO, teraz);
     const bledy = (z: Partial<typeof p>) => {
-      const s = sprawdz({ ...p, ...z }, teraz);
+      const s = sprawdz({ ...p, ...z }, teraz, BLEDY);
       return s.ok ? {} : s.bledy;
     };
     expect(bledy({ od: "2022-12-31" }).od).toContain("01.01.2023");
@@ -246,7 +250,7 @@ describe("formularz Laboratorium", () => {
   });
   it("EMA: zakresy, szybka < wolna, SL i TP opcjonalne w procentach", () => {
     const p = { ...domyslne(AKTYWO, teraz), strategia: "ema_cross" };
-    const ok = sprawdz({ ...p, sl: "5", tp: "12,5" }, teraz);
+    const ok = sprawdz({ ...p, sl: "5", tp: "12,5" }, teraz, BLEDY);
     expect(ok.ok && ok.zadanie.strategy).toEqual({
       type: "ema_cross",
       fast: 20,
@@ -255,24 +259,28 @@ describe("formularz Laboratorium", () => {
       take_profit: 0.125,
       direction: "long",
     });
-    const zle = sprawdz({ ...p, emaSzybka: "50", emaWolna: "20", sl: "100", tp: "-1" }, teraz);
+    const zle = sprawdz(
+      { ...p, emaSzybka: "50", emaWolna: "20", sl: "100", tp: "-1" },
+      teraz,
+      BLEDY,
+    );
     expect(zle.ok).toBe(false);
     expect(!zle.ok && Object.keys(zle.bledy).sort()).toEqual(["emaWolna", "sl", "tp"]);
-    const ulamek = sprawdz({ ...p, emaSzybka: "2.5", emaWolna: "1e3" }, teraz);
+    const ulamek = sprawdz({ ...p, emaSzybka: "2.5", emaWolna: "1e3" }, teraz, BLEDY);
     expect(!ulamek.ok && Object.keys(ulamek.bledy).sort()).toEqual(["emaSzybka", "emaWolna"]);
   });
   it("próg oceny: procenty na ułamki, koniec nie wyżej niż początek", () => {
     const p = { ...domyslne(AKTYWO, teraz), strategia: "assessment_threshold" };
-    const ok = sprawdz(p, teraz);
+    const ok = sprawdz(p, teraz, BLEDY);
     expect(ok.ok && ok.zadanie.strategy).toEqual({
       type: "assessment_threshold",
       enter_above: 0.55,
       exit_below: 0.5,
       direction: "long",
     });
-    const zle = sprawdz({ ...p, progStart: "40", progKoniec: "60" }, teraz);
+    const zle = sprawdz({ ...p, progStart: "40", progKoniec: "60" }, teraz, BLEDY);
     expect(!zle.ok && zle.bledy.progKoniec).toBeDefined();
-    expect(sprawdz({ ...p, progStart: "100" }, teraz).ok).toBe(false);
+    expect(sprawdz({ ...p, progStart: "100" }, teraz, BLEDY).ok).toBe(false);
   });
   it("liczby z pola: przecinek i kropka, nic poza cyframi", () => {
     expect(liczbaZPola("0,05")).toBe(0.05);
@@ -280,7 +288,7 @@ describe("formularz Laboratorium", () => {
     for (const zle of ["", "abc", "1e3", "-1", "1,2,3", "0x10", "Infinity"])
       expect(liczbaZPola(zle)).toBeNull();
     expect(
-      sprawdz({ ...domyslne(AKTYWO, teraz), prowizja: "2", strategia: "inna" }, teraz).ok,
+      sprawdz({ ...domyslne(AKTYWO, teraz), prowizja: "2", strategia: "inna" }, teraz, BLEDY).ok,
     ).toBe(false);
   });
 });
@@ -380,7 +388,7 @@ describe("granice (drugi audyt E12b, U6)", () => {
   const AKTYWO = "2aa59170-4043-1bce-2e3f-7dec46717990";
   const teraz = new Date("2026-12-05T12:34:00Z");
   const bledy = (z: Partial<ReturnType<typeof domyslne>>) => {
-    const s = sprawdz({ ...domyslne(AKTYWO, teraz), ...z }, teraz);
+    const s = sprawdz({ ...domyslne(AKTYWO, teraz), ...z }, teraz, BLEDY);
     return s.ok ? {} : s.bledy;
   };
   it("M11: ocena z przyszłości dokładnie 5 min jeszcze aktualna, sekundę dalej nie", () => {
@@ -429,7 +437,7 @@ describe("granice (drugi audyt E12b, U6)", () => {
     expect(bledy({ od: "2023-12-03", do: "2026-12-04" }).do).toContain("3 lata");
   });
   it("M41: prowizja i poślizg dokładnie 1% dozwolone, powyżej nie", () => {
-    const s = sprawdz({ ...domyslne(AKTYWO, teraz), prowizja: "1", poslizg: "1" }, teraz);
+    const s = sprawdz({ ...domyslne(AKTYWO, teraz), prowizja: "1", poslizg: "1" }, teraz, BLEDY);
     expect(s.ok && s.zadanie.costs).toEqual({ taker_fee: 0.01, slippage: 0.01 });
     expect(bledy({ prowizja: "1,01" }).prowizja).toBeDefined();
   });

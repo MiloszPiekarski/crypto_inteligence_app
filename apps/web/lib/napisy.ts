@@ -87,3 +87,20 @@ export function napisyBiura(s: Pick<typeof pl, "biuro" | "etykiety">): NapisyBiu
     })),
   };
 }
+
+/** Napisy interaktywnej części Laboratorium (formularz testu, wyniki, stół reliefowy, generator,
+ * konto papierowe; E12, EN część 5): komponenty klienckie dostają gotowe teksty od strony.
+ * `strategie`: opcje formularza (lib/napisy-laboratorium.ts) z nazwą i opisem. */
+type SlownikLaboratorium = (typeof pl)["laboratorium"];
+export type NapisyLaboratorium = Pick<
+  SlownikLaboratorium,
+  "nazwyStrategii" | "formularz" | "wyniki" | "stol" | "papierowe" | "generator" | "przeszlosc"
+> & {
+  strategie: { id: string; nazwa: string; opis: string }[];
+  komunikat: (typeof pl)["aktywo"]["komunikat"];
+  ladowanie: string;
+};
+export type NapisyWynikow = Pick<
+  NapisyLaboratorium,
+  "nazwyStrategii" | "wyniki" | "przeszlosc" | "komunikat"
+>;
