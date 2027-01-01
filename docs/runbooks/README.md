@@ -18,5 +18,6 @@ istnieć (pilnuje `scripts/tests/test_runbooks.py`, cel `runbooks-test` w bramce
 | [alerty-staging.md](alerty-staging.md)                 | włączenie alertów i powiadomień użytkowników na stagingu    | E13            |
 | [mozg-ai-staging.md](mozg-ai-staging.md)               | Mózg AI na serwerze: stan, ostrzeżenie przy wdrożeniu, stop | E21a           |
 | [produkcja.md](produkcja.md)                           | uruchomienie produkcji po decyzji o hostingu (ADR-0015)     | E16            |
+| [skaner-solana.md](skaner-solana.md)                   | włączenie skanera Solana kluczem RPC (Helius, plan darmowy) | E18            |
 
 Tabela zachowania przy awarii każdej zależności: `docs/bezpieczenstwo/degradacja.md`.

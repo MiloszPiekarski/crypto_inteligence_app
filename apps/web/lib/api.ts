@@ -71,7 +71,7 @@ const bezCache = { cache: "no-store" } as const;
 /** Limit czasu odczytów: API, które przyjmuje połączenie i nie odpowiada, nie może wieszać
  * stron ani zbierać otwartych żądań w procesie panelu (recenzja wdrożenia, E12b). */
 const LIMIT_ODCZYTU_MS = 15_000;
-const odczyt = () => ({ ...bezCache, signal: AbortSignal.timeout(LIMIT_ODCZYTU_MS) });
+const odczyt = (limit = LIMIT_ODCZYTU_MS) => ({ ...bezCache, signal: AbortSignal.timeout(limit) });
 
 export const pobierzPrzeglad = cache(() =>
   wywolaj(() => klient().GET("/v1/market/overview", odczyt())),
@@ -365,6 +365,17 @@ export function pobierzDziennik(p: PytanieDziennika, konto: DaneKonta) {
       ...odczyt(),
       headers: naglowkiKonta(konto),
       params: { query: p },
+    }),
+  );
+}
+
+/** Raport tygodnia mózgu z dziennika (administrator): 0 = ten tydzień, 1 = poprzedni. */
+export function pobierzTydzien(wstecz: number, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/brain/week", {
+      ...odczyt(30_000), // pierwszy odczyt po wdrożeniu liczy cały tydzień
+      headers: naglowkiKonta(konto),
+      params: { query: { back: wstecz } },
     }),
   );
 }

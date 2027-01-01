@@ -224,8 +224,10 @@ def test_pool_size_must_be_positive() -> None:
 
 
 def test_pool_fits_api_role_connection_budget() -> None:
-    """Pula + po jednym połączeniu na każdy inny czytnik z `GOATCASH_DATABASE_URL` w procesie
-    api + zapas 2 (odtwarzanie, ręczna diagnostyka) ≤ CONNECTION LIMIT konta `goatcash_api`."""
+    """Procesy api (`WEB_CONCURRENCY` w compose) × (pula + po jednym połączeniu na każdy inny
+    czytnik z `GOATCASH_DATABASE_URL`) + backtest-worker tym samym kontem (czytnik rynku i dane
+    backtestu po jednym połączeniu) + zapas 2 (odtwarzanie, ręczna diagnostyka) ≤ CONNECTION
+    LIMIT konta `goatcash_api` (E15 N3, 28.12.2026: drugi proces api)."""
     script = (ROOT / "infra/compose/staging/ensure-api-role.sh").read_text()
     limits = re.findall(r"CONNECTION LIMIT (\d+)", script)
     assert limits == [str(API_ROLE_CONNECTION_LIMIT)]
@@ -235,7 +237,13 @@ def test_pool_fits_api_role_connection_budget() -> None:
     )
     assert readers >= 2  # sanity: wzorzec dalej pasuje do kodu
     others = readers - 1  # bez samego czytnika rynku
-    assert POOL_SIZE + others + 2 <= API_ROLE_CONNECTION_LIMIT
+    compose = (ROOT / "infra/compose/staging/compose.yaml").read_text()
+    found = re.findall(r'WEB_CONCURRENCY: "(\d+)"', compose)
+    assert len(found) == 1  # tylko usługa api
+    workers = int(found[0])
+    assert workers >= 2
+    backtest_worker = 2
+    assert workers * (POOL_SIZE + others) + backtest_worker + 2 <= API_ROLE_CONNECTION_LIMIT
 
 
 def test_slow_connect_is_bounded_by_call_limit_and_late_connection_closed(
@@ -271,3 +279,56 @@ def test_connect_error_is_propagated() -> None:
 
     with pytest.raises(psycopg.OperationalError, match="odmowa"):
         _one(PostgresReader(fail, "USDT"))
+
+
+def _writer_role_limits(script: str) -> dict[str, int]:
+    """CONNECTION LIMIT kont z `ensure-writer-role.sh`: domyślny `CONNLIMIT` przed `case`
+    i nadpisania w gałęziach kont (lista kont z komunikatu użycia skryptu)."""
+    usage = re.search(r"ensure-writer-role\.sh ([a-z|]+) sha-", script)
+    assert usage is not None
+    kinds = usage.group(1).split("|")
+    default = re.search(r"^CONNLIMIT=(\d+)$", script, re.MULTILINE)
+    assert default is not None
+    limits = dict.fromkeys(kinds, int(default.group(1)))
+    current: str | None = None
+    for line in script.splitlines():
+        branch = re.fullmatch(r"  ([a-z]+)\)", line)
+        if branch:
+            current = branch.group(1)
+            continue
+        found = re.fullmatch(r"\s+CONNLIMIT=(\d+)", line)
+        if found:
+            assert current in limits, current
+            limits[current] = int(found.group(1))
+    return limits
+
+
+def test_role_limits_fit_compose_max_connections() -> None:
+    """Warunek rozmowy 01 (28.12.2026, drugi proces api): suma CONNECTION LIMIT wszystkich kont,
+    liczona z `ensure-api-role.sh` i `ensure-writer-role.sh`, mieści się w `max_connections`
+    z compose minus połączenia zastrzeżone dla superużytkownika (domyślne 3, compose ich nie
+    zmienia)."""
+    staging = ROOT / "infra/compose/staging"
+    api = [
+        int(x)
+        for x in re.findall(r"CONNECTION LIMIT (\d+)", (staging / "ensure-api-role.sh").read_text())
+    ]
+    assert api == [API_ROLE_CONNECTION_LIMIT]
+    writers = _writer_role_limits((staging / "ensure-writer-role.sh").read_text())
+    assert set(writers) >= {
+        "ingest",
+        "worker",
+        "users",
+        "panel",
+        "alerts",
+        "learning",
+        "brain",
+        "news",
+        "desk",
+    }
+    compose = (staging / "compose.yaml").read_text()
+    max_conn = re.findall(r"^\s*- max_connections=(\d+)$", compose, re.MULTILINE)
+    assert len(max_conn) == 1
+    assert "superuser_reserved_connections" not in compose
+    reserved = 3
+    assert api[0] + sum(writers.values()) <= int(max_conn[0]) - reserved

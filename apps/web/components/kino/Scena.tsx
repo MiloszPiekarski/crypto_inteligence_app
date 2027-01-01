@@ -124,6 +124,9 @@ const INTRO_ZLOZ_CZAS = 0.65;
 const INTRO_NAPIS_OD = 0.34;
 const INTRO_ROZWIEJ_OD = 1.15;
 const INTRO_ROZWIEJ_CZAS = 0.55;
+/** Krycie orbity strony startowej pod intro; to samo co `--krycie-orbity` w kino.css przed
+ * startem skryptu (pilnuje test w `test/spojnosc-kina.test.ts`). */
+const ORBITA_POD_INTRO = 0.5;
 // Nawigacja bez lotu. Znak ładowania pokazujemy tylko przy wolnej odpowiedzi.
 const ODLOT_CZAS = 0.07;
 const PRZYLOT_CZAS = 0.16;
@@ -620,11 +623,23 @@ export function Scena({
       }
     };
 
-    const ustawTresc = (krycie: number) => {
+    /** Krycie treści zakładki. Strona startowa ma osobne krycie orbity (tła pierwszego ekranu):
+     * pod intro orbita świeci od pierwszej klatki, a pył kozy wlatuje w nią (decyzja
+     * właściciela 28.12.2026, opcja (a): „zrób tak, żeby efekt był jak najlepszy”). Treść
+     * i orbita dostają wtedy krycie przez zmienne CSS (`.kino-start`, kino.css). */
+    const ustawTresc = (krycie: number, orbita = krycie) => {
       const el = tresc();
       if (!el) return;
-      el.style.opacity = String(krycie);
-      el.style.visibility = krycie > 0 ? "visible" : "hidden";
+      if (el.classList.contains("kino-start")) {
+        el.style.opacity = "";
+        el.style.visibility = "";
+        el.style.setProperty("--krycie-tresci", String(krycie));
+        el.style.setProperty("--widocznosc-tresci", krycie > 0 ? "visible" : "hidden");
+        el.style.setProperty("--krycie-orbity", String(orbita));
+      } else {
+        el.style.opacity = String(krycie);
+        el.style.visibility = krycie > 0 ? "visible" : "hidden";
+      }
       el.inert = krycie < 1;
     };
 
@@ -738,7 +753,7 @@ export function Scena({
           if (intro.current) intro.current.style.opacity = "1";
           if (napis.current)
             napis.current.style.opacity = String(gladko(introOd.napis, introOd.napis + 0.6, ti));
-          ustawTresc(0);
+          ustawTresc(0, ORBITA_POD_INTRO);
         }
       }
 
@@ -798,7 +813,13 @@ export function Scena({
           if (intro.current) intro.current.style.opacity = String(zrodloZnika);
           if (napis.current) napis.current.style.opacity = String(zrodloZnika);
         }
-        ustawTresc(zIntro ? gladko(0.78, 1, p) : spokojnie ? 1 : gladko(0, 0.85, p));
+        if (zIntro)
+          // pył kozy wlatuje w orbitę (środek lotu leży na dysku), a ona rozjaśnia się do pełna
+          ustawTresc(
+            gladko(0.78, 1, p),
+            ORBITA_POD_INTRO + (1 - ORBITA_POD_INTRO) * gladko(0.15, 0.7, p),
+          );
+        else ustawTresc(spokojnie ? 1 : gladko(0, 0.85, p));
         if (zIntro) ustawTlo(cel, gladko(0.3, 0.75, p), 1.2 - 0.14 * p, 0);
         else if (zeZnaku) {
           // nowe tło składa się z pyłu: CSS pojawia się pod cząstkami tła, które potem gasną
@@ -1356,8 +1377,9 @@ export function Scena({
       webgl,
       intro,
       napis,
+      stany: napisy.stany,
     }),
-    [rejestruj, poIntro, webgl],
+    [rejestruj, poIntro, webgl, napisy.stany],
   );
 
   const miejsce = obecna?.miejsce ?? null;
@@ -1404,6 +1426,7 @@ export function Scena({
           adres={klucz ?? "/"}
           aktywo={(aktywa.find((a) => a.symbol === "BTC") ?? aktywa[0])?.id}
           idz={(href) => sterowanie.current.idz(href)}
+          napisy={t}
         />
         <div className="kino-tla" aria-hidden="true">
           {WARSTWY.map((m) => (
@@ -1439,7 +1462,7 @@ export function Scena({
           {laduje ? <span className="kino-laduje__napis">{t.wczytywanie}</span> : null}
         </p>
         <p className="kino-czekanie" ref={czekanie} aria-hidden="true">
-          Wczytywanie zakładki…
+          {t.wczytywanieZakladki}
         </p>
 
         <header
@@ -1567,7 +1590,7 @@ export function Scena({
               </li>
             </ul>
           </nav>
-          <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} />
+          <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} napisy={t} />
           <div className="kino-animacje" id="ustawienia-kina">
             <PrzelacznikAnimacji napisy={napisy.animacje} />
             <PrzelacznikJezyka jezyk={jezyk} napisy={napisy.jezyk} />

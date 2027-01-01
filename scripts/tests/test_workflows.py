@@ -11,10 +11,12 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import cast
 
+import grimp
 import pg_checksums
 import pytest
 import yaml
@@ -52,7 +54,70 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G20a:stream-report",
         "G20b:lab-report",
         "G20c:brain-frozen",
+        "G21a:brain-regime",
+        "G21a:brain-crash",
     } <= set(evidence_rules())
+
+
+MEASURED = ("brain-regime", "brain-crash")
+
+
+@pytest.mark.parametrize("name", MEASURED)
+def test_measurement_proves_the_code_of_its_own_commit(name: str) -> None:
+    """Recenzja G21a, uwaga 2: dowód wskazuje commit, a pomiar liczy obraz z serwera."""
+    job = job_by_name(load_wf(f"{name}.yml"), "report")
+    runs = [str(s.get("run", "")) for s in cast(list[dict[str, object]], job["steps"])]
+    check = next(i for i, r in enumerate(runs) if "scripts/ci/measured-code.sh" in r)
+    (measure,) = [i for i, r in enumerate(runs) if "docker run" in r]
+    assert check < measure
+    assert '"tag=$TAG;"' in runs[measure]
+    assert "goatcash-platform:$tag" in runs[measure]
+    assert ".image-tag" not in runs[measure]  # sprawdzony i zmierzony obraz to ten sam
+    assert "set -o pipefail" in runs[measure]
+
+
+def test_measured_code_covers_every_module_the_measurements_use(tmp_path: Path) -> None:
+    script = ROOT / "scripts/ci/measured-code.sh"
+    found = re.search(r"^modules=\((.+)\)$", script.read_text(encoding="utf-8"), re.M)
+    assert found is not None
+    graph = grimp.build_graph("goatcash")
+    used: set[str] = {"brain"}
+    for module in ("regime_cli", "crash", "crash_live"):
+        needed = graph.find_upstream_modules(f"goatcash.brain._impl.{module}")
+        used |= {m.split(".")[1] for m in needed if "." in m}
+    assert used <= set(found.group(1).split())
+
+    who = {f"GIT_{r}_{k}": "t" for r in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ, **who}
+        return subprocess.run(  # noqa: S603 (stałe polecenia testu)
+            args, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+
+    def commit(path: str) -> str:
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(path, encoding="utf-8")
+        assert run("git", "add", "-A").returncode == 0
+        assert run("git", "-c", "commit.gpgsign=false", "commit", "-qm", path).returncode == 0
+        return run("git", "rev-parse", "HEAD").stdout.strip()
+
+    def same(tag: str, sha: str) -> bool:
+        return run(str(script), tag, sha).returncode == 0
+
+    run("git", "init", "-q")
+    first = commit("services/platform/src/goatcash/brain/a.py")
+    docs = commit("docs/a.md")
+    code = commit("services/platform/src/goatcash/bot_core/a.py")
+    assert same(f"sha-{first}", first)
+    assert same(f"sha-{first}", docs)
+    assert not same(f"sha-{first}", code)
+    libraries = commit("uv.lock")
+    assert not same(f"sha-{code}", libraries)
+    assert same(f"sha-{libraries}", commit("README.md"))
+    for bad in ("", first, "sha-" + "0" * 40, f"sha-{first}\nTAG=x", "sha-;id"):
+        assert not same(bad, first)
 
 
 def job_by_name(wf: dict[str, object], name: str) -> dict[str, object]:
@@ -465,6 +530,14 @@ def test_agents_continuity_is_manual_readonly_one_off() -> None:
         assert forbidden not in text
 
 
+def test_tool_downloads_outlast_a_short_outage() -> None:
+    """28.12.2026: trzy ponowienia co 3 s dwa razy nie przeczekały awarii GitHuba (przebiegi
+    52274568424 i 52313578863). Stały odstęp wyłącza rosnące przerwy curl."""
+    text = (ROOT / "scripts/ci/install-tools.sh").read_text(encoding="utf-8")
+    assert "curl -sSfL --retry 6 --retry-all-errors -o" in text
+    assert "--retry-delay " not in text
+
+
 def test_staging_logs_is_manual_and_readonly() -> None:
     """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
     polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
@@ -500,8 +573,23 @@ def test_staging_logs_is_manual_and_readonly() -> None:
         assert event in remote
     assert 'grep "history_month" | tail -n 12' in remote
     assert remote.count('exit "$s"') == 5
+    # 5xx api według kodu i ścieżki oraz przyczyna 503 (beta10, 28.12.2026); tylko z pliku
+    # logów worker i api, przed jego usunięciem
+    five = remote.index("odpowiedzi 5xx (24 h)")
+    assert remote.index('docker compose logs --no-color --since 24h worker api > "$f"') < five
+    assert five < remote.index('rm -f "$f"; g=')
+    assert 'baza niedostępna: " "$f" | tail -n 40' in remote
+    # start procesów uvicorna: dowód liczby procesów api (`WEB_CONCURRENCY`, #572; prośba 09)
+    assert "Started server process|Started parent process|Uvicorn running on" in remote
+    assert remote.index("start procesów uvicorna") < remote.index('rm -f "$f"; g=')
+    assert "#/{id}#g" in remote
     # Mózg AI (ADR-0014 BA-17): profil, bez którego compose nie widzi usługi
-    assert "docker compose --profile brain logs --no-color --since 24h brain;" in remote
+    assert "docker compose --profile brain logs --no-color --since 24h brain brain-news;" in remote
+    # cykl z nową pozycją jest raz na godziny, a okno 30 cykli to pół godziny: rano 28.12.2026
+    # biurko miało pełny limit pozycji i w logach nie było widać, kiedy powstały
+    assert 'grep "mózg: wpis" "$b" | grep -v ", zgody 0," | tail -n 40' in remote
+    # analityk newsów osobno, żeby jego linie nie wypchnęły zdarzeń mózgu
+    assert 'grep -E "^brain-news" "$b" | tail -n 40' in remote
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
     assert "postgres-exporter valkey-exporter otel-collector" in remote
@@ -538,6 +626,7 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
                 "odbierz-admina",
                 "top-zapytan",
                 "reset-statystyk-zapytan",
+                "procesy-api",
             ],
             "default": "uprawnienia-logow",
         }
@@ -617,6 +706,48 @@ def test_staging_admin_query_stats_fixed_sql_least_privilege() -> None:
     assert "zostało członkostwo poza pg_read_all_stats" in run
     for forbidden in ("SUPERUSER;", "GRANT ALL", "pg_read_all_data", "pg_write", "secrets."):
         assert forbidden not in run
+
+
+def test_staging_admin_api_processes_read_only_fixed() -> None:
+    """Dowód liczby procesów api i przyczyny 503 backtestów (E15, uwaga 01 z 30.12.2026): akcja
+    tylko z listy, bez wejścia w poleceniu zdalnym, tylko odczyt (`docker compose top`, logi,
+    `pg_stat_activity` jako `pg_monitor` bez tekstu zapytań i adresów).
+    SQL na Postgresie: test_staging_admin_db.py."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    step = next(
+        s for s in steps if s.get("name") == "procesy api, połączenia według roli i 503 backtestów"
+    )
+    assert step["if"] == "inputs.akcja == 'procesy-api'"
+    assert "env" not in step  # nic z wejścia workflow
+    run = str(step["run"])
+    assert 'GOATCASH_IMAGE_TAG="$t" docker compose top api' in run
+    assert "docker compose exec -T postgres psql -X -q -U postgres -d postgres -f -" in run
+    assert "logs --no-color --timestamps --since 24h api" in run
+    assert '"POST /v1/backtests[^\\"]*\\" 503 ' in run
+    assert "backtest .* przekroczył limit" in run
+    assert "SET ROLE pg_monitor;" in run
+    assert run.index("SET ROLE pg_monitor;") < run.index("FROM pg_stat_activity")
+    assert "SET search_path = pg_catalog;" in run
+    assert "backend_type = 'client backend'" in run
+    assert 'grep -q "== koniec procesy-api"' in run
+    for forbidden in (
+        "query",
+        "client_addr",
+        "pg_terminate",
+        "pg_cancel",
+        "ALTER",
+        "GRANT",
+        "CREATE",
+        "DROP",
+        "docker compose restart",
+        "docker compose up",
+        "docker compose stop",
+        "secrets.",
+        "set -x",
+    ):
+        assert forbidden not in run, forbidden
 
 
 def _staging_admin_role_run() -> str:
@@ -1037,7 +1168,10 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     assert brain["volumes"] == ["brainmetrics:/data/metrics", "streamstatus:/data/status:ro"]
     command = cast(list[str], brain["command"])
     assert command[command.index("--stream-status-dir") + 1] == "/data/status"
-    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {"brain"}
+    assert {n for n, svc in services.items() if svc.get("profiles") == ["brain"]} == {
+        "brain",
+        "brain-news",
+    }
     assert cast(int, brain["cpu_shares"]) < 1024  # aplikacja ma domyślne 1024
     assert brain["env_file"] == ["./env/brain-db.env"]
     assert brain["environment"] == {
@@ -1047,6 +1181,36 @@ def test_brain_is_optional_paper_only_and_hardened() -> None:
     for name, other in services.items():
         nets = set(cast(list[str], other["networks"]))
         assert ("brain-egress" in nets) == (name == "brain"), name
+
+
+def test_news_analyst_is_apart_from_the_brain_and_hardened() -> None:
+    """E21b (BA6): czyta obcy tekst i ma klucz modelu, więc nie dzieli z mózgiem konta ani sieci."""
+    compose = yaml.safe_load(COMPOSE.read_text("utf-8"))
+    services = cast(dict[str, dict[str, object]], compose["services"])
+    news = services["brain-news"]
+    assert news["read_only"] is True
+    assert news["cap_drop"] == ["ALL"]
+    assert news["security_opt"] == ["no-new-privileges:true"]
+    assert news["pids_limit"] == 64
+    assert news["stop_grace_period"] == "60s"
+    assert "mem_limit" in news
+    assert "ports" not in news
+    assert news["volumes"] == ["streamstatus:/data/status:ro"]
+    assert news["env_file"] == [
+        {"path": "./env/news-db.env"},
+        {"path": "./env/llm.env", "required": False},
+    ]
+    assert news["environment"] == {
+        "GOATCASH_DATABASE_URL": "postgresql://goatcash_news@postgres:5432/postgres",
+        "GOATCASH_VALKEY_URL": "redis://valkey:6379/0",
+    }
+    assert news["networks"] == ["backend", "news-egress"]
+    for name, other in services.items():
+        nets = set(cast(list[str], other["networks"]))
+        assert ("news-egress" in nets) == (name == "brain-news"), name
+    assert "llm.env" not in str(services["brain"])
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    assert "\ndb_secret env/news-db.env news\n" in deploy
 
 
 def test_deploy_keeps_brain_state_files() -> None:
@@ -1073,8 +1237,9 @@ def test_brain_starts_after_the_app_and_cannot_fail_the_deploy() -> None:
     assert "::warning" in run
     limit = re.search(r"\| timeout (\d+) ssh ", run)
     assert limit
-    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s)
-    worst = 3 * 60 + 840 + 300 + 30
+    # limity brain-up.sh: 2 × wersja silnika, detektor, replay, start i zatrzymanie (30 s),
+    # a dla analityka newsów: zatrzymanie, pytanie obrazu i start
+    worst = 3 * 60 + 840 + 300 + 30 + 60 + 120 + 180
     assert worst < int(limit[1])
     wait = re.search(
         r"\$\{WAIT_MAX_SECONDS:-(\d+)\}",
@@ -1095,7 +1260,15 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
     assert set(on) == {"workflow_dispatch"}
     akcja = on["workflow_dispatch"]["inputs"]["akcja"]
-    assert akcja["options"] == ["obciazenie", "zatrzymaj", "wlacz"]
+    assert akcja["options"] == [
+        "obciazenie",
+        "raport",
+        "newsy",
+        "zdarzenia",
+        "zgodnosc",
+        "zatrzymaj",
+        "wlacz",
+    ]
     assert akcja["default"] == "obciazenie"  # pomyłkowe kliknięcie niczego nie zmienia
     assert wf["permissions"] == {}
     job = job_by_name(wf, "brain-switch")
@@ -1104,22 +1277,36 @@ def test_brain_switch_is_manual_and_touches_only_the_brain() -> None:
     steps = cast(list[dict[str, object]], job["steps"])
     assert all("${{" not in str(s.get("run", "")) for s in steps)
     remote = {str(s["if"]): str(s["run"]) for s in steps if "goatcash-staging" in str(s.get("run"))}
-    assert set(remote) == {f"inputs.akcja == '{a}'" for a in ("obciazenie", "zatrzymaj", "wlacz")}
+    assert set(remote) == {f"inputs.akcja == '{a}'" for a in cast(list[str], akcja["options"])}
     for run in remote.values():  # błąd ssh, compose albo skryptu = czerwony przebieg
         commands = [ln for ln in run.splitlines() if not ln.lstrip().startswith("#")]
         assert not re.search(r"\|\||;|2>&1 \|", "\n".join(commands))
-    load = remote["inputs.akcja == 'obciazenie'"]
-    for flag in ("--network none", "--read-only", "--cap-drop ALL", "--pull never", "--rm"):
-        assert flag in load
-    assert load.count(" -v ") == 1
-    assert "-v goatcash_streamdata:/data/stream:ro " in load
+    for name in ("obciazenie", "newsy", "zdarzenia"):  # odczyty archiwum: bez zapisu i kluczy
+        read = remote[f"inputs.akcja == '{name}'"]
+        # tylko katalog zdarzeń pobiera coś z sieci: publiczne ceny
+        assert ("--network none" in read) == (name != "zdarzenia")
+        assert "--network" not in read.replace("--network none", "")
+        for flag in ("--read-only", "--cap-drop ALL", "--pull never", "--rm"):
+            assert flag in read
+        assert read.count(" -v ") == 1
+        assert "-v goatcash_streamdata:/data/stream:ro " in read
+        assert "env" not in read
+    week = remote["inputs.akcja == 'raport'"]  # osobny kontener: nie zabiera pamięci procesowi api
+    assert week.count("docker compose run --rm --no-deps -T api timeout 300 ") == 2
+    assert week.count("python -m goatcash.brain week") == week.count("python") == 2
+    same = remote["inputs.akcja == 'zgodnosc'"]  # drugi kontener: działający mózg liczy dalej
+    assert "--profile brain run --rm --no-deps -T brain timeout 1500 nice -n 10 python " in same
+    assert same.count("python -m goatcash.brain compare --days 6") == same.count("python") == 1
     stop = remote["inputs.akcja == 'zatrzymaj'"]
-    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain")
-    assert "flock -w 1560 .brain-lock docker compose --profile brain stop brain && echo" in stop
+    assert stop.index(": > .brain-off") < stop.index("--profile brain stop brain brain-news")
+    assert (
+        "flock -w 1920 .brain-lock docker compose --profile brain stop brain brain-news && echo"
+        in stop
+    )
     group = str(cast(dict[str, object], wf["concurrency"])["group"])
     assert group == "brain-switch-${{ inputs.akcja }}"  # stop nie czeka na pomiar ani start
     start = remote["inputs.akcja == 'wlacz'"]
-    assert "rm -f .brain-off && timeout 1500 ./brain-up.sh" in start
+    assert "rm -f .brain-off && timeout 1860 ./brain-up.sh" in start
     assert steps[-1].get("if") == "always()"
     assert "rm -f ~/.ssh/id_ed25519" in str(steps[-1].get("run"))
     for forbidden in ("SOPS_AGE_KEY", "psql", " exec ", "deploy.sh", "rsync", " rm brain", "down"):
@@ -1258,6 +1445,63 @@ def test_telegram_overlay_is_minimal() -> None:
         assert "telegram-egress" not in cast(list[str], service["networks"]), name
 
 
+def test_solana_overlay_is_minimal() -> None:
+    """Skaner Solana (E18): adres RPC z kluczem tylko dla api, własna sieć wyjścia zdefiniowana
+    w compose.yaml bez żadnej usługi (jak ai-egress); bez procesu strumienia premier."""
+    assert _overlay("compose.solana.yaml") == {
+        "api": {"env_file": ["./env/solana.env"], "networks": ["front", "backend", "solana-egress"]}
+    }
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["solana-egress"] == {}
+    for name, service in _services().items():
+        assert "solana-egress" not in cast(list[str], service["networks"]), name
+        env_files = cast(list[str], service.get("env_file", []))
+        assert "./env/solana.env" not in env_files, name
+
+
+def _solana_rpc_regex() -> str:
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    m = re.search(r"has_format env/solana\.env GOATCASH_SOLANA_RPC_URL '([^']+)'", deploy)
+    assert m, "brak warunku skanera Solana w deploy.sh"
+    return m.group(1)
+
+
+@pytest.mark.parametrize(
+    ("url", "accepted"),
+    [
+        ("https://mainnet.helius-rpc.com/?api-key=atrapa-helius", True),
+        ("https://x.solana-mainnet.quiknode.pro/abc123/", True),
+        ("https://solana-mainnet.g.alchemy.com/v2/abcDEF_123", True),
+        ("http://mainnet.helius-rpc.com/?api-key=x", False),
+        ("https://mainnet.helius-rpc.com", False),
+        ("https://a.com/?k=$HOME", False),
+        ("https://a.com/${X}", False),
+        ("https://a.com/ x", False),
+        ("https://a.com/#x", False),
+        ("https://a.com/'x'", False),
+        ('https://a.com/"x"', False),
+        ("https://user@a.com/", False),
+        ("https://a.com:8899/", False),
+        ("https://A.com/", False),
+        ("https://127.0.0.1/", False),
+        ("https://a.com/\nX=1", False),
+        ("https://a.com/x;id", False),
+        ("https://a.com/`id`", False),
+    ],
+)
+def test_deploy_solana_rpc_regex(url: str, accepted: bool) -> None:
+    """Wyrażenie z deploy.sh w bashu (tak jak w has_format): tylko https, nazwa hosta bez portu
+    i użytkownika, znaki adresu bez `$`, spacji, cudzysłowów i `#`, więc wartość nie zostanie
+    podstawiona jako zmienna w env_file Compose (recenzja E18 PR 4, D3)."""
+    bash = shutil.which("bash")
+    assert bash
+    test = 'v="$1" re="$2"; [[ "$v" =~ $re ]]'
+    done = subprocess.run(  # noqa: S603 - stała lista argumentów
+        [bash, "-c", test, "_", url, _solana_rpc_regex()], check=False
+    )
+    assert (done.returncode == 0) is accepted, url
+
+
 def test_mail_overlay_is_minimal() -> None:
     """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
     web-egress z compose.login.yaml)."""
@@ -1343,7 +1587,17 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
         "  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then\n"
         "  FILES+=(-f compose.telegram.yaml)"
     ) in code
-    assert code.count("FILES+=") == 7
+    # skaner Solana tylko przy logowaniu (skan wyłącznie dla zalogowanych; recenzja E18 PR 4, D2)
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/solana.env GOATCASH_SOLANA_RPC_URL "
+        "'^https://[a-z0-9.-]+\\.[a-z]{2,}/[A-Za-z0-9._~/?=&-]*$'; then\n"
+        "  FILES+=(-f compose.solana.yaml)"
+    ) in code
+    assert code.index("FILES+=(-f compose.solana.yaml)") > code.index(
+        "FILES+=(-f compose.login.yaml)"
+    )
+    assert code.count("FILES+=") == 8
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
@@ -1904,7 +2158,9 @@ def test_brain_reports_only_read_history(command: str) -> None:
     assert cast(dict[str, object], wf["concurrency"])["group"] == "labdata"
     job = job_by_name(wf, "report")
     assert job["environment"] == "staging"
-    assert job["permissions"] == {"id-token": "write"}
+    # dowody G21a porównują kod z obrazem na serwerze, więc pobierają repozytorium (tylko odczyt)
+    evidence = f"brain-{command}" in MEASURED
+    assert job["permissions"] == {"id-token": "write"} | ({"contents": "read"} if evidence else {})
     steps = cast(list[dict[str, object]], job["steps"])
     runs = "\n".join(str(s.get("run", "")) for s in steps)
     for flag in (
@@ -1920,8 +2176,11 @@ def test_brain_reports_only_read_history(command: str) -> None:
         "set -o pipefail",
         f"python -m goatcash.brain {command}",
     ):
-        assert runs.count(flag) >= (2 if command == "crash" else 1)  # `crash` i `crash-live`
-    assert runs.count(" -v ") == (1 if command == "regime" else 2)
+        assert flag in runs
+    assert runs.count("docker run") == 1
+    assert ("python -m goatcash.brain crash-live " in runs) == (command == "crash")
+    assert runs.count("python -m goatcash.brain ") == (2 if command == "crash" else 1)
+    assert runs.count(" -v ") == (1 if command in {"regime", "crash"} else 2)
     assert ("-v goatcash_labdata:/data/lab " in runs) == (command in {"critic", "plans"})
     assert runs.count("-v goatcash_streamdata:/data/stream:ro") == runs.count("docker run")
     assert "${{" not in runs
@@ -2009,10 +2268,12 @@ def test_load_test_staging_is_manual_main_only_and_bounded() -> None:
         assert "--network goatcash_front" in run
         for forbidden in ("--privileged", "--pid ", "--pid=", "--ipc", "--cap-add", "docker.sock"):
             assert forbidden not in run
-        # każde montowanie tylko z katalogu testu
+        # każde montowanie tylko z katalogu testu, wszystko poza wynikami tylko do odczytu
         mounts = re.findall(r' -v "?([^ ]+)', run)
-        assert len(mounts) == 3
+        soak = "docker run -d --name goatcash-k6-soak" in run
+        assert len(mounts) == (4 if soak else 3)
         assert all(m.startswith("$d/") for m in mounts), mounts
+        assert all(m.endswith(':ro"') for m in mounts if "/out:" not in m), mounts
     # smoke i beta10 nie startują w trakcie soak (recenzja R9); pułapka sprząta po zerwaniu
     beta = next(r for r in remote if "goatcash-k6-run" in r and "mktemp" in r)
     assert 'docker container inspect goatcash-k6-soak >/dev/null 2>&1; then echo "FAIL' in beta
@@ -2041,6 +2302,52 @@ def test_load_test_staging_is_manual_main_only_and_bounded() -> None:
         "ssh -W",
     ):
         assert forbidden not in text
+
+
+def test_load_test_staging_soak_runs_in_bounded_portions() -> None:
+    """Soak 24 h jako 48 porcji k6 po 30 min (rozmowa 09, 30.12.2026): jeden przebieg 24 h
+    przekracza limit pamięci kontenera 768 MiB, bo k6 trzyma wszystkie próbki metryk Trend."""
+    text = (WF / "load-test-staging.yml").read_text(encoding="utf-8")
+    assert (
+        '--entrypoint /bin/sh "ghcr.io/miloszpiekarski/goatcash-platform:$tag" /k6/soak.sh' in text
+    )
+    assert '-v "$d/soak.sh:/k6/soak.sh:ro"' in text
+    assert "k6 beta10.js soak.sh env" in text
+    soak_sh = (ROOT / "tests" / "k6" / "soak.sh").read_text(encoding="utf-8")
+    assert 'n="${SOAK_PORCJE:-48}"' in soak_sh
+    assert '-e "SOAK_PORCJA=$i"' in soak_sh
+    assert 'exit "$zly"' in soak_sh
+    # soak-wynik: porcje po kolei 1..48, bez dowiązań z katalogu kontenera (recenzja U5, U6),
+    # podsumowanie JSON każdej porcji w logu (R6, U1), kod kontenera na krok
+    assert 'i=1; while [ "$i" -le 48 ]; do f="$d/out/porcja-$i.log"' in text
+    assert '[ ! -L "$f" ]' in text
+    assert '[ ! -L "$j" ]' in text
+    assert 'cat "$j"' in text
+    assert "GOMEMLIMIT=600MiB" in text
+    assert "26 hours ago" in text  # 48 porcji × ok. 31 min > 24 h (U4)
+    beta = (ROOT / "tests" / "k6" / "beta10.js").read_text(encoding="utf-8")
+    assert 'duration: "30m"' in beta
+    assert 'n="${SOAK_PORCJE:-48}"' in soak_sh  # 48 × 30 min = 24 h
+    assert 'PROFILE === "soak"' in beta  # bez podmetryk per endpoint w soak (pamięć k6)
+
+
+def test_load_test_staging_soak_stop_keeps_threshold_names() -> None:
+    """soak-stop (soak 31.12.2026): przerwanie najpierw zatrzymuje kontener i pokazuje porcje
+    z progami (te same pliki co soak-wynik po końcu, bez dowiązań), dopiero potem sprząta;
+    inaczej nazwa przekroczonego progu przepada razem z katalogiem wyników."""
+    wf = load_wf("load-test-staging.yml")
+    steps = cast(list[dict[str, object]], job_by_name(wf, "k6-staging")["steps"])
+    stop = next(str(s["run"]) for s in steps if s.get("if") == "inputs.akcja == 'soak-stop'")
+    assert "set -o pipefail" in stop
+    i_stop = stop.index("docker stop -t 30 goatcash-k6-soak")
+    i_show = stop.index('sed -n "/THRESHOLDS/,/TOTAL RESULTS/p" "$f"')
+    i_json = stop.index('cat "$j"')
+    i_rm = stop.index("docker rm -f goatcash-k6-soak")
+    i_clean = stop.index('rm -rf "$d"')
+    assert i_stop < i_show < i_json < i_rm < i_clean
+    assert '[ -L "$d/out/kody" ] || cat "$d/out/kody"' in stop
+    assert '[ ! -L "$f" ]' in stop
+    assert '[ ! -L "$j" ]' in stop
 
 
 def test_load_test_staging_zap_is_throttled_and_proves_reach() -> None:
@@ -2088,6 +2395,7 @@ def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
     bench = next(str(s["run"]) for s in steps if "goatcash.features bench" in str(s.get("run", "")))
     assert "set -o pipefail" in bench
     assert "docker compose run --rm --no-deps -T worker python -m goatcash.features bench" in bench
+    assert "df -h /srv/goatcash" in bench  # zapas miejsca przed ciężkim zapisem (#573)
     assert "${{" not in bench
     for forbidden in (
         "SOPS_AGE_KEY",
@@ -2101,3 +2409,140 @@ def test_features_bench_is_manual_readonly_one_off_and_leaves_nothing() -> None:
         "readonly",
     ):
         assert forbidden not in text
+
+
+def test_llm_eval_blocks_second_paid_run_in_month() -> None:
+    """Budżet W3 (decyzja właściciela 29.12.2026, 5 USD/mies., z tego 1,5 USD na ewaluacje):
+    przed płatnym krokiem `llm-eval` sprawdza, czy w miesiącu była już ewaluacja; limit
+    przebiegu 1,5 USD; tylko odczyt Actions (bez zapisu i bez innych uprawnień)."""
+    wf = load_wf("llm-eval.yml")
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "llm-eval")
+    assert job["permissions"] == {"actions": "read"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    names = [str(s.get("name", "")) for s in steps]
+    guard = next(i for i, n in enumerate(names) if n.startswith("limit W3"))
+    paid = next(i for i, n in enumerate(names) if n.startswith("ewaluacja na prawdziwym modelu"))
+    assert guard < paid
+    script = str(steps[guard]["run"])
+    assert "ewaluacja na prawdziwym modelu" in script  # ta sama nazwa kroku co płatny
+    assert "exit 1" in script
+    assert "ANTHROPIC_API_KEY" not in str(steps[guard])  # klucz tylko w płatnym kroku
+    assert "--cap-usd 1.5" in str(steps[paid]["run"])
+
+
+NOW_MONTH = datetime.now(UTC).strftime("%Y-%m")
+
+
+def _w3_step(  # noqa: PLR0913
+    tmp_path: Path,
+    paid: dict[str, str],
+    attempt: str = "1",
+    *,
+    created: str = NOW_MONTH + "-01",
+    started: str | None = NOW_MONTH + "-01T00:00:05Z",
+    rerun: bool = False,
+) -> int:
+    """Krok „limit W3” z `news-eval.yml` z podstawionym `gh`, który jak GitHub filtruje po `created`
+    i pokazuje tylko ostatnią próbę, gdy nie ma `filter=all`. `paid`: plik workflow → wynik płatnego
+    kroku; `rerun`: po nim przebieg ponowiono i ostatnia próba nic nie zapłaciła."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("news-eval.yml"), "news-eval")["steps"]
+    )
+    script = str(steps[0]["run"])
+    if shutil.which("jq") is None:  # pragma: no cover
+        pytest.skip("brak jq")
+    fake = tmp_path / "gh"
+    data = tmp_path / "data"
+    data.mkdir()
+    for n, (wf, result) in enumerate(paid.items(), start=1):
+        runs = [{"id": n, "created_at": created}, {"id": 99, "created_at": created}]
+        (data / f"{wf}.json").write_text(json.dumps({"workflow_runs": runs}))
+        step = {
+            "name": "ewaluacja na prawdziwym modelu (x)",
+            "conclusion": result or None,
+            "started_at": started,
+        }
+        jobs = [{"steps": [step]}]
+        if rerun:
+            jobs.append({"steps": [{**step, "conclusion": "skipped"}]})
+        (data / f"{n}.json").write_text(json.dumps({"jobs": jobs}))
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        'name="$(echo "$2" | sed -E "s#.*(workflows|actions/runs)/([^/]+)/.*#\\2#")"\n'
+        'case "$2" in\n'
+        '*workflows*) from="$(echo "$2" | sed -nE "s#.*created=%3E%3D([0-9-]+).*#\\1#p")"\n'
+        '  pre=".workflow_runs |= map(select(.created_at >= \\"${from:-9}\\"))" ;;\n'
+        "*filter=all*) pre=. ;;\n"
+        '*) pre=".jobs |= [last]" ;;\n'
+        "esac\n"
+        f'exec jq -r "$pre | $4" "{data}/$name.json"\n'
+    )
+    fake.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "REPO": "o/r", "RUN_ID": "99"}
+    return subprocess.run(  # noqa: S603 (skrypt z workflow)
+        ["/bin/bash", "-e", "-c", script],
+        env={**env, "ATTEMPT": attempt},
+        capture_output=True,
+        check=False,
+    ).returncode
+
+
+@pytest.mark.parametrize(
+    ("llm", "news", "code"),
+    [
+        ("skipped", "skipped", 0),
+        ("success", "skipped", 1),
+        ("skipped", "failure", 1),
+        ("skipped", "cancelled", 1),
+        ("", "skipped", 1),  # jeszcze trwa
+    ],
+)
+def test_news_eval_pays_at_most_once_a_month(
+    tmp_path: Path, llm: str, news: str, code: int
+) -> None:
+    assert _w3_step(tmp_path, {"llm-eval.yml": llm, "news-eval.yml": news}) == code
+
+
+def test_news_eval_counts_the_month_of_paying(tmp_path: Path) -> None:
+    paid = {"llm-eval.yml": "success", "news-eval.yml": "skipped"}
+    now = datetime.now(UTC)
+    old = (now - timedelta(days=32)).strftime("%Y-%m-%d")
+    cases: list[tuple[dict[str, object], int]] = [
+        ({"rerun": True}, 1),  # zapłacony, potem ponowiony bez płacenia
+        ({"created": old}, 1),  # stary przebieg ponowiony i zapłacony w tym miesiącu
+        ({"created": old, "started": old + "T10:00:00Z"}, 0),  # zapłacony w zeszłym miesiącu
+        ({"started": None}, 1),  # brak daty: raczej nie płacić
+    ]
+    for n, (how, code) in enumerate(cases):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        assert _w3_step(folder, paid, **how) == code, how  # pyright: ignore[reportArgumentType]
+
+
+def test_news_eval_does_not_pay_when_github_is_silent_or_run_is_repeated(tmp_path: Path) -> None:
+    free = {"llm-eval.yml": "skipped", "news-eval.yml": "skipped"}
+    (tmp_path / "a").mkdir()
+    assert _w3_step(tmp_path / "a", free, attempt="2") == 1
+    (tmp_path / "b").mkdir()
+    assert _w3_step(tmp_path / "b", {"llm-eval.yml": "skipped"}) != 0  # brak odpowiedzi API
+
+
+def test_news_eval_is_manual_and_shows_the_key_only_to_the_paid_step() -> None:
+    wf = load_wf("news-eval.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    assert wf["concurrency"] == {"group": "llm-eval", "cancel-in-progress": False}
+    job = job_by_name(wf, "news-eval")
+    assert job["permissions"] == {"actions": "read"}
+    assert job["environment"] == "staging"
+    assert "env" not in job
+    steps = cast(list[dict[str, object]], job["steps"])
+    (paid,) = [i for i, s in enumerate(steps) if "ANTHROPIC_API_KEY" in str(s)]
+    assert str(steps[paid]["name"]).startswith("ewaluacja na prawdziwym modelu")
+    assert str(steps[0]["name"]).startswith("limit W3")
+    assert paid > 0
+    assert all(
+        "continue-on-error" not in s and ("if" not in s or i > paid) for i, s in enumerate(steps)
+    )
+    assert "--cap-usd 0.5 " in str(steps[paid]["run"])

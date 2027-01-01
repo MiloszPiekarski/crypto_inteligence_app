@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from decimal import Decimal
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -34,6 +36,8 @@ class Exchange:
         self.fail: set[str] = set()
         self.price = 100.0
         self.first = 0
+        self.stable = "0.9998"
+        self.status: list[dict[str, str]] = []
 
     def clock(self) -> int:
         return self.now
@@ -54,7 +58,9 @@ class Exchange:
         if url == feed.OKX_TICKERS:
             return [{"instId": "BTC-USDT-SWAP", "volCcy24h": "50", "last": "100"}]
         if url == feed.OKX_TICKER:
-            return [{"last": "0.9998"}]
+            return [{"last": self.stable}]
+        if url == feed.OKX_STATUS:
+            return self.status
         if url == feed.OKX_FUNDING:
             return [
                 {"fundingTime": str(NOW + 1), "fundingRate": "0.5"},  # jeszcze nieznana
@@ -136,6 +142,7 @@ def test_next_minute_asks_only_for_what_is_missing() -> None:
         (feed.OKX_CANDLES, "BTC-USDT-SWAP", "4"),
         (feed.OKX_CANDLES, "ETH-USDT-SWAP", "4"),
         (feed.OKX_TICKER, "USDC-USDT", None),
+        (feed.OKX_STATUS, None, None),
     ]
     frame = live.snapshot().minutes["BTC-USDT"]
     assert frame.height == feed.KEEP["1m"]
@@ -144,6 +151,66 @@ def test_next_minute_asks_only_for_what_is_missing() -> None:
     ex.calls.clear()
     asyncio.run(live.refresh())  # ta sama minuta: świece już są
     assert [u for u, _ in ex.calls] == [feed.OKX_TICKER]
+
+
+def status(**change: str) -> dict[str, str]:
+    return {"state": "ongoing", "serviceType": "5", "env": "1", "title": "Przerwa"} | change
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([], False),
+        ([status()], True),
+        ([status(state="pre_open")], True),
+        ([status(state="scheduled")], False),
+        ([status(state="completed")], False),
+        ([status(state="canceled")], False),
+        ([status(env="2")], False),  # konto demo
+        ([status(state="completed"), status()], True),
+    ],
+)
+def test_outage_is_only_a_stop_of_normal_trading(
+    rows: list[dict[str, str]], expected: bool
+) -> None:
+    assert feed.parse_outage(okx(*rows)) is expected
+
+
+def test_every_service_but_five_stops_trading() -> None:
+    services = [*map(str, range(12)), "99", "nowy"]
+    stops = {s for s in services if feed.parse_outage(okx(status(serviceType=s)))}
+    assert stops == {"1", "2", "3", "4", "5", "8", "9", "99", "nowy"}
+
+
+def test_recorded_status_is_no_outage_and_garbage_is_an_error() -> None:
+    folder = Path(__file__).resolve().parents[1] / "stream/fixtures"
+    text = (folder / "okx-system-status-completed-20261219.json").read_text(encoding="utf-8")
+    recorded = json.loads(text)
+    assert feed.parse_outage(recorded) is False
+    going = {r["title"]: feed.parse_outage(okx(r | {"state": "ongoing"})) for r in recorded["data"]}
+    assert {t for t, stops in going.items() if stops} == {
+        "Trading Server Migration - Phase 2",
+        "Trading Server Migration (Overall)",
+    }
+    assert len(going) > 2  # reszta to kopiowanie transakcji
+    broken: dict[str, Any] = {"code": "50001", "data": []}
+    for bad in (okx("x"), okx({"state": "ongoing"}), broken):
+        with pytest.raises(feed.FeedError):
+            feed.parse_outage(bad)
+
+
+def test_status_is_asked_once_a_minute_and_an_error_keeps_the_last_answer() -> None:
+    ex = Exchange()
+    live = LiveFeed(ex.fetch, SYMBOLS, ex.clock)
+    ex.status = [status()]
+    asyncio.run(live.refresh())
+    ex.now += 3_000  # ponowienie w tej samej minucie: limit giełdy to jedno pytanie na 5 s
+    asyncio.run(live.refresh())
+    assert [u for u, _ in ex.calls].count(feed.OKX_STATUS) == 1
+    ex.fail = {feed.OKX_STATUS}
+    ex.now += MINUTE_MS
+    asyncio.run(live.refresh())
+    assert live.snapshot().outage == (True, NOW)
 
 
 @pytest.mark.parametrize("minutes", [3, 298, 299, 300, 450, 5_000])

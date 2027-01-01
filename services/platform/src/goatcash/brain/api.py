@@ -9,6 +9,7 @@ from goatcash.brain._impl.classes import (
     auc,
 )
 from goatcash.brain._impl.cli import FROZEN_DAYS, FROZEN_FROM_MS, FROZEN_TO_MS, study_from_args
+from goatcash.brain._impl.compare_cli import compare_from_args
 from goatcash.brain._impl.crash import crash_from_args
 from goatcash.brain._impl.crash_live import crash_live_from_args
 from goatcash.brain._impl.critic_cli import critic_from_args
@@ -75,10 +76,12 @@ from goatcash.brain._impl.ledger import (
     Verified,
     verify,
 )
+from goatcash.brain._impl.news_cli import news_from_args
 from goatcash.brain._impl.novelty import NoveltyDetector
 from goatcash.brain._impl.owner import owner_from_args
 from goatcash.brain._impl.plans import plans_from_args
 from goatcash.brain._impl.proven import PROVEN_FAMILIES, decide_class
+from goatcash.brain._impl.reactions_cli import events_from_args
 from goatcash.brain._impl.regime import (
     Observations,
     current_regime,
@@ -130,6 +133,8 @@ from goatcash.brain._impl.study import (
     variance_ratio,
     years_positive,
 )
+from goatcash.brain._impl.week import MAX_BACK
+from goatcash.brain._impl.week_cli import week_from_args
 from goatcash.brain._impl.windows import Windows, three_windows
 
 __all__ = [
@@ -143,6 +148,7 @@ __all__ = [
     "KERNEL_DAYS",
     "KNOWN_AFTER_MS",
     "LEVELS",
+    "MAX_BACK",
     "MAX_SPAN_MS",
     "MIN_BLOCKS",
     "MIN_ESTIMATION_DAYS",
@@ -208,6 +214,7 @@ __all__ = [
     "bootstrap_p_value",
     "chosen_periods",
     "closed_trades",
+    "compare_from_args",
     "crash_from_args",
     "crash_live_from_args",
     "critic_from_args",
@@ -222,6 +229,7 @@ __all__ = [
     "engine_from_args",
     "episodes",
     "evaluate_episodes",
+    "events_from_args",
     "families_evidence",
     "family_episodes",
     "holm_decisions",
@@ -235,6 +243,7 @@ __all__ = [
     "lower_bound",
     "measure_dependence",
     "measure_model",
+    "news_from_args",
     "observations",
     "owner_from_args",
     "plans_from_args",
@@ -259,6 +268,7 @@ __all__ = [
     "unreadable",
     "variance_ratio",
     "verify",
+    "week_from_args",
     "with_dependence",
     "years_positive",
 ]

@@ -3,8 +3,14 @@ import { useMemo } from "react";
 import { Tabela } from "@/components/kino/Tabela";
 import { useWykres } from "@/components/useWykres";
 import { dzienDanych, liczba, procent } from "@/lib/format";
+import { wstaw } from "@/lib/napisy";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { BrierPoint, MetricsBlock } from "@/lib/typy";
+import type pl from "@/messages/pl.json";
+
+/** Napisy wykresów „Trafność modeli” w języku interfejsu (gotowe teksty od strony, E12, EN
+ * część 4). */
+export type NapisyWykresowMetod = (typeof pl)["metody"]["wykresy"];
 
 const OS = () => ({
   axisLine: { lineStyle: { color: kolor("wykres-os") } },
@@ -17,9 +23,11 @@ const OS = () => ({
 export function WykresKalibracji({
   koszyki,
   ece,
+  napisy: t,
 }: {
   koszyki: MetricsBlock["calibration"];
   ece: number | null;
+  napisy: NapisyWykresowMetod;
 }) {
   const opcje = useMemo(() => {
     const maks = Math.max(1, ...koszyki.map((k) => k.n));
@@ -30,14 +38,18 @@ export function WykresKalibracji({
       tooltip: {
         trigger: "item",
         formatter: (p: { data: [number, number, number] }) =>
-          `przewidywane ${procent(p.data[0], 1)}<br/>wzrosty ${procent(p.data[1], 1)}<br/>prognoz: ${p.data[2]}`,
+          wstaw(t.dymek, {
+            p: procent(p.data[0], 1),
+            w: procent(p.data[1], 1),
+            n: String(p.data[2]),
+          }),
       },
       xAxis: {
         ...OS(),
         type: "value",
         min: 0,
         max: 1,
-        name: "przewidywana szansa wzrostu",
+        name: t.osX,
         nameLocation: "middle",
         nameGap: 28,
         axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => procent(v, 0) },
@@ -47,7 +59,7 @@ export function WykresKalibracji({
         type: "value",
         min: 0,
         max: 1,
-        name: "odsetek wzrostów",
+        name: t.osY,
         axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => procent(v, 0) },
       },
       series: [
@@ -69,7 +81,7 @@ export function WykresKalibracji({
         },
       ],
     };
-  }, [koszyki]);
+  }, [koszyki, t]);
   const ref = useWykres(opcje);
   return (
     <div className="stos-maly">
@@ -77,29 +89,29 @@ export function WykresKalibracji({
         ref={ref}
         className="wykres wykres--duzy"
         role="img"
-        aria-label="Wykres kalibracji: punkty agenta względem przekątnej idealnej kalibracji. Te same dane są w tabeli koszyków pod wykresem."
+        aria-label={t.ariaKalibracji}
         data-testid="wykres-kalibracji"
       />
       <p className="drugorzedny">
-        Punkt na przerywanej przekątnej = idealna kalibracja; wielkość punktu = liczba prognoz.
-        {ece !== null ? ` ECE (średni błąd kalibracji): ${liczba(ece, 3)}; niżej = lepiej.` : ""}
+        {t.opisKalibracji}
+        {ece !== null ? wstaw(t.ece, { ece: liczba(ece, 3) }) : ""}
       </p>
       <details>
-        <summary className="przycisk przycisk--maly">Pokaż dane (tabela koszyków)</summary>
+        <summary className="przycisk przycisk--maly">{t.pokazKoszyki}</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
-        <section className="przewijanie" tabIndex={0} aria-label="Koszyki, przewijane">
+        <section className="przewijanie" tabIndex={0} aria-label={t.koszykiPrzewijane}>
           <Tabela>
             <thead>
               <tr>
-                <th scope="col">Koszyk</th>
+                <th scope="col">{t.koszyk}</th>
                 <th scope="col" className="do-prawej">
-                  Średnia przewidywana szansa
+                  {t.srednia}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Odsetek wzrostów
+                  {t.odsetek}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Liczba prognoz
+                  {t.liczba}
                 </th>
               </tr>
             </thead>
@@ -123,7 +135,13 @@ export function WykresKalibracji({
 }
 
 /** Brier w czasie (dziennie, z Ledgera) na tle dwóch punktów odniesienia. */
-export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
+export function WykresBriera({
+  punkty,
+  napisy: t,
+}: {
+  punkty: BrierPoint[];
+  napisy: NapisyWykresowMetod;
+}) {
   const opcje = useMemo(() => {
     const seria = (
       nazwa: string,
@@ -145,14 +163,14 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
       grid: { left: 16, right: 24, top: 40, bottom: 24, containLabel: true },
       tooltip: {
         trigger: "axis",
-        valueFormatter: (v: unknown) => (typeof v === "number" ? liczba(v, 3) : "brak"),
+        valueFormatter: (v: unknown) => (typeof v === "number" ? liczba(v, 3) : t.brak),
       },
       xAxis: { ...OS(), type: "category", data: punkty.map((p) => dzienDanych(p.day)) },
       yAxis: {
         ...OS(),
         type: "value",
         scale: true,
-        name: "Brier (niżej = lepiej)",
+        name: t.osBriera,
         nameLocation: "end",
         nameTextStyle: { align: "left", color: kolor("tekst-drugorzedny") },
         // różnice między dniami są rzędu 0,001: 3 miejsca po przecinku, inaczej etykiety
@@ -160,12 +178,12 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
         axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => liczba(v, 3) },
       },
       series: [
-        seria("agent", "brier", kolor("akcent"), "solid"),
-        seria("stałe 50%", "brier_baseline_50", kolor("wykres-os"), "dashed"),
-        seria("częstość z historii", "brier_baseline_freq", kolor("tekst"), "dotted"),
+        seria(t.agent, "brier", kolor("akcent"), "solid"),
+        seria(t.stale50, "brier_baseline_50", kolor("wykres-os"), "dashed"),
+        seria(t.czestosc, "brier_baseline_freq", kolor("tekst"), "dotted"),
       ],
     };
-  }, [punkty]);
+  }, [punkty, t]);
   const ref = useWykres(opcje);
   return (
     <div className="stos-maly">
@@ -173,48 +191,48 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
         ref={ref}
         className="wykres wykres--duzy"
         role="img"
-        aria-label="Wynik Briera agenta dzień po dniu na tle dwóch punktów odniesienia. Te same dane są w tabeli pod wykresem."
+        aria-label={t.ariaBriera}
         data-testid="wykres-briera"
       />
-      <ul className="legenda" aria-label="Legenda wykresu Briera">
+      <ul className="legenda" aria-label={t.legenda}>
         <li>
           <span className="legenda__probka" style={{ color: kolor("akcent") }} />
-          agent
+          {t.agent}
         </li>
         <li>
           <span
             className="legenda__probka legenda__probka--przerywana"
             style={{ color: kolor("wykres-os") }}
           />
-          punkt odniesienia: stałe 50%
+          {t.legenda50}
         </li>
         <li>
           <span
             className="legenda__probka legenda__probka--kropkowana"
             style={{ color: kolor("tekst") }}
           />
-          punkt odniesienia: częstość z historii
+          {t.legendaCzestosc}
         </li>
       </ul>
       <details>
-        <summary className="przycisk przycisk--maly">Pokaż dane (Brier dziennie)</summary>
+        <summary className="przycisk przycisk--maly">{t.pokazBrier}</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1) */}
-        <section className="przewijanie" tabIndex={0} aria-label="Brier dziennie, przewijany">
+        <section className="przewijanie" tabIndex={0} aria-label={t.brierPrzewijany}>
           <Tabela>
             <thead>
               <tr>
-                <th scope="col">Dzień (UTC)</th>
+                <th scope="col">{t.dzien}</th>
                 <th scope="col" className="do-prawej">
-                  Prognoz
+                  {t.prognoz}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Brier agenta
+                  {t.brierAgenta}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Stałe 50%
+                  {t.kol50}
                 </th>
                 <th scope="col" className="do-prawej">
-                  Częstość z historii
+                  {t.kolCzestosc}
                 </th>
               </tr>
             </thead>
@@ -225,10 +243,10 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
                   <td className="do-prawej liczby">{p.n}</td>
                   <td className="do-prawej liczby">{liczba(p.brier, 3)}</td>
                   <td className="do-prawej liczby">
-                    {p.brier_baseline_50 === null ? "brak" : liczba(p.brier_baseline_50, 3)}
+                    {p.brier_baseline_50 === null ? t.brak : liczba(p.brier_baseline_50, 3)}
                   </td>
                   <td className="do-prawej liczby">
-                    {p.brier_baseline_freq === null ? "brak" : liczba(p.brier_baseline_freq, 3)}
+                    {p.brier_baseline_freq === null ? t.brak : liczba(p.brier_baseline_freq, 3)}
                   </td>
                 </tr>
               ))}

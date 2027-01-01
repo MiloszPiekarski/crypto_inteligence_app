@@ -9,20 +9,26 @@ import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { pobierzOcene, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
-import { rezim } from "@/lib/etykiety";
 import { czas, godzina, koniecSwiecy, zmiana } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { kolejnoscGrani } from "@/lib/kino/uklad";
+import { rezimN, wstaw } from "@/lib/napisy";
 import { czyAktualna } from "@/lib/ocena";
 import { podsumowanie, wiersze, zdaniaRynku } from "@/lib/przeglad";
+import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
 
 // Przegląd rynku w scenie (wizja „Grań”, docs/frontend-kinowy/wizja.md; wewnętrzna nazwa
 // miejsca: „panorama”). Od poprawek interfejsu 10.12.2026 pod adresem `/rynek` (strona główna
 // jest pod `/`, stare `/?szukaj=` przekierowuje next.config.ts), bez intro i bez legendy sceny:
 // na górze podsumowanie rynku zwykłym językiem. Dane z tych samych punktów API.
+// Napisy w języku interfejsu (E12, EN część 2): słownik `rynek` (messages/*.json), komponenty
+// klienckie dostają gotowe teksty we właściwościach.
 
-export const metadata: Metadata = { title: { absolute: pageTitle("Przegląd rynku") } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { s } = await slownik();
+  return { title: { absolute: pageTitle(s.rynek.tytul) } };
+}
 
 export default async function PrzegladRynku({
   searchParams,
@@ -32,7 +38,9 @@ export default async function PrzegladRynku({
   const { szukaj } = await searchParams;
   const fraza = typeof szukaj === "string" ? szukaj.slice(0, 40) : "";
   const teraz = new Date();
-  const strefa = await strefaZadania();
+  const [strefa, { jezyk, s }] = await Promise.all([strefaZadania(), slownik()]);
+  const n = s.rynek;
+  const e = s.etykiety;
   const [przeglad, sygnalyTeraz] = await Promise.all([pobierzPrzeglad(), pobierzSygnaly()]);
   // kolumna „Sygnał” (E19b): aktywne i otwarte sygnały; błąd sygnałów = same kreski
   const sygnaly: Record<string, "long" | "short"> = Object.fromEntries(
@@ -66,13 +74,21 @@ export default async function PrzegladRynku({
   const panorama = (
     <div data-widok="rynek" className="kino-tresc">
       <header className="kino-tytul kino-tytul--scena">
-        <Pokoj typ="rynek" />
-        <p className="kino-kicker">Kryptowaluty w parach z USDT</p>
-        <h1 className="kino-h1">Przegląd rynku</h1>
+        <Pokoj
+          typ="rynek"
+          napisy={{
+            planBiura: s.rama.planBiura,
+            doTresci: s.rama.doTresci,
+            ilustracja: s.rama.ilustracja,
+            sale: s.rama.sale,
+          }}
+        />
+        <p className="kino-kicker">{n.kicker}</p>
+        <h1 className="kino-h1">{n.tytul}</h1>
         {p ? (
           <>
             <div className="wynik-siatka wynik-rynek" data-testid="zdanie-odpowiedz">
-              {zdaniaRynku(p, p.rezimBtc ? rezim(p.rezimBtc) : null).map((z, i) => {
+              {zdaniaRynku(p, p.rezimBtc ? rezimN(e, p.rezimBtc) : null, jezyk).map((z, i) => {
                 const kierunek = p.rosnace + p.spadajace + p.bezZmiany > 0;
                 const ruch = kierunek && i === 0;
                 const ryzyko = zOcena > 0 && i === (kierunek ? 1 : 0);
@@ -80,7 +96,7 @@ export default async function PrzegladRynku({
                   <Karta
                     key={z}
                     ikona={ruch ? "rynek" : ryzyko ? "skaner" : "sygnaly"}
-                    tytul={ruch ? "Kierunek · 24 h" : ryzyko ? "Ryzyko" : "Bitcoin"}
+                    tytul={ruch ? n.kartaKierunek : ryzyko ? n.kartaRyzyko : n.kartaBitcoin}
                   >
                     {z}{" "}
                     {ruch ? (
@@ -95,36 +111,37 @@ export default async function PrzegladRynku({
               })}
             </div>
             <p className="kino-drugorzedny">
-              Dane na{" "}
+              {n.daneNa}{" "}
               {ostatniaSwieca
-                ? `${czas(koniecSwiecy(ostatniaSwieca), strefa)} (ostatnia pełna godzina, ${godzina(ostatniaSwieca, strefa)}–${godzina(koniecSwiecy(ostatniaSwieca), strefa)})`
-                : "czas nieznany"}
+                ? wstaw(n.ostatniaGodzina, {
+                    czas: czas(koniecSwiecy(ostatniaSwieca), strefa),
+                    od: godzina(ostatniaSwieca, strefa),
+                    do: godzina(koniecSwiecy(ostatniaSwieca), strefa),
+                  })
+                : n.czasNieznany}
             </p>
           </>
         ) : null}
       </header>
       {!przeglad.ok ? (
         <div className="kino-panel" data-kino-panel>
-          <StanBledu blad={przeglad.blad} sekcja="Dane rynkowe" />
+          <StanBledu blad={przeglad.blad} sekcja={n.sekcjaBledu} />
         </div>
       ) : !p ? (
         <div className="kino-panel" data-kino-panel>
-          <StanBrakDanych
-            tytul="Brak danych rynkowych"
-            powod="Ostatnie pobranie nie powiodło się albo trwa uzupełnianie historii."
-          />
+          <StanBrakDanych tytul={n.brakTytul} powod={n.brakPowod} />
         </div>
       ) : (
         <>
           <div className="bilans-rynku">
             {mapa.length > 0 ? (
               <div className="mapa-zmian">
-                <p>Zmiana ceny w 24 h</p>
+                <p>{n.mapa}</p>
                 <div className="mapa-zmian__pola">
                   {mapa.map((para) => (
                     <Link
                       key={para.id}
-                      aria-label={`Zmiana ${para.symbol} ${para.tekst}`}
+                      aria-label={wstaw(n.mapaPole, { symbol: para.symbol, zmiana: para.tekst })}
                       href={`/aktywa/${para.id}`}
                       prefetch={false}
                       className={`pole-zmiany pole-zmiany--${para.kierunek}`}
@@ -136,29 +153,27 @@ export default async function PrzegladRynku({
                 </div>
               </div>
             ) : null}
-            <section className="kino-statystyki" aria-label="Podsumowanie rynku">
+            <section className="kino-statystyki" aria-label={n.podsumowanie}>
               <div className="kino-panel kino-stat" data-kino-panel data-testid="karta-rezim">
                 <p className="kino-stat__etykieta">
-                  Stan rynku (BTC){" "}
-                  <Podpowiedz tresc="Stan rynku rozpoznany przez model dla BTC: trend wzrostowy, trend spadkowy, ruch boczny, wysoka albo skrajna zmienność. To stan modelu statystycznego bez sprawdzonej trafności." />
+                  {n.stanRynku} <Podpowiedz nazwa={e.wyjasnienie} tresc={n.stanRynkuOpis} />
                 </p>
                 {p.rezimBtc ? (
                   <p className="kino-stat__wartosc kino-stat__wartosc--slowo">
-                    {rezim(p.rezimBtc)}
+                    {rezimN(e, p.rezimBtc)}
                   </p>
                 ) : (
                   <p className="kino-stat__brak">
-                    {p.rezimBtcZnany ? "model nie rozpoznał stanu" : "brak aktualnej oceny BTC"}
+                    {p.rezimBtcZnany ? n.nieRozpoznal : n.brakOcenyBtc}
                   </p>
                 )}
               </div>
               <div className="kino-panel kino-stat" data-kino-panel data-testid="karta-ryzyko">
                 <p className="kino-stat__etykieta">
-                  Ryzyko (liczba par){" "}
-                  <Podpowiedz tresc="Ocena ryzyka każdej pary na najbliższe 24 h: niskie, podwyższone albo wysokie. Bierze pod uwagę wahania ceny, możliwą stratę i niezgodę modeli." />
+                  {n.ryzyko} <Podpowiedz nazwa={e.wyjasnienie} tresc={n.ryzykoOpis} />
                 </p>
                 {zOcena === 0 ? (
-                  <p className="kino-stat__brak">brak aktualnych ocen</p>
+                  <p className="kino-stat__brak">{n.brakOcen}</p>
                 ) : (
                   <dl className="licznik kino-licznik">
                     <div>
@@ -167,7 +182,7 @@ export default async function PrzegladRynku({
                           className="znacznik-ryzyka znacznik-ryzyka--niskie"
                           aria-hidden="true"
                         />
-                        niskie
+                        {e.ryzyko.niskie}
                       </dt>
                       <dd className="liczby">{p.ryzyko.niskie}</dd>
                     </div>
@@ -177,7 +192,7 @@ export default async function PrzegladRynku({
                           className="znacznik-ryzyka znacznik-ryzyka--podwyzszone"
                           aria-hidden="true"
                         />
-                        podwyższone
+                        {e.ryzyko.podwyzszone}
                       </dt>
                       <dd className="liczby">{p.ryzyko.podwyższone}</dd>
                     </div>
@@ -187,7 +202,7 @@ export default async function PrzegladRynku({
                           className="znacznik-ryzyka znacznik-ryzyka--wysokie"
                           aria-hidden="true"
                         />
-                        wysokie
+                        {e.ryzyko.wysokie}
                       </dt>
                       <dd className="liczby">{p.ryzyko.wysokie}</dd>
                     </div>
@@ -197,40 +212,43 @@ export default async function PrzegladRynku({
                   proporcje={[p.ryzyko.niskie, p.ryzyko.podwyższone, p.ryzyko.wysokie, p.bezOceny]}
                 />
                 {p.bezOceny > 0 && zOcena > 0 ? (
-                  <p className="kino-stat__dopisek">bez aktualnej oceny: {p.bezOceny}</p>
+                  <p className="kino-stat__dopisek">
+                    {wstaw(n.bezOceny, { n: String(p.bezOceny) })}
+                  </p>
                 ) : null}
               </div>
               <div className="kino-panel kino-stat" data-kino-panel data-testid="karta-kierunek">
-                <p className="kino-stat__etykieta">Rosnące i spadające (ostatnie 24 h)</p>
+                <p className="kino-stat__etykieta">{n.kierunek}</p>
                 <dl className="licznik kino-licznik">
                   <div>
-                    <dt className="kierunek-wzrost">▲ rosnące</dt>
+                    <dt className="kierunek-wzrost">{n.rosnace}</dt>
                     <dd className="liczby">{p.rosnace}</dd>
                   </div>
                   <div>
-                    <dt className="kierunek-spadek">▼ spadające</dt>
+                    <dt className="kierunek-spadek">{n.spadajace}</dt>
                     <dd className="liczby">{p.spadajace}</dd>
                   </div>
                   <div>
-                    <dt className="kierunek-neutralny">■ bez zmiany</dt>
+                    <dt className="kierunek-neutralny">{n.bezZmiany}</dt>
                     <dd className="liczby">{p.bezZmiany}</dd>
                   </div>
                 </dl>
                 <Pasek proporcje={[p.rosnace, 0, p.spadajace, p.bezZmiany + p.bezDanychZmiany]} />
                 {p.bezDanychZmiany > 0 ? (
-                  <p className="kino-stat__dopisek">brak danych o zmianie: {p.bezDanychZmiany}</p>
+                  <p className="kino-stat__dopisek">
+                    {wstaw(n.brakDanychZmiany, { n: String(p.bezDanychZmiany) })}
+                  </p>
                 ) : null}
               </div>
               <div className="kino-panel kino-stat" data-kino-panel data-testid="karta-jakosc">
                 <p className="kino-stat__etykieta">
-                  Aktualne dane{" "}
-                  <Podpowiedz tresc="Liczba par, dla których ostatnie ceny z giełd przeszły kontrole jakości i są aktualne." />
+                  {n.aktualne} <Podpowiedz nazwa={e.wyjasnienie} tresc={n.aktualneOpis} />
                 </p>
                 <p className="kino-stat__wartosc liczby">
                   {p.daneAktualne}
                   <span className="kino-stat__z">/{p.pary}</span>
                 </p>
-                <p className="kino-stat__dopisek">par z danymi aktualnymi</p>
+                <p className="kino-stat__dopisek">{n.parZDanymi}</p>
                 <Pasek proporcje={[p.daneAktualne, 0, 0, p.pary - p.daneAktualne]} />
               </div>
             </section>
@@ -239,17 +257,23 @@ export default async function PrzegladRynku({
             <section
               className="kino-panel kino-panel--gran"
               data-kino-panel
-              aria-label="Zmiana ceny w ostatnich 24 h"
+              aria-label={s.gran.tytul}
             >
-              <GranZmian pary={gran} bezDanych={w.length - gran.length} />
+              <GranZmian
+                pary={gran}
+                bezDanych={w.length - gran.length}
+                napisy={{ ...s.gran, etykiety: e }}
+              />
             </section>
           ) : null}
-          <section className="kino-panel kino-panel--tabela" data-kino-panel aria-label="Pary">
+          <section className="kino-panel kino-panel--tabela" data-kino-panel aria-label={n.pary}>
             {/* klucz: nowa fraza z wyszukiwarki w nagłówku (ta sama zakładka, bez przeładowania)
                 ustawia filtr tabeli od nowa */}
             <TabelaPrzegladu
               key={fraza}
               wiersze={w}
+              napisy={{ ...s.tabela, etykiety: e }}
+              jezyk={jezyk}
               szukaj={fraza}
               sygnaly={sygnaly}
               testowe={testowe}

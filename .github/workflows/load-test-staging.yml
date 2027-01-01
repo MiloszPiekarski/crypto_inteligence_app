@@ -12,8 +12,11 @@
 #   - beta10: 500 użytkowników przez 10 min i 50 backtestów (job trzyma SSH do końca);
 #   - smoke: 10 użytkowników przez 20 s (sprawdzenie ścieżki przed beta10);
 #   - soak-start / soak-wynik / soak-stop: 24 h nie mieszczą się w limicie joba GitHuba (6 h),
-#     więc soak biegnie w odłączonym kontenerze `goatcash-k6-soak`; soak-wynik pokazuje stan,
-#     a po końcu wynik i sprząta; soak-stop przerywa i sprząta.
+#     więc soak biegnie w odłączonym kontenerze `goatcash-k6-soak` jako 48 porcji k6 po 30 min
+#     (`tests/k6/soak.sh`: jeden przebieg 24 h przekracza limit pamięci, soak 30.12.2026);
+#     soak-wynik pokazuje stan i porcje, a po końcu progi każdej porcji i sprząta;
+#     soak-stop zatrzymuje kontener, pokazuje porcje i ich progi (jak soak-wynik po końcu),
+#     potem sprząta (soak 31.12.2026: przerwanie nie może kasować nazwy progu).
 # Na serwer trafia tylko archiwum z binarką k6 (suma SHA-256 wydawcy, linux-arm64), skryptem
 # tests/k6/beta10.js i plikiem env (PROFILE i ASSET_ID: identyfikator sprawdzony wzorcem UUID,
 # przekazany przez `--env-file`, bez powłoki). Polecenia zdalne są stałe (bez `${{ }}`).
@@ -93,6 +96,7 @@ jobs:
           mkdir -p "$d"
           tar -xzf "$RUNNER_TEMP/$k6" --strip-components=1 -C "$d" "${k6%.tar.gz}/k6"
           cp tests/k6/beta10.js "$d/beta10.js"
+          cp tests/k6/soak.sh "$d/soak.sh"
           # aktywo BTC z publicznego API: dokładnie jeden wynik i cała wartość w postaci UUID
           # (wyrażenie bash nie przepuszcza nowej linii; recenzja R3); stałe zmienne PO ASSET_ID,
           # więc nawet wstrzyknięty wiersz nie nadpisze profilu (w --env-file wygrywa ostatni)
@@ -102,9 +106,9 @@ jobs:
             echo "FAIL: brak jednoznacznego identyfikatora BTC"
             exit 1
           fi
-          printf 'ASSET_ID=%s\nPROFILE=%s\nAPI_URL=http://api:8000\nK6_NO_USAGE_REPORT=true\n' \
+          printf 'ASSET_ID=%s\nPROFILE=%s\nAPI_URL=http://api:8000\nK6_NO_USAGE_REPORT=true\nGOMEMLIMIT=600MiB\n' \
             "$asset" "$profile" > "$d/env"
-          tar -C "$d" -czf "$RUNNER_TEMP/k6pak.tgz" k6 beta10.js env
+          tar -C "$d" -czf "$RUNNER_TEMP/k6pak.tgz" k6 beta10.js soak.sh env
       - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -136,23 +140,23 @@ jobs:
         run: |
           set -o pipefail
           ssh goatcash-staging \
-            'set -u; d="$HOME/goatcash-k6-soak"; if docker container inspect goatcash-k6-soak >/dev/null 2>&1; then echo "FAIL: soak już istnieje (soak-wynik albo soak-stop)"; exit 1; fi; rm -rf "$d"; mkdir -m 755 "$d" || exit 1; tar -xz -C "$d" || exit 1; chmod 755 "$d" "$d/k6"; chmod 644 "$d/beta10.js" "$d/env"; mkdir "$d/out" || exit 1; chmod 777 "$d/out"; tag="$(cat /srv/goatcash/compose/.image-tag)"; docker run -d --name goatcash-k6-soak --network goatcash_front --cpus 0.5 --memory 768m --memory-swap 768m --pids-limit 256 --user 10001:10001 --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges --log-opt max-size=20m -v "$d/k6:/k6/k6:ro" -v "$d/beta10.js:/k6/beta10.js:ro" -v "$d/out:/k6/out" --env-file "$d/env" --entrypoint /k6/k6 "ghcr.io/miloszpiekarski/goatcash-platform:$tag" run --quiet --summary-export /k6/out/summary.json /k6/beta10.js || exit 1; echo "== soak wystartował: $(date -u +%FT%TZ)"' \
+            'set -u; d="$HOME/goatcash-k6-soak"; if docker container inspect goatcash-k6-soak >/dev/null 2>&1; then echo "FAIL: soak już istnieje (soak-wynik albo soak-stop)"; exit 1; fi; rm -rf "$d"; mkdir -m 755 "$d" || exit 1; tar -xz -C "$d" || exit 1; chmod 755 "$d" "$d/k6"; chmod 644 "$d/beta10.js" "$d/soak.sh" "$d/env"; mkdir "$d/out" || exit 1; chmod 777 "$d/out"; tag="$(cat /srv/goatcash/compose/.image-tag)"; docker run -d --name goatcash-k6-soak --network goatcash_front --cpus 0.5 --memory 768m --memory-swap 768m --pids-limit 256 --user 10001:10001 --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges --log-opt max-size=20m -v "$d/k6:/k6/k6:ro" -v "$d/beta10.js:/k6/beta10.js:ro" -v "$d/soak.sh:/k6/soak.sh:ro" -v "$d/out:/k6/out" --env-file "$d/env" --entrypoint /bin/sh "ghcr.io/miloszpiekarski/goatcash-platform:$tag" /k6/soak.sh || exit 1; echo "== soak wystartował: $(date -u +%FT%TZ)"' \
             < "$RUNNER_TEMP/k6pak.tgz" | tee "$RUNNER_TEMP/k6.txt"
       - name: soak 24 h (wynik; po końcu sprząta)
         if: inputs.akcja == 'soak-wynik'
         run: |
           set -o pipefail
           ssh goatcash-staging \
-            'set -u; d="$HOME/goatcash-k6-soak"; s="$(docker container inspect -f "{{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}" goatcash-k6-soak 2>/dev/null)" || { echo "FAIL: brak kontenera soak"; exit 1; }; echo "== stan: $s"; echo "== obciążenie: $(cut -d" " -f1-3 /proc/loadavg)"; docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}" | grep -E "goatcash-k6|api-|postgres-|valkey-|worker-|stream"; case "$s" in running*) echo "== soak trwa"; exit 0 ;; esac; docker logs --tail 300 goatcash-k6-soak 2>&1; echo "== summary.json"; cat "$d/out/summary.json" 2>/dev/null; rc="$(docker container inspect -f "{{.State.ExitCode}}" goatcash-k6-soak)"; docker rm goatcash-k6-soak >/dev/null; rm -rf "$d"; exit "$rc"' \
+            'set -u; d="$HOME/goatcash-k6-soak"; s="$(docker container inspect -f "{{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}" goatcash-k6-soak 2>/dev/null)" || { echo "FAIL: brak kontenera soak"; exit 1; }; echo "== stan: $s"; echo "== obciążenie: $(cut -d" " -f1-3 /proc/loadavg)"; docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}" | grep -E "goatcash-k6|api-|postgres-|valkey-|worker-|stream"; echo "== porcje (numer, kod k6, koniec; zaliczenie: 48 wierszy, wszystkie z kodem 0)"; [ -L "$d/out/kody" ] || cat "$d/out/kody" 2>/dev/null; case "$s" in running*) echo "== soak trwa"; exit 0 ;; esac; docker logs --tail 50 goatcash-k6-soak 2>&1; i=1; while [ "$i" -le 48 ]; do f="$d/out/porcja-$i.log"; j="$d/out/porcja-$i.json"; i=$((i + 1)); [ -f "$f" ] && [ ! -L "$f" ] || continue; echo "== $(basename "$f")"; sed -n "/THRESHOLDS/,/TOTAL RESULTS/p" "$f"; grep -E "http_reqs|http_req_duration\.|server_5xx\.|iterations|vus_max" "$f"; [ -f "$j" ] && [ ! -L "$j" ] && { echo "== $(basename "$j")"; cat "$j"; }; done; rc="$(docker container inspect -f "{{.State.ExitCode}}" goatcash-k6-soak)"; docker rm goatcash-k6-soak >/dev/null; rm -rf "$d"; exit "$rc"' \
             | tee "$RUNNER_TEMP/k6.txt"
-      - name: wdrożenia staging w ostatnich 25 h (soak, recenzja R4)
+      - name: wdrożenia staging w ostatnich 26 h (soak 48 × ok. 31 min, recenzja R4)
         if: inputs.akcja == 'soak-wynik'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -o pipefail
-          od="$(date -u -d '25 hours ago' +%FT%TZ)"
+          od="$(date -u -d '26 hours ago' +%FT%TZ)"
           {
             echo "== deploy-staging od $od (restart api psuje progi soak)"
             gh api "repos/$REPO/actions/workflows/deploy-staging.yml/runs?per_page=50&created=>=$od" \
@@ -163,7 +167,7 @@ jobs:
         run: |
           set -o pipefail
           ssh goatcash-staging \
-            'docker rm -f goatcash-k6-soak 2>&1; rm -rf "$HOME/goatcash-k6-soak"; echo "== soak usunięty"' \
+            'set -u; d="$HOME/goatcash-k6-soak"; docker stop -t 30 goatcash-k6-soak >/dev/null 2>&1; echo "== porcje (numer, kod k6, koniec) do przerwania"; [ -L "$d/out/kody" ] || cat "$d/out/kody" 2>/dev/null; i=1; while [ "$i" -le 48 ]; do f="$d/out/porcja-$i.log"; j="$d/out/porcja-$i.json"; i=$((i + 1)); [ -f "$f" ] && [ ! -L "$f" ] || continue; echo "== $(basename "$f")"; sed -n "/THRESHOLDS/,/TOTAL RESULTS/p" "$f"; grep -E "http_reqs|http_req_duration\.|server_5xx\.|iterations|vus_max" "$f"; [ -f "$j" ] && [ ! -L "$j" ] && { echo "== $(basename "$j")"; cat "$j"; }; done; docker rm -f goatcash-k6-soak 2>&1; rm -rf "$d"; echo "== soak usunięty"' \
             | tee "$RUNNER_TEMP/k6.txt"
       - name: sprzątanie po przerwanym k6 (anulowanie, limit czasu; recenzja R1)
         if: (cancelled() || failure()) && (inputs.akcja == 'smoke' || inputs.akcja == 'beta10')

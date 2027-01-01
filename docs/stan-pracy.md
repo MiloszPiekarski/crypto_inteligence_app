@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-24
+**Ostatnia aktualizacja:** 2026-12-29
 
 ## Mózg AI: M1 i M2 zaliczone (24.12.2026, G20a i G20b)
 
@@ -50,17 +50,30 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Wdrożenie BA2 (ADR-0014 BA-17) scalone 26.12.2026 (PR #535), mózg działa na stagingu od 28.12.2026 01:13 UTC (PR #553):** konto `goatcash_brain`, usługa `brain`,
   `brain-up.sh`, runbook `mozg-ai-staging.md`; recenzja zrobiona. **Trzeci pomiar detektora
   (26.12.2026, przebieg 51945354287) spełnił wszystkie warunki podłączenia** (jawne reguły BA-19,
-  `docs/mozg-ai/regime-2026-12-24.md`). Zostały: pomiar obciążenia serwera po dobie
-  (przed startem p95 CPU 63–67%, próg zatrzymania 70%), `terraform apply` alarmu (właściciel).
+  `docs/mozg-ai/regime-2026-12-24.md`). Obciążenie po dobie (29.12.2026): p95 CPU 64,85%,
+  jak przed startem (63–67%, próg 70%), mózg zostaje. Został `terraform apply` alarmu (właściciel).
 - **Zgoda właściciela 24.12.2026 („rob tak zeby porzadnie bylo”), D3 w ADR-0014:** zespół
   agentów (BA6) i ekran biurka (BA8) powstają teraz (`E21b` przejściowo [G19a]), na atrapie
   modelu językowego, bez kosztów i tylko na wirtualnych pieniądzach. Projekt i podział na PR-y:
   `docs/mozg-ai/zespol-i-ekran.md`.
   **Na `main` i na stagingu od 27.12.2026 (PR #549):** piętnastu agentów i sceptyk, ekran biurka z zatrzymaniem, wstrzymanie
   coina po newsie (model tylko na atrapie, budżet 0 USD). Po dwóch rundach recenzji. Prawdziwy
-  model czeka na kwotę właściciela (W3).
-  **W następnym PR (część 4 ekranu):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
+  model czeka na udział newsów w budżecie W3 (5 USD miesięcznie na cały projekt) i „tak” właściciela z podanym
+  kosztem. **Usługa analityka newsów (30.12.2026, ADR-0014 BA-23):** na `main` i na stagingu (PR #586), z budżetem 0 USD, więc nie rusza.
+  Policzone: 104 newsy o naszych coinach w tygodniu, ok. 0,56 USD miesięcznie (najwyżej 2,47). **Płatna próba**
+  (`news-eval`, ADR-0014 BA-26, ok. 0,22 USD, limit 0,50) gotowa po recenzji; najwcześniej 1.01.2027 (grudniowy
+  budżet prób zużył `llm-eval`) i po „tak” właściciela z kwotą. Kolejność w styczniu do ustalenia z rozmową 05.
+  **Część 4 ekranu na stagingu od 28.12.2026 ok. 18:00 UTC (PR #562):** stan systemu, pogoda rynkowa i dziennik decyzji z liczeniem
   od nowa; po trzech rundach recenzji, uwagi obsłużone (`docs/recenzje/mozg-ai-ba8-dziennik.md`).
+  **Część 5, raport tygodnia (29.12.2026):** na `main` i na stagingu (PR #576); odczyt workflow `brain-switch`
+  (akcja `raport`). Pierwsze liczby w `biurko-ai.md`: 39 wirtualnych transakcji, −286,88 USD z 10 000.
+  **Zgodność z badaniem (BA4, 30.12.2026, ADR-0014 BA-24):** pierwszy sprawdzian na serwerze (przebieg 52848038826):
+  **zgodne**, 56 z 56 transakcji, okazje wspólne 99,97%. Wynik mózgu nadal na minusie (−327,82 USD z 48 transakcji).
+  **Katalog zdarzeń (M5, 30.12.2026, ADR-0014 BA-25):** pierwszy raport (przebieg 52849728756): 205 newsów
+  z 14 dób, po artykule w prasie nie widać przewidywalnego ruchu względem BTC (1 h: −0,02%, 24 h: +0,13%).
+  **Bramka G21a (29.12.2026):** `gates/G21a.yaml` w `gate-next`, na `main` od 30.12.2026 (PR #581), ADR-0014 BA-22. Do zaliczenia: `brain-regime`
+  i `brain-crash` na serwerze po wdrożeniu (ciężkie, okno od rozmowy 01 albo zgoda właściciela), raport
+  `docs/gates/G21a.md` i wcześniej G20c.
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
   całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo
@@ -1034,6 +1047,22 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   Czekają na właściciela: sekcje SOPS `alerts` i `telegram` (08,
   `docs/runbooks/alerty-staging.md`), klucz Helius (11), hosting W4 (10, #441), budżet LLM W3
   (05), DNS Resend, próg G4 (03).
+- **25–30.12.2026 (wydajność stagingu, beta10):** kolejka scaliła m.in. #529, #547, #548 (pula,
+  cache, indeks), #572 (dwa procesy api, recenzja `produkt-02-dwa-procesy-api-recenzja.md`),
+  #573 (03: backfill `fs-1p`, cykl 26,9 s → 1,8 s), #578 (W3 w `CLAUDE.md` i ADR-0012), #580
+  (05: twardy limit W3), #582, #583 (`procesy-api` w `staging-admin.yml`), #584 (cache odpowiedzi
+  w procesie, ok. 45% CPU api) i #585 (importy `importlib.util` bez fałszywego błędu pyright na
+  macOS). **Piąta beta10 (09, 30.12 11:17–11:30 UTC, przebieg 52738797006, staging 71bc144):
+  wszystkie progi zielone** (p95 71 ms z cache przy progu 300, 65 ms bez cache przy 1000,
+  485 req/s, 0×5xx, 0×429, backtest 50/50); czwarta (01:30) miała jeszcze p95 775 ms i 1,51 s.
+  Wdrożenie #584 czekało ok. 85 min na kolejkę macOS w CI `main`, okno ruszyło po nim. Dalej:
+  soak 24 h (09, okno bez wdrożeń, raczej w nocy), G7 najwcześniej w raporcie 09.01.2027 (04),
+  `G11.passed.json` po dowodach G5 i G9 (06; potem PR 01 z mapą E11 → [G11] i recenzentem).
+  Czekają na właściciela: limit 5 USD w konsoli Anthropic (05), wpis „age staging”
+  w Bitwardenie (11), serwer W4 i dostęp do registry.terraform.io (10), `ml-model.yml` na 4h/7d
+  (04), nazwy pakietów 6 alertów bezpieczeństwa (E9; API alertów zwraca 403 dla integracji),
+  dane księgi zleceń (M43) albo test świec 4 h (Mózg AI), SOPS `alerts`/`telegram`, DNS Resend,
+  próg G4, retencja E5-3, R2.
 - **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
   trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
   poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
@@ -1058,9 +1087,9 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      (G16: 30 dni), a G15 jeszcze nie ma, więc decyzję można odłożyć bez straty dla kodu (#441
      przygotowuje wszystko bez zasobów). Odwracalne (rezygnacja z serwera), ale płatne od
      pierwszego miesiąca; nowe konto u dostawcy zakłada właściciel;
-  2. **W3: budżet LLM (pilne: rozmowa 05 pracuje od 20.12 na atrapie):** rekomendacja
-     10–20 USD/mies. z twardym limitem w konsoli dostawcy; do decyzji tylko atrapa, bez płatnych
-     wywołań; odwracalne (limit zmienia się w konsoli);
+  2. ~~W3: budżet LLM~~: **zatwierdzone 29.12.2026** w rozmowie 05 („Budżet 5 USD tak”):
+     5 USD/mies., twardy limit w kodzie (3,5 USD staging + produkcja, 1,5 USD ewaluacje;
+     ADR-0012 „Zmiany”);
   3. **klucz Helius (rozmowa 11 pracuje od 20.12 na kasetach):** darmowy plan (1 mln
      kredytów), 49 USD/mies. dopiero przy większym ruchu; rekomendacja: założyć darmowy, gdy
      rozmowa 11 będzie gotowa do testu na żywo; odwracalne (unieważnienie klucza). Pozostałe

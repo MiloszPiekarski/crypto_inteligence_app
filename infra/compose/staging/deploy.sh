@@ -90,8 +90,9 @@ db_secret env/desk-db.env desk
 # E11a (rozmowa 06): proces uczenia (usługa learning), rola goatcash_learning z migracji 0030
 # z logowaniem; konto powstaje przy każdym wdrożeniu, jak users i panel.
 db_secret env/learning-db.env learning
-# Mózg AI (ADR-0014 BA-17): konto zakłada brain-up.sh, plik musi istnieć dla każdego `compose`.
+# Mózg AI i analityk newsów (ADR-0014 BA-17): konta zakłada brain-up.sh, pliki muszą istnieć dla każdego `compose`.
 db_secret env/brain-db.env brain
+db_secret env/news-db.env news
 
 # Pliki pochodne (tryb 600, zapis atomowy): API czyta hasło goatcash_users ze zmiennej
 # GOATCASH_USERS_DATABASE_PASSWORD (PGPASSWORD w kontenerze api jest hasłem goatcash_api).
@@ -170,6 +171,18 @@ if has_format env/telegram.env GOATCASH_TELEGRAM_BOT_TOKEN '^[0-9]{5,}:[A-Za-z0-
   echo "powiadomienia Telegram: włączone (compose.telegram.yaml)"
 else
   echo "powiadomienia Telegram: wyłączone (brak GOATCASH_TELEGRAM_BOT_TOKEN i GOATCASH_TELEGRAM_CHAT_ID w env/telegram.env)"
+fi
+# Skaner tokenów Solana (E18, runbook docs/runbooks/skaner-solana.md): adres RPC dostawcy
+# z kluczem w zapytaniu (SOPS, sekcja `solana`). Tylko https, sama nazwa hosta i znaki adresu bez
+# spacji i cudzysłowów; bez niego API skanu odpowiada 503, a api nie ma wyjścia do internetu.
+# Tylko przy logowaniu: skan jest wyłącznie dla zalogowanych, bez logowania API i tak odpowiada
+# 503, więc wyjście do internetu i klucz byłyby zbędne (recenzja E18 PR 4, D2).
+if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \
+  && has_format env/solana.env GOATCASH_SOLANA_RPC_URL '^https://[a-z0-9.-]+\.[a-z]{2,}/[A-Za-z0-9._~/?=&-]*$'; then
+  FILES+=(-f compose.solana.yaml)
+  echo "skaner Solana: włączony (compose.solana.yaml)"
+else
+  echo "skaner Solana: wyłączony (wymaga logowania i GOATCASH_SOLANA_RPC_URL w formacie https:// w env/solana.env)"
 fi
 # Alerty i powiadomienia użytkowników (E13, runbook docs/runbooks/alerty-staging.md): tylko przy
 # logowaniu (konta i baza kont są w compose.login.yaml) i przy sekcji `alerts` w SOPS z flagą
@@ -281,7 +294,7 @@ restore_if_empty() {
     echo "== pusty wolumen bazy, kopia w repozytorium: odtwarzam z kopii"
     # Cofnięty dziennik mózgu trzeba sprawdzić, zanim ktoś do niego dopisze (ADR-0014 BA-17).
     : > .brain-blocked
-    compose "$1" --profile brain stop brain
+    compose "$1" --profile brain stop brain brain-news
     "${pg[@]}" pgbackrest postgres --stanza=goatcash restore
     echo "odtworzenie z kopii: OK"
   else

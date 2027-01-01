@@ -125,6 +125,7 @@ E6_FULL = {
     "adminBrainRequest",
     "adminBrainDecisions",
     "adminBrainDecision",
+    "adminBrainWeek",
 }
 ADMIN_USER = ad.make_admin(ACCOUNTS)
 # Rozszerzenie 07.12.2026 (G10p): narracja i kontrargument do oceny.

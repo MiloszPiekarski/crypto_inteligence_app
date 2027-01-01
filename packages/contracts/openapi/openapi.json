@@ -2629,6 +2629,197 @@
         "title": "BrainRequestSaved",
         "type": "object"
       },
+      "BrainWeek": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/WeekAgent"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekTrade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekEquity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected": {
+            "description": "wszystkie minuty okresu",
+            "title": "Expected",
+            "type": "integer"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "boolean"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "from_ms": {
+            "description": "poniedziałek 00:00 UTC",
+            "minimum": 0.0,
+            "title": "From Ms",
+            "type": "integer"
+          },
+          "heard": {
+            "description": "okazje, które zespół agentów zdążył ocenić",
+            "title": "Heard",
+            "type": "integer"
+          },
+          "late": {
+            "description": "okazje zauważone dopiero po czasie, np. po przerwie w pracy",
+            "title": "Late",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "outages": {
+            "description": "przerwy dłuższe niż 5 minut",
+            "items": {
+              "$ref": "#/components/schemas/WeekSpan"
+            },
+            "title": "Outages",
+            "type": "array"
+          },
+          "owner": {
+            "items": {
+              "$ref": "#/components/schemas/WeekOwner"
+            },
+            "title": "Owner",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/WeekReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "transakcje zakończone w tym tygodniu; puste = wyniku nie da się odczytać"
+          },
+          "since_ms": {
+            "description": "początek pracy mózgu, gdy zaczął w środku tygodnia",
+            "minimum": 0.0,
+            "title": "Since Ms",
+            "type": "integer"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/WeekStrategy"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
+          "summary": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Summary",
+            "type": "array"
+          },
+          "to_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "To Ms",
+            "type": "integer"
+          },
+          "unreadable": {
+            "description": "wpisy, których nie da się odczytać",
+            "title": "Unreadable",
+            "type": "integer"
+          },
+          "until_ms": {
+            "description": "koniec tygodnia albo chwila odczytu",
+            "minimum": 0.0,
+            "title": "Until Ms",
+            "type": "integer"
+          },
+          "weeks_ago": {
+            "title": "Weeks Ago",
+            "type": "integer"
+          },
+          "worked": {
+            "description": "minuty z decyzją",
+            "title": "Worked",
+            "type": "integer"
+          },
+          "worst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekTrade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "weeks_ago",
+          "from_ms",
+          "to_ms",
+          "finished",
+          "since_ms",
+          "until_ms",
+          "worked",
+          "expected",
+          "outages",
+          "unreadable",
+          "found",
+          "accepted",
+          "refused",
+          "late",
+          "reasons",
+          "equity",
+          "note",
+          "result",
+          "strategies",
+          "best",
+          "worst",
+          "heard",
+          "agents",
+          "owner",
+          "summary"
+        ],
+        "title": "BrainWeek",
+        "type": "object"
+      },
       "BrierPoint": {
         "additionalProperties": false,
         "description": "Średni Brier prognoz z jednego dnia UTC (dzień chwili oceny `as_of`).",
@@ -11108,6 +11299,231 @@
         ],
         "title": "Watchlist",
         "type": "object"
+      },
+      "WeekAgent": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "missing": {
+            "description": "okazje, przy których agent nie miał świeżych danych",
+            "title": "Missing",
+            "type": "integer"
+          },
+          "neutral": {
+            "title": "Neutral",
+            "type": "integer"
+          },
+          "opposes": {
+            "title": "Opposes",
+            "type": "integer"
+          },
+          "supports": {
+            "title": "Supports",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent",
+          "supports",
+          "opposes",
+          "neutral",
+          "missing"
+        ],
+        "title": "WeekAgent",
+        "type": "object"
+      },
+      "WeekEquity": {
+        "additionalProperties": false,
+        "description": "Kapitał wirtualny razem z otwartymi pozycjami.",
+        "properties": {
+          "first": {
+            "title": "First",
+            "type": "number"
+          },
+          "last": {
+            "title": "Last",
+            "type": "number"
+          },
+          "lowest": {
+            "title": "Lowest",
+            "type": "number"
+          }
+        },
+        "required": [
+          "first",
+          "lowest",
+          "last"
+        ],
+        "title": "WeekEquity",
+        "type": "object"
+      },
+      "WeekOwner": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "stop",
+              "restart",
+              "limit",
+              "reduce_risk",
+              "cash"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count"
+        ],
+        "title": "WeekOwner",
+        "type": "object"
+      },
+      "WeekReason": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "description": "okazje odrzucone z tego powodu; jedna może mieć ich kilka",
+            "title": "Count",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "count"
+        ],
+        "title": "WeekReason",
+        "type": "object"
+      },
+      "WeekSpan": {
+        "additionalProperties": false,
+        "properties": {
+          "from_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "From Ms",
+            "type": "integer"
+          },
+          "to_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "To Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_ms",
+          "to_ms"
+        ],
+        "title": "WeekSpan",
+        "type": "object"
+      },
+      "WeekStrategy": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "name": {
+            "description": "rodzina i horyzont, np. breakout/1h",
+            "title": "Name",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeskResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "puste = żadna transakcja się nie zakończyła"
+          }
+        },
+        "required": [
+          "name",
+          "found",
+          "accepted",
+          "result"
+        ],
+        "title": "WeekStrategy",
+        "type": "object"
+      },
+      "WeekTrade": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "description": "chwila w ms od 1970 (UTC)",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "direction": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "end": {
+            "enum": [
+              "target",
+              "stop",
+              "time",
+              "expired",
+              "cancelled",
+              "flatten",
+              "gap"
+            ],
+            "title": "End",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "net": {
+            "title": "Net",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "direction",
+          "family",
+          "end",
+          "at_ms",
+          "net"
+        ],
+        "title": "WeekTrade",
+        "type": "object"
       }
     }
   },
@@ -11652,6 +12068,94 @@
           }
         },
         "summary": "Prośba do Mózgu AI: zatrzymaj albo zmniejsz ryzyko (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/brain/week": {
+      "get": {
+        "description": "Praca, okazje i powody odmów, wynik wirtualnych transakcji i głosy agentów z jednego tygodnia (od poniedziałku, UTC). Liczby z dziennika, bez modelu językowego.",
+        "operationId": "adminBrainWeek",
+        "parameters": [
+          {
+            "description": "0 = ten tydzień",
+            "in": "query",
+            "name": "back",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "0 = ten tydzień",
+              "maximum": 520,
+              "minimum": 0,
+              "title": "Back",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainWeek"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Raport tygodnia Mózgu AI (administrator)",
         "tags": [
           "admin"
         ]

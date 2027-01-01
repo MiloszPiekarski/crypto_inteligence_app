@@ -57,7 +57,9 @@ FROZEN_HASHES = {
     ("baseline_50", "1.0.0"): "77d50c9b4b932f2b",
     ("baseline_freq", "1.0.0"): "22b9624e0cabbf64",
     ("ml_forecaster", "0.1.0"): "82b8d5abc5da8c47",
-    ("baseline_persistence", "1.0.0"): "f083849d470b4ebe",
+    # baseline_persistence 1.0.0 (f083849d470b4ebe) zastąpiony przez 1.1.0: dowód neutralny
+    # zamiast braku dowodu bez kierunku ostatnich 24 h (luki w raporcie ciągłości G7 30.12).
+    ("baseline_persistence", "1.1.0"): "ba07df4868865426",
     ("baseline_vol", "1.0.0"): "81f74e9b7fe29e63",
     ("mean_reversion", "1.0.0"): "21b48527c4966ae2",
     ("levels", "1.0.0"): "a134a5275e6ce37a",

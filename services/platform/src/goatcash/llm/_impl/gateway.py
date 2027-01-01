@@ -60,7 +60,7 @@ from typing import Any, Literal, Protocol, cast
 import pydantic
 
 from goatcash.llm._impl.config import Config, ModelPrice, Prompt, RoleConfig, load_prompt
-from goatcash.llm._impl.guard import OWNER_MARK, Guard
+from goatcash.llm._impl.guard import MONTH_GROUP, OWNER_MARK, Guard
 from goatcash.llm._impl.provider import (
     SDK_RETRIES,
     Completion,
@@ -573,7 +573,9 @@ class Gateway:
             self.guard.failure()
 
     def _reserve(self, cfg: RoleConfig, day: str, amount: int, owner: str | None) -> str | None:
-        """Rezerwacja w budżecie roli i (z `owner`) konta; powód odmowy albo None."""
+        """Rezerwacja w budżecie roli, (z `owner`) konta i łącznym miesięcznym (W3, wspólny
+        dla wszystkich ról i konfiguracji); powód odmowy albo None. Odmowa na dalszym poziomie
+        zwraca rezerwacje wcześniejszych (żaden licznik nie zostaje zawyżony)."""
         if not self.guard.reserve(cfg.budget, day, amount, cfg.budget_micro_usd):
             return "budget"
         if owner is not None and not self.guard.reserve(
@@ -581,12 +583,18 @@ class Gateway:
         ):
             self.guard.settle(cfg.budget, day, -amount)  # zwrot rezerwacji roli
             return "user_budget"
+        if not self.guard.reserve(MONTH_GROUP, day[:6], amount, cfg.month_micro_usd):
+            self.guard.settle(cfg.budget, day, -amount)
+            if owner is not None:
+                self.guard.settle(owner_budget(cfg.budget, owner), day, -amount)
+            return "budget"
         return None
 
     def _settle(self, cfg: RoleConfig, day: str, delta: int, owner: str | None) -> None:
         self.guard.settle(cfg.budget, day, delta)
         if owner is not None:
             self.guard.settle(owner_budget(cfg.budget, owner), day, delta)
+        self.guard.settle(MONTH_GROUP, day[:6], delta)
 
     def _secret(self) -> str:
         """Instrukcje wszystkich ról (wyciek instrukcji innej roli też jest wyciekiem)."""

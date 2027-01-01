@@ -20,9 +20,11 @@ import { posortowane, TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { KAFLE, KafelMetryki, podsumowanieTestu, WynikiTestu } from "@/components/WynikiTestu";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { wierszeMetod } from "@/lib/metody";
+import { napisyLaboratorium } from "@/lib/napisy-laboratorium";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { opisPrzewagi, zakresToru } from "@/lib/przewaga";
 import type { Regime } from "@/lib/typy";
+import pl from "@/messages/pl.json";
 import {
   AGENCI,
   DOWODY,
@@ -36,6 +38,11 @@ import {
   TEST_EMA,
   TEST_PROG,
 } from "@/test/dane";
+
+/** Polskie napisy tabeli przeglądu (z serwera w aplikacji, tu wprost ze słownika). */
+const NAPISY_TABELI = { ...pl.tabela, etykiety: pl.etykiety };
+/** Polskie napisy Laboratorium (formularz, wyniki, generator). */
+const LAB = napisyLaboratorium(pl);
 
 const W = wiersze(PRZEGLAD.items, TERAZ);
 
@@ -100,7 +107,7 @@ describe("zmiana procentowa", () => {
 
 describe("tabela przeglądu", () => {
   it("20 wierszy z linkami do stron aktywów i liczbami po polsku", () => {
-    render(<TabelaPrzegladu wiersze={W} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={W} />);
     const tabela = screen.getByTestId("tabela-przegladu");
     expect(within(tabela).getAllByRole("row")).toHaveLength(21);
     const btc = within(tabela).getByRole("link", { name: /BTC/ });
@@ -113,6 +120,7 @@ describe("tabela przeglądu", () => {
   it("recenzja S26, W5: sygnał typu testowego oznaczony w kolumnie Sygnał", () => {
     render(
       <TabelaPrzegladu
+        napisy={NAPISY_TABELI}
         wiersze={W}
         sygnaly={{ BTC: "long", ETH: "short" }}
         testowe={new Set(["BTC"])}
@@ -131,7 +139,7 @@ describe("tabela przeglądu", () => {
     );
   });
   it("wolumen w jednostkach aktywa, bez sortowania między parami (audyt E12b, nr 3)", () => {
-    render(<TabelaPrzegladu wiersze={W} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={W} />);
     const tabela = screen.getByTestId("tabela-przegladu");
     const naglowek = within(tabela).getByRole("columnheader", { name: /Wolumen 24 h/ });
     expect(naglowek.textContent).not.toContain("(USDT)");
@@ -163,7 +171,7 @@ describe("tabela przeglądu", () => {
       "ETH",
     ]);
     expect(posortowane(dane, null)).toBe(dane);
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const naglowek = screen.getByRole("columnheader", { name: /Zmiana 24 h/ });
     expect(naglowek.getAttribute("aria-sort")).toBe("none");
     await userEvent.click(within(naglowek).getByRole("button"));
@@ -199,7 +207,7 @@ describe("tabela przeglądu", () => {
       "ADA",
       "SOL",
     ]);
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const eth = screen.getByRole("link", { name: /^ETH/ }).closest("tr");
     expect(eth?.querySelector('[data-werdykt="up"]')?.textContent).toBe("▲ przewaga wzrostu");
     expect(eth?.querySelector(".kierunek-wzrost")).not.toBeNull();
@@ -215,7 +223,7 @@ describe("tabela przeglądu", () => {
       ],
       TERAZ,
     );
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const wiersz = (s: string) =>
       screen.getByRole("link", { name: new RegExp(`^${s}`) }).closest("tr") as HTMLElement;
     expect(wiersz("BTC").textContent?.match(/brak danych/g)).toHaveLength(2);
@@ -231,13 +239,13 @@ describe("tabela przeglądu", () => {
   });
   it("ocena starsza niż 2 h nie jest pokazana jako aktualna", () => {
     const dane = wiersze([pozycja("BTC")], new Date("2026-12-05T13:00:01Z"));
-    render(<TabelaPrzegladu wiersze={dane} />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={dane} />);
     const tekst = screen.getByRole("link", { name: /^BTC/ }).closest("tr")?.textContent ?? "";
     expect(tekst).not.toContain("51,9%");
     expect(tekst).toContain("ostatnia jest z 05.12.2026, 11:00 UTC, starsza niż 2 h");
   });
   it("filtr: początkowa fraza z adresu, komunikat przy braku trafień", async () => {
-    render(<TabelaPrzegladu wiersze={W} szukaj="eth" />);
+    render(<TabelaPrzegladu napisy={NAPISY_TABELI} wiersze={W} szukaj="eth" />);
     expect(screen.getByText("Widoczne pary: 2 z 20")).toBeTruthy();
     await userEvent.clear(screen.getByLabelText("Filtr tabeli"));
     await userEvent.type(screen.getByLabelText("Filtr tabeli"), "zzz");
@@ -555,7 +563,7 @@ describe("lina agentów i wyścig", () => {
 
 describe("wynik testu na historii", () => {
   it("kafle: wartość strategii i „kup i trzymaj” pod spodem", () => {
-    render(<WynikiTestu wynik={TEST_EMA} />);
+    render(<WynikiTestu wynik={TEST_EMA} napisy={LAB} />);
     const kafle = screen.getAllByTestId("kafel-metryki").map((k) => k.textContent);
     expect(kafle).toHaveLength(8);
     expect(kafle[0]).toContain("−56,8%");
@@ -568,7 +576,7 @@ describe("wynik testu na historii", () => {
     );
   });
   it("0 transakcji: „nie dotyczy”, nie 0%; brak tabeli transakcji", () => {
-    render(<WynikiTestu wynik={TEST_PROG} />);
+    render(<WynikiTestu wynik={TEST_PROG} napisy={LAB} />);
     const kafle = screen.getAllByTestId("kafel-metryki").map((k) => k.textContent ?? "");
     expect(kafle[5]).toContain("nie dotyczy (0 transakcji)");
     expect(kafle[6]).toContain("nie dotyczy (0 transakcji)");
@@ -579,7 +587,7 @@ describe("wynik testu na historii", () => {
   });
   it("brakujące świece w okresie są zgłoszone", () => {
     const zLuka = { ...TEST_EMA, coverage: { ...TEST_EMA.coverage, missing_bars: 5, bars: 95 } };
-    render(<WynikiTestu wynik={zLuka} />);
+    render(<WynikiTestu wynik={zLuka} napisy={LAB} />);
     expect(screen.getByTestId("wyniki-testu").textContent).toContain(
       "W wybranym okresie brakuje 5 z 100 świec godzinowych.",
     );
@@ -587,7 +595,7 @@ describe("wynik testu na historii", () => {
   it("podsumowanie zwykłym językiem: liczby z API, różnica kapitałów policzona osobno", () => {
     // fikstura e2e/fixtures/backtest-ema.json: 10 000 USDT, strategia 4 315,444…,
     // odniesienie 4 600,996…; różnica 285,552… → „285,55” (policzone ręcznie)
-    expect(podsumowanieTestu(TEST_EMA)).toEqual([
+    expect(podsumowanieTestu(TEST_EMA, LAB)).toEqual([
       "Gdyby 05.12.2024 przeznaczyć 10 000,00 USDT na BTC według strategii „Przecięcie EMA”, do 05.12.2026 po kosztach byłoby 4 315,44 USDT (−56,8%).",
       "Samo posiadanie aktywa przez cały okres dałoby 4 601,00 USDT (−54,0%), czyli strategia wypadła o 285,55 USDT gorzej.",
     ]);
@@ -596,7 +604,7 @@ describe("wynik testu na historii", () => {
       strategy: { type: "buy_and_hold" },
       result: TEST_EMA.benchmark,
     } as unknown as typeof TEST_EMA;
-    expect(podsumowanieTestu(kup)[0]).toBe(
+    expect(podsumowanieTestu(kup, LAB)[0]).toBe(
       "Gdyby 05.12.2024 zamienić 10 000,00 USDT na BTC i nic nie zmieniać do 05.12.2026, po kosztach byłoby 4 601,00 USDT (−54,0%).",
     );
   });
@@ -608,12 +616,14 @@ describe("wynik testu na historii", () => {
           kafel={k}
           wynik={TEST_EMA.result.metrics}
           odniesienie={TEST_EMA.benchmark.metrics}
+          napisy={LAB.wyniki}
         />,
       );
       // definicja widoczna pod liczbą (poprawki interfejsu 10.12.2026, pkt 8), nie w dymku
       const opis = document.querySelector(".kafel__opis");
-      expect(opis?.textContent).toBe(k.opis);
-      expect(k.opis.length).toBeGreaterThan(20);
+      const { opis: definicja } = LAB.wyniki.kafle[k.klucz];
+      expect(opis?.textContent).toBe(definicja);
+      expect(definicja.length).toBeGreaterThan(20);
       unmount();
     }
   });

@@ -1,29 +1,37 @@
 import { Moneta } from "@/components/Moneta";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBrakDanych } from "@/components/Stany";
-import { agent, METODA_OCENY, OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
+import { WERDYKT } from "@/lib/etykiety";
 import { czas, procent } from "@/lib/format";
-import { BRAK_AKTUALNEJ_OCENY, czyAktualna, zwrotProsty } from "@/lib/ocena";
+import {
+  agentN,
+  type NapisyAktywa,
+  type NapisyEtykiet,
+  rezimN,
+  ryzykoN,
+  wstaw,
+} from "@/lib/napisy";
+import { czyAktualna, zwrotProsty } from "@/lib/ocena";
 import { szansaDoPokazania } from "@/lib/sygnaly";
 import type { Assessment } from "@/lib/typy";
+import pl from "@/messages/pl.json";
 
-const OPIS_SZANSY =
-  "Szacowane prawdopodobieństwo, że cena za 24 h będzie wyższa niż w chwili oceny. Ocena opisuje model, nie pewność.";
+type NapisyOceny = NapisyAktywa["ocena"];
 
 /** Dlaczego ocena nie wskazuje strony (komunikaty oceny E9: metoda albo „blisko rzutu monetą”). */
-function powodBrakuPrzewagi(ocena: Assessment): string {
+function powodBrakuPrzewagi(ocena: Assessment, n: NapisyOceny): string {
   if (
     ocena.messages.some((m) => m.id === "metoda_czestosc") ||
     ocena.source_agent?.startsWith("baseline_")
   ) {
-    return "Sprawdzone na historii: żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów, więc ocena nie wskazuje strony.";
+    return n.powodMetoda;
   }
   // decyzja S21 (14.12.2026): strona dopiero od 60% w którąś stronę
   if (ocena.p_up !== null && !szansaDoPokazania(ocena.p_up)) {
-    return "Szansa wzrostu i spadku jest poniżej 60%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
+    return n.powodPonizej60;
   }
   // inny powód werdyktu z API niż dwa znane (recenzja werdyktu, R15): bez zgadywania
-  return "Ocena nie ma przewagi kierunku sprawdzonej na historii, więc nie wskazuje strony.";
+  return n.powodInny;
 }
 
 export function KartaOceny({
@@ -31,28 +39,33 @@ export function KartaOceny({
   teraz,
   liczbaAgentow,
   strefa,
+  napisy: n = pl.aktywo.ocena,
+  etykiety: e = pl.etykiety,
 }: {
   ocena: Assessment | null;
   teraz: Date;
   liczbaAgentow: number;
   strefa?: string;
+  napisy?: NapisyOceny;
+  etykiety?: NapisyEtykiet;
 }) {
   if (ocena === null) {
     return (
       <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-        <h2 id="ocena-tytul">Kierunek ceny</h2>
-        <StanBrakDanych tytul="Brak aktualnej oceny" powod={BRAK_AKTUALNEJ_OCENY} />
+        <h2 id="ocena-tytul">{n.tytul}</h2>
+        <StanBrakDanych tytul={n.brakTytul} powod={e.brakAktualnejOceny} />
       </section>
     );
   }
   if (!czyAktualna(ocena.as_of, teraz)) {
     return (
       <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-        <h2 id="ocena-tytul">Kierunek ceny</h2>
+        <h2 id="ocena-tytul">{n.tytul}</h2>
         <StanBrakDanych
-          tytul="Brak aktualnej oceny"
-          powod="Ostatnia ocena jest starsza niż 2 h, więc nie pokazujemy jej jako aktualnej."
+          tytul={n.brakTytul}
+          powod={n.starsza}
           ostatnie={ocena.as_of}
+          napisOstatnie={n.ostatnieDane}
         />
       </section>
     );
@@ -62,34 +75,31 @@ export function KartaOceny({
   const q = ocena.quantiles;
   return (
     <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-      <h2 id="ocena-tytul">Kierunek ceny</h2>
+      <h2 id="ocena-tytul">{n.tytul}</h2>
       {ocena.p_up === null || !k ? (
-        <StanBrakDanych
-          tytul="Brak oceny kierunku"
-          powod="Żaden agent nie podał szansy wzrostu dla tego aktywa."
-        />
+        <StanBrakDanych tytul={n.brakKierunkuTytul} powod={n.brakKierunku} />
       ) : (
         <>
           <div className="karta-oceny__glowne" data-testid="werdykt-kierunku" data-kierunek={k}>
             <Moneta stan={k === "up" ? "wzrost" : k === "down" ? "spadek" : "rzut"} />
             <div>
               <p className="karta-oceny__zdanie">
-                Kierunek na 24 h:{" "}
+                {n.kierunek24}{" "}
                 <strong className={WERDYKT[k].klasa}>
-                  {WERDYKT[k].znak} {WERDYKT[k].tekst}
+                  {WERDYKT[k].znak} {e.werdykt[k]}
                 </strong>{" "}
-                <Podpowiedz tresc={OPIS_WERDYKTU} />
+                <Podpowiedz tresc={e.opisWerdyktu} nazwa={e.wyjasnienie} />
               </p>
               <p className="drugorzedny">
                 {k === "no_edge" ? (
-                  powodBrakuPrzewagi(ocena)
+                  powodBrakuPrzewagi(ocena, n)
                 ) : !szansaDoPokazania(ocena.p_up) ? (
                   // ADR-0011 pkt 2: bez liczby poniżej 60% (audyt 13.12.2026, ustalenie 5)
-                  "Przewaga jest słaba: szansa w stronę kierunku poniżej 60%, więc nie podajemy liczby."
+                  n.slaba
                 ) : (
                   <>
-                    Szansa wzrostu w 24 h: <span className="liczby">{procent(ocena.p_up, 1)}</span>{" "}
-                    <Podpowiedz tresc={OPIS_SZANSY} />
+                    {n.szansa24} <span className="liczby">{procent(ocena.p_up, 1)}</span>{" "}
+                    <Podpowiedz tresc={n.opisSzansy} nazwa={e.wyjasnienie} />
                   </>
                 )}
               </p>
@@ -114,14 +124,17 @@ export function KartaOceny({
         </>
       )}
       <p data-testid="ocena-konkret">
-        Stan rynku: <strong>{rezim(ocena.regime)}</strong> · ryzyko:{" "}
-        <strong>{ocena.risk.level}</strong>
+        {n.stanRynku} <strong>{rezimN(e, ocena.regime)}</strong> · {n.ryzyko}{" "}
+        <strong>{ryzykoN(e, ocena.risk.level)}</strong>
         {q ? (
           <>
             {" "}
-            · zmiana ceny w 24 h w 9 na 10 przypadków:{" "}
+            · {n.zakres}{" "}
             <span className="liczby">
-              od {procent(zwrotProsty(q.q05), 1)} do {procent(zwrotProsty(q.q95), 1)}
+              {wstaw(n.odDo, {
+                od: procent(zwrotProsty(q.q05), 1),
+                do: procent(zwrotProsty(q.q95), 1),
+              })}
             </span>
           </>
         ) : null}
@@ -130,35 +143,35 @@ export function KartaOceny({
         {/* ADR-0011 pkt 2 (warunek właściciela „bez wyników typu 50% pewności”): przy braku
             przewagi szansa wzrostu z reguły awaryjnej nie jest pokazywana jako liczba */}
         <div>
-          <dt>Czas oceny</dt>
+          <dt>{n.czasOceny}</dt>
           <dd>{czas(ocena.as_of, strefa)}</dd>
         </div>
         <div>
-          <dt>Modele w ocenie</dt>
-          <dd>
-            {w} z {liczbaAgentow}
-          </dd>
+          <dt>{n.modele}</dt>
+          <dd>{wstaw(n.zKolei, { w: String(w), razem: String(liczbaAgentow) })}</dd>
         </div>
       </dl>
       <details className="szczegoly-zaawansowane">
-        <summary>Szczegóły dla zaawansowanych</summary>
+        <summary>{n.szczegoly}</summary>
         <dl className="fakty">
           <div>
-            <dt>Sposób liczenia</dt>
+            <dt>{n.sposob}</dt>
             <dd>
-              {METODA_OCENY[ocena.method] ?? ocena.method}
-              {ocena.source_agent ? ` (${agent(ocena.source_agent)})` : ""}
+              {ocena.method in e.metoda
+                ? e.metoda[ocena.method as keyof NapisyEtykiet["metoda"]]
+                : ocena.method}
+              {ocena.source_agent ? ` (${agentN(e, ocena.source_agent)})` : ""}
             </dd>
           </div>
           <div>
-            <dt>Wersja fuzji</dt>
+            <dt>{n.wersjaFuzji}</dt>
             <dd className="mono">{ocena.fusion_version}</dd>
           </div>
         </dl>
       </details>
       {ocena.missing_agents.map((a) => (
         <p key={a} className="plakietka" data-testid="adnotacja-brak-agenta">
-          Ocena bez agenta: {agent(a)} (brak dowodu)
+          {wstaw(n.bezAgenta, { agent: agentN(e, a) })}
         </p>
       ))}
     </section>

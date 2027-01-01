@@ -96,6 +96,7 @@ def test_limits_hold_in_a_crash(market: Bars, stream: Stream) -> None:
     out = simulate(market, START, END, stream)
     assert out.violations == []
     assert out.most_open == 5
+    assert out.open_at_fall == 3  # na szczycie BTC tuż przed spadkiem
     assert out.approved > 5
     assert out.equity < CAPITAL
     # wyłączniki naprawdę zadziałały, a nie tylko nie było czego łamać

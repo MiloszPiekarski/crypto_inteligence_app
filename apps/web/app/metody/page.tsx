@@ -10,7 +10,6 @@ import { Pierscien } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
-import { AGENCI, agent, rezim } from "@/lib/etykiety";
 import { liczba, procent } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import {
@@ -20,53 +19,92 @@ import {
   odpowiedzKalibracji,
   podsumowanieMetod,
   wierszeMetod,
-  ZRODLA,
   type Zrodlo,
 } from "@/lib/metody";
+import {
+  agentN,
+  type NapisyEtykiet,
+  type NapisySali,
+  opisAgentaN,
+  rezimN,
+  wstaw,
+} from "@/lib/napisy";
 import { podsumowanie, wiersze as wierszePrzegladu } from "@/lib/przeglad";
 import { zakresToru } from "@/lib/przewaga";
+import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import type { AgentMetrics } from "@/lib/typy";
+import type pl from "@/messages/pl.json";
 
 // Trafność modeli (dawniej „Metody i wiarygodność”; wewnętrzna nazwa miejsca sceny: „stacja”).
 // Poprawki interfejsu 10.12.2026, pkt 9: trzy zdania na górze, każdy wykres zatytułowany
 // pytaniem z odpowiedzią pod spodem, wersje i opisy techniczne w „Szczegółach dla
 // zaawansowanych”, tabela stanów rynku z objaśnieniem kolumn. Odpowiedzi liczone wprost
 // z metryk API (`lib/metody.ts`, `odpowiedzKalibracji`, `odpowiedzBriera`).
-export const metadata: Metadata = { title: "Trafność modeli" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { s } = await slownik();
+  return { title: s.metody.tytul };
+}
+
+type NapisyMetod = (typeof pl)["metody"];
 
 type Props = { searchParams: Promise<{ zrodlo?: string | string[]; agent?: string | string[] }> };
 
-function wartosc(x: number | null | undefined, format: (x: number) => string) {
-  return x == null ? <span className="drugorzedny">nie dotyczy</span> : format(x);
+function wartosc(t: NapisyMetod, x: number | null | undefined, format: (x: number) => string) {
+  return x == null ? <span className="drugorzedny">{t.nieDotyczy}</span> : format(x);
 }
 
-function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: number | null }) {
+function Wzgledem({
+  t,
+  brier,
+  odniesienie,
+}: {
+  t: NapisyMetod;
+  brier: number | null;
+  odniesienie: number | null;
+}) {
   if (brier === null || odniesienie === null)
-    return <span className="drugorzedny">nie dotyczy</span>;
+    return <span className="drugorzedny">{t.nieDotyczy}</span>;
   const r = odniesienie - brier;
-  const tekst = liczba(Math.abs(r), 4);
-  if (Number(tekst.replace(",", ".")) === 0) return <span>■ bez różnicy</span>;
+  const ile = liczba(Math.abs(r), 4);
+  if (Number(ile.replace(",", ".")) === 0) return <span>{t.bezRoznicy}</span>;
   return r > 0 ? (
-    <span className="lepszy">▲ Brier niższy o {tekst}</span>
+    <span className="lepszy">{wstaw(t.nizszy, { ile })}</span>
   ) : (
-    <span className="gorszy">▼ Brier wyższy o {tekst}</span>
+    <span className="gorszy">{wstaw(t.wyzszy, { ile })}</span>
   );
 }
 
-function Naglowek({ children }: { children?: React.ReactNode }) {
+function Naglowek({
+  t,
+  sala,
+  children,
+}: {
+  t: NapisyMetod;
+  sala: NapisySali;
+  children?: React.ReactNode;
+}) {
   return (
     <header className="kino-tytul">
-      <Pokoj typ="metody" />
-      <p className="kino-kicker">Jak często modele mają rację</p>
-      <h1 className="kino-h1">Trafność modeli</h1>
+      <Pokoj typ="metody" napisy={sala} />
+      <p className="kino-kicker">{t.kicker}</p>
+      <h1 className="kino-h1">{t.tytul}</h1>
       {children}
     </header>
   );
 }
 
 export default async function StacjaKalibracji({ searchParams }: Props) {
-  const parametry = await searchParams;
+  const [parametry, { s }] = await Promise.all([searchParams, slownik()]);
+  const t = s.metody;
+  const e: NapisyEtykiet = s.etykiety;
+  const agent = (nazwa: string) => agentN(e, nazwa);
+  const sala: NapisySali = {
+    planBiura: s.rama.planBiura,
+    doTresci: s.rama.doTresci,
+    ilustracja: s.rama.ilustracja,
+    sale: s.rama.sale,
+  };
   const zrodlo: Zrodlo = parametry.zrodlo === "zywo" ? "zywo" : "historia";
   const [agenci, przeglad] = await Promise.all([pobierzAgentow(), pobierzPrzeglad()]);
   const wp = przeglad.ok ? wierszePrzegladu(przeglad.data.items, new Date()) : [];
@@ -75,9 +113,9 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
   if (!agenci.ok) {
     return (
       <div data-widok="metody" className="kino-tresc">
-        <Naglowek />
+        <Naglowek t={t} sala={sala} />
         <div className="kino-panel" data-kino-panel>
-          <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
+          <StanBledu blad={agenci.blad} sekcja={t.sekcjaListy} />
         </div>
         <MiejsceSceny miejsce="stacja" dane={bezDanych(czasDanych)} />
       </div>
@@ -108,7 +146,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
 
   return (
     <div data-widok="metody" className="kino-tresc">
-      <Naglowek>
+      <Naglowek t={t} sala={sala}>
         {bezRozliczen(wiersze) ? null : (
           <p className="kino-lead" data-testid="zdanie-odpowiedz">
             <span className="miara-modeli">
@@ -116,18 +154,19 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               <strong>
                 {p.lepsi} / {p.oceniani}
               </strong>{" "}
-              Modele z przewagą w prognozie kierunku
+              {t.miara}
             </span>
-            Każdą prognozę na 24 h sprawdzamy potem z tym, co naprawdę stało się z ceną. Lepiej niż
-            zwykłe zgadywanie przewidywało kierunek {p.lepsi} z {p.oceniani} modeli (źródło:{" "}
-            {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi nie ma, bo na 24 h jest ona
-            zwykle mała.
+            {wstaw(t.lead, {
+              lepsi: String(p.lepsi),
+              oceniani: String(p.oceniani),
+              zrodlo: t.zrodla[zrodlo],
+            })}
           </p>
         )}
       </Naglowek>
       <fieldset className="rzad grupa kino-zrodlo">
-        <legend className="drugorzedny">Na czym sprawdzamy</legend>
-        {(Object.keys(ZRODLA) as Zrodlo[]).map((z) => (
+        <legend className="drugorzedny">{t.naCzym}</legend>
+        {(Object.keys(t.zrodla) as Zrodlo[]).map((z) => (
           <Link
             key={z}
             href={link(z, wybrany?.nazwa)}
@@ -135,43 +174,41 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
             className="przycisk przycisk--maly"
             aria-current={z === zrodlo ? "true" : undefined}
           >
-            {ZRODLA[z]}
+            {t.zrodla[z]}
           </Link>
         ))}
         {zrodlo === "historia" && pelne?.walk_forward_period ? (
           <span className="drugorzedny">
-            okres: {pelne.walk_forward_period.replaceAll("T00:00:00Z", "")}
+            {wstaw(t.okres, { okres: pelne.walk_forward_period.replaceAll("T00:00:00Z", "") })}
           </span>
         ) : null}
       </fieldset>
       {pierwszyBlad && !pierwszyBlad.ok ? (
         <div className="kino-panel" data-kino-panel>
-          <StanBledu blad={pierwszyBlad.blad} sekcja="Metryki części agentów" />
+          <StanBledu blad={pierwszyBlad.blad} sekcja={t.sekcjaMetryk} />
         </div>
       ) : null}
       {bezRozliczen(wiersze) ? (
         <div className="kino-panel" data-kino-panel>
           <StanBrakDanych
-            tytul="Brak rozliczonych prognoz"
-            powod={
-              zrodlo === "zywo"
-                ? "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia."
-                : "Wyniki testu historycznego nie są jeszcze dostępne."
-            }
+            tytul={t.brakRozliczonych}
+            powod={zrodlo === "zywo" ? t.brakZywo : t.brakHistorii}
+            napisOstatnie={s.stany.ostatnie}
           />
         </div>
       ) : (
         <>
           <Spis
+            etykieta={s.aktywo.strona.spis}
             sekcje={[
-              ["porownanie-tytul", "Porównanie"],
-              ["kalibracja-tytul", "Kalibracja"],
-              ["brier-tytul", "Brier"],
-              ["metody-tytul", "Metody"],
+              ["porownanie-tytul", t.spis[0] ?? ""],
+              ["kalibracja-tytul", t.spis[1] ?? ""],
+              ["brier-tytul", t.spis[2] ?? ""],
+              ["metody-tytul", t.spis[3] ?? ""],
             ]}
           />
           <div className="kino-panel kino-stacja" data-kino-panel data-kino-wyscig>
-            <PrzyrzadStacji wiersze={wiersze} />
+            <PrzyrzadStacji wiersze={wiersze} napisy={{ ...t, etykiety: e }} />
           </div>
           <section
             className="kino-panel kino-panel--tabela stos"
@@ -179,47 +216,38 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
             aria-labelledby="porownanie-tytul"
           >
             <h2 id="porownanie-tytul" className="kino-h3">
-              Jak wypadają poszczególne modele?
+              {t.porownanie}
             </h2>
             <details className="objasnienia">
-              <summary>Jak czytać kolumny tabeli?</summary>
+              <summary>{t.jakCzytac}</summary>
               <ul className="lista drugorzedny" data-testid="objasnienie-kolumn">
-                <li>
-                  Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom
-                  rzutu monetą.
-                </li>
-                <li>
-                  Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model
-                  ma tu blisko 90%.
-                </li>
-                <li>
-                  „Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo
-                  częstość wzrostów z historii).
-                </li>
+                {t.objasnienia.map((o) => (
+                  <li key={o}>{o}</li>
+                ))}
               </ul>
             </details>
             <Tabela data-testid="tabela-metod">
               <thead>
                 <tr>
-                  <th scope="col">Agent</th>
+                  <th scope="col">{t.kolumny.agent}</th>
                   <th scope="col" className="do-prawej">
-                    Prognoz
+                    {t.kolumny.prognoz}
                   </th>
                   <th scope="col" className="do-prawej">
-                    Brier
+                    {t.kolumny.brier}
                   </th>
                   <th scope="col" className="do-prawej">
-                    Log-loss
+                    {t.kolumny.logLoss}
                   </th>
                   <th scope="col" className="do-prawej">
-                    ECE
+                    {t.kolumny.ece}
                   </th>
                   <th scope="col" className="do-prawej">
-                    Pokrycie przedziału 90%
+                    {t.kolumny.pokrycie}
                   </th>
-                  <th scope="col">Względem stałych 50%</th>
-                  <th scope="col">Względem częstości z historii</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">{t.kolumny.wzgl50}</th>
+                  <th scope="col">{t.kolumny.wzglHistorii}</th>
+                  <th scope="col">{t.kolumny.status}</th>
                 </tr>
               </thead>
               <tbody>
@@ -230,38 +258,46 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                     </th>
                     {w.blok === null ? (
                       <td colSpan={7} className="drugorzedny">
-                        za mało sprawdzonych prognoz ({w.n} z {w.minimum})
+                        {wstaw(t.zaMalo, { n: String(w.n), minimum: String(w.minimum) })}
                       </td>
                     ) : (
                       <>
                         <td className="do-prawej liczby">{liczba(w.blok.n, 0, true)}</td>
                         <td className="do-prawej liczby">
-                          {wartosc(w.blok.brier, (x) => liczba(x, 4))}
+                          {wartosc(t, w.blok.brier, (x) => liczba(x, 4))}
                         </td>
                         <td className="do-prawej liczby">
-                          {wartosc(w.blok.log_loss, (x) => liczba(x, 4))}
+                          {wartosc(t, w.blok.log_loss, (x) => liczba(x, 4))}
                         </td>
                         <td className="do-prawej liczby">
-                          {wartosc(w.blok.ece, (x) => liczba(x, 3))}
+                          {wartosc(t, w.blok.ece, (x) => liczba(x, 3))}
                         </td>
                         <td className="do-prawej liczby">
-                          {wartosc(w.blok.coverage_90, (x) => procent(x, 1))}
+                          {wartosc(t, w.blok.coverage_90, (x) => procent(x, 1))}
                         </td>
                         <td>
-                          <Wzgledem brier={w.blok.brier} odniesienie={w.blok.brier_baseline_50} />
+                          <Wzgledem
+                            t={t}
+                            brier={w.blok.brier}
+                            odniesienie={w.blok.brier_baseline_50}
+                          />
                         </td>
                         <td>
-                          <Wzgledem brier={w.blok.brier} odniesienie={w.blok.brier_baseline_freq} />
+                          <Wzgledem
+                            t={t}
+                            brier={w.blok.brier}
+                            odniesienie={w.blok.brier_baseline_freq}
+                          />
                         </td>
                       </>
                     )}
                     <td>
                       {w.odniesienie ? (
-                        "punkt odniesienia"
+                        t.odniesienie
                       ) : w.status === "experimental" || w.blok?.experimental ? (
-                        <span className="plakietka">eksperymentalny</span>
+                        <span className="plakietka">{t.eksperymentalny}</span>
                       ) : (
-                        "aktywny"
+                        t.aktywny
                       )}
                     </td>
                   </tr>
@@ -269,12 +305,8 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               </tbody>
             </Tabela>
             <details className="szczegoly-zaawansowane">
-              <summary>Szczegóły dla zaawansowanych</summary>
-              <p className="drugorzedny">
-                Brier i log-loss: niżej = lepiej. ECE (błąd kalibracji) powyżej 0,05 oznacza agenta
-                jako eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale
-                q05–q95 (cel: 90%).
-              </p>
+              <summary>{t.zaawansowane}</summary>
+              <p className="drugorzedny">{t.zaawansowaneOpis}</p>
             </details>
           </section>
           <div className="kino-metody-wykresy">
@@ -284,15 +316,15 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               aria-labelledby="kalibracja-tytul"
             >
               <h2 id="kalibracja-tytul" className="kino-h3">
-                Czy podawane szanse się sprawdzają?
+                {t.kalibracja}
               </h2>
               {blok && wybrany ? (
                 <p data-testid="odpowiedz-kalibracji">
-                  {odpowiedzKalibracji(agent(wybrany.nazwa), blok.ece)}
+                  {odpowiedzKalibracji(agent(wybrany.nazwa), blok.ece, t.odpowiedz)}
                 </p>
               ) : null}
               <fieldset className="rzad grupa" data-testid="wybor-agenta">
-                <legend className="tylko-czytnik">Agent na wykresach</legend>
+                <legend className="tylko-czytnik">{t.agentNaWykresach}</legend>
                 {zKierunkiem.map((w) => (
                   <Link
                     key={w.nazwa}
@@ -306,44 +338,45 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                 ))}
               </fieldset>
               {blok && blok.calibration.length > 0 ? (
-                <WykresKalibracji koszyki={blok.calibration} ece={blok.ece} />
+                <WykresKalibracji koszyki={blok.calibration} ece={blok.ece} napisy={t.wykresy} />
               ) : (
-                <StanBrakDanych powod="Dla wybranego źródła nie ma jeszcze koszyków kalibracji żadnego agenta." />
+                <StanBrakDanych
+                  tytul={s.stany.brakDanych}
+                  powod={t.brakKoszykow}
+                  napisOstatnie={s.stany.ostatnie}
+                />
               )}
               {blok && blok.by_regime.length > 0 ? (
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
-                <section className="przewijanie" tabIndex={0} aria-label="Stany rynku, przewijane">
+                <section className="przewijanie" tabIndex={0} aria-label={t.stanyPrzewijane}>
                   <Tabela data-testid="tabela-rezimow">
                     <caption>
-                      Jak wypada model {wybrany ? agent(wybrany.nazwa) : ""} w różnych stanach
-                      rynku. Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE:
-                      średni rozjazd między podaną szansą a tym, jak często cena rosła (niżej
-                      lepiej).
+                      {wstaw(t.podpisRezimow, { nazwa: wybrany ? agent(wybrany.nazwa) : "" })}
                     </caption>
                     <thead>
                       <tr>
-                        <th scope="col">Stan rynku</th>
+                        <th scope="col">{t.kolumny.stanRynku}</th>
                         <th scope="col" className="do-prawej">
-                          Prognoz
+                          {t.kolumny.prognoz}
                         </th>
                         <th scope="col" className="do-prawej">
-                          Brier
+                          {t.kolumny.brier}
                         </th>
                         <th scope="col" className="do-prawej">
-                          ECE
+                          {t.kolumny.ece}
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {blok.by_regime.map((r) => (
                         <tr key={r.regime}>
-                          <th scope="row">{rezim(r.regime)}</th>
+                          <th scope="row">{rezimN(e, r.regime)}</th>
                           <td className="do-prawej liczby">{liczba(r.n, 0, true)}</td>
                           <td className="do-prawej liczby">
-                            {wartosc(r.brier, (x) => liczba(x, 4))}
+                            {wartosc(t, r.brier, (x) => liczba(x, 4))}
                           </td>
                           <td className="do-prawej liczby">
-                            {wartosc(r.ece, (x) => liczba(x, 3))}
+                            {wartosc(t, r.ece, (x) => liczba(x, 3))}
                           </td>
                         </tr>
                       ))}
@@ -358,23 +391,21 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               aria-labelledby="brier-tytul"
             >
               <h2 id="brier-tytul" className="kino-h3">
-                {wybrany
-                  ? `Czy model „${agent(wybrany.nazwa)}” jest lepszy niż zgadywanie dzień po dniu?`
-                  : "Czy model jest lepszy niż zgadywanie dzień po dniu?"}
+                {wybrany ? wstaw(t.brierModelu, { nazwa: agent(wybrany.nazwa) }) : t.brierOgolnie}
               </h2>
               {pelne && pelne.brier_by_day.length >= 2 ? (
-                <p data-testid="odpowiedz-briera">{odpowiedzBriera(pelne.brier_by_day)}</p>
+                <p data-testid="odpowiedz-briera">
+                  {odpowiedzBriera(pelne.brier_by_day, t.odpowiedz)}
+                </p>
               ) : null}
-              <p className="drugorzedny">
-                Tylko prognozy sprawdzone na żywo, dzień po dniu (bez względu na wybór wyżej). Niżej
-                znaczy lepiej.
-              </p>
+              <p className="drugorzedny">{t.brierOpis}</p>
               {pelne && pelne.brier_by_day.length >= 2 ? (
-                <WykresBriera punkty={pelne.brier_by_day} />
+                <WykresBriera punkty={pelne.brier_by_day} napisy={t.wykresy} />
               ) : (
                 <StanBrakDanych
-                  tytul="Za mało danych"
-                  powod="Wykres pojawi się, gdy rozliczone będą prognozy z co najmniej dwóch dni."
+                  tytul={t.zaMaloDanych}
+                  powod={t.zaMaloDanychPowod}
+                  napisOstatnie={s.stany.ostatnie}
                 />
               )}
             </section>
@@ -383,40 +414,31 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
       )}
       <section className="kino-panel stos" data-kino-panel aria-labelledby="metody-tytul">
         <h2 id="metody-tytul" className="kino-h3">
-          Jak działają modele
+          {t.jakDzialaja}
         </h2>
         <div className="akapity">
           {agenci.data.map((a) => (
             <div key={a.name} id={`metoda-${a.name}`} className="stos-maly">
               <h3>{agent(a.name)}</h3>
-              <p>{AGENCI[a.name]?.krotko ?? "metoda opisana niżej"}.</p>
+              <p>{opisAgentaN(e, a.name)?.krotko ?? t.metodaNizej}.</p>
               {/* opis z API jest techniczny (cechy, pliki konfiguracji): na żądanie, nie
                   w pierwszym czytaniu (audyt E12b, nr 19) */}
               <details className="szczegoly-zaawansowane">
-                <summary>Szczegóły dla zaawansowanych</summary>
-                <p>{a.description}</p>
+                <summary>{t.zaawansowane}</summary>
+                <p data-z-api>{a.description}</p>
                 <p className="drugorzedny mono">
-                  wersja {a.version}
-                  {a.model_version ? ` · model ${a.model_version}` : ""}
+                  {wstaw(t.wersja, { wersja: a.version })}
+                  {a.model_version ? wstaw(t.model, { model: a.model_version }) : ""}
                 </p>
               </details>
             </div>
           ))}
         </div>
-        <h3>Zasady</h3>
+        <h3>{t.zasady}</h3>
         <ul className="lista">
-          <li>
-            Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny.
-          </li>
-          <li>
-            Każda prognoza jest zapisywana i po 24 h sprawdzana z tym, co stało się z ceną; stąd
-            wyniki „na żywo”.
-          </li>
-          <li>
-            Wyniki pokazujemy uczciwie, także gdy agent nie ma przewagi nad prostym punktem
-            odniesienia.
-          </li>
-          <li>Ocena łączna powstaje z modeli, które w teście na historii poprawiają wynik.</li>
+          {t.listaZasad.map((z) => (
+            <li key={z}>{z}</li>
+          ))}
         </ul>
       </section>
       <MiejsceSceny miejsce="stacja" dane={dane} przebudowa="lot" />

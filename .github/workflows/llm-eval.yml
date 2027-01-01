@@ -9,6 +9,7 @@
 # Od 10.12.2026 (ADR-0009, „Zmiany” 40): limit przebiegu 1,5 USD, bo doszło 60 prawdziwych
 # pytań `chat_v2` i prompt czatu v5 jest dłuższy; zbiory bez zmniejszania (220 ocen, 133
 # pytania czatu).
+# Od 29.12.2026 (W3, 5 USD/mies.): najwyżej jedna płatna ewaluacja w miesiącu (krok „limit W3”).
 # Kod ≠ 0, gdy opublikowany tekst ma naruszenie walidatora, koszt przekroczył limit, model
 # napisał < 50% tekstów roli albo brakuje części ewaluacji, więc zielony przebieg = raport
 # gotowy (gates/G10p.yaml, blok evidence). Tylko ręcznie, bez wejść, kod z main (środowisko
@@ -30,15 +31,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: staging
-    permissions: {}
+    permissions:
+      actions: read # limit W3: czy w tym miesiącu był już przebieg z płatną ewaluacją
     steps:
+      # Budżet W3 (decyzja właściciela 29.12.2026, 5 USD/mies.): 1,5 USD miesięcznie na płatne
+      # ewaluacje, czyli najwyżej jeden przebieg, w którym krok ewaluacji ruszył (sukces albo
+      # błąd: koszt i tak powstał). Kolejny przebieg w miesiącu tylko za zgodą właściciela
+      # (zmiana limitu W3 w docs/produkt/stan/05.md i w tym kroku).
+      - name: limit W3 (najwyżej jedna płatna ewaluacja w miesiącu)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          month="$(date -u +%Y-%m)"
+          runs="$(gh api "repos/$REPO/actions/workflows/llm-eval.yml/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.id != $RUN_ID) | select(.created_at | startswith(\"$month\")) | .id")"
+          for id in $runs; do
+            ran="$(gh api "repos/$REPO/actions/runs/$id/jobs" \
+              --jq '[.jobs[].steps[]? | select(.name | startswith("ewaluacja na prawdziwym modelu")) | select(.conclusion == "success" or .conclusion == "failure" or .conclusion == "cancelled")] | length')"
+            if [ "$ran" -gt 0 ]; then
+              echo "W3: w $month była już płatna ewaluacja (przebieg $id); kolejna tylko za zgodą właściciela" >&2
+              exit 1
+            fi
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # wersja uv przypięta jak w ml-report.yml (ta sama co w obrazie platformy)
-          version: "0.13.13"
+          version: "0.14.0"
           enable-cache: false
       - run: uv sync --frozen --no-dev --package goatcash-platform
       - name: ewaluacja na prawdziwym modelu (kryterium G10p)

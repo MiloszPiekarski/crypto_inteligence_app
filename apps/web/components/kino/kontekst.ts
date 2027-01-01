@@ -6,6 +6,7 @@
  */
 import { createContext, type RefObject, useContext } from "react";
 import type { Miejsce } from "@/lib/kino/trasy";
+import type { Napisy } from "@/lib/napisy";
 import type { Quantiles } from "@/lib/typy";
 
 export type Zakladka = Exclude<Miejsce, "intro">;
@@ -48,6 +49,9 @@ export type KontekstSceny = {
   webgl: boolean | null;
   intro: RefObject<HTMLDivElement | null>;
   napis: RefObject<HTMLDivElement | null>;
+  /** Napisy stanów (ponowienie, błąd widoku) w języku interfejsu dla komponentów klienckich
+   * spoza komponentów stron (`PonowProbe`, `app/error.tsx`; E12, EN część 4). */
+  stany: Napisy["stany"];
 };
 
 export const Kontekst = createContext<KontekstSceny | null>(null);

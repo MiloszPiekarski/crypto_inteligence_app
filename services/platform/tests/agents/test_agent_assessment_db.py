@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -656,9 +657,10 @@ def _worker_role_connections(db_url: str, expected: int, timeout_s: float = 10) 
 
 
 # CONNECTION LIMIT wszystkich kont (ensure-api-role.sh, ensure-writer-role.sh): suma musi się
-# zmieścić w max_connections obrazu Postgresa ze staging (ten sam digest co PG_IMAGE).
+# zmieścić w max_connections z compose.yaml staging (od drugiego procesu api, E15 N3, 28.12.2026,
+# nie domyślne 100 obrazu) minus połączenia zastrzeżone obrazu (ten sam digest co PG_IMAGE).
 ROLE_LIMITS = {
-    "api": 20,
+    "api": 34,
     "ingest": 10,
     "worker": 20,
     "users": 10,
@@ -666,7 +668,8 @@ ROLE_LIMITS = {
     "alerts": 10,  # E13 (rozmowa 08): zadanie alertów w workerze, konto goatcash_alerts
     "learning": 3,  # E11a (rozmowa 06): proces uczenia, konto goatcash_learning
     "brain": 4,  # E21a i E21b: pętla mózgu, prośby właściciela, `replay` i polecenie `owner`
-    "desk": 4,  # E21b (BA8): ekran Mózgu AI w API
+    "news": 2,  # E21b (BA6): analityk newsów, jedno połączenie na przebieg
+    "desk": 6,  # E21b (BA8): ekran Mózgu AI w API; 3 na każdy z 2 procesów api
 }
 
 
@@ -724,12 +727,13 @@ def test_worker_narrates_within_role_connection_limit(
         )[0][0]
         assert limit == ROLE_LIMITS["worker"]
         assert limit > worker_cli.WORKER_DB_CONNECTIONS + REPORT_CONNECTIONS
-        ((max_conn, reserved),) = _admin(
-            loaded,
-            "SELECT current_setting('max_connections')::int, "
-            "current_setting('superuser_reserved_connections')::int",
+        ((reserved,),) = _admin(
+            loaded, "SELECT current_setting('superuser_reserved_connections')::int"
         )
-        assert sum(ROLE_LIMITS.values()) < max_conn - reserved
+        compose = (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
+        found = re.findall(r"^\s*- max_connections=(\d+)$", compose, re.MULTILINE)
+        assert len(found) == 1
+        assert sum(ROLE_LIMITS.values()) < int(found[0]) - reserved
         reports = [_conn(loaded) for _ in range(REPORT_CONNECTIONS)]  # raporty obok workera
         for conn in reports:
             assert conn.execute("SELECT 1").fetchone() == (1,)

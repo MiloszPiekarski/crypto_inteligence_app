@@ -602,6 +602,37 @@ def test_our_own_outage_is_not_an_anomaly(world: World) -> None:
     assert state.desk.trades[0].stop == 95
 
 
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        ({"stable": "0.98"}, "depeg"),
+        ({"status": [{"state": "ongoing", "serviceType": "5", "env": "1"}]}, "exchange"),
+    ],
+)
+def test_trouble_from_the_exchange_blocks_in_the_same_cycle(
+    world: World, monkeypatch: pytest.MonkeyPatch, change: dict[str, Any], code: str
+) -> None:
+    """Od odpowiedzi giełdy do odmowy strażnika (kryterium G21a), nie tylko od gotowej liczby."""
+
+    def found(snap: Snapshot) -> tuple[tuple[Opportunity, ...], tuple[Skipped, ...]]:
+        return (replace(OPP, decided_ms=snap.now_ms - 5_000),), ()
+
+    monkeypatch.setattr(service, "opportunities", found)
+    world.live = LiveBrain(
+        LiveFeed(world.ex.fetch, SYMBOLS, world.ex.clock),
+        regime=lambda snap: Regime("calm_up", D("0.9"), snap.now_ms, "rg"),
+    )
+    for name, value in change.items():
+        setattr(world.ex, name, value)
+    world.run(NOW + MINUTE_MS)
+    row = next(r for r in world.memory.saved if r.kind == "cycle")
+    (card,) = json.loads(row.body)["cycle"]["output"]["cards"]
+    assert code in {v["code"] for v in card["approval"]["vetoes"]}
+    state = world.memory.last("shadow")
+    assert state is not None
+    assert state.guard.anomaly_until_ms > world.ex.now
+
+
 @pytest.mark.parametrize("no_network_at_start", [False, True])
 def test_long_load_is_not_an_outage(world: World, no_network_at_start: bool) -> None:
     """Start na stagingu 28.12.2026: całe okna pobierały się ponad minutę, pary z początku nie

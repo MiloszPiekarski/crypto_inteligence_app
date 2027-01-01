@@ -23,7 +23,16 @@ Ochrona (dane publiczne, bez logowania, jak `GET /v1/brain/data-status`; recenzj
 - każde połączenie liczy się do limitu odczytu (`auth.LIMITS["read"]`, jak każde `GET`):
   pętla „połącz i rozłącz” nie omija limitu GET; odmowa: 1013;
 - najwyżej `MAX_PER_IP` połączeń z adresu, `MAX_PER_NET` z sieci IPv6 (/48 jak w limitach)
-  i `MAX_TOTAL` w procesie (api działa jako jeden proces), nadmiar: 1013;
+  i `MAX_TOTAL` łącznie, nadmiar: 1013. Liczniki są wspólne dla wszystkich procesów api
+  (`uvicorn --workers`, E15 N3, 28.12.2026) w Valkey: każde połączenie ma dzierżawę
+  (`LEASE_S`) w zbiorze sortowanym na klucz (adres, sieć, łącznie), odnawianą w trakcie
+  połączenia; zajęcie, odnowienie i zwolnienie to skrypty Lua (atomowo, czas z `TIME`
+  serwera), a dzierżawa procesu, który padł, wygasa sama. Valkey niedostępny: limity
+  w pamięci procesu podzielone przez liczbę procesów (`WEB_CONCURRENCY`, ta sama zmienna
+  ustawia `--workers` uvicorn), więc suma po procesach nie przekracza limitów; po błędzie
+  Valkey przez `BREAKER_S` nie pytamy go wcale. Połączenie, którego miejsce nie zostało
+  potwierdzone przez `LEASE_S` (dzierżawa utracona albo miejsce z czasu awarii), kończy się
+  kodem 1013 (recenzja `produkt-02-dwa-procesy-api-recenzja.md`, D1–D3);
 - wiadomość od klienta zamyka połączenie kodem 1008 (protokół jest jednokierunkowy); ramki
   od klienta najwyżej 4 KiB (`--ws-max-size` w poleceniu api w compose.yaml);
 - jedna gotowa wiadomość na stan plików i 5 s dla wszystkich połączeń (nowe połączenie
@@ -41,9 +50,13 @@ import ipaddress
 import json
 import logging
 import threading
+import time
+import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 import redis
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -63,6 +76,59 @@ MAX_PER_IP = 4
 MAX_PER_NET = 16
 MAX_TOTAL = 200
 CACHE_MS = 5_000
+LEASE_S = 60.0  # dzierżawa miejsca w Valkey; odnawiana co LEASE_S / 3
+BREAKER_S = 5.0  # po błędzie Valkey tyle sekund od razu limity procesu (recenzja D3)
+SLOT_PREFIX = "ws:slots:"
+TOTAL_KEY = "total"
+
+# KEYS: klucze miejsc (adres, [sieć], łącznie); ARGV: identyfikator połączenia, dzierżawa w ms,
+# limity kluczy w tej samej kolejności. Najpierw usuwa wygasłe dzierżawy, potem zajmuje miejsce
+# na wszystkich kluczach albo na żadnym (1 = zajęte, 0 = pełno).
+TAKE_SCRIPT = """
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local lease = tonumber(ARGV[2])
+for i, key in ipairs(KEYS) do
+  redis.call('ZREMRANGEBYSCORE', key, '-inf', now)
+  if redis.call('ZCARD', key) >= tonumber(ARGV[2 + i]) then
+    return 0
+  end
+end
+for _, key in ipairs(KEYS) do
+  redis.call('ZADD', key, now + lease, ARGV[1])
+  redis.call('PEXPIRE', key, lease * 2)
+end
+return 1
+"""
+# Odnowienie tylko istniejącej dzierżawy (XX): po wygaśnięciu albo utracie danych Valkey
+# połączenie nie wraca do licznika ponad limit, tylko dokańcza swój czas.
+RENEW_SCRIPT = """
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local lease = tonumber(ARGV[2])
+local kept = 0
+for _, key in ipairs(KEYS) do
+  kept = kept + redis.call('ZADD', key, 'XX', 'CH', now + lease, ARGV[1])
+  if redis.call('EXISTS', key) == 1 then
+    redis.call('PEXPIRE', key, lease * 2)
+  end
+end
+return kept
+"""
+RELEASE_SCRIPT = """
+for _, key in ipairs(KEYS) do
+  redis.call('ZREM', key, ARGV[1])
+end
+return 1
+"""
+
+
+class SlotClient(Protocol):
+    """Część klienta Valkey potrzebna miejscom (ten sam klient co limity zapytań)."""
+
+    def eval(self, script: str, numkeys: int, *keys_and_args: str | int) -> object: ...
+
+
 CLOSE_BUSY = 1013
 CLOSE_POLICY = 1008
 CLOSE_UNAVAILABLE = 1011
@@ -98,6 +164,150 @@ class _Slots:
     def total(self) -> int:
         with self._lock:
             return self._total
+
+
+@dataclass(frozen=True)
+class _Lease:
+    """Zajęte miejsce: w Valkey (`member`) albo w pamięci procesu (`member` None)."""
+
+    keys: tuple[tuple[str, int], ...]
+    member: str | None
+
+
+class _SharedSlots:
+    """Miejsca wspólne dla procesów api w Valkey; bez Valkey limity procesu podzielone przez
+    liczbę procesów (`workers`). Bez klienta i przy jednym procesie: jak dawniej `_Slots`.
+
+    Recenzja `produkt-02-dwa-procesy-api-recenzja.md`: po błędzie Valkey przez `BREAKER_S` nie
+    pytamy go wcale (D3: wolny Valkey nie zajmuje wątków każdym połączeniem); odnowienie mówi,
+    czy dzierżawa nadal się liczy (D2), a miejsce w pamięci procesu przy skonfigurowanym Valkey
+    nie odnawia się (połączenie z czasu awarii kończy się po `lease_s` i wraca na wspólny
+    licznik)."""
+
+    def __init__(
+        self,
+        client: SlotClient | None,
+        workers: int,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._client = client
+        self._workers = max(1, workers)
+        self._clock = clock
+        self._down_until = 0.0
+        self.local = _Slots()
+
+    def _usable(self) -> bool:
+        return self._client is not None and self._clock() >= self._down_until
+
+    def _failed(self, what: str, exc: Exception) -> None:
+        self._down_until = self._clock() + BREAKER_S
+        log.warning("Valkey miejsc: %s nieudane: %s", what, type(exc).__name__)
+
+    def take(self, keys: list[tuple[str, int]], total: int, lease_s: float) -> _Lease | None:
+        if self._client is not None and self._usable():
+            member = uuid.uuid4().hex
+            all_keys = [*keys, (TOTAL_KEY, total)]
+            try:
+                taken = self._client.eval(
+                    TAKE_SCRIPT,
+                    len(all_keys),
+                    *[SLOT_PREFIX + k for k, _ in all_keys],
+                    member,
+                    int(lease_s * 1000),
+                    *[cap for _, cap in all_keys],
+                )
+            except Exception as exc:  # każdy błąd Valkey = limity procesu
+                self._failed("zajęcie", exc)
+            else:
+                return _Lease(tuple(all_keys), member) if cast_int(taken) == 1 else None
+        local = [(k, max(1, cap // self._workers)) for k, cap in keys]
+        if self.local.take(local, max(1, total // self._workers)):
+            return _Lease(tuple(local), None)
+        return None
+
+    def renew(self, lease: _Lease, lease_s: float) -> bool:
+        """True, gdy miejsce nadal się liczy (dzierżawa odnowiona na wszystkich kluczach albo
+        miejsce w pamięci procesu bez Valkey w konfiguracji)."""
+        if lease.member is None:
+            return self._client is None
+        if self._client is None or not self._usable():
+            return False
+        try:
+            kept = self._client.eval(
+                RENEW_SCRIPT,
+                len(lease.keys),
+                *[SLOT_PREFIX + k for k, _ in lease.keys],
+                lease.member,
+                int(lease_s * 1000),
+            )
+        except Exception as exc:  # dzierżawa wygaśnie sama
+            self._failed("odnowienie", exc)
+            return False
+        return cast_int(kept) == len(lease.keys)
+
+    def give_local(self, lease: _Lease) -> bool:
+        """Zwolnienie miejsca w pamięci procesu (synchronicznie, bez wątku); False = dzierżawa
+        w Valkey, do zwolnienia przez `give`."""
+        if lease.member is not None:
+            return False
+        self.local.give(list(lease.keys))
+        return True
+
+    def give(self, lease: _Lease) -> None:
+        if self.give_local(lease) or self._client is None or not self._usable():
+            return  # dzierżawa Valkey przy niedostępnym Valkey wygaśnie sama
+        try:
+            self._client.eval(
+                RELEASE_SCRIPT,
+                len(lease.keys),
+                *[SLOT_PREFIX + k for k, _ in lease.keys],
+                lease.member or "",
+            )
+        except Exception as exc:  # dzierżawa wygaśnie sama
+            self._failed("zwolnienie", exc)
+
+
+async def _take(
+    slots: _SharedSlots, keys: list[tuple[str, int]], total: int, lease_s: float
+) -> _Lease | None:
+    """Zajęcie w wątku; anulowanie (rozłączenie, zamykanie serwera) nie gubi miejsca, które wątek
+    zdążył zająć: zostaje zwolnione po zakończeniu wątku (recenzja D1)."""
+    task = asyncio.ensure_future(asyncio.to_thread(slots.take, keys, total, lease_s))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+
+        def release(done: asyncio.Future[_Lease | None]) -> None:
+            if done.cancelled() or done.exception() is not None:
+                return
+            lease = done.result()
+            if lease is not None and not slots.give_local(lease):
+                threading.Thread(target=slots.give, args=(lease,), daemon=True).start()
+
+        task.add_done_callback(release)
+        raise
+
+
+async def _give(slots: _SharedSlots, lease: _Lease) -> None:
+    """Miejsce w pamięci procesu od razu; dzierżawa Valkey w wątku osłoniętym przed anulowaniem
+    (recenzja D1: anulowane zadanie po rozłączeniu nie może zostawić zajętego miejsca)."""
+    if slots.give_local(lease):
+        return
+    # Zlecenie trafia do puli wątków od razu, przed pierwszym `await`. `asyncio.to_thread` zleca
+    # pracę dopiero wtedy, gdy ruszy jego zadanie; anulowane drugi raz zadanie połączenia
+    # (zamykanie pętli) mogło więc nigdy nie zwolnić dzierżawy (padający test w G6p, #572).
+    released = asyncio.get_running_loop().run_in_executor(None, slots.give, lease)
+    await asyncio.shield(released)
+
+
+def cast_int(value: object) -> int:
+    """Odpowiedź skryptu jako liczba (klient zwraca int albo bajty)."""
+    if isinstance(value, bytes):
+        return int(value)
+    if isinstance(value, (int, str)):
+        return int(value)
+    raise TypeError(type(value).__name__)
 
 
 def _ip(ws: WebSocket) -> str | None:
@@ -183,7 +393,7 @@ async def _watch_client(ws: WebSocket) -> None:
 async def stream(ws: WebSocket) -> None:
     """Stan zbierania danych na żywo (OKX, Bybit; krok M1 Mózgu AI) jako strumień."""
     state = ws.app.state
-    slots: _Slots = state.stream_slots
+    slots: _SharedSlots = state.stream_slots
     limits: dict[str, float] = state.stream_limits
     await ws.accept()
     origin = ws.headers.get("origin")
@@ -197,8 +407,8 @@ async def stream(ws: WebSocket) -> None:
     if not await asyncio.to_thread(_rate_allowed, ws, ip):
         await ws.close(code=CLOSE_BUSY, reason="limit zapytań wyczerpany; spróbuj później")
         return
-    keys = _keys(ip, limits)
-    if not slots.take(keys, int(limits["total"])):
+    lease = await _take(slots, _keys(ip, limits), int(limits["total"]), limits["lease_s"])
+    if lease is None:
         await ws.close(code=CLOSE_BUSY, reason="za dużo połączeń; spróbuj później")
         return
     try:
@@ -206,7 +416,11 @@ async def stream(ws: WebSocket) -> None:
         if directory is None:
             await ws.close(code=CLOSE_UNAVAILABLE, reason="dane na żywo niedostępne")
             return
-        await _serve(ws, directory, state.clock, limits, state.stream_cache)
+
+        async def renew() -> bool:
+            return await asyncio.to_thread(slots.renew, lease, limits["lease_s"])
+
+        await _serve(ws, directory, state.clock, limits, state.stream_cache, renew=renew)
     except WebSocketDisconnect:
         pass
     except Exception:
@@ -216,15 +430,17 @@ async def stream(ws: WebSocket) -> None:
             with contextlib.suppress(Exception):
                 await ws.close(code=CLOSE_UNAVAILABLE, reason="błąd serwera")
     finally:
-        slots.give(keys)
+        await _give(slots, lease)
 
 
-async def _serve(
+async def _serve(  # noqa: PLR0913 (odnowienie dzierżawy jako argument nazwany)
     ws: WebSocket,
     directory: Path,
     clock: Callable[[], object],
     limits: dict[str, float],
     cache: _Cache,
+    *,
+    renew: Callable[[], Awaitable[bool]],
 ) -> None:
     def now_ms() -> int:
         return int(clock().timestamp() * 1000)  # type: ignore[attr-defined]
@@ -236,6 +452,8 @@ async def _serve(
         await ws.send_text(await asyncio.to_thread(cache.message, directory, last, now_ms()))
         start = loop.time()
         last_sent = start
+        last_renew = start
+        last_kept = start  # ostatnia chwila, w której miejsce na pewno się liczyło
         while not client.done():
             await asyncio.wait({client}, timeout=limits["poll_s"])
             if client.done():
@@ -246,6 +464,15 @@ async def _serve(
             now = loop.time()
             if now - start >= limits["lifetime_s"]:
                 await ws.close(code=1000, reason="koniec czasu połączenia; połącz ponownie")
+                return
+            if now - last_renew >= limits["lease_s"] / 3:
+                last_renew = now
+                if await renew():
+                    last_kept = now
+            if now - last_kept >= limits["lease_s"]:
+                # dzierżawa wygasła albo miejsce z czasu awarii Valkey: bez liczenia połączenie
+                # nie może trwać (recenzja D2); klient łączy się ponownie
+                await ws.close(code=CLOSE_BUSY, reason="miejsce wygasło; połącz ponownie")
                 return
             current = await asyncio.to_thread(_signature, directory)
             if current != last:
@@ -262,8 +489,15 @@ async def _serve(
             await client
 
 
-def install(app_state: object, **overrides: float) -> None:
-    """Stan endpointu w `app.state` (liczniki i progi; testy podają krótsze czasy)."""
+def install(
+    app_state: object,
+    *,
+    valkey: SlotClient | None = None,
+    workers: int = 1,
+    **overrides: float,
+) -> None:
+    """Stan endpointu w `app.state` (liczniki i progi; testy podają krótsze czasy). `valkey`:
+    miejsca wspólne dla procesów api; `workers`: liczba procesów (limity bez Valkey)."""
     limits = {
         "per_ip": float(MAX_PER_IP),
         "per_net": float(MAX_PER_NET),
@@ -271,8 +505,9 @@ def install(app_state: object, **overrides: float) -> None:
         "poll_s": POLL_S,
         "ping_s": PING_S,
         "lifetime_s": MAX_LIFETIME_S,
+        "lease_s": LEASE_S,
     }
     limits.update(overrides)
-    app_state.stream_slots = _Slots()  # type: ignore[attr-defined]
+    app_state.stream_slots = _SharedSlots(valkey, workers)  # type: ignore[attr-defined]
     app_state.stream_cache = _Cache()  # type: ignore[attr-defined]
     app_state.stream_limits = limits  # type: ignore[attr-defined]

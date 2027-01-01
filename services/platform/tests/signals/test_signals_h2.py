@@ -11,12 +11,12 @@ Wartości referencyjne liczone niezależnie od modułu:
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any, cast
 
@@ -50,12 +50,10 @@ BASES = ["BTC", "ETH", "AAA", "BBB", "CCC", "DDD"]
 
 
 def _s15() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "kierunek_s15", ROOT / "ml" / "sygnaly" / "kierunek_s15.py"
-    )
+    spec = spec_from_file_location("kierunek_s15", ROOT / "ml" / "sygnaly" / "kierunek_s15.py")
     assert spec
     assert spec.loader
-    mod = importlib.util.module_from_spec(spec)
+    mod = module_from_spec(spec)
     sys.modules["kierunek_s15"] = mod
     spec.loader.exec_module(mod)
     return mod

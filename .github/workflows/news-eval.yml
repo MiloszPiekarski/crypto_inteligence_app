@@ -1,0 +1,75 @@
+# news-eval (BA6, część 3; ADR-0014 BA-26): jedna płatna próba analityka newsów Mózgu AI na prawdziwym
+# modelu: 180 oznaczonych tytułów, po pięć odpowiedzi. Ta sama usługa co na serwerze, tylko z budżetem
+# próby. Koszt ok. 0,22 USD, twardy limit 0,50 USD w kodzie i w poleceniu.
+#
+# Uruchamia się tylko ręcznie i dopiero po „tak” właściciela z kwotą (CLAUDE.md, „Tryb ścieżki pracy”,
+# pkt 11). Budżet W3 na płatne próby (1,5 USD miesięcznie) jest wspólny z `llm-eval`, więc próba nie rusza,
+# gdy w tym miesiącu była już którakolwiek z nich. Kod tylko z `main` (środowisko `staging`).
+name: news-eval
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: llm-eval # razem z `llm-eval`: dwie płatne próby nigdy naraz
+  cancel-in-progress: false
+
+jobs:
+  news-eval:
+    name: news-eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: staging
+    permissions:
+      actions: read # czy w tym miesiącu była już płatna próba
+    steps:
+      - name: limit W3 (najwyżej jedna płatna próba w miesiącu)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$ATTEMPT" != 1 ]; then
+            echo "W3: ponowienie tego przebiegu zapłaciłoby drugi raz; nie ponawiaj, tylko uruchom od nowa, jeśli miesiąc jest wolny" >&2
+            exit 1
+          fi
+          # Liczy się chwila płacenia, nie utworzenia przebiegu: stary przebieg można ponowić przez 30 dni.
+          month="$(date -u +%Y-%m)"
+          since="$(jq -nr 'now - 45 * 86400 | strftime("%Y-%m-%d")')"
+          for wf in llm-eval.yml news-eval.yml; do
+            runs="$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=100&created=%3E%3D$since" \
+              --jq ".workflow_runs[] | select(.id != $RUN_ID) | .id")"
+            for id in $runs; do
+              ran="$(gh api "repos/$REPO/actions/runs/$id/jobs?filter=all" \
+                --jq '[.jobs[].steps[]? | select(.name | startswith("ewaluacja na prawdziwym modelu")) | select(.conclusion != "skipped") | select((.started_at // "9") >= "'"$month"'")] | length')"
+              if [ "$ran" -gt 0 ]; then
+                echo "W3: w $month była już płatna próba ($wf, przebieg $id); kolejna tylko za zgodą właściciela" >&2
+                exit 1
+              fi
+            done
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # wersja uv przypięta jak w ml-report.yml (ta sama co w obrazie platformy)
+          version: "0.14.0"
+          enable-cache: false
+      - run: uv sync --frozen --no-dev --package goatcash-platform
+      - name: ewaluacja na prawdziwym modelu (analityk newsów)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          uv run --no-sync python services/platform/tests/brain/news_trial.py \
+            --cap-usd 0.5 --out "$RUNNER_TEMP/news-eval.json" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: news-eval
+          path: ${{ runner.temp }}/news-eval.json
+          retention-days: 90
+          if-no-files-found: ignore
