@@ -369,12 +369,19 @@ export function Scena({
     const sygnal = new AbortController();
     const uruchomBiuro = (poInterakcji = false) => {
       sygnal.abort();
-      void import("@/lib/kino/kamera")
-        .then(({ kamera }) => {
-          if (zyje && korzen.current) biuro = kamera(korzen.current, poInterakcji);
+      // Korzystamy z wyniku rozpoznania GPU w silniku cząstek.
+      // Przy WebGL liczonym na CPU nie kompilujemy shaderów po raz drugi.
+      void Promise.all([
+        import("@/lib/kino/kamera"),
+        silnik
+          ? import("@/lib/kino/wnetrza").then((m) => m.renderer)
+          : import("@/lib/kino/rzut").then((m) => m.rzut),
+      ])
+        .then(([{ kamera }, renderer]) => {
+          if (zyje && korzen.current) biuro = kamera(korzen.current, poInterakcji, renderer);
         })
         .catch(() => {
-          /* Zostaje kadr pokoju i natywny dialog. */
+          /* Nawigacja i natywny dialog działają niezależnie od płótna. */
         });
     };
     if (silnik || szer > 860 || spokojnie) uruchomBiuro();

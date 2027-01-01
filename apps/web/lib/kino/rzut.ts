@@ -1,5 +1,5 @@
-import { siatka } from "./parkiet";
 import { pokoje } from "./pokoje";
+import { siatka } from "./siatka";
 import type { renderer } from "./wnetrza";
 
 // Rzut równoległy tej samej siatki w przeglądarkach bez WebGL.

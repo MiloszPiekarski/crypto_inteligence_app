@@ -1,8 +1,8 @@
 import { pokoje } from "./pokoje";
-import { renderer } from "./wnetrza";
+import type { renderer as Render } from "./wnetrza";
 
 // Jedno płótno dla górnego pasa i planu. Nie przechwytuje przewijania strony.
-export function kamera(kino: HTMLElement, poInterakcji = false) {
+export function kamera(kino: HTMLElement, poInterakcji: boolean, renderer: typeof Render) {
   const plan = kino.querySelector<HTMLElement>("[data-plan]");
   const dialog = kino.querySelector<HTMLDialogElement>("#plan-biura");
   if (!plan || !dialog) return;
@@ -111,11 +111,7 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
       if (!w || !h) return;
       const nr = Number(el.dataset.sala ?? 0);
       const klucz = [w, h, nr, spokoj].join("/");
-      if (
-        gpu.programowy &&
-        klucz === ostatnio &&
-        ((performance.now() > ruchDo && t - start > 0.7) || t - czas < 0.1)
-      )
+      if (gpu.programowy && klucz === ostatnio && (performance.now() > ruchDo || t - czas < 0.1))
         return;
       if (klucz === ostatnio && (spokoj || t - czas < (w < 510 || mapa ? 0.032 : 0.016))) return;
       ostatnio = klucz;
@@ -133,7 +129,7 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
           x = y = dx = dy = aktywny = nacisk = 0;
           start = t;
         }
-        const faza = spokoj ? 1 : Math.min(1, Math.max(0, (t - start) / 0.66));
+        const faza = spokoj || gpu.programowy ? 1 : Math.min(1, Math.max(0, (t - start) / 0.66));
         const dolot = (1 - faza) ** 3;
         if (nr === 0) {
           gpu.draw(w, h, sekundy, 0, 0, [[nr, w / 2, h / 2, Math.min(w * 1.06, h * 1.57)]]);

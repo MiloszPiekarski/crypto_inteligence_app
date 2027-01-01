@@ -2486,9 +2486,31 @@
   }
 
   .kino.kino [data-widok] .sala .sala-okno::after {
-    background: radial-gradient( ellipse 12% 5% at 50% 81%, color-mix(in srgb, var(--barwa-sali) 60%, transparent), transparent ), radial-gradient( ellipse 12% 29% at 50% 63%, color-mix(in srgb, var(--barwa-sali) 19%, transparent), transparent );
+    background: linear-gradient(to top, #0913219c, transparent 16%), radial-gradient(ellipse at center, transparent 50%, #06101c66);
   }
 
+  .kino [data-widok] .sala-okno [data-sala] {
+    background: radial-gradient(ellipse at center, #354763, #0b182a 75%);
+    color: var(--barwa-sali);
+  }
+
+  [data-sala]:not(:has(canvas:not([hidden])))::before,
+  .plan-siatka:not(:has(canvas:not([hidden]))) .plan-tlo::before {
+    border: 3px solid;
+    background: radial-gradient(circle at center, transparent 14%, currentColor 15%, transparent 16%), repeating-linear-gradient(90deg, transparent 0 9%, #97c4e624 10%), repeating-linear-gradient(0deg, #092035 0 13%, #27445d 14%);
+  }
+}
+
+@media (min-width: 741px) {
+  @scope (:root[data-motyw="jasny"]) to (.kino-start__hero, .sala, .kino-etykiety, #plan-biura) {
+    .kino.kino [data-widok] .sala .sala-podpis {
+      background: #081421dd;
+      border-left: 3px solid var(--barwa-sali);
+    }
+  }
+}
+
+@scope (:root[data-motyw="jasny"]) to (.kino-start__hero, .sala, .kino-etykiety, #plan-biura) {
   .kino.kino .kino-start .kino-start__hero::before {
     background: radial-gradient(ellipse at 50% 80%, #162f4b, transparent 60%), linear-gradient(#03070e 0 78%, transparent);
   }
@@ -2523,5 +2545,119 @@
 @scope (:root[data-motyw="jasny"]) to (.kino-start__hero, .sala, .kino-etykiety, #plan-biura) {
   .kino .kino-tresc .kino-panel .pole-formularza :is(textarea, label) {
     color: var(--papier);
+  }
+
+  .kino .parametry {
+    color: #182a3a;
+  }
+
+  .kino .parametry > *,
+  .kino [data-testid="wyniki-podsumowanie"] > span,
+  .kino [data-widok="prywatnosc"] .lista > li,
+  .kino [data-testid="fakty-skanu"] > li {
+    background: rgb(96 148 214 / 0.039);
+    border-left: 2px solid #4779a3;
+  }
+
+  .kino .parametry :is(b, dd) {
+    color: #0b1013;
+  }
+
+  .kino [data-testid="plan-wniosek"] .parametry > span:nth-child(2) {
+    border-color: #b84b4d;
+  }
+
+  .kino [data-testid="plan-wniosek"] .parametry > span:nth-child(3) {
+    border-color: #007c5e;
+  }
+
+  .kino .ryzyka-kontraktu .zdania > span {
+    border-left: 2px solid #8d5a0c;
+    background: rgb(194 141 54 / 0.055);
+    color: #211606;
+  }
+
+  .kino .zdania b {
+    color: #0c0c0c;
+  }
+
+  .kino [data-testid="badania"] .etykieta-karty {
+    color: #33566d;
+  }
+
+  .kino [data-testid="badania"] .zdania > span:first-child {
+    color: #0c0c0c;
+  }
+
+  .kino [data-testid="plan-transakcji"] [data-testid="plan-kroki"] > li {
+    background: #d2e0ef;
+  }
+
+  .kino .miara-cienia {
+    color: #161f2b;
+  }
+
+  .kino .miara-cienia strong,
+  .kino [data-testid="plan-pewnosc"] {
+    color: #0c0f12;
+  }
+
+  .kino [data-testid="plan-transakcji"] ol:not([data-testid="plan-kroki"]) li,
+  .kino .karty-narracji .lista li {
+    border-bottom: 1px solid rgb(75 104 140 / 0.129);
+  }
+
+  .kino [data-testid="plan-transakcji"] ol:not([data-testid="plan-kroki"]) li::marker,
+  .kino [data-testid="karta-kwartalna"] ol li::marker {
+    color: #105f83;
+  }
+
+  .kino [data-testid="agent-zakres"] .liczby {
+    background: rgb(101 159 204 / 0.098);
+    color: #0c0c0c;
+  }
+
+  .kino [data-testid="start-carry"] > li {
+    background: #d2e0ef;
+  }
+
+  .kino [data-testid="start-carry"] [data-testid="carry-testowy"] {
+    color: #684920;
+  }
+
+  .kino [data-testid="flagi-skanu"] li {
+    background: rgb(210 106 50 / 0.071);
+    border-left: 3px solid #9a5725;
+  }
+
+  .kino [data-widok="prywatnosc"] [aria-labelledby="pr-ai"] > p:nth-of-type(2) {
+    border-left: 2px solid #876100;
+  }
+}
+
+@scope (:root[data-motyw="jasny"]) to (.kino-start__hero, .sala, .kino-etykiety, #plan-biura) {
+  .kino .wynik-rynek .bilans-liczby {
+    color: #1e2a37;
+  }
+
+  .kino .bilans-liczby dd {
+    color: #0c0c0c;
+  }
+
+  .kino .bilans-liczby > div:first-child:not(:only-child) dd {
+    color: #006851;
+  }
+
+  .kino .bilans-liczby > div:last-child:not(:only-child) dd {
+    color: #913149;
+  }
+
+  .kino [data-testid="start-carry"] > li {
+    border-block: 1px solid rgb(83 105 141 / 0.231);
+    background: #d3e0ef;
+  }
+
+  .kino [data-testid="start-carry"] :is(strong, b) {
+    color: #0b1012;
   }
 }
