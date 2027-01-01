@@ -14,6 +14,12 @@ export function wstaw(szablon: string, wartosci: Record<string, string>): string
   return szablon.replace(/\{(\w+)\}/g, (calosc, klucz: string) => wartosci[klucz] ?? calosc);
 }
 
+/** Nazwa strategii z typu podanego przez API: tylko własne klucze słownika (nie `toString`
+ * z prototypu); nieznany typ zostaje nazwą techniczną (uwaga N1 recenzji E12-en-laboratorium). */
+export function nazwaStrategiiN(nazwy: Readonly<Record<string, string>>, typ: string): string {
+  return Object.hasOwn(nazwy, typ) ? (nazwy[typ] as string) : typ;
+}
+
 /** Etykiety nazw technicznych z API (stan rynku, ryzyko, jakość danych, werdykt) w języku
  * interfejsu (E12, EN część 2). Słownik polski = etykiety z lib/etykiety.ts (pilnuje
  * lib/jezyk.test.ts), więc polska strona wygląda tak samo jak przed tłumaczeniem. */

@@ -13,7 +13,7 @@ import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
 import { MAKS_ZDANIA } from "@/lib/ai";
 import { dzienDanych, liczba, procent } from "@/lib/format";
-import { type NapisyLaboratorium, wstaw, wstawElementy } from "@/lib/napisy";
+import { type NapisyLaboratorium, nazwaStrategiiN, wstaw, wstawElementy } from "@/lib/napisy";
 import type { Asset, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
 
 type NapisyGeneratora = NapisyLaboratorium["generator"];
@@ -38,7 +38,7 @@ export function wierszePodgladu(
   const wiersze: [string, string][] = [
     [w.aktywo, symbol],
     [w.okres, wstaw(w.okresWartosc, { od: dzienDanych(z.start), do: dzienDanych(z.end) })],
-    [w.strategia, napisy.nazwyStrategii[s.type]],
+    [w.strategia, nazwaStrategiiN(napisy.nazwyStrategii, s.type)],
   ];
   if (s.type === "ema_cross") {
     wiersze.push([
@@ -127,9 +127,13 @@ function Podglad({
         </form>
       )}
       {stan.rodzaj === "blad" ? (
-        <p className="stan stan--blad" role="alert" data-stan="blad" data-z-api="">
-          {stan.blad.title}
-          {stan.blad.detail ? `: ${stan.blad.detail}` : ""}
+        <p className="stan stan--blad" role="alert" data-stan="blad">
+          <span data-z-api="">{stan.blad.title}</span>
+          {stan.blad.detail ? (
+            <>
+              : <span data-z-api="">{stan.blad.detail}</span>
+            </>
+          ) : null}
         </p>
       ) : null}
       {trwa ? <StanLadowania napis={napisy.ladowanie} /> : null}
@@ -201,9 +205,13 @@ export function GeneratorStrategii({
           {wstawElementy(g.sesja, { link: <a href="/konto">{g.zalogujPonownie}</a> })}
         </p>
       ) : stan.rodzaj === "blad" ? (
-        <p className="stan stan--blad" role="alert" data-stan="blad" data-z-api="">
-          {stan.blad.title}
-          {stan.blad.detail ? `: ${stan.blad.detail}` : ""}
+        <p className="stan stan--blad" role="alert" data-stan="blad">
+          <span data-z-api="">{stan.blad.title}</span>
+          {stan.blad.detail ? (
+            <>
+              : <span data-z-api="">{stan.blad.detail}</span>
+            </>
+          ) : null}
         </p>
       ) : null}
       {trwa ? <StanLadowania wiersze={2} napis={napisy.ladowanie} /> : null}
