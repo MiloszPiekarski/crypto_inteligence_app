@@ -797,7 +797,235 @@
     "generatorOpis": "Wystarczy jedno zdanie, np. „ETH, średnie 20 i 50 godzin, ochrona strat 5%”. Pokażemy ustawienia testu do sprawdzenia; test ruszy dopiero, gdy je potwierdzisz.",
     "bezLogowania": "Opis słowami wymaga konta, a logowanie jest wyłączone na tym serwerze (brak konfiguracji klienta Google i poczty). Formularz wyżej działa bez konta.",
     "niezalogowany": "Opis słowami jest dostępny po zalogowaniu (limit liczony na konto).",
-    "logowanie": "Logowanie i nowe konto"
+    "logowanie": "Logowanie i nowe konto",
+    "nazwyStrategii": {
+      "buy_and_hold": "Kup i trzymaj",
+      "ema_cross": "Przecięcie EMA",
+      "assessment_threshold": "Sygnał oceny łącznej",
+      "rsi": "RSI",
+      "rebalance": "Rebalans"
+    },
+    "formularz": {
+      "przyklady": "Przykłady na start (test rusza od razu po kliknięciu):",
+      "przyklad": [
+        "Kup i trzymaj: BTC, ostatni rok",
+        "Średnie 20 i 50 godzin na ETH, 2 lata",
+        "Średnie 12 i 26 godzin na SOL z ochroną strat 5%"
+      ],
+      "aktywo": "Aktywo",
+      "od": "Okres od",
+      "do": "Okres do",
+      "zakres": "Dane od 01.01.2023; okres najwyżej 3 lata. Daty w UTC.",
+      "strategia": "Strategia",
+      "parametryEma": "Parametry przecięcia EMA (świece 1 h)",
+      "emaSzybka": "EMA szybka",
+      "emaWolna": "EMA wolna",
+      "sl": "Stały SL (%), opcjonalnie",
+      "tp": "Stały TP (%), opcjonalnie",
+      "progi": "Progi szansy wzrostu z oceny łącznej",
+      "progStart": "Próg początku transakcji (%)",
+      "progKoniec": "Próg końca transakcji (%)",
+      "koszty": "Koszty (na każde wypełnienie)",
+      "prowizja": "Prowizja taker (%)",
+      "poslizg": "Poślizg (%)",
+      "licze": "Liczę…",
+      "uruchom": "Uruchom test na historii",
+      "bledy": "Formularz zawiera błędy: {ile}. Opis jest przy polach.",
+      "sekcjaWyniku": "Wynik testu",
+      "bladTestu": "Test na historii:",
+      "dopisekZakres": "Dane są dostępne od 01.01.2023. Po zmianie okresu test można uruchomić ponownie.",
+      "dopisekPonow": "Test można uruchomić ponownie za chwilę.",
+      "pustyTytul": "Jeszcze nie ma wyniku",
+      "pustyOpis": "Tu pojawi się wynik: metryki, krzywa kapitału i lista transakcji, zawsze obok wyniku „kup i trzymaj” z tego samego okresu.",
+      "ilustracjaEtykieta": "Przykładowy kształt krzywej kapitału (ilustracja, nie wynik)",
+      "ilustracja": "Ilustracja przykładowa, nie wynik."
+    },
+    "bledy": {
+      "aktywo": "Wybór aktywa z listy jest wymagany.",
+      "data": "Data w formacie RRRR-MM-DD jest wymagana.",
+      "odPoczatek": "Dane są dostępne od 01.01.2023.",
+      "doPrzyszlosc": "Koniec okresu nie może być w przyszłości.",
+      "doPozniej": "Koniec okresu musi być późniejszy niż początek.",
+      "doMaks": "Okres testu to najwyżej 3 lata (1096 dni).",
+      "ulamek": "Wartość od 0 do 1 (procent).",
+      "emaSzybka": "Liczba całkowita od 2 do 500.",
+      "emaWolna": "Liczba całkowita od 3 do 1000.",
+      "emaKolejnosc": "Okres wolnej EMA musi być większy niż szybkiej.",
+      "opcjonalny": "Wartość większa od 0 i mniejsza od {maks} (procent) albo puste pole.",
+      "prog": "Wartość między 0 a 100 (procent).",
+      "progKolejnosc": "Próg końca nie może być wyższy niż próg początku.",
+      "strategia": "Wybór strategii jest wymagany."
+    },
+    "wyniki": {
+      "nieDotyczy": "nie dotyczy (0 transakcji)",
+      "brakDanych": "brak danych",
+      "odniesienie": "samo posiadanie aktywa: {wartosc}",
+      "kafle": {
+        "zysk": {
+          "nazwa": "Zysk albo strata",
+          "opis": "O ile zmienił się kapitał od początku do końca testu, po kosztach."
+        },
+        "cagr": {
+          "nazwa": "Średnio na rok (CAGR)",
+          "opis": "Jaki byłby zysk co roku, gdyby wynik rozłożyć równo na lata."
+        },
+        "sharpe": {
+          "nazwa": "Zysk względem wahań (Sharpe)",
+          "opis": "Ile zysku przypada na nerwowe wahania kapitału. Wyżej znaczy spokojniejszy zysk; poniżej 0 to strata."
+        },
+        "sortino": {
+          "nazwa": "Zysk względem spadków (Sortino)",
+          "opis": "Jak poprzednia liczba, ale liczy tylko wahania w dół. Wyżej znaczy lepiej."
+        },
+        "spadek": {
+          "nazwa": "Największy spadek",
+          "opis": "Ile najwięcej kapitał stracił od szczytu do dołka i jak długo trwało odrabianie (albo do końca testu)."
+        },
+        "udane": {
+          "nazwa": "Udane transakcje",
+          "opis": "Jaka część transakcji zakończyła się zyskiem."
+        },
+        "zyskiDoStrat": {
+          "nazwa": "Zyski do strat (profit factor)",
+          "opis": "Suma zysków podzielona przez sumę strat. Powyżej 1 zyski przeważają nad stratami."
+        },
+        "transakcje": {
+          "nazwa": "Liczba transakcji",
+          "opis": "Ile zakończonych transakcji było w teście."
+        }
+      },
+      "zdanieKup": "Gdyby {od} zamienić {start} {q} na {symbol} i nic nie zmieniać do {do}, po kosztach byłoby {koniec} {q} ({zmiana}).",
+      "zdanieStrategia": "Gdyby {od} przeznaczyć {start} {q} na {symbol} według strategii „{nazwa}”, do {do} po kosztach byłoby {koniec} {q} ({zmiana}).",
+      "punktOdniesienia": "To jest punkt odniesienia: inne strategie porównujemy właśnie z tym wynikiem.",
+      "tyleSamo": "Samo posiadanie aktywa przez cały okres dałoby tyle samo: {kwota} {q}.",
+      "lepiej": "Samo posiadanie aktywa przez cały okres dałoby {kwota} {q} ({zmiana}), czyli strategia wypadła o {roznica} {q} lepiej.",
+      "gorzej": "Samo posiadanie aktywa przez cały okres dałoby {kwota} {q} ({zmiana}), czyli strategia wypadła o {roznica} {q} gorzej.",
+      "zwrotStrategii": "Strategia · zwrot po kosztach",
+      "zwrotKup": "Kup i trzymaj · zwrot po kosztach",
+      "zakres": "{para}, {od} – {do} (dni UTC); kapitał początkowy {start}, końcowy {koniec} {q} (kup i trzymaj: {kup}).",
+      "luka": "W wybranym okresie brakuje {brak} z {wszystkie} świec godzinowych.",
+      "kapital": "Jak zmieniał się kapitał",
+      "transakcje": "Transakcje",
+      "brakTransakcji": "Strategia nie zawarła żadnej transakcji w tym okresie.",
+      "listaTransakcji": "Lista transakcji, przewijana",
+      "podpisTabeli": "Lista transakcji strategii",
+      "poczatek": "Początek",
+      "koniec": "Koniec",
+      "wynik": "Wynik",
+      "powod": "Powód zakończenia",
+      "powody": {
+        "signal": "sygnał",
+        "stop_loss": "SL",
+        "take_profit": "TP",
+        "trailing_stop": "przesuwany SL",
+        "time_limit": "limit czasu",
+        "drawdown_stop": "wyłącznik strat",
+        "liquidation": "likwidacja",
+        "end_of_test": "koniec testu"
+      },
+      "uwagi": "Uwagi do wyniku",
+      "uproszczenia": "Uproszczenia testu: brak kosztu finansowania (funding) i stały poślizg, niezależny od wolumenu.",
+      "krzywa": {
+        "opis": "Krzywa kapitału strategii i punktu odniesienia oraz obsunięcia strategii w czasie. Wartości końcowe są w kaflach metryk, transakcje w tabeli pod wykresem.",
+        "legenda": "Legenda krzywej kapitału",
+        "strategia": "strategia",
+        "kup": "kup i trzymaj (punkt odniesienia)",
+        "obsuniecie": "dolny wykres: obsunięcie strategii (spadek od ostatniego szczytu kapitału)",
+        "seriaStrategia": "strategia (USDT)",
+        "seriaKup": "kup i trzymaj (USDT)",
+        "seriaObsuniecie": "obsunięcie strategii"
+      }
+    },
+    "stol": {
+      "tytulWynik": "Strategia a samo posiadanie aktywa",
+      "tytulCena": "Cena {symbol}",
+      "tytulHistoria": "Historia ceny",
+      "opisWynik": "Jasna linia: kapitał przy samym posiadaniu {symbol} przez cały okres. Złota linia: kapitał strategii po kosztach. Obie w tej samej skali, więc złota linia pod jasną znaczy wynik gorszy niż samo posiadanie.",
+      "opisTeren": "Cena {symbol} na koniec każdego dnia, ostatnie {dni} dni. Po teście pojawi się tu złota linia: jak zmieniałby się kapitał strategii.",
+      "opisBrak": "Brak historii ceny do narysowania terenu. Wynik testu pojawi się niżej.",
+      "podpisStrategia": "Strategia: {kwota} {q}",
+      "podpisKup": "Kup i trzymaj: {kwota} {q}",
+      "podpisStart": "Start: {kwota} {q}",
+      "zapisEtykieta": "Zapis strategii na koncie",
+      "zapisPrzycisk": "Zapisz strategię na koncie",
+      "nazwaStrategii": "Nazwa strategii",
+      "zapisNiezalogowany": "Zapis strategii na koncie działa po zalogowaniu. {link}",
+      "logowanie": "Logowanie"
+    },
+    "papierowe": {
+      "etykieta": "Strategia na koncie papierowym",
+      "przycisk": "Włącz na koncie papierowym",
+      "opis": "Konto papierowe prowadzi strategię dalej na nowych cenach, wirtualnymi pieniędzmi. Przyjmuje tylko strategię, która w tym teście zarobiła także przy podwojonych kosztach. Zysk w teście nie jest dowodem przewagi.",
+      "nazwa": "Nazwa konta papierowego"
+    },
+    "generator": {
+      "opisPola": "Opis strategii jednym zdaniem",
+      "podpowiedz": "Przykład: „EMA 20 i 50 na ETH przez ostatni rok, stop loss 5%”. Model językowy zamienia opis na konfigurację testu; liczby są sprawdzane ze zdaniem.",
+      "trwa": "Trwa opis…",
+      "pokaz": "Pokaż konfigurację",
+      "sesja": "Sesja wygasła. {link}, żeby opisać strategię.",
+      "zalogujPonownie": "Zaloguj się ponownie",
+      "bezKonfiguracji": "Opis nie dał konfiguracji testu.",
+      "pozaZakresem": "Poza zakresem: {pola}.",
+      "podglad": "Podgląd konfiguracji",
+      "domyslne": "Wartości domyślne (opis ich nie podaje): {pola}.",
+      "okresPominiety": "Okres „{okres}” jest spoza listy obsługiwanych ({okresy}); test liczy okres domyślny.",
+      "okresy": "1, 3 i 6 miesięcy oraz 1, 2 i 3 lata",
+      "czeka": "Test jeszcze nie ruszył: konfiguracja czeka na potwierdzenie.",
+      "trwaTest": "Trwa test…",
+      "uruchom": "Uruchom test z tą konfiguracją",
+      "pola": {
+        "asset_id": "aktywo",
+        "start": "początek okresu",
+        "end": "koniec okresu",
+        "period": "okres",
+        "initial_capital": "kapitał początkowy",
+        "strategy_fast": "szybka EMA",
+        "strategy_slow": "wolna EMA",
+        "strategy_stop_loss": "stop loss",
+        "strategy_take_profit": "take profit",
+        "strategy_enter_above": "próg wejścia",
+        "strategy_exit_below": "próg wyjścia",
+        "costs_taker_fee": "prowizja",
+        "costs_slippage": "poślizg"
+      },
+      "wiersze": {
+        "aktywo": "Aktywo",
+        "spozaListy": "aktywo spoza listy",
+        "okres": "Okres",
+        "okresWartosc": "{od} – {do} (dni UTC)",
+        "strategia": "Strategia",
+        "ema": "EMA szybka / wolna",
+        "emaWartosc": "{szybka} / {wolna} świec 1 h",
+        "sl": "Stop loss",
+        "tp": "Take profit",
+        "brak": "brak",
+        "progWejscia": "Próg wejścia (szansa wzrostu)",
+        "progWyjscia": "Próg wyjścia",
+        "kapital": "Kapitał początkowy",
+        "prowizja": "Prowizja",
+        "poslizg": "Poślizg"
+      },
+      "limit": {
+        "pytanie": "Limit opisów strategii jest wyczerpany.",
+        "kolejne": "Kolejny opis",
+        "pozniej": "{limit} {kolejne} będzie możliwe później.",
+        "sekundy": "{limit} {kolejne} za {ile} s.",
+        "minuty": "{limit} {kolejne} za {ile} min.",
+        "godziny": "{limit} {kolejne} za {ile} h."
+      }
+    },
+    "akcje": {
+      "pusteZdanie": "Pole opisu jest puste (przykład: „EMA 20 i 50 na ETH przez ostatni rok”).",
+      "dlugieZdanie": "Opis może mieć najwyżej {maks} znaków.",
+      "konfiguracja": "Niepoprawna konfiguracja",
+      "brakWyniku": "Brak wyniku testu do zapisania.",
+      "nazwa": "Nazwa: od 1 do 80 znaków, bez znaków sterujących.",
+      "sesjaZapis": "Sesja wygasła; zapis strategii działa po zalogowaniu.",
+      "zapisano": "Strategia zapisana; lista jest w „Moje konto” → „Dane”.",
+      "sesjaPapierowe": "Sesja wygasła; konto papierowe działa po zalogowaniu.",
+      "wlaczono": "Strategia działa na koncie papierowym od następnej pełnej godziny. Pieniądze są wirtualne, a zlecenia nie trafiają na giełdę. To sprawdzian, nie dowód przewagi. Stan konta: „Moje konto” → „Dane”."
+    }
   },
   "zapytaj": {
     "tytul": "Pytania o rynek",
