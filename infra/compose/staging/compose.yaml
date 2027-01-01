@@ -417,6 +417,10 @@ services:
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
     command: ["python", "-m", "goatcash.agents", "worker"]
+    # Niżej niż api (domyślne 1024): w cyklu godzinnym (:00–:08) worker dzielił CPU z api
+    # i czytniki api przekraczały termin (503 w beta10 31.12.2026). Przy wolnym CPU bez
+    # zmian; przy rywalizacji api ma pierwszeństwo, a cykl workera trwa dłużej (heartbeat 15 min).
+    cpu_shares: 512
     env_file: [./env/worker-db.env]
     environment:
       GOATCASH_DATABASE_URL: postgresql://goatcash_worker@postgres:5432/postgres
