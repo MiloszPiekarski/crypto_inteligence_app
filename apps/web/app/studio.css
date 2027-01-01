@@ -678,7 +678,7 @@ body:has(> main .kino) > .baner-porady {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 15px;
-  margin: 14px 0;
+  margin: 16px 0 12px;
   font-size: 13px;
   font-weight: 500;
   color: #c6d5e6;
