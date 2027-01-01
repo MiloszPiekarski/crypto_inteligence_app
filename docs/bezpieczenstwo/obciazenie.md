@@ -409,6 +409,30 @@ i sygnale: po raz pierwszy w teście obejmującym cykl godzinny wszystkie odpowi
 p95 jest równe na wszystkich endpointach, więc ogranicza już nie cache ani baza, tylko procesor
 dzielony z workerem. Następny krok: #610 (niższy udział CPU workera), potem beta10 i soak 24 h.
 
+## Beta10 przez cały cykl godzinny 01.01.2027 (staging `1904ccbd`: #609 i #610) — zaliczona
+
+Po #610 (`cpu_shares: 512` dla workera, api zostaje przy 1024). k6 od ok. 08:57:30, 500 VU od
+ok. 08:59:30 do 09:09:30 UTC ([53116089258](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53116089258)),
+reset `pg_stat_statements` 08:41 (02, 53114515824). Worker 24–76% CPU od ok. 09:02 do 09:08,
+api 43–102%.
+
+| Metryka              | Wynik                                 | Próg       |
+| -------------------- | ------------------------------------- | ---------- |
+| p95 z cache          | 294 ms                                | ≤ 300 ms ✓ |
+| p95 bez cache        | 276 ms                                | ≤ 1 s ✓    |
+| p95 per endpoint     | 269–335 ms                            | —          |
+| 503 z Retry-After    | 0                                     | —          |
+| `server_5xx`         | 0,00% (0 z 337 118)                   | ≤ 0,1% ✓   |
+| `checks`             | 100,00%                               | 100% ✓     |
+| 429                  | 0                                     | 0 ✓        |
+| backtesty            | 50/50 (50 odrzuceń 503 z ponowieniem) | 50 ✓       |
+| max czasu odpowiedzi | 11,6 s                                | —          |
+
+Ruch 457 żądań/s. **Wynik: ✅**, pierwszy raz wszystkie progi zaliczone w teście obejmującym cały
+cykl godzinny workera. Zapas na p95 z cache jest mały (294 ms przy progu 300 ms), więc w soaku
+24 h pojedyncza porcja z pełną godziną może go przekroczyć. Następny krok: soak 24 h w oknie od
+rozmowy 01.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
