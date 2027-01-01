@@ -1079,6 +1079,19 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   prognoza wahań z trafnością ≥ 75% (81% w teście, do potwierdzenia na żywo), ale w teście prawie
   tyle samo daje reguła bez modelu (80,1%), więc to zasługa głównie reguły; kierunku nadal nie
   (`docs/produkt/jakosc-wynikow.md`).
+- **Wydajność staging pod obciążeniem (30.12.2026–01.01.2027):** pierwszy soak 24 h (30.12)
+  zatrzymany po godzinie przez przyrost pamięci k6 (wada testu, poprawka #595: 48 porcji po
+  30 min); drugi (31.12, 04:41–13:30) zatrzymany przez 01, bo porcje z pełną godziną oblewały
+  checks (503 na `/v1/market/overview` w cyklu workera). Poprawki: #604 i #607 (rozmowa 02:
+  cache świec, wspólny wynik oczekujących, zapas 60 s przeglądu), #609 (zapas 60 s oceny,
+  prognozy i sygnału), #610 (rozmowa 01: `cpu_shares: 512` workera agentów, test
+  `scripts/tests/test_compose_priorytety_cpu.py`). beta10 przez pełny cykl workera:
+  31.12 18:51 (13 × 503), 23:57 (243 × 503 na ocenie), 01.01 05:57 po #609 (0 × 503, p95 z
+  cache 474 ms), **08:57 po #609 i #610: wszystkie progi** (53116089258: p95 z cache 294 ms,
+  bez cache 276 ms, 0 × 5xx z 337 118, 457 req/s). Trzeci soak 24 h od 01.01 10:10 UTC
+  (53123750336, staging 440d8468), po raz pierwszy bez zamrożenia scaleń, tylko ze strażnikiem
+  wdrożeń i zakazem zmian w narzędziach testu (`koordynacja.md`, „Okna bez wdrożeń”). Zapas
+  p95 z cache jest mały (294 przy progu 300 ms).
 - **Sprawy właściciela** (stan 21.12.2026; każda z rekomendacją, kosztem i odwracalnością;
   pilne na górze, bo od 20.12 rozmowy 05, 10 i 11 już pracują):
   1. **hosting produkcji (E16, pilne: rozmowa 10 czeka, #441, ADR-0014 „proponowana”):**
