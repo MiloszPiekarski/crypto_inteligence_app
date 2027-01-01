@@ -1,12 +1,8 @@
-/* Tryb jasny (E12-6): poprawki ręczne po regułach generowanych (app/jasny.css). Reguły kolorów
+/* Tryb jasny (E12-6): poprawki ręczne po regułach generowanych (app/jasny.css); oba pliki idą
+   do jednego pakietu public/style/jasny-<skrót>.css, który wczytuje tylko tryb jasny. Reguły kolorów
    są w @scope (:root[data-motyw="jasny"]), więc ciemny motyw zostaje bez zmian, a przeglądarka
    bez @scope zostaje w całości przy ciemnym. W @scope specyficzność reguły nie obejmuje korzenia,
    więc te reguły mają specyficzność kopii z jasny.css i wygrywają z nimi kolejnością. */
-
-/* formularz przełącznika trybu nie tworzy własnego pola w nagłówku (przycisk jak język) */
-.kino-motyw {
-  display: contents;
-}
 
 @scope (:root[data-motyw="jasny"]) {
   /* Wyspy ciemne: pas ilustracji sali, orbita startu i etykiety giełd leżą na obrazach, które

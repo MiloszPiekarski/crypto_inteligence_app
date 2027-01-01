@@ -9,6 +9,7 @@ import { RejestracjaSW } from "@/components/RejestracjaSW";
 import { Stopka } from "@/components/Stopka";
 import { StrefaCzasu } from "@/components/Strefa";
 import { pobierzAktywa } from "@/lib/api";
+import { ARKUSZ_JASNY } from "@/lib/arkusz-jasny";
 import { BRAND, pageTitle } from "@/lib/brand";
 import { robotyIndeksowania } from "@/lib/indeksowanie";
 import { jezykZCiasteczka } from "@/lib/jezyk";
@@ -26,9 +27,9 @@ import "./orbita.css";
 import "./pietro.css";
 import "./wyniki.css";
 import "./studio.css";
-// tryb jasny (E12-6): tylko reguły z przedrostkiem :root[data-motyw="jasny"], ciemny bez zmian
-import "./jasny.css";
-import "./jasny-reczne.css";
+// tryb jasny (E12-6): arkusz jasny (app/jasny.css + app/jasny-reczne.css) nie jest importowany
+// tutaj, tylko wczytywany jako osobny plik przy `motyw=jasny` (ARKUSZ_JASNY niżej), więc tryb
+// ciemny go nie pobiera
 
 // Metadane liczone przy żądaniu (strony i tak są dynamiczne): `robots` zależy od zmiennej
 // serwera `GOATCASH_INDEXING` (lib/indeksowanie.ts), więc ten sam obraz działa na stagingu
@@ -94,6 +95,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // ciemny bez atrybutu (domyślny wygląd bez zmian)
     <html lang={jezyk} data-motyw={motyw === "jasny" ? "jasny" : undefined}>
       <body>
+        {/* Arkusz trybu jasnego tylko przy `motyw=jasny` (E12-6): plik z tego samego źródła
+            (CSP `style-src 'self'`), nazwa ze skrótem treści (niezmienny, next.config.ts).
+            `precedence` przenosi go do <head> po arkuszach sceny (ta sama kaskada co przy
+            imporcie) i wstrzymuje pokazanie strony do wczytania: bez mignięcia ciemnego. */}
+        {motyw === "jasny" ? (
+          <link rel="stylesheet" href={ARKUSZ_JASNY} precedence="motyw-jasny" />
+        ) : null}
         <a href="#tresc" className="pomin">
           {rama("pomin")}
         </a>
