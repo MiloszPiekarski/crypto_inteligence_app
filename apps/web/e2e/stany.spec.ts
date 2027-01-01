@@ -58,7 +58,13 @@ test("braki części danych: strona aktywa", async ({ page }) => {
 test("brak wszystkich danych", async ({ page }) => {
   await scenariusz("pusto");
   await page.goto("/rynek");
-  await expect(page.locator('[data-stan="brak-danych"]')).toContainText("Brak danych rynkowych");
+  // dwa stany „brak danych”: rynek i wiadomości (E12-4, osobne źródło danych)
+  const braki = page.locator('[data-stan="brak-danych"]');
+  await expect(braki).toHaveCount(2);
+  await expect(braki.first()).toContainText("Brak danych rynkowych");
+  await expect(page.getByTestId("wiadomosci").locator('[data-stan="brak-danych"]')).toContainText(
+    "Brak wiadomości",
+  );
   await expect(page.getByTestId("tabela-przegladu")).toHaveCount(0);
   await expect(page.getByTestId("czas-danych")).toHaveText("Dane: brak");
   await zapiszTekst(page, "stan-pusto-przeglad");

@@ -255,7 +255,37 @@
     "aktualne": "Current data",
     "aktualneOpis": "Number of pairs whose latest exchange prices passed quality checks and are current.",
     "parZDanymi": "pairs with current data",
-    "pary": "Pairs"
+    "pary": "Pairs",
+    "pogoda": {
+      "tytul": "Market weather",
+      "opis": "Market state of each pair with a current model rating (no older than 2 h): uptrend, downtrend, sideways, high volatility or extreme swings. It describes recent price moves, not a forecast; the state model has no verified accuracy.",
+      "brakTytul": "No current ratings",
+      "brakPowod": "No pair has a rating newer than 2 h right now, so the panel does not describe the market state.",
+      "bezStanu": "Model did not recognise the state",
+      "bezOceny": "Without a current rating: {n}. These pairs are not counted in the panel.",
+      "pole": "{symbol}: {stan}",
+      "przewagaTytul": "Direction edge · 24 h",
+      "przewagaOpis": "A side appears only with an edge verified on history and a chance of at least 60% either way. The table below and the asset page show the full rating of each pair."
+    },
+    "wiadomosci": {
+      "tytul": "Latest news",
+      "opis": "Headlines from publisher RSS feeds and OKX and Bybit announcements, fetched every 5 minutes, with no language model and no assessment of price impact. Titles in the language of the source.",
+      "brakTytul": "No news",
+      "brakPowod": "News is fetched every 5 minutes; the first items appear after the first cycle.",
+      "sekcjaBledu": "News",
+      "nieaktualne": "Note: news has not been refreshed for more than 20 minutes.",
+      "ostatnio": "Last refresh: {czas}.",
+      "wiecej": "All news and data collection status: AI Brain tab",
+      "zrodla": {
+        "coindesk": "CoinDesk",
+        "cointelegraph": "Cointelegraph",
+        "theblock": "The Block",
+        "decrypt": "Decrypt",
+        "okx-announcements": "OKX announcements",
+        "bybit-announcements": "Bybit announcements",
+        "okx-status": "OKX maintenance"
+      }
+    }
   },
   "start": {
     "kicker": "GoatCash · free crypto market analysis",
