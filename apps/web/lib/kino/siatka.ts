@@ -17,6 +17,8 @@ export function siatka(nr?: number) {
       g = ((kolor >> 8) & 255) / 255,
       b = (kolor & 255) / 255;
     for (let i = 0; i < 6; i++) {
+      // Podłoże widzimy zawsze od góry. Nie wypełniamy ekranu drugi raz spodem bryły.
+      if (mat === 14 && i !== 3) continue;
       const znak = i % 2 ? 1 : -1;
       for (const j of [0, 1, 2, 2, 1, 3]) {
         const a = j % 2,

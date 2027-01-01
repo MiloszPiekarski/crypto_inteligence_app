@@ -97,10 +97,23 @@ export function kamera(kino: HTMLElement, poInterakcji: boolean, renderer: typeo
     },
     { capture: true, signal },
   );
+  // Słaby GPU lub konkurencja o czas klatki: najpierw nawigacja.
+  // Nie opieramy się tylko na nazwie urządzenia. Po ustabilizowaniu
+  // częstotliwości zegara wracamy do pełnej animacji.
+  let ostatniTakt = -1,
+    wolne = 0,
+    plynne = 0;
   const sala = () => kino.querySelector<HTMLElement>("[data-sala][data-gotowa]");
   return {
     klatka(t: number, spokoj: boolean) {
       if (!gpu || document.hidden) return;
+      const dt = t - ostatniTakt;
+      ostatniTakt = t;
+      if (dt > 0.055 && dt < 1) {
+        wolne = Math.min(4, wolne + 1);
+        plynne = 0;
+      } else if (dt > 0 && dt < 0.038 && ++plynne > 120) wolne = 0;
+      const oszczednie = gpu.programowy || wolne >= 3;
       const mapa = dialog.open;
       const el = mapa ? plan : sala();
       if (!el) return;
@@ -111,7 +124,12 @@ export function kamera(kino: HTMLElement, poInterakcji: boolean, renderer: typeo
       if (!w || !h) return;
       const nr = Number(el.dataset.sala ?? 0);
       const klucz = [w, h, nr, spokoj].join("/");
-      if (gpu.programowy && klucz === ostatnio && (performance.now() > ruchDo || t - czas < 0.1))
+      if (
+        oszczednie &&
+        klucz === ostatnio &&
+        (gpu.programowy || czas >= start + 0.66) &&
+        (performance.now() > ruchDo || t - czas < (gpu.programowy ? 0.1 : 0.14))
+      )
         return;
       if (klucz === ostatnio && (spokoj || t - czas < (w < 510 || mapa ? 0.032 : 0.016))) return;
       ostatnio = klucz;
@@ -129,7 +147,7 @@ export function kamera(kino: HTMLElement, poInterakcji: boolean, renderer: typeo
           x = y = dx = dy = aktywny = nacisk = 0;
           start = t;
         }
-        const faza = spokoj || gpu.programowy ? 1 : Math.min(1, Math.max(0, (t - start) / 0.66));
+        const faza = spokoj || oszczednie ? 1 : Math.min(1, Math.max(0, (t - start) / 0.66));
         const dolot = (1 - faza) ** 3;
         if (nr === 0) {
           gpu.draw(w, h, sekundy, 0, 0, [[nr, w / 2, h / 2, Math.min(w * 1.06, h * 1.57)]]);

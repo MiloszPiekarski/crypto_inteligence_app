@@ -732,7 +732,7 @@ export function Scena({
       // nie tylko go zwalnia); czas sceny zamarza w chwili przełączenia
       if (!spokojnie) czasRuchu = t;
       const czasSceny = czasRuchu;
-      biuro?.klatka(t, spokojnie);
+      if (etap.rodzaj === "spoczynek" || etap.rodzaj === "przylot") biuro?.klatka(t, spokojnie);
       let postep = 1;
       let srodek: [number, number] = [szer * 0.5, wys * 0.46];
       let promien = Math.min(szer, wys) * 0.2;

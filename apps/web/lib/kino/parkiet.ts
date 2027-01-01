@@ -181,6 +181,17 @@ void main(){
   }
   float t=u.x;
   vec3 p=lokalnie;
+    if(mat==14.){
+      float k=length(p.xz*vec2(.8,1.));
+      float halo=exp(-abs(p.z)*2.4-abs(k-4.)*.46);
+      float f=fract(k*.22-.38*t);
+      vec3 c=mix(vec3(.033,.059,.1),vec3(.085,.135,.20),exp(-k*.13));
+      c+=vec3(.042,.07,.09)*grid(p.xz*1.2)*exp(-k*.095);
+      c+=akcent*(.24*halo+.045*exp(-abs(f-.5)*28.))*.82;
+      c*=.28+.72*smoothstep(2.,4.7,k);
+      c+=v.x*akcent*.24/(1.+length(p.xz-vec2(u.y*9.,u.z*5.)));
+      pixel=vec4(pow(max(c,vec3(0.)),vec3(1.08)),1.);return;
+    }
   vec2 ramka=min(tex,1.-tex)/max(fwidth(tex),vec2(.00001));
   float brzeg=1.-smoothstep(.0,1.1,min(ramka.x,ramka.y));
   float swiatlo=.55+.54*max(dot(n,normalize(vec3(-.4,.8,.26))),0.);
@@ -260,16 +271,6 @@ void main(){
     if(mat==3.)c+=vec3(.62,.28,.083)*exp(-abs(abs(p.x)-2.76*v.y)*7.)*exp(-p.z*.34);
     vec3 l=vec3(u.y*7.,1.45-u.z,u.z*3.);
     c+=v.x*(akcent+.35)*.57/(1.+dot(l-p,l-p)*.9);
-    if(mat==14.){
-      float k=length(p.xz*vec2(.8,1.));
-      float halo=exp(-abs(p.z)*2.4-abs(k-4.)*.46);
-      float f=fract(k*.22-.38*t);
-      c=mix(vec3(.033,.059,.1),vec3(.085,.135,.20),exp(-k*.13));
-      c+=vec3(.042,.07,.09)*grid(p.xz*1.2)*exp(-k*.095);
-      c+=akcent*(.24*halo+.045*exp(-abs(f-.5)*28.))*.82;
-      c*=.28+.72*smoothstep(2.,4.7,k);
-      c+=v.x*akcent*.24/(1.+length(p.xz-vec2(u.y*9.,u.z*5.)));
-    }
     c=pow(max(c,vec3(0.)),vec3(1.08));
   }
   if(v.w>=0.&&id!=v.w)c*=.53;
