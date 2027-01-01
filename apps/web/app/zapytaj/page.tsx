@@ -22,7 +22,9 @@ export default async function ZapytajKino() {
   const dostepne = logowanieDostepne();
   const [uzytkownik, czasDanych, { s }] = await Promise.all([
     dostepne ? pobierzUzytkownika() : Promise.resolve(null),
-    strefaZadania().then((strefa) => czasDanychSceny(strefa)),
+    Promise.all([strefaZadania(), slownik()]).then(([strefa, { jezyk }]) =>
+      czasDanychSceny(strefa, undefined, jezyk),
+    ),
     slownik(),
   ]);
   const t = s.zapytaj;

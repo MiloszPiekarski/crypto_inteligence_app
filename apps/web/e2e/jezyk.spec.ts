@@ -68,6 +68,21 @@ const POZA_ZAKRESEM = [
 ].join(", ");
 
 async function polskieWTresci(page: Page, pominTez = ""): Promise<string[]> {
+  return wTresci(page, POLSKIE, pominTez);
+}
+
+// EN część 6: liczby i daty platformy po angielsku, czyli bez przecinka dziesiętnego
+// („0,245”, „3,2%”, „1,5”), bez dat „08.12.2026”, bez nazw miesięcy i skrótów „tys./mln/mld”.
+// Przecinek tysięcy („1,234.56”) jest dozwolony: po nim zawsze trzy cyfry i nigdy nie stoi po
+// samym „0”.
+const POLSKIE_LICZBY =
+  /(^|[^\d,.])0,\d|\d,\d{1,2}(?!\d)|\d,\d{4,}|\b\d{2}\.\d{2}\.\d{4}\b|\b\d{2}\.\d{2} \d{2}:\d{2}\b|\d (tys\.|mln|mld)(?!\w)|\b(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|wrze\u015bnia|pa\u017adziernika|listopada|grudnia)\b/;
+
+async function liczbyPoPolsku(page: Page, pominTez = ""): Promise<string[]> {
+  return wTresci(page, POLSKIE_LICZBY, pominTez);
+}
+
+async function wTresci(page: Page, wzorzec: RegExp, pominTez = ""): Promise<string[]> {
   const pomin = pominTez ? `${POZA_ZAKRESEM}, ${pominTez}` : POZA_ZAKRESEM;
   return page.evaluate(
     ({ pomin, wzor }) => {
@@ -87,7 +102,7 @@ async function polskieWTresci(page: Page, pominTez = ""): Promise<string[]> {
         .map((l) => l.replace(/\s+/g, " ").trim())
         .filter((l) => new RegExp(wzor).test(l));
     },
-    { pomin, wzor: POLSKIE.source },
+    { pomin, wzor: wzorzec.source },
   );
 }
 
@@ -355,4 +370,35 @@ test("PL domyślnie bez zmian: Trafność modeli, Laboratorium i polityka prywat
   await page.goto("/prywatnosc");
   await expect(page.locator("h1")).toHaveText("Polityka prywatności");
   await expect(page.getByTestId("lista-ciasteczek")).toContainText("Ciasteczko sesji");
+});
+
+// EN część 6: liczby i daty w formacie angielskim na wszystkich przetłumaczonych zakładkach
+// (poza treścią z API i panelami E19, jak w testach tekstu).
+test("EN: liczby i daty po angielsku (kropka dziesiętna, „8 Dec 2026”)", async ({ page }) => {
+  await poAngielsku(page);
+  for (const adres of ["/?intro=0", "/rynek", AKTYWO, "/metody"]) {
+    await page.goto(adres);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await liczbyPoPolsku(page), adres).toEqual([]);
+  }
+  // nagłówek sceny „Data to …”: data po angielsku
+  await expect(page.locator("main")).toContainText(/\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}/);
+  // tabela Przeglądu: ceny z kropką dziesiętną
+  await page.goto("/rynek");
+  await expect(page.getByTestId("tabela-przegladu")).toContainText(/\d\.\d{2}/);
+  await otworzLaboratorium(page);
+  await page.getByLabel("EMA crossover").check();
+  await page.getByRole("button", { name: "Run the test on history" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  expect(await liczbyPoPolsku(page), "laboratorium").toEqual([]);
+  await expect(page.getByTestId("wyniki-podsumowanie")).toContainText(
+    /\d{1,2} [A-Z][a-z]{2} \d{4}/,
+  );
+});
+
+test("PL domyślnie bez zmian: liczby z przecinkiem i daty „08.12.2026”", async ({ page }) => {
+  await page.goto("/rynek");
+  await expect(page.locator("html")).toHaveAttribute("lang", "pl");
+  await expect(page.getByTestId("tabela-przegladu")).toContainText(/\d,\d{2}/);
+  await expect(page.locator("main")).toContainText(/\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}/);
 });
