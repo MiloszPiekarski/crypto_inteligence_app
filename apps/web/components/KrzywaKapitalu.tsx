@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { cenaZLiczby, data, procent } from "@/lib/format";
+import type { NapisyWynikow } from "@/lib/napisy";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { BacktestRun } from "@/lib/typy";
 
@@ -17,7 +18,14 @@ export function obsuniecieDymka(v: unknown): string {
 }
 
 /** Opcje wykresu ECharts (osobno od komponentu, żeby dymek dało się sprawdzić testem). */
-export function opcjeKrzywejKapitalu(wynik: BacktestRun, odniesienie: BacktestRun, strefa: string) {
+type NapisyKrzywej = NapisyWynikow["wyniki"]["krzywa"];
+
+export function opcjeKrzywejKapitalu(
+  wynik: BacktestRun,
+  odniesienie: BacktestRun,
+  strefa: string,
+  n: NapisyKrzywej,
+) {
   const os = (indeks: number, pokazEtykiety: boolean) => ({
     type: "time",
     gridIndex: indeks,
@@ -59,7 +67,7 @@ export function opcjeKrzywejKapitalu(wynik: BacktestRun, odniesienie: BacktestRu
     yAxis: [y(0, (v) => cenaZLiczby(v)), y(1, (v) => procent(v, 0))],
     series: [
       {
-        name: "strategia (USDT)",
+        name: n.seriaStrategia,
         type: "line",
         symbol: "none",
         data: wynik.equity.map((p) => [new Date(p.ts).getTime(), p.equity]),
@@ -67,7 +75,7 @@ export function opcjeKrzywejKapitalu(wynik: BacktestRun, odniesienie: BacktestRu
         itemStyle: { color: kolor("akcent") },
       },
       {
-        name: "kup i trzymaj (USDT)",
+        name: n.seriaKup,
         type: "line",
         symbol: "none",
         data: odniesienie.equity.map((p) => [new Date(p.ts).getTime(), p.equity]),
@@ -75,7 +83,7 @@ export function opcjeKrzywejKapitalu(wynik: BacktestRun, odniesienie: BacktestRu
         itemStyle: { color: kolor("wykres-os") },
       },
       {
-        name: "obsunięcie strategii",
+        name: n.seriaObsuniecie,
         type: "line",
         symbol: "none",
         xAxisIndex: 1,
@@ -94,14 +102,16 @@ export function opcjeKrzywejKapitalu(wynik: BacktestRun, odniesienie: BacktestRu
 export function KrzywaKapitalu({
   wynik,
   odniesienie,
+  napisy: n,
 }: {
   wynik: BacktestRun;
   odniesienie: BacktestRun;
+  napisy: NapisyKrzywej;
 }) {
   const strefa = useStrefa();
   const opcje = useMemo(
-    () => opcjeKrzywejKapitalu(wynik, odniesienie, strefa),
-    [wynik, odniesienie, strefa],
+    () => opcjeKrzywejKapitalu(wynik, odniesienie, strefa, n),
+    [wynik, odniesienie, strefa, n],
   );
   const ref = useWykres(opcje);
   return (
@@ -110,24 +120,24 @@ export function KrzywaKapitalu({
         ref={ref}
         className="wykres wykres--duzy"
         role="img"
-        aria-label="Krzywa kapitału strategii i punktu odniesienia oraz obsunięcia strategii w czasie. Wartości końcowe są w kaflach metryk, transakcje w tabeli pod wykresem."
+        aria-label={n.opis}
         data-testid="krzywa-kapitalu"
       />
-      <ul className="legenda" aria-label="Legenda krzywej kapitału">
+      <ul className="legenda" aria-label={n.legenda}>
         <li>
           <span className="legenda__probka" style={{ color: kolor("akcent") }} />
-          strategia
+          {n.strategia}
         </li>
         <li>
           <span
             className="legenda__probka legenda__probka--przerywana"
             style={{ color: kolor("wykres-os") }}
           />
-          kup i trzymaj (punkt odniesienia)
+          {n.kup}
         </li>
         <li>
           <span className="legenda__probka" style={{ color: kolor("spadek") }} />
-          dolny wykres: obsunięcie strategii (spadek od ostatniego szczytu kapitału)
+          {n.obsuniecie}
         </li>
       </ul>
     </div>

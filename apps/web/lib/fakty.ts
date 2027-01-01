@@ -1,15 +1,14 @@
 /** Fakty z dowodu agenta (`Evidence.facts`) opisane słowami. Klucze bez opisu trafiają do
  * „szczegółów technicznych” z nazwą z API, żeby nic nie znikało po cichu. */
-import { rezim } from "@/lib/etykiety";
+
 import { czas, liczba, procent } from "@/lib/format";
+import type { Jezyk } from "@/lib/jezyk";
+import { type NapisyEtykiet, rezimN } from "@/lib/napisy";
 import { strataProsta, zwrotProsty } from "@/lib/ocena";
 import { udzialWzrostow } from "@/lib/scenariusze";
-import {
-  AGENCI_Z_PRZEWAGA,
-  BEZ_POTWIERDZONEJ_PRZEWAGI,
-  BEZ_SPRAWDZONEJ_TRAFNOSCI,
-  szansaDoPokazania,
-} from "@/lib/sygnaly";
+import { AGENCI_Z_PRZEWAGA, szansaDoPokazania } from "@/lib/sygnaly";
+import en from "@/messages/en.json";
+import pl from "@/messages/pl.json";
 
 type Wartosc = number | string | boolean;
 type Rodzaj =
@@ -55,10 +54,45 @@ const OPISY: Record<string, [string, Rodzaj]> = {
   n_windows: ["Liczba okien 24 h w historii", "calkowita"],
 };
 
-function sformatuj(w: Wartosc, rodzaj: Rodzaj, strefa?: string): string {
-  if (typeof w === "boolean") return w ? "tak" : "nie";
+/** Te same opisy po angielsku (E12, EN część 3); rodzaje wartości bez zmian. */
+const OPISY_EN: Record<string, string> = {
+  ema_20_dist: "Price vs the 20-hour average (EMA 20)",
+  ema_50_slope_24h:
+    "Direction of the 50-hour average over the last day (EMA 50, in volatility units)",
+  adx_14: "Trend strength (ADX 14, scale 0–100)",
+  vol_realized_24h: "Price swings in the last 24 h",
+  sigma_24h: "Expected price swings in 24 h",
+  var_95: "Loss on a bad day, once in 20 days (VaR 95%)",
+  cvar_95: "Average loss on 1 of the 20 worst days (CVaR 95%)",
+  garch_persistence: "How long large swings last (GARCH)",
+  model: "Price swing model",
+  regime: "Recognised market state",
+  prob_trend_up: "Chance: uptrend",
+  prob_trend_down: "Chance: downtrend",
+  prob_range: "Chance: sideways",
+  prob_high_volatility: "Chance: high volatility",
+  prob_crisis: "Chance: extreme swings",
+  k: "Number of similar situations in history",
+  n_up: "Of which ended with a rise after 24 h",
+  first_analog: "Oldest similar situation",
+  last_analog: "Most recent similar situation",
+  q10_ret_24h: "Lower bound of the price change forecast (10% quantile)",
+  q90_ret_24h: "Upper bound of the price change forecast (90% quantile)",
+  features_with_value: "Features with a value in this hour",
+  features_total: "Features used by the model",
+  n_windows: "Number of 24 h windows in history",
+};
+
+function sformatuj(
+  w: Wartosc,
+  rodzaj: Rodzaj,
+  strefa: string | undefined,
+  e: NapisyEtykiet,
+  jezyk: Jezyk,
+): string {
+  if (typeof w === "boolean") return jezyk === "en" ? (w ? "yes" : "no") : w ? "tak" : "nie";
   if (typeof w === "string") {
-    if (rodzaj === "rezim") return rezim(w);
+    if (rodzaj === "rezim") return rezimN(e, w);
     if (rodzaj === "czas") return czas(w, strefa);
     return w;
   }
@@ -86,9 +120,12 @@ function sformatuj(w: Wartosc, rodzaj: Rodzaj, strefa?: string): string {
 const P_UP_REZIMU = "p_up_state_";
 
 /** Klucz bez opisu zostaje nazwą z API; wyjątek: nazwa reżimu w kluczu dostaje etykietę. */
-function opisTechniczny(klucz: string): string {
+function opisTechniczny(klucz: string, e: NapisyEtykiet, jezyk: Jezyk): string {
   if (klucz.startsWith(P_UP_REZIMU)) {
-    return `Szansa wzrostu w stanie „${rezim(klucz.slice(P_UP_REZIMU.length))}”`;
+    const stan = rezimN(e, klucz.slice(P_UP_REZIMU.length));
+    return jezyk === "en"
+      ? `Chance of a rise in the “${stan}” state`
+      : `Szansa wzrostu w stanie „${stan}”`;
   }
   return klucz;
 }
@@ -100,10 +137,12 @@ export function opisaneFakty(
   strefa?: string,
   /** nazwa agenta: licznik wzrostów (`n_up`) tylko dla agenta z potwierdzoną przewagą */
   agentDowodu = "",
+  jezyk: Jezyk = "pl",
 ): {
   glowne: Fakt[];
   techniczne: Fakt[];
 } {
+  const e: NapisyEtykiet = jezyk === "en" ? en.etykiety : pl.etykiety;
   const glowne: Fakt[] = [];
   const techniczne: Fakt[] = [];
   // audyt 14.12.2026, W3: liczba wzrostów wśród analogii (`n_up` z `k`) albo okien 24 h
@@ -125,22 +164,22 @@ export function opisaneFakty(
     // audyt 19.12.2026 (C2; recenzja S26, B1): szansa stanu rynku (`prob_*`, filtr HMM) nie ma
     // sprawdzonej trafności, więc bez liczby, jak w danych dla modelu językowego (`_plain_facts`)
     const wartosc = klucz.startsWith("prob_")
-      ? BEZ_SPRAWDZONEJ_TRAFNOSCI
+      ? e.bezSprawdzonejTrafnosci
       : klucz === "n_up" && wzrostyUkryte
-        ? BEZ_POTWIERDZONEJ_PRZEWAGI
-        : sformatuj(w, rodzaj, strefa);
-    glowne.push({ klucz, opis, wartosc });
+        ? e.bezPotwierdzonejPrzewagi
+        : sformatuj(w, rodzaj, strefa, e, jezyk);
+    glowne.push({ klucz, opis: jezyk === "en" ? (OPISY_EN[klucz] ?? opis) : opis, wartosc });
   }
   for (const [klucz, w] of Object.entries(facts).sort(([a], [b]) => a.localeCompare(b))) {
     if (klucz in OPISY) continue;
     // audyt 19.12.2026 (C2; recenzja S26, B1): szansa wzrostu w stanie rynku bez liczby
     const wartosc =
       typeof w === "number" && klucz.startsWith(P_UP_REZIMU)
-        ? BEZ_SPRAWDZONEJ_TRAFNOSCI
+        ? e.bezSprawdzonejTrafnosci
         : typeof w === "number"
           ? liczba(w, Number.isInteger(w) ? 0 : 4)
-          : sformatuj(w, "tekst");
-    techniczne.push({ klucz, opis: opisTechniczny(klucz), wartosc });
+          : sformatuj(w, "tekst", undefined, e, jezyk);
+    techniczne.push({ klucz, opis: opisTechniczny(klucz, e, jezyk), wartosc });
   }
   return { glowne, techniczne };
 }

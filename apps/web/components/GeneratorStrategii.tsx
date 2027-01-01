@@ -11,57 +11,64 @@ import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
 import { StanLadowania } from "@/components/Stany";
 import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
-import { MAKS_ZDANIA, opisOkresuPominietego } from "@/lib/ai";
+import { MAKS_ZDANIA } from "@/lib/ai";
 import { dzienDanych, liczba, procent } from "@/lib/format";
-import { NAZWA_STRATEGII } from "@/lib/laboratorium";
+import { type NapisyLaboratorium, nazwaStrategiiN, wstaw, wstawElementy } from "@/lib/napisy";
 import type { Asset, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
 
-/** Etykiety pól konfiguracji (ścieżki jak w `defaults` i `invalid_fields` z API). */
-export const POLA: Record<string, string> = {
-  asset_id: "aktywo",
-  start: "początek okresu",
-  end: "koniec okresu",
-  period: "okres",
-  initial_capital: "kapitał początkowy",
-  "strategy.fast": "szybka EMA",
-  "strategy.slow": "wolna EMA",
-  "strategy.stop_loss": "stop loss",
-  "strategy.take_profit": "take profit",
-  "strategy.enter_above": "próg wejścia",
-  "strategy.exit_below": "próg wyjścia",
-  "costs.taker_fee": "prowizja",
-  "costs.slippage": "poślizg",
-};
+type NapisyGeneratora = NapisyLaboratorium["generator"];
 
-export function etykietaPola(sciezka: string): string {
-  return POLA[sciezka] ?? sciezka;
+/** Etykieta pola konfiguracji (ścieżki jak w `defaults` i `invalid_fields` z API, np.
+ * `strategy.fast`; w słowniku kropka jest podkreślnikiem, bo klucze next-intl nie mają kropek). */
+export function etykietaPola(sciezka: string, pola: NapisyGeneratora["pola"]): string {
+  const klucz = sciezka.replaceAll(".", "_");
+  // ścieżka przychodzi z API: tylko własne klucze słownika (nie `toString` z prototypu)
+  return Object.hasOwn(pola, klucz) ? pola[klucz as keyof typeof pola] : sciezka;
 }
 
 /** Wiersze podglądu konfiguracji (etykieta, wartość) w kolejności formularza. */
-export function wierszePodgladu(z: BacktestRequest, aktywa: Asset[]): [string, string][] {
+export function wierszePodgladu(
+  z: BacktestRequest,
+  aktywa: Asset[],
+  napisy: Pick<NapisyLaboratorium, "generator" | "nazwyStrategii">,
+): [string, string][] {
+  const w = napisy.generator.wiersze;
   const s = z.strategy;
-  const symbol = aktywa.find((a) => a.id === z.asset_id)?.symbol ?? "aktywo spoza listy";
+  const symbol = aktywa.find((a) => a.id === z.asset_id)?.symbol ?? w.spozaListy;
   const wiersze: [string, string][] = [
-    ["Aktywo", symbol],
-    ["Okres", `${dzienDanych(z.start)} – ${dzienDanych(z.end)} (dni UTC)`],
-    ["Strategia", NAZWA_STRATEGII[s.type]],
+    [w.aktywo, symbol],
+    [w.okres, wstaw(w.okresWartosc, { od: dzienDanych(z.start), do: dzienDanych(z.end) })],
+    [w.strategia, nazwaStrategiiN(napisy.nazwyStrategii, s.type)],
   ];
   if (s.type === "ema_cross") {
-    wiersze.push(["EMA szybka / wolna", `${s.fast ?? 12} / ${s.slow ?? 26} świec 1 h`]);
-    wiersze.push(["Stop loss", s.stop_loss == null ? "brak" : procent(s.stop_loss, 2)]);
-    wiersze.push(["Take profit", s.take_profit == null ? "brak" : procent(s.take_profit, 2)]);
+    wiersze.push([
+      w.ema,
+      wstaw(w.emaWartosc, { szybka: String(s.fast ?? 12), wolna: String(s.slow ?? 26) }),
+    ]);
+    wiersze.push([w.sl, s.stop_loss == null ? w.brak : procent(s.stop_loss, 2)]);
+    wiersze.push([w.tp, s.take_profit == null ? w.brak : procent(s.take_profit, 2)]);
   }
   if (s.type === "assessment_threshold") {
-    wiersze.push(["Próg wejścia (szansa wzrostu)", procent(s.enter_above ?? 0.55, 1)]);
-    wiersze.push(["Próg wyjścia", procent(s.exit_below ?? 0.5, 1)]);
+    wiersze.push([w.progWejscia, procent(s.enter_above ?? 0.55, 1)]);
+    wiersze.push([w.progWyjscia, procent(s.exit_below ?? 0.5, 1)]);
   }
-  wiersze.push(["Kapitał początkowy", `${liczba(z.initial_capital ?? 10_000, 2, true)} USDT`]);
-  wiersze.push(["Prowizja", procent(z.costs?.taker_fee ?? 0.001, 3)]);
-  wiersze.push(["Poślizg", procent(z.costs?.slippage ?? 0.0005, 3)]);
+  wiersze.push([w.kapital, `${liczba(z.initial_capital ?? 10_000, 2, true)} USDT`]);
+  wiersze.push([w.prowizja, procent(z.costs?.taker_fee ?? 0.001, 3)]);
+  wiersze.push([w.poslizg, procent(z.costs?.slippage ?? 0.0005, 3)]);
   return wiersze;
 }
 
-function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[] }) {
+function Podglad({
+  szkic,
+  aktywa,
+  napisy,
+}: {
+  szkic: StrategyDraftAnswer;
+  aktywa: Asset[];
+  napisy: NapisyLaboratorium;
+}) {
+  const g = napisy.generator;
+  const pola = (sciezki: string[]) => sciezki.map((p) => etykietaPola(p, g.pola)).join(", ");
   const [stan, akcja, trwa] = useActionState<StanSzkicu, FormData>(uruchomSzkic, {
     rodzaj: "pusty",
   });
@@ -73,20 +80,22 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
         data-testid="szkic-bez-podgladu"
         data-status={szkic.status}
       >
-        <p>{szkic.message ?? "Opis nie dał konfiguracji testu."}</p>
+        {szkic.message != null ? <p data-z-api="">{szkic.message}</p> : <p>{g.bezKonfiguracji}</p>}
         {szkic.invalid_fields.length > 0 ? (
-          <p>Poza zakresem: {szkic.invalid_fields.map(etykietaPola).join(", ")}.</p>
+          <p>{wstaw(g.pozaZakresem, { pola: pola(szkic.invalid_fields) })}</p>
         ) : null}
-        <p className="drugorzedny">{szkic.note}</p>
+        <p className="drugorzedny" data-z-api="">
+          {szkic.note}
+        </p>
       </div>
     );
   }
   const zadanie = szkic.request;
   return (
     <div className="stos" data-testid="podglad-szkicu">
-      <h3>Podgląd konfiguracji</h3>
+      <h3>{g.podglad}</h3>
       <dl className="fakty">
-        {wierszePodgladu(zadanie, aktywa).map(([e, w]) => (
+        {wierszePodgladu(zadanie, aktywa, napisy).map(([e, w]) => (
           <div key={e}>
             <dt>{e}</dt>
             <dd>{w}</dd>
@@ -95,44 +104,57 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
       </dl>
       {szkic.defaults.length > 0 ? (
         <p className="drugorzedny" data-testid="wartosci-domyslne">
-          Wartości domyślne (opis ich nie podaje): {szkic.defaults.map(etykietaPola).join(", ")}.
+          {wstaw(g.domyslne, { pola: pola(szkic.defaults) })}
         </p>
       ) : null}
       {szkic.period_skipped ? (
         <p className="drugorzedny" data-testid="okres-pominiety">
-          {opisOkresuPominietego(szkic.period_skipped)}
+          {wstaw(g.okresPominiety, { okres: szkic.period_skipped, okresy: g.okresy })}
         </p>
       ) : null}
-      <p className="drugorzedny">{szkic.note}</p>
+      <p className="drugorzedny" data-z-api="">
+        {szkic.note}
+      </p>
       {stan.rodzaj === "wynik" ? null : (
         <form action={akcja} className="stos-maly">
           <input type="hidden" name="konfiguracja" value={JSON.stringify(zadanie)} />
-          <p>Test jeszcze nie ruszył: konfiguracja czeka na potwierdzenie.</p>
+          <p>{g.czeka}</p>
           <div>
             <button type="submit" className="przycisk przycisk--glowny" disabled={trwa}>
-              {trwa ? "Trwa test…" : "Uruchom test z tą konfiguracją"}
+              {trwa ? g.trwaTest : g.uruchom}
             </button>
           </div>
         </form>
       )}
       {stan.rodzaj === "blad" ? (
         <p className="stan stan--blad" role="alert" data-stan="blad">
-          {stan.blad.title}
-          {stan.blad.detail ? `: ${stan.blad.detail}` : ""}
+          <span data-z-api="">{stan.blad.title}</span>
+          {stan.blad.detail ? (
+            <>
+              : <span data-z-api="">{stan.blad.detail}</span>
+            </>
+          ) : null}
         </p>
       ) : null}
-      {trwa ? <StanLadowania /> : null}
+      {trwa ? <StanLadowania napis={napisy.ladowanie} /> : null}
       {stan.rodzaj === "wynik" ? (
         <>
-          <WynikiTestu wynik={stan.wynik} strefa={strefa} />
-          <NaKontoPapierowe wynik={stan.wynik} miejsce="generator" />
+          <WynikiTestu wynik={stan.wynik} strefa={strefa} napisy={napisy} />
+          <NaKontoPapierowe wynik={stan.wynik} miejsce="generator" napisy={napisy} />
         </>
       ) : null}
     </div>
   );
 }
 
-export function GeneratorStrategii({ aktywa }: { aktywa: Asset[] }) {
+export function GeneratorStrategii({
+  aktywa,
+  napisy,
+}: {
+  aktywa: Asset[];
+  napisy: NapisyLaboratorium;
+}) {
+  const g = napisy.generator;
   const [stan, akcja, trwa] = useActionState<StanGeneratora, FormData>(opiszSlowami, {
     rodzaj: "pusty",
   });
@@ -147,7 +169,7 @@ export function GeneratorStrategii({ aktywa }: { aktywa: Asset[] }) {
         data-gotowy={gotowy ? "tak" : "nie"}
       >
         <div className="pole-formularza">
-          <label htmlFor="zdanie">Opis strategii jednym zdaniem</label>
+          <label htmlFor="zdanie">{g.opisPola}</label>
           <textarea
             id="zdanie"
             name="zdanie"
@@ -159,8 +181,7 @@ export function GeneratorStrategii({ aktywa }: { aktywa: Asset[] }) {
             aria-invalid={stan.rodzaj === "zdanie" ? true : undefined}
           />
           <p id="zdanie-podpowiedz" className="drugorzedny">
-            Przykład: „EMA 20 i 50 na ETH przez ostatni rok, stop loss 5%”. Model językowy zamienia
-            opis na konfigurację testu; liczby są sprawdzane ze zdaniem.
+            {g.podpowiedz}
           </p>
           {stan.rodzaj === "zdanie" ? (
             <p className="blad-pola" role="alert">
@@ -171,27 +192,31 @@ export function GeneratorStrategii({ aktywa }: { aktywa: Asset[] }) {
         </div>
         <div>
           <button type="submit" className="przycisk" disabled={trwa || !gotowy}>
-            {trwa ? "Trwa opis…" : "Pokaż konfigurację"}
+            {trwa ? g.trwa : g.pokaz}
           </button>
         </div>
       </form>
       {stan.rodzaj === "limit" ? (
         <p className="stan stan--blad" role="alert" data-stan="limit">
-          {opisLimitu(stan.blad.ponowZa, "opis")}
+          {opisLimitu(stan.blad.ponowZa, "opis", g.limit)}
         </p>
       ) : stan.rodzaj === "bez-sesji" ? (
         <p className="stan stan--blad" role="alert" data-stan="bez-sesji">
-          Sesja wygasła. <a href="/konto">Zaloguj się ponownie</a>, żeby opisać strategię.
+          {wstawElementy(g.sesja, { link: <a href="/konto">{g.zalogujPonownie}</a> })}
         </p>
       ) : stan.rodzaj === "blad" ? (
         <p className="stan stan--blad" role="alert" data-stan="blad">
-          {stan.blad.title}
-          {stan.blad.detail ? `: ${stan.blad.detail}` : ""}
+          <span data-z-api="">{stan.blad.title}</span>
+          {stan.blad.detail ? (
+            <>
+              : <span data-z-api="">{stan.blad.detail}</span>
+            </>
+          ) : null}
         </p>
       ) : null}
-      {trwa ? <StanLadowania wiersze={2} /> : null}
+      {trwa ? <StanLadowania wiersze={2} napis={napisy.ladowanie} /> : null}
       {stan.rodzaj === "szkic" ? (
-        <Podglad key={stan.zdanie} szkic={stan.szkic} aktywa={aktywa} />
+        <Podglad key={stan.zdanie} szkic={stan.szkic} aktywa={aktywa} napisy={napisy} />
       ) : null}
     </div>
   );

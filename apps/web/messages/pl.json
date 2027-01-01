@@ -100,7 +100,73 @@
     },
     "opisWerdyktu": "Strona (wzrost albo spadek) pojawia się tylko wtedy, gdy ocena ma przewagę sprawdzoną na historii i szansa wynosi co najmniej 60% w którąś stronę (wzrost albo spadek); bliżej 50% panel nie pokazuje liczby. Gdy żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów z historii, ocena mówi „brak przewagi” zamiast zgadywać.",
     "brakAktualnejOceny": "Nie ma oceny łącznej z ostatnich 2 h. Starszej oceny nie pokazujemy jako aktualnej.",
-    "wyjasnienie": "Wyjaśnienie"
+    "wyjasnienie": "Wyjaśnienie",
+    "agenci": {
+      "trend": {
+        "etykieta": "Trend",
+        "krotko": "średnie EMA, ADX, filtr Kalmana, kanał Donchiana i momentum",
+        "poLudzku": "Sprawdza, czy cena ostatnio rośnie, czy spada, i jak wyraźny jest ten ruch."
+      },
+      "risk": {
+        "etykieta": "Ryzyko i zmienność",
+        "krotko": "zmienność (GARCH), VaR i scenariusze",
+        "poLudzku": "Szacuje, jak mocno cena może się wahać i ile można stracić w złym dniu."
+      },
+      "regime": {
+        "etykieta": "Stan rynku",
+        "krotko": "stan rynku z modelu ukrytych stanów (HMM)",
+        "poLudzku": "Rozpoznaje stan rynku: trend w górę albo w dół, ruch boczny, duże albo skrajne wahania."
+      },
+      "historical": {
+        "etykieta": "Historyczny (analogie)",
+        "krotko": "k najbliższych sąsiadów w bibliotece sytuacji z historii",
+        "poLudzku": "Szuka najbardziej podobnych sytuacji w historii i sprawdza, co działo się po nich."
+      },
+      "ml_forecaster": {
+        "etykieta": "Model ML",
+        "krotko": "prognoza przedziału zwrotu (LightGBM)",
+        "poLudzku": "Model uczenia maszynowego: z 19 cech ceny i obrotów ocenia możliwy zakres zmian."
+      },
+      "mean_reversion": {
+        "etykieta": "Powrót do średniej",
+        "krotko": "proces Ornsteina-Uhlenbecka: uczciwa wartość i półokres powrotu",
+        "poLudzku": "Sprawdza, czy cena wyraźnie wraca do swojej średniej; jeśli nie, nie zgaduje (50%)."
+      },
+      "levels": {
+        "etykieta": "Poziomy",
+        "krotko": "wsparcia i opory z punktów zwrotnych i profilu wolumenu",
+        "poLudzku": "Szuka cen, przy których rynek wcześniej zawracał, i sprawdza, jak reagował przy nich."
+      },
+      "derivatives": {
+        "etykieta": "Derywaty",
+        "krotko": "funding, zmiana open interest i przegrzanie rynku",
+        "poLudzku": "Sprawdza, ile płacą gracze z dźwignią i czy rynek nie jest przegrzany; ocenia, co działo się po podobnym fundingu."
+      },
+      "baseline_50": {
+        "etykieta": "Punkt odniesienia: stałe 50%",
+        "krotko": "zawsze 50%"
+      },
+      "baseline_freq": {
+        "etykieta": "Punkt odniesienia: częstość z historii",
+        "krotko": "częstość wzrostów w historii"
+      },
+      "baseline_persistence": {
+        "etykieta": "Punkt odniesienia: kierunek jak ostatnio",
+        "krotko": "kierunek z ostatnich 24 h"
+      },
+      "baseline_vol": {
+        "etykieta": "Punkt odniesienia: zmienność z historii",
+        "krotko": "przedział zmian z historii pary"
+      }
+    },
+    "agentNieznany": "agent „{nazwa}”",
+    "metoda": {
+      "fusion": "połączenie agentów",
+      "best_agent": "najlepszy pojedynczy agent"
+    },
+    "bezPrzewagi": "brak przewagi (szansa poniżej 60% w każdą stronę)",
+    "bezPotwierdzonejPrzewagi": "bez potwierdzonej przewagi (na żywo nie zgaduje lepiej niż zwykła częstość wzrostów)",
+    "bezSprawdzonejTrafnosci": "bez liczby: trafności nie sprawdzaliśmy"
   },
   "tabela": {
     "tytul": "Wszystkie pary",
@@ -367,6 +433,934 @@
       "kod": "Kod na GitHubie",
       "licencja": "Licencja AGPL-3.0",
       "bezPorad": "Informacje, bez porad."
+    },
+    "pokazy": {
+      "laboratorium": {
+        "tytul": "Wybór strategii",
+        "kroki": [
+          {
+            "id": "buy_and_hold",
+            "nazwa": "Kup i trzymaj",
+            "opis": "cały kapitał w aktywie od początku do końca okresu; punkt odniesienia dla innych"
+          },
+          {
+            "id": "ema_cross",
+            "nazwa": "Przecięcie EMA",
+            "opis": "kapitał w aktywie, gdy średnia cena z krótszego okresu jest nad średnią z dłuższego; poza nim, gdy pod nią spada"
+          },
+          {
+            "id": "assessment_threshold",
+            "nazwa": "Sygnał oceny łącznej",
+            "opis": "kapitał w aktywie, gdy nasza ocena daje szansę wzrostu powyżej progu; poza nim, gdy szansa spada poniżej drugiego progu"
+          }
+        ]
+      },
+      "stacja": {
+        "tytul": "Jak sprawdzamy prognozy",
+        "kroki": [
+          {
+            "nazwa": "Prognoza na 24 h",
+            "opis": "Model podaje szansę wzrostu ceny. Później można sprawdzić tę prognozę na tle innych."
+          },
+          {
+            "nazwa": "Rzeczywista cena",
+            "opis": "Po upływie doby sprawdzamy, czy cena wzrosła od chwili prognozy."
+          },
+          {
+            "nazwa": "Porównanie z punktem odniesienia",
+            "opis": "W tabeli trafności zobaczysz, jak model wypada na tle zwykłej częstości wzrostów."
+          }
+        ]
+      },
+      "rozmowa": {
+        "tytul": "Przykładowe pytania",
+        "kroki": [
+          {
+            "nazwa": "Jak wygląda ocena BTC?",
+            "opis": "Na stronie BTC znajdziesz ocenę słowami i dowody, na których się opiera."
+          },
+          {
+            "nazwa": "Jak duże jest ryzyko?",
+            "opis": "Na stronie aktywa możesz zestawić ryzyko z zakresem możliwych cen za dobę."
+          },
+          {
+            "nazwa": "Które modele się zgadzają?",
+            "opis": "W sekcji „Co mówią agenci” możesz porównać wyniki poszczególnych modeli."
+          }
+        ]
+      }
+    }
+  },
+  "biuro": {
+    "calosc": "Całe biuro",
+    "wybor": "Wybierz stanowisko",
+    "podpowiedz": "Wybierz stanowisko, żeby sprawdzić, co analizuje dany model.",
+    "zobacz": "Zobacz analizę {symbol}",
+    "ilustracja": "Ilustracja pracy modeli. Wykresy na monitorach są poglądowe.",
+    "stanowiska": "Stanowiska agentów"
+  },
+  "aktywo": {
+    "strona": {
+      "tytul": "Aktywo",
+      "okruszki": "Okruszki",
+      "rynek": "Przegląd rynku",
+      "cena": "Cena",
+      "zmiana24": "zmiana 24 h",
+      "dane": "Dane: {stan}",
+      "cenaZGodziny": "cena z godziny {od}–{do}",
+      "historia": "Historia do oceny · {n} świec 1 h",
+      "cenaNiedostepna": "Cena chwilowo niedostępna (brak danych z przeglądu rynku).",
+      "obserwowanie": "Obserwowanie aktywa",
+      "usun": "Usuń z obserwowanych",
+      "dodaj": "Dodaj do obserwowanych",
+      "spis": "Przejdź do sekcji",
+      "spisScenariusze": "Scenariusze",
+      "spisNarracja": "Ocena słowami",
+      "spisWyjasnienie": "Wyjaśnienie",
+      "spisAgenci": "Agenci",
+      "sekcjaDane": "Dane aktywa",
+      "sekcjaOcena": "Ocena łączna",
+      "komunikaty": "Ostrzeżenia i podpowiedzi",
+      "plan": "Plan transakcji",
+      "sciezki": "Możliwe ścieżki ceny i kalkulator stopu",
+      "scenariuszeTytul": "Możliwe ceny za 24 h",
+      "scenariuszeOpis": "Po lewej cena {symbol} z ostatnich 3 dni, po prawej możliwe ceny za 24 h według modelu (ocena z {czas}).",
+      "brakCenTytul": "Brak możliwych cen dla tego aktywa",
+      "brakCenBezCeny": "Brak ceny z chwili oceny (godzina kończąca się {czas}), więc nie da się pokazać możliwych cen od tej chwili.",
+      "brakCenBezZakresu": "Aktualna ocena nie zawiera zakresu możliwych zmian ceny.",
+      "brakCenBezOceny": "Możliwe ceny pojawią się razem z aktualną oceną.",
+      "sekcjaWykres": "Wykres ceny",
+      "brakDanych": "Brak danych",
+      "brakSwiec": "Dla tego aktywa nie ma jeszcze świec w wybranym interwale.",
+      "narracjaTytul": "Ocena słowami",
+      "brakNarracjiTytul": "Brak opisu słowami",
+      "brakNarracji": "Opis słowami powstaje po każdej nowej ocenie łącznej; dla bieżącej oceny jeszcze go nie ma.",
+      "dlaczegoTytul": "Dlaczego model tak ocenia?",
+      "brakWyjasnieniaTytul": "Brak wyjaśnienia",
+      "brakWyjasnienia": "Model ML nie ma aktualnej prognozy z wyjaśnieniem dla tego aktywa.",
+      "sekcjaWyjasnienie": "Wyjaśnienie prognozy",
+      "agenciTytul": "Co mówią agenci",
+      "sekcjaDowody": "Dowody agentów"
+    },
+    "ocena": {
+      "tytul": "Kierunek ceny",
+      "brakTytul": "Brak aktualnej oceny",
+      "starsza": "Ostatnia ocena jest starsza niż 2 h, więc nie pokazujemy jej jako aktualnej.",
+      "ostatnieDane": "Ostatnie dane",
+      "brakKierunkuTytul": "Brak oceny kierunku",
+      "brakKierunku": "Żaden agent nie podał szansy wzrostu dla tego aktywa.",
+      "kierunek24": "Kierunek na 24 h:",
+      "powodMetoda": "Sprawdzone na historii: żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów, więc ocena nie wskazuje strony.",
+      "powodPonizej60": "Szansa wzrostu i spadku jest poniżej 60%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.",
+      "powodInny": "Ocena nie ma przewagi kierunku sprawdzonej na historii, więc nie wskazuje strony.",
+      "slaba": "Przewaga jest słaba: szansa w stronę kierunku poniżej 60%, więc nie podajemy liczby.",
+      "szansa24": "Szansa wzrostu w 24 h:",
+      "opisSzansy": "Szacowane prawdopodobieństwo, że cena za 24 h będzie wyższa niż w chwili oceny. Ocena opisuje model, nie pewność.",
+      "stanRynku": "Stan rynku:",
+      "ryzyko": "ryzyko:",
+      "zakres": "zmiana ceny w 24 h w 9 na 10 przypadków:",
+      "odDo": "od {od} do {do}",
+      "czasOceny": "Czas oceny",
+      "modele": "Modele w ocenie",
+      "zKolei": "{w} z {razem}",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "sposob": "Sposób liczenia",
+      "wersjaFuzji": "Wersja fuzji",
+      "bezAgenta": "Ocena bez agenta: {agent} (brak dowodu)"
+    },
+    "ryzyko": {
+      "tytul": "Ryzyko",
+      "brakTytul": "Brak oceny ryzyka",
+      "brak": "Poziom ryzyka pojawi się razem z aktualną oceną łączną.",
+      "ryzyko": "Ryzyko:",
+      "zadna": "Żadna reguła ryzyka nie została przekroczona.",
+      "powody": "Powody",
+      "zastrzezenie": "Poziom „{poziom}” liczymy względem jednego progu dla wszystkich par. Na tle własnej historii wahania tej waluty są wysokie: większe niż w {procent} okresów {okno}-dniowych z ostatnich {dni} dni."
+    },
+    "komunikat": {
+      "ostrzezenie": "Ostrzeżenie",
+      "podpowiedz": "Podpowiedź"
+    },
+    "perspektywa": {
+      "tytul": "Co może się stać w ciągu 24 h",
+      "mniejNiz": "mniej niż {p}",
+      "ponad": "ponad {p}",
+      "razy": "{x} raza",
+      "opisTestu": "Sprawdzone na {pary} parach w okresie {od}–{do}: zakres obejmował {pokrycie} przypadków (o każdej godzinie i przy różnych wahaniach {min}–{maks}), a podane liczby szans myliły się najwyżej o {blad} pkt.",
+      "zakres": "Za 24 h cena {symbol} najpewniej (w 8 na 10 przypadków) będzie między {od} a {do} USDT.",
+      "zakresPodpowiedz": "Z prognozy wahań agenta Ryzyko i z tego, jak zmieniała się cena przy podobnych wahaniach. {test} To rozkład możliwości, a nie pewna prognoza.",
+      "zakresMakro": "W ciągu 24 h publikacja danych FOMC albo CPI: w takie dni zakres ceny obejmował w teście wyraźnie rzadziej niż 8 na 10 przypadków, więc go nie podajemy.",
+      "zakresBrak": "Zakres ceny pojawi się, gdy będzie aktualna prognoza wahań agenta Ryzyko, cena z chwili oceny i co najmniej 30 dni świec godzinowych.",
+      "szansaSpadku": "Szansa spadku o więcej niż {prog}",
+      "szansaWzrostu": "Szansa wzrostu o więcej niż {prog}",
+      "szanseRuchu": "Szanse ruchu o więcej niż {prog}",
+      "szanseMakro": "w ciągu 24 h publikacja danych FOMC albo CPI: w takie dni szanse były w teście wyraźnie niższe od prognozy, więc ich nie podajemy",
+      "wahania": "Wahania ceny",
+      "wiekszeNizTypowo": "większe niż typowo w ostatnich {dni} dniach",
+      "mniejszeNizTypowo": "mniejsze niż typowo w ostatnich {dni} dniach",
+      "percentyl": "większe niż w {procent} okresów {okno}-dniowych z ostatnich {dni} dni",
+      "stanRynku": "Stan rynku",
+      "stanRynkuOpis": "według modelu statystycznego; jego trafności nie sprawdzaliśmy, więc bez procentu",
+      "zlyDzien": "Zły dzień przy {kapital} USDT",
+      "strataPonad": "strata ponad {kwota} USDT",
+      "zlyDzienOpis": "zdarza się mniej więcej 1 dzień na 20; średnio w takich dniach {kwota} USDT",
+      "analogie": "{k} najbardziej podobnych sytuacji z historii",
+      "analogiePo": "po 24 h wzrost w {wzrosty}, spadek w {spadki}",
+      "analogieBezPrzewagi": "agent oparty na podobnych sytuacjach nie zgaduje kierunku lepiej niż zwykła częstość wzrostów, więc bez liczby",
+      "mediana": "typowa zmiana (mediana):",
+      "kierunek": "Kierunek:",
+      "kierunekBrak": "Sprawdziliśmy na historii: modele nie przewidują, czy cena za 24 h będzie wyższa, lepiej niż zwykła częstość wzrostów. Dlatego nie wskazujemy strony, a pokazujemy zakres i ryzyko.",
+      "kierunekStrona": "Ta strona ma przewagę sprawdzoną na historii, ale to nadal prawdopodobieństwo, a nie pewność.",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "szczegolyZakres": "Zakres 8 na 10 i szanse ruchu o więcej niż 5%: zmiana ceny w 24 h dzielona przez prognozę wahań agenta Ryzyko, zmierzona osobno dla każdej godziny dnia i przy spokojnym i burzliwym rynku (20 par, Binance), szanse dodatkowo wyrównane do częstości z historii. Liczbę szansy podajemy od 3% do 12,5%; poniżej tylko „mniej niż 3%”, a od 12,5% tylko granicę („ponad 10%” albo „ponad 5%”), bo tam test nie potwierdził liczby. W dni z publikacją FOMC albo CPI nie podajemy ani zakresu, ani szans (liczy API).",
+      "kwantyle": "Kwantyle oceny łącznej:",
+      "szczegolyWahania": "Wahania: prognoza odchylenia zwrotu 24 h agenta Ryzyko (GARCH, {sigma}) wobec mediany zmienności dziennej ({norma}) w {okna} oknach {okno}-dniowych ze świec dziennych.",
+      "szczegolyStan": "Stan rynku: filtr ukrytych stanów (HMM) agenta „Stan rynku”.",
+      "szczegolyZlyDzien": "Zły dzień: VaR 95% (strata przekroczona w 5% dni) i CVaR 95% (średnia strata w tych dniach) agenta Ryzyko, przeliczone na stratę przy 1000 USDT.",
+      "szczegolyAnalogie": "Podobne sytuacje: k najbliższych sąsiadów agenta Historyczny w bibliotece sytuacji, których wynik był znany przed chwilą oceny."
+    },
+    "stozek": {
+      "gorna": "górna granica",
+      "gornaOpis": "tylko 5% szans na wyżej",
+      "srodek": "środek",
+      "srodekOpis": "tyle samo szans na wyżej i niżej",
+      "dolna": "dolna granica",
+      "dolnaOpis": "tylko 5% szans na niżej",
+      "cenaPrzyOcenie": "cena przy ocenie {cena}",
+      "osTrzyDni": "3 dni temu",
+      "osOcena": "ocena",
+      "osZa24": "za 24 h",
+      "kinoAria": "Możliwe ceny {symbol} za 24 h według modelu: górna granica {gorna}, środek {srodek}, dolna granica {dolna} USDT.",
+      "opis": "Jak czytać wykres: każda kropka to jeden możliwy scenariusz ceny za 24 h; im gęściej, tym bardziej prawdopodobny. Według modelu w 9 na 10 przypadków cena mieściłaby się między {q05} a {q95} USDT, a w połowie przypadków między {q25} a {q75} USDT. To rozkład możliwości, a nie pewna prognoza.",
+      "cena": "cena",
+      "wykresAria": "Cena z ostatnich 3 dni i możliwe ceny na 24 godziny od {czas}. Granice są opisane pod wykresem.",
+      "legenda": "Legenda stożka",
+      "legendaCena": "cena z ostatnich 3 dni",
+      "legendaSrodek": "środek (tyle samo szans na wyżej i niżej)",
+      "legendaGranice": "granice: tylko 5% szans na wyżej i 5% na niżej (pasmo jasne); pasmo ciemniejsze: połowa przypadków"
+    },
+    "wykres": {
+      "dzienUtc": "dzień UTC",
+      "dniUtc": "dni w UTC",
+      "czasWStrefie": "czas w strefie {strefa}",
+      "tytul": "Cena {symbol}/USDT",
+      "interwal": "Interwał świec",
+      "wskazniki": "Wskaźniki",
+      "nazwyWskaznikow": {
+        "ema": "EMA 20 i 50",
+        "bb": "Wstęgi Bollingera",
+        "rsi": "RSI 14"
+      },
+      "wskaznikiNiedostepne": "wskaźniki chwilowo niedostępne",
+      "aria": "Wykres świecowy {symbol}/USDT, interwał {interwal}, {strefa}. Te same dane są w tabeli „Pokaż dane” pod wykresem.",
+      "legenda": "Legenda wykresu",
+      "swiecaWzrostowa": "świeca wzrostowa (wypełniona)",
+      "swiecaSpadkowa": "świeca spadkowa (sam obrys)",
+      "legendaBollinger": "wstęgi Bollingera (20, 2)",
+      "legendaRsi": "dolny panel: RSI 14 (linie 30 i 70)",
+      "luka": "brak danych {od} – {do} (szary pas na wykresie, brakujące świece: {brakuje})",
+      "pokazDane": "Pokaż dane (ostatnie 24 świece)",
+      "tabelaAria": "Tabela świec, przewijana",
+      "tabelaPodpis": "Ostatnie 24 świece {symbol}/USDT, interwał {interwal}",
+      "czas": "Czas",
+      "otwarcie": "Otwarcie",
+      "najwyzsza": "Najwyższa",
+      "najnizsza": "Najniższa",
+      "zamkniecie": "Cena końcowa",
+      "liczbaSwiec": "Liczba świec na wykresie: {n}."
+    },
+    "narracja": {
+      "zrodloLlm": "Tekst: model językowy {model} ({prompt}), sprawdzony z danymi oceny, {kiedy}",
+      "zrodloSzablon": "Tekst: szablon platformy (model językowy wyłączony albo niedostępny), {kiedy}",
+      "dowod": "dowód:",
+      "narrator": "Narrator: ocena słowami",
+      "coStoi": "Co za tym stoi",
+      "ryzyka": "Ryzyka",
+      "podwazy": "Co podważy ten obraz:",
+      "pewnosc": "Pewność:",
+      "adwokat": "Adwokat diabła: najmocniejszy kontrargument",
+      "brakKontrargumentu": "Brak kontrargumentu do tej oceny (żaden dowód nie wskazuje przeciwnej strony)."
+    },
+    "lina": {
+      "tytulBez": "Czy modele widzą kierunek? Szansa wzrostu w 24 h",
+      "zadenModel": "Żaden model nie ma teraz potwierdzonej przewagi: na żywo żaden nie zgadywał kierunku lepiej niż zwykła częstość wzrostów albo jego ocena jest poniżej 60% w każdą stronę, więc nie pokazujemy ich liczb.",
+      "tytul": "Czy modele się zgadzają? Szansa wzrostu w 24 h",
+      "opis": "Każdy wiersz to jeden model, kropka stoi w miejscu jego szansy wzrostu. Kropki blisko siebie: modele się zgadzają; daleko: różnią się. Przerywana linia to 50%.",
+      "szansaCzytnik": ": szansa wzrostu",
+      "laczna": "Ocena łączna",
+      "bezPrzewagi": "Bez potwierdzonej przewagi albo poniżej 60% w każdą stronę (bez liczby): {nazwy}.",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "rozrzut": "Rozrzut ocen (odchylenie standardowe szans agentów):",
+      "rozrzutOpis": "pkt proc. Punkty odniesienia (stałe 50% i częstość z historii) są na wykresie dla porównania, ale nie są liczone do złotego pasa."
+    },
+    "shap": {
+      "brakDanych": "brak danych",
+      "okZero": "ok. 0 pkt proc.",
+      "punkty": "{znak}{t} pkt proc.",
+      "pozostale": "Pozostałe cechy razem",
+      "tytul": "Co najmocniej wpływa na szansę wzrostu",
+      "cecha": "Cecha rynku",
+      "teraz": "Teraz",
+      "wplyw": "Wpływ na szansę wzrostu",
+      "punktyOpis": "Punkty procentowe to przybliżenie: mówią, o ile mniej więcej dana cecha podnosi (▲) albo obniża (▼) szansę wzrostu przy obecnej ocenie modelu.",
+      "jednostkaLogit": "udział w logicie kierunku (przed kalibracją)",
+      "jednostkaMediana": "udział w medianie zwrotu logarytmicznego 24 h",
+      "cechaWzor": "Cecha (wzór)",
+      "wartoscCechy": "Wartość cechy",
+      "udzialShap": "Udział SHAP",
+      "brak": "brak",
+      "bilans": "Wartość bazowa {baza} + suma udziałów = wynik modelu {wynik} ({jednostka}).",
+      "brakSzansy": "Model ML nie podał w tej godzinie szansy wzrostu.",
+      "szansa": "Model ML ocenia szansę wzrostu w 24 h na {p}.",
+      "bezPrzewagi": "Model ML: {opis}.",
+      "uwaga": "To opis działania modelu, nie przyczyny ruchu ceny: model widzi tylko ceny i obroty, nie zna wiadomości.",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "tytulLogit": "Kierunek: udziały SHAP w logicie",
+      "tytulMediana": "Mediana zwrotu: co przesunęło środek scenariuszy",
+      "wersja": "Wersja modelu:"
+    },
+    "agent": {
+      "porownanieNiedostepne": "porównanie niedostępne",
+      "takSamo": "tak samo jak punkt odniesienia",
+      "brierNizszy": "Brier niższy o {o}",
+      "brierWyzszy": "Brier wyższy o {o}",
+      "kiedyZywo": "W prognozach sprawdzonych na żywo",
+      "kiedyHistoria": "W historii",
+      "trafnoscTakSamo": "{kiedy} ten agent zgadywał kierunek tak samo jak zwykła częstość wzrostów, czyli nie lepiej niż rzut monetą.",
+      "trafnoscGorzej": "{kiedy} ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.",
+      "trafnoscNieWykazano": "{kiedy} nie wykazano, że ten agent zgaduje kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o {o}, bez testu istotności).",
+      "trafnoscPokrycie": "{kiedy} w jego zakresie „9 na 10” mieściło się {procent} wyników (cel: ok. 90%).",
+      "opisBloku": "{nazwa} ({zrodlo}, n = {n})",
+      "nazwaHistoria": "Trafność w historii",
+      "nazwaZywo": "Trafność na żywo",
+      "zrodloHistoria": "test historyczny",
+      "zrodloZywo": "prognozy rozliczone na żywo",
+      "brier": "{opis}: Brier {brier} (punkt odniesienia {odniesienie}, {porownanie}; niżej = lepiej).",
+      "pokrycie90": "{opis}: w przedziale 90% mieściło się {procent} wyników.",
+      "brakMiary": "{opis}: brak miary dla tego agenta.",
+      "zaMalo": "Za mało sprawdzonych prognoz, żeby ocenić trafność ({n} z {min}).",
+      "szczegoly": "Szczegóły dla zaawansowanych",
+      "zakresNiezmierzony": "Zakres modelu na 24 h (pokrycia jeszcze nie zmierzono):",
+      "zakres9na10": "Zmiana ceny w 24 h w 9 na 10 przypadków:",
+      "zakresInny": "Zakres modelu na 24 h (miał obejmować 9 na 10 wyników, a obejmował {procent}):",
+      "szansa24": "Szansa wzrostu w 24 h:",
+      "kierunek24": "Kierunek w 24 h:",
+      "zakresOdDo": "{opis} od {od} do {do}.",
+      "stanRynku": "Rozpoznany stan rynku: {stan}.",
+      "brakOceny": "Agent nie podał oceny w tej godzinie.",
+      "eksperymentalny": "eksperymentalny",
+      "metoda": "Metoda: {metoda}.",
+      "opisWTrafnosci": "opis w zakładce Trafność modeli",
+      "brakDowoduTytul": "Brak dowodu",
+      "brakDowodu": "Ten agent nie wydał jeszcze dowodu dla tego aktywa.",
+      "brakAktualnegoTytul": "Brak aktualnego dowodu",
+      "ostatniDowod": "Ostatni dowód: {czas}, {stan}.",
+      "wygasl": "wygasł",
+      "uniewazniony": "unieważniony",
+      "rozliczony": "rozliczony",
+      "naCzym": "Na czym opiera się ta ocena",
+      "traciWaznosc": "Kiedy dowód traci ważność:",
+      "czasOceny": "Czas oceny",
+      "daneDo": "Dane do",
+      "wersjaAgenta": "Wersja agenta",
+      "wersjaModelu": "Wersja modelu",
+      "techniczne": "Szczegóły techniczne"
+    }
+  },
+  "stany": {
+    "brakDanych": "Brak danych",
+    "ostatnie": "Ostatnie dane",
+    "ladowanie": "Trwa ładowanie danych",
+    "ponow": "Spróbuj ponownie",
+    "pobieram": "Pobieram…",
+    "widokTytul": "Nie udało się pokazać tego widoku",
+    "widokOpis": "Wystąpił błąd po stronie aplikacji. Dane nie zostały zmienione."
+  },
+  "brak": {
+    "tytul": "Nie ma takiej strony",
+    "kicker": "Błąd 404",
+    "lead": "Pod tym adresem nic nie ma. Lista wszystkich par jest w przeglądzie rynku.",
+    "przycisk": "Przegląd rynku"
+  },
+  "laboratorium": {
+    "tytul": "Laboratorium strategii",
+    "kicker": "Test strategii na historii cen",
+    "kartaAktywo": "Wybierz aktywo",
+    "dostepne": "Dostępne aktywa",
+    "kartaStrategia": "Ustaw strategię",
+    "kartaStrategiaOpis": "Okres testu i parametry",
+    "kartaPorownaj": "Porównaj wyniki",
+    "kartaPorownajOpis": "Strategia i kupno po kosztach",
+    "opis": "Tu widać, ile zarobiłaby albo straciła prosta strategia na prawdziwych cenach z przeszłości, po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.",
+    "przeszlosc": "Wynik z przeszłości nie mówi, co stanie się dalej.",
+    "linkGeneratora": "Wolisz opisać strategię słowami? Przejdź do generatora ↓",
+    "sekcjaListy": "Lista aktywów",
+    "pustaLista": "Lista aktywów jest pusta, więc test nie ma na czym działać.",
+    "generatorTytul": "Strategia opisana słowami",
+    "generatorOpis": "Wystarczy jedno zdanie, np. „ETH, średnie 20 i 50 godzin, ochrona strat 5%”. Pokażemy ustawienia testu do sprawdzenia; test ruszy dopiero, gdy je potwierdzisz.",
+    "bezLogowania": "Opis słowami wymaga konta, a logowanie jest wyłączone na tym serwerze (brak konfiguracji klienta Google i poczty). Formularz wyżej działa bez konta.",
+    "niezalogowany": "Opis słowami jest dostępny po zalogowaniu (limit liczony na konto).",
+    "logowanie": "Logowanie i nowe konto",
+    "nazwyStrategii": {
+      "buy_and_hold": "Kup i trzymaj",
+      "ema_cross": "Przecięcie EMA",
+      "assessment_threshold": "Sygnał oceny łącznej",
+      "rsi": "RSI",
+      "rebalance": "Rebalans"
+    },
+    "formularz": {
+      "przyklady": "Przykłady na start (test rusza od razu po kliknięciu):",
+      "przyklad": [
+        "Kup i trzymaj: BTC, ostatni rok",
+        "Średnie 20 i 50 godzin na ETH, 2 lata",
+        "Średnie 12 i 26 godzin na SOL z ochroną strat 5%"
+      ],
+      "aktywo": "Aktywo",
+      "od": "Okres od",
+      "do": "Okres do",
+      "zakres": "Dane od 01.01.2023; okres najwyżej 3 lata. Daty w UTC.",
+      "strategia": "Strategia",
+      "parametryEma": "Parametry przecięcia EMA (świece 1 h)",
+      "emaSzybka": "EMA szybka",
+      "emaWolna": "EMA wolna",
+      "sl": "Stały SL (%), opcjonalnie",
+      "tp": "Stały TP (%), opcjonalnie",
+      "progi": "Progi szansy wzrostu z oceny łącznej",
+      "progStart": "Próg początku transakcji (%)",
+      "progKoniec": "Próg końca transakcji (%)",
+      "koszty": "Koszty (na każde wypełnienie)",
+      "prowizja": "Prowizja taker (%)",
+      "poslizg": "Poślizg (%)",
+      "licze": "Liczę…",
+      "uruchom": "Uruchom test na historii",
+      "bledy": "Formularz zawiera błędy: {ile}. Opis jest przy polach.",
+      "sekcjaWyniku": "Wynik testu",
+      "bladTestu": "Test na historii:",
+      "dopisekZakres": "Dane są dostępne od 01.01.2023. Po zmianie okresu test można uruchomić ponownie.",
+      "dopisekPonow": "Test można uruchomić ponownie za chwilę.",
+      "pustyTytul": "Jeszcze nie ma wyniku",
+      "pustyOpis": "Tu pojawi się wynik: metryki, krzywa kapitału i lista transakcji, zawsze obok wyniku „kup i trzymaj” z tego samego okresu.",
+      "ilustracjaEtykieta": "Przykładowy kształt krzywej kapitału (ilustracja, nie wynik)",
+      "ilustracja": "Ilustracja przykładowa, nie wynik."
+    },
+    "bledy": {
+      "aktywo": "Wybór aktywa z listy jest wymagany.",
+      "data": "Data w formacie RRRR-MM-DD jest wymagana.",
+      "odPoczatek": "Dane są dostępne od 01.01.2023.",
+      "doPrzyszlosc": "Koniec okresu nie może być w przyszłości.",
+      "doPozniej": "Koniec okresu musi być późniejszy niż początek.",
+      "doMaks": "Okres testu to najwyżej 3 lata (1096 dni).",
+      "ulamek": "Wartość od 0 do 1 (procent).",
+      "emaSzybka": "Liczba całkowita od 2 do 500.",
+      "emaWolna": "Liczba całkowita od 3 do 1000.",
+      "emaKolejnosc": "Okres wolnej EMA musi być większy niż szybkiej.",
+      "opcjonalny": "Wartość większa od 0 i mniejsza od {maks} (procent) albo puste pole.",
+      "prog": "Wartość między 0 a 100 (procent).",
+      "progKolejnosc": "Próg końca nie może być wyższy niż próg początku.",
+      "strategia": "Wybór strategii jest wymagany."
+    },
+    "wyniki": {
+      "nieDotyczy": "nie dotyczy (0 transakcji)",
+      "brakDanych": "brak danych",
+      "odniesienie": "samo posiadanie aktywa: {wartosc}",
+      "kafle": {
+        "zysk": {
+          "nazwa": "Zysk albo strata",
+          "opis": "O ile zmienił się kapitał od początku do końca testu, po kosztach."
+        },
+        "cagr": {
+          "nazwa": "Średnio na rok (CAGR)",
+          "opis": "Jaki byłby zysk co roku, gdyby wynik rozłożyć równo na lata."
+        },
+        "sharpe": {
+          "nazwa": "Zysk względem wahań (Sharpe)",
+          "opis": "Ile zysku przypada na nerwowe wahania kapitału. Wyżej znaczy spokojniejszy zysk; poniżej 0 to strata."
+        },
+        "sortino": {
+          "nazwa": "Zysk względem spadków (Sortino)",
+          "opis": "Jak poprzednia liczba, ale liczy tylko wahania w dół. Wyżej znaczy lepiej."
+        },
+        "spadek": {
+          "nazwa": "Największy spadek",
+          "opis": "Ile najwięcej kapitał stracił od szczytu do dołka i jak długo trwało odrabianie (albo do końca testu)."
+        },
+        "udane": {
+          "nazwa": "Udane transakcje",
+          "opis": "Jaka część transakcji zakończyła się zyskiem."
+        },
+        "zyskiDoStrat": {
+          "nazwa": "Zyski do strat (profit factor)",
+          "opis": "Suma zysków podzielona przez sumę strat. Powyżej 1 zyski przeważają nad stratami."
+        },
+        "transakcje": {
+          "nazwa": "Liczba transakcji",
+          "opis": "Ile zakończonych transakcji było w teście."
+        }
+      },
+      "zdanieKup": "Gdyby {od} zamienić {start} {q} na {symbol} i nic nie zmieniać do {do}, po kosztach byłoby {koniec} {q} ({zmiana}).",
+      "zdanieStrategia": "Gdyby {od} przeznaczyć {start} {q} na {symbol} według strategii „{nazwa}”, do {do} po kosztach byłoby {koniec} {q} ({zmiana}).",
+      "punktOdniesienia": "To jest punkt odniesienia: inne strategie porównujemy właśnie z tym wynikiem.",
+      "tyleSamo": "Samo posiadanie aktywa przez cały okres dałoby tyle samo: {kwota} {q}.",
+      "lepiej": "Samo posiadanie aktywa przez cały okres dałoby {kwota} {q} ({zmiana}), czyli strategia wypadła o {roznica} {q} lepiej.",
+      "gorzej": "Samo posiadanie aktywa przez cały okres dałoby {kwota} {q} ({zmiana}), czyli strategia wypadła o {roznica} {q} gorzej.",
+      "zwrotStrategii": "Strategia · zwrot po kosztach",
+      "zwrotKup": "Kup i trzymaj · zwrot po kosztach",
+      "zakres": "{para}, {od} – {do} (dni UTC); kapitał początkowy {start}, końcowy {koniec} {q} (kup i trzymaj: {kup}).",
+      "luka": "W wybranym okresie brakuje {brak} z {wszystkie} świec godzinowych.",
+      "kapital": "Jak zmieniał się kapitał",
+      "transakcje": "Transakcje",
+      "brakTransakcji": "Strategia nie zawarła żadnej transakcji w tym okresie.",
+      "listaTransakcji": "Lista transakcji, przewijana",
+      "podpisTabeli": "Lista transakcji strategii",
+      "poczatek": "Początek",
+      "koniec": "Koniec",
+      "wynik": "Wynik",
+      "powod": "Powód zakończenia",
+      "powody": {
+        "signal": "sygnał",
+        "stop_loss": "SL",
+        "take_profit": "TP",
+        "trailing_stop": "przesuwany SL",
+        "time_limit": "limit czasu",
+        "drawdown_stop": "wyłącznik strat",
+        "liquidation": "likwidacja",
+        "end_of_test": "koniec testu"
+      },
+      "uwagi": "Uwagi do wyniku",
+      "uproszczenia": "Uproszczenia testu: brak kosztu finansowania (funding) i stały poślizg, niezależny od wolumenu.",
+      "krzywa": {
+        "opis": "Krzywa kapitału strategii i punktu odniesienia oraz obsunięcia strategii w czasie. Wartości końcowe są w kaflach metryk, transakcje w tabeli pod wykresem.",
+        "legenda": "Legenda krzywej kapitału",
+        "strategia": "strategia",
+        "kup": "kup i trzymaj (punkt odniesienia)",
+        "obsuniecie": "dolny wykres: obsunięcie strategii (spadek od ostatniego szczytu kapitału)",
+        "seriaStrategia": "strategia (USDT)",
+        "seriaKup": "kup i trzymaj (USDT)",
+        "seriaObsuniecie": "obsunięcie strategii"
+      }
+    },
+    "stol": {
+      "tytulWynik": "Strategia a samo posiadanie aktywa",
+      "tytulCena": "Cena {symbol}",
+      "tytulHistoria": "Historia ceny",
+      "opisWynik": "Jasna linia: kapitał przy samym posiadaniu {symbol} przez cały okres. Złota linia: kapitał strategii po kosztach. Obie w tej samej skali, więc złota linia pod jasną znaczy wynik gorszy niż samo posiadanie.",
+      "opisTeren": "Cena {symbol} na koniec każdego dnia, ostatnie {dni} dni. Po teście pojawi się tu złota linia: jak zmieniałby się kapitał strategii.",
+      "opisBrak": "Brak historii ceny do narysowania terenu. Wynik testu pojawi się niżej.",
+      "podpisStrategia": "Strategia: {kwota} {q}",
+      "podpisKup": "Kup i trzymaj: {kwota} {q}",
+      "podpisStart": "Start: {kwota} {q}",
+      "zapisEtykieta": "Zapis strategii na koncie",
+      "zapisPrzycisk": "Zapisz strategię na koncie",
+      "nazwaStrategii": "Nazwa strategii",
+      "zapisNiezalogowany": "Zapis strategii na koncie działa po zalogowaniu. {link}",
+      "logowanie": "Logowanie"
+    },
+    "papierowe": {
+      "etykieta": "Strategia na koncie papierowym",
+      "przycisk": "Włącz na koncie papierowym",
+      "opis": "Konto papierowe prowadzi strategię dalej na nowych cenach, wirtualnymi pieniędzmi. Przyjmuje tylko strategię, która w tym teście zarobiła także przy podwojonych kosztach. Zysk w teście nie jest dowodem przewagi.",
+      "nazwa": "Nazwa konta papierowego"
+    },
+    "generator": {
+      "opisPola": "Opis strategii jednym zdaniem",
+      "podpowiedz": "Przykład: „EMA 20 i 50 na ETH przez ostatni rok, stop loss 5%”. Model językowy zamienia opis na konfigurację testu; liczby są sprawdzane ze zdaniem.",
+      "trwa": "Trwa opis…",
+      "pokaz": "Pokaż konfigurację",
+      "sesja": "Sesja wygasła. {link}, żeby opisać strategię.",
+      "zalogujPonownie": "Zaloguj się ponownie",
+      "bezKonfiguracji": "Opis nie dał konfiguracji testu.",
+      "pozaZakresem": "Poza zakresem: {pola}.",
+      "podglad": "Podgląd konfiguracji",
+      "domyslne": "Wartości domyślne (opis ich nie podaje): {pola}.",
+      "okresPominiety": "Okres „{okres}” jest spoza listy obsługiwanych ({okresy}); test liczy okres domyślny.",
+      "okresy": "1, 3 i 6 miesięcy oraz 1, 2 i 3 lata",
+      "czeka": "Test jeszcze nie ruszył: konfiguracja czeka na potwierdzenie.",
+      "trwaTest": "Trwa test…",
+      "uruchom": "Uruchom test z tą konfiguracją",
+      "pola": {
+        "asset_id": "aktywo",
+        "start": "początek okresu",
+        "end": "koniec okresu",
+        "period": "okres",
+        "initial_capital": "kapitał początkowy",
+        "strategy_fast": "szybka EMA",
+        "strategy_slow": "wolna EMA",
+        "strategy_stop_loss": "stop loss",
+        "strategy_take_profit": "take profit",
+        "strategy_enter_above": "próg wejścia",
+        "strategy_exit_below": "próg wyjścia",
+        "costs_taker_fee": "prowizja",
+        "costs_slippage": "poślizg"
+      },
+      "wiersze": {
+        "aktywo": "Aktywo",
+        "spozaListy": "aktywo spoza listy",
+        "okres": "Okres",
+        "okresWartosc": "{od} – {do} (dni UTC)",
+        "strategia": "Strategia",
+        "ema": "EMA szybka / wolna",
+        "emaWartosc": "{szybka} / {wolna} świec 1 h",
+        "sl": "Stop loss",
+        "tp": "Take profit",
+        "brak": "brak",
+        "progWejscia": "Próg wejścia (szansa wzrostu)",
+        "progWyjscia": "Próg wyjścia",
+        "kapital": "Kapitał początkowy",
+        "prowizja": "Prowizja",
+        "poslizg": "Poślizg"
+      },
+      "limit": {
+        "pytanie": "Limit opisów strategii jest wyczerpany.",
+        "kolejne": "Kolejny opis",
+        "pozniej": "{limit} {kolejne} będzie możliwe później.",
+        "sekundy": "{limit} {kolejne} za {ile} s.",
+        "minuty": "{limit} {kolejne} za {ile} min.",
+        "godziny": "{limit} {kolejne} za {ile} h."
+      }
+    },
+    "akcje": {
+      "pusteZdanie": "Pole opisu jest puste (przykład: „EMA 20 i 50 na ETH przez ostatni rok”).",
+      "dlugieZdanie": "Opis może mieć najwyżej {maks} znaków.",
+      "konfiguracja": "Niepoprawna konfiguracja",
+      "brakWyniku": "Brak wyniku testu do zapisania.",
+      "nazwa": "Nazwa: od 1 do 80 znaków, bez znaków sterujących.",
+      "sesjaZapis": "Sesja wygasła; zapis strategii działa po zalogowaniu.",
+      "zapisano": "Strategia zapisana; lista jest w „Moje konto” → „Dane”.",
+      "sesjaPapierowe": "Sesja wygasła; konto papierowe działa po zalogowaniu.",
+      "wlaczono": "Strategia działa na koncie papierowym od następnej pełnej godziny. Pieniądze są wirtualne, a zlecenia nie trafiają na giełdę. To sprawdzian, nie dowód przewagi. Stan konta: „Moje konto” → „Dane”."
+    }
+  },
+  "zapytaj": {
+    "tytul": "Pytania o rynek",
+    "kicker": "Czat · Pytania o rynek",
+    "h1": "Pytania o rynek (czat)",
+    "kartaZakres": "Zakres pytań",
+    "kartaZakresOpis": "Czat odpowiada na pytania o rynek i ceny aktywów, o to, jak działa platforma, oraz o pojęcia ze świata kryptowalut.",
+    "kartaZrodla": "Źródła odpowiedzi",
+    "kartaZrodlaOpis": "Odpowiedź z danych platformy pokazuje, z których danych korzystał i do których dowodów prowadzi; odpowiedź z wiedzy ogólnej ma etykietę „Wiedza ogólna” i nie zawiera liczb z danych platformy.",
+    "bezPorad": "Porad finansowych czat nie daje.",
+    "bezLogowania": "Czat wymaga konta, a logowanie jest wyłączone na tym serwerze (brak konfiguracji klienta Google i poczty).",
+    "niezalogowany": "Czat jest dostępny po zalogowaniu (limit pytań liczony na konto).",
+    "logowanie": "Logowanie i nowe konto",
+    "czat": {
+      "pytanie": "Pytanie o rynek",
+      "podpowiedz": "Czat odpowiada na pytania o rynek i ceny, o działanie platformy i o pojęcia ze świata kryptowalut. Przykłady: {przyklady}",
+      "przyklady": [
+        "Czemu BTC ostatnio spadł?",
+        "Co oznacza werdykt brak przewagi?",
+        "Co to jest stablecoin?"
+      ],
+      "trwa": "Trwa odpowiedź…",
+      "zapytaj": "Zapytaj",
+      "nowa": "Nowa rozmowa",
+      "sesja": "Sesja wygasła. {link}, żeby zadać pytanie.",
+      "zalogujPonownie": "Zaloguj się ponownie",
+      "limit": {
+        "pytanie": "Limit pytań jest wyczerpany.",
+        "kolejne": "Kolejne pytanie",
+        "pozniej": "{limit} {kolejne} będzie możliwe później.",
+        "sekundy": "{limit} {kolejne} za {ile} s.",
+        "minuty": "{limit} {kolejne} za {ile} min.",
+        "godziny": "{limit} {kolejne} za {ile} h."
+      }
+    }
+  },
+  "metody": {
+    "tytul": "Trafność modeli",
+    "kicker": "Jak często modele mają rację",
+    "nieDotyczy": "nie dotyczy",
+    "bezRoznicy": "■ bez różnicy",
+    "nizszy": "▲ Brier niższy o {ile}",
+    "wyzszy": "▼ Brier wyższy o {ile}",
+    "miara": "Modele z przewagą w prognozie kierunku",
+    "lead": "Każdą prognozę na 24 h sprawdzamy potem z tym, co naprawdę stało się z ceną. Lepiej niż zwykłe zgadywanie przewidywało kierunek {lepsi} z {oceniani} modeli (źródło: {zrodlo}). Pokazujemy to także wtedy, gdy przewagi nie ma, bo na 24 h jest ona zwykle mała.",
+    "zrodla": {
+      "historia": "test na historii",
+      "zywo": "prognozy sprawdzone na żywo"
+    },
+    "naCzym": "Na czym sprawdzamy",
+    "okres": "okres: {okres}",
+    "sekcjaListy": "Lista agentów",
+    "sekcjaMetryk": "Metryki części agentów",
+    "brakRozliczonych": "Brak rozliczonych prognoz",
+    "brakZywo": "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia.",
+    "brakHistorii": "Wyniki testu historycznego nie są jeszcze dostępne.",
+    "spis": ["Porównanie", "Kalibracja", "Brier", "Metody"],
+    "porownanie": "Jak wypadają poszczególne modele?",
+    "jakCzytac": "Jak czytać kolumny tabeli?",
+    "objasnienia": [
+      "Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom rzutu monetą.",
+      "Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model ma tu blisko 90%.",
+      "„Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo częstość wzrostów z historii)."
+    ],
+    "kolumny": {
+      "agent": "Agent",
+      "prognoz": "Prognoz",
+      "brier": "Brier",
+      "logLoss": "Log-loss",
+      "ece": "ECE",
+      "pokrycie": "Pokrycie przedziału 90%",
+      "wzgl50": "Względem stałych 50%",
+      "wzglHistorii": "Względem częstości z historii",
+      "status": "Status",
+      "stanRynku": "Stan rynku"
+    },
+    "zaMalo": "za mało sprawdzonych prognoz ({n} z {minimum})",
+    "odniesienie": "punkt odniesienia",
+    "eksperymentalny": "eksperymentalny",
+    "aktywny": "aktywny",
+    "zaawansowane": "Szczegóły dla zaawansowanych",
+    "zaawansowaneOpis": "Brier i log-loss: niżej = lepiej. ECE (błąd kalibracji) powyżej 0,05 oznacza agenta jako eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale q05–q95 (cel: 90%).",
+    "kalibracja": "Czy podawane szanse się sprawdzają?",
+    "agentNaWykresach": "Agent na wykresach",
+    "brakKoszykow": "Dla wybranego źródła nie ma jeszcze koszyków kalibracji żadnego agenta.",
+    "stanyPrzewijane": "Stany rynku, przewijane",
+    "podpisRezimow": "Jak wypada model {nazwa} w różnych stanach rynku. Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE: średni rozjazd między podaną szansą a tym, jak często cena rosła (niżej lepiej).",
+    "brierModelu": "Czy model „{nazwa}” jest lepszy niż zgadywanie dzień po dniu?",
+    "brierOgolnie": "Czy model jest lepszy niż zgadywanie dzień po dniu?",
+    "brierOpis": "Tylko prognozy sprawdzone na żywo, dzień po dniu (bez względu na wybór wyżej). Niżej znaczy lepiej.",
+    "zaMaloDanych": "Za mało danych",
+    "zaMaloDanychPowod": "Wykres pojawi się, gdy rozliczone będą prognozy z co najmniej dwóch dni.",
+    "jakDzialaja": "Jak działają modele",
+    "metodaNizej": "metoda opisana niżej",
+    "wersja": "wersja {wersja}",
+    "model": " · model {model}",
+    "zasady": "Zasady",
+    "listaZasad": [
+      "Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny.",
+      "Każda prognoza jest zapisywana i po 24 h sprawdzana z tym, co stało się z ceną; stąd wyniki „na żywo”.",
+      "Wyniki pokazujemy uczciwie, także gdy agent nie ma przewagi nad prostym punktem odniesienia.",
+      "Ocena łączna powstaje z modeli, które w teście na historii poprawiają wynik."
+    ],
+    "odpowiedz": {
+      "kalibracjaBrak": "Za mało prognoz modelu „{nazwa}”, żeby to ocenić.",
+      "kalibracja": "Szanse podawane przez model „{nazwa}” różniły się od tego, jak często cena naprawdę rosła, średnio o {pp} pkt proc. {ocena} Na wykresie: im bliżej przekątnej, tym lepiej.",
+      "kalibracjaDobra": "To mieści się w granicy 5 pkt proc., którą uznajemy za dobrą zgodność.",
+      "kalibracjaZla": "To więcej niż 5 pkt proc., dlatego traktujemy ten model jako eksperymentalny.",
+      "brierBrak": "Dla tych dni nie ma porównania ze zgadywaniem.",
+      "brier": "W {lepsze} z {dni} dni model miał mniejszy błąd niż zgadywanie z częstości wzrostów."
+    },
+    "przewaga": {
+      "tak": "tak samo jak zgadywanie",
+      "lepiej": "trafniej o {ile} niż zgadywanie",
+      "gorzej": "mniej trafnie o {ile} niż zgadywanie",
+      "opisTak": "tak samo jak punkt odniesienia",
+      "opisNizszy": "Brier niższy o {ile}",
+      "opisWyzszy": "Brier wyższy o {ile}"
+    },
+    "przyrzad": {
+      "tytul": "Czy modele zgadują kierunek lepiej niż przypadek?",
+      "opis": "Linia w środku każdego paska to „zgadywanie”: zawsze podawać, jak często cena rosła w przeszłości. Znacznik na prawo od linii: model trafia lepiej; na lewo: gorzej. Im dalej od linii, tym większa różnica.",
+      "brakOdczytu": "brak odczytu",
+      "bezOceny": "bez oceny kierunku",
+      "zaMalo": "za mało prognoz ({n} z {minimum})",
+      "gorzej": "gorzej o {ile}",
+      "zgadywanie": "zgadywanie",
+      "lepiej": "lepiej o {ile}"
+    },
+    "wykresy": {
+      "dymek": "przewidywane {p}<br/>wzrosty {w}<br/>prognoz: {n}",
+      "osX": "przewidywana szansa wzrostu",
+      "osY": "odsetek wzrostów",
+      "ariaKalibracji": "Wykres kalibracji: punkty agenta względem przekątnej idealnej kalibracji. Te same dane są w tabeli koszyków pod wykresem.",
+      "opisKalibracji": "Punkt na przerywanej przekątnej = idealna kalibracja; wielkość punktu = liczba prognoz.",
+      "ece": " ECE (średni błąd kalibracji): {ece}; niżej = lepiej.",
+      "pokazKoszyki": "Pokaż dane (tabela koszyków)",
+      "koszykiPrzewijane": "Koszyki, przewijane",
+      "koszyk": "Koszyk",
+      "srednia": "Średnia przewidywana szansa",
+      "odsetek": "Odsetek wzrostów",
+      "liczba": "Liczba prognoz",
+      "brak": "brak",
+      "osBriera": "Brier (niżej = lepiej)",
+      "agent": "agent",
+      "stale50": "stałe 50%",
+      "czestosc": "częstość z historii",
+      "ariaBriera": "Wynik Briera agenta dzień po dniu na tle dwóch punktów odniesienia. Te same dane są w tabeli pod wykresem.",
+      "legenda": "Legenda wykresu Briera",
+      "legenda50": "punkt odniesienia: stałe 50%",
+      "legendaCzestosc": "punkt odniesienia: częstość z historii",
+      "pokazBrier": "Pokaż dane (Brier dziennie)",
+      "brierPrzewijany": "Brier dziennie, przewijany",
+      "dzien": "Dzień (UTC)",
+      "prognoz": "Prognoz",
+      "brierAgenta": "Brier agenta",
+      "kol50": "Stałe 50%",
+      "kolCzestosc": "Częstość z historii"
+    }
+  },
+  "prywatnosc": {
+    "tytul": "Polityka prywatności",
+    "kicker": "Konto · Prywatność",
+    "lead": "Jakie dane zbiera GoatCash, po co, gdzie i jak długo są przechowywane, oraz jak je pobrać i usunąć. Stan na {data}.",
+    "data": "31 grudnia 2026",
+    "spis": ["W skrócie", "Administrator", "Dane", "AI", "Odbiorcy", "Przeglądarka", "Prawa"],
+    "skrot": {
+      "h2": "W skrócie",
+      "karty": [
+        {
+          "tytul": "Bez konta",
+          "tekst": "Przegląd rynku, strony aktywów, laboratorium i metody działają bez konta i bez zbierania danych osobowych."
+        },
+        {
+          "tytul": "Co zapisuje konto",
+          "tekst": "Konto jest potrzebne tylko do funkcji AI (czat z pytaniami o rynek i opis strategii słowami). Przechowuje adres e-mail, nazwę, sesje logowania, obserwowane aktywa i zapisane strategie."
+        },
+        {
+          "tytul": "Dostęp modelu AI",
+          "tekst": "Model językowy nie dostaje adresu e-mail, nazwy ani identyfikatora konta. Pytania z czatu nie są zapisywane w bazie."
+        },
+        {
+          "tytul": "Kontrola nad danymi",
+          "tekst": "Bez reklam, bez analityki i bez przekazywania danych reklamodawcom. Kopię danych konta można pobrać, a konto usunąć w każdej chwili w zakładce „Moje konto”."
+        }
+      ]
+    },
+    "administrator": {
+      "h2": "Kto przetwarza dane",
+      "tekst": "GoatCash to darmowy projekt open source (praca inżynierska, Politechnika Krakowska). Administratorem danych jest autor projektu. Pytania i wnioski dotyczące danych przyjmujemy przez zgłoszenie w {link}. Zgłoszenie nie wymaga danych konta: odpowiedź wskazuje sposób kontaktu bez publikowania adresu.",
+      "link": "repozytorium projektu"
+    },
+    "dane": {
+      "h2": "Jakie dane, po co i jak długo",
+      "podpis": "Dane osobowe w GoatCash",
+      "kolumny": ["Dane", "Po co", "Jak długo"],
+      "wiersze": [
+        [
+          "Adres e-mail, nazwa, skrót hasła (scrypt), zdjęcie z profilu Google",
+          "Logowanie i rozpoznanie konta",
+          "Do usunięcia konta"
+        ],
+        [
+          "Połączone konto Google (identyfikator Google)",
+          "Logowanie przez Google",
+          "Do odłączenia Google albo usunięcia konta"
+        ],
+        [
+          "Sesje: adres IP, opis przeglądarki, czas logowania",
+          "Utrzymanie zalogowania, lista urządzeń w „Moje konto”",
+          "Do wylogowania albo 7 dni bez użycia; wygasły wpis znika przy najbliższym logowaniu na serwerze"
+        ],
+        [
+          "Obserwowane aktywa, zapisane strategie (także na koncie papierowym)",
+          "Funkcje konta",
+          "Do usunięcia przez użytkownika albo usunięcia konta"
+        ],
+        [
+          "Linki z wiadomości (potwierdzenie adresu, nowe hasło)",
+          "Potwierdzenie, że adres jest użytkownika",
+          "Godzina"
+        ],
+        [
+          "Liczniki limitów (skróty adresu IP i identyfikatora konta)",
+          "Ochrona przed nadużyciami i kosztem modelu językowego",
+          "Najdłużej dobę, także po usunięciu konta"
+        ],
+        [
+          "Logi techniczne (błędy, czasy odpowiedzi)",
+          "Działanie i bezpieczeństwo serwera",
+          "Na serwerze do rotacji plików, w Grafana Cloud 14 dni"
+        ],
+        [
+          "Kopie zapasowe bazy (szyfrowane)",
+          "Odtworzenie po awarii",
+          "30 dni, także dla danych usuniętego konta"
+        ]
+      ],
+      "podstawa": "Podstawą przetwarzania jest umowa o świadczenie usługi konta (art. 6 ust. 1 lit. b RODO), a dla limitów, logów i kopii prawnie uzasadniony interes w bezpieczeństwie usługi (art. 6 ust. 1 lit. f). Bez konta panel nie zapisuje danych osobowych; logi techniczne nie zawierają haseł ani treści pytań z czatu."
+    },
+    "ai": {
+      "h2": "Funkcje AI i model językowy",
+      "tekst": "Czat z pytaniami o rynek i opis strategii słowami wysyłają do dostawcy modelu językowego (Anthropic, USA) tylko treść pytania albo opisu oraz dane rynkowe z GoatCash, bez adresu e-mail, nazwy i identyfikatora konta. Dlatego w pytaniach lepiej nie wpisywać danych osobowych. Dostawca przetwarza zapytania według swoich warunków dla API. Treść pytań i odpowiedzi nie jest zapisywana w bazie GoatCash; zapisujemy tylko liczniki limitów i koszt zapytań.",
+      "narracje": "Opisy rynku (narracje) i „Adwokat diabła” powstają z danych rynkowych i nie dotyczą użytkowników."
+    },
+    "odbiorcy": {
+      "h2": "Kto jeszcze widzi dane",
+      "lista": [
+        {
+          "nazwa": "Oracle Cloud",
+          "tekst": " (serwer w Amsterdamie): baza danych i aplikacja."
+        },
+        {
+          "nazwa": "Cloudflare",
+          "tekst": ": sieć, certyfikaty, ochrona przed atakami, przechowywanie szyfrowanych kopii zapasowych (R2)."
+        },
+        {
+          "nazwa": "Google",
+          "tekst": ": tylko przy logowaniu przez Google (adres, nazwa, zdjęcie z profilu)."
+        },
+        {
+          "nazwa": "Resend",
+          "tekst": ": wysyłka wiadomości z linkami (adres e-mail odbiorcy i treść wiadomości)."
+        },
+        {
+          "nazwa": "Anthropic",
+          "tekst": ": treść pytań do czatu i opisów strategii, bez danych konta."
+        },
+        {
+          "nazwa": "Grafana Cloud",
+          "tekst": ": logi techniczne i metryki serwera."
+        }
+      ],
+      "uwaga": "Część z tych firm działa poza Europejskim Obszarem Gospodarczym (USA); przekazanie opiera się na mechanizmach z ich warunków (standardowe klauzule umowne albo EU-US Data Privacy Framework)."
+    },
+    "przegladarka": {
+      "h2": "Ciasteczka i pamięć przeglądarki",
+      "lista": [
+        {
+          "kod": "better-auth.session_token",
+          "tekst": "Ciasteczko sesji {kod} (tylko po zalogowaniu): niezbędne do zalogowania, niedostępne dla skryptów strony."
+        },
+        {
+          "kod": "better-auth.state",
+          "tekst": "Ciasteczko {kod} (tylko w czasie logowania kontem Google albo łączenia konta z Google, najwyżej 5 minut): losowa wartość, która chroni powrót od Google przed podszyciem."
+        },
+        {
+          "kod": "porada",
+          "tekst": "Ciasteczko {kod} (do końca sesji przeglądarki): zapamiętuje zwinięcie baneru z zastrzeżeniem; pełny tekst zastrzeżenia zostaje w stopce."
+        },
+        {
+          "kod": "strefa",
+          "tekst": "Ciasteczko {kod}: strefa czasu przeglądarki, żeby godziny na stronie były lokalne (rok)."
+        },
+        {
+          "kod": "jezyk",
+          "tekst": "Ciasteczko {kod} (tylko po zmianie języka przełącznikiem, rok): wybrany język strony, polski albo angielski."
+        },
+        {
+          "kod": "gc_kapital",
+          "tekst": "Ciasteczko {kod} (tylko po zapisaniu w „Moim koncie”, rok): kapitał i ryzyko na transakcję, z których plan transakcji liczy ilość waluty; bez konta i bez zapisu na serwerze."
+        }
+      ],
+      "pamiec": "Pamięć przeglądarki: ustawienie przełącznika animacji.",
+      "przedrostek": "Na stronie z szyfrowanym połączeniem nazwy ciasteczek logowania mają przedrostek {kod}, który przeglądarka sprawdza.",
+      "wszystkie": "Wszystkie są niezbędne do działania strony; GoatCash nie używa ciasteczek reklamowych ani analitycznych."
+    },
+    "prawa": {
+      "h2": "Prawa użytkownika",
+      "lista": [
+        {
+          "nazwa": "Dostęp i przeniesienie:",
+          "tekst": " „Moje konto” → „Dane” → pobranie pliku JSON z danymi konta: profil (ze zdjęciem z Google, gdy jest), sposoby logowania (z identyfikatorem konta Google), sesje z adresem IP i pełnym opisem przeglądarki (bez tokenów), obserwowane aktywa i strategie. Ustawienia języka i strefy w bazie to wartości domyślne, wspólne dla wszystkich kont, więc w pliku ich nie ma."
+        },
+        {
+          "nazwa": "Sprostowanie:",
+          "tekst": " zmiana nazwy i adresu e-mail w „Moje konto” → „Profil”."
+        },
+        {
+          "nazwa": "Usunięcie:",
+          "tekst": " „Moje konto” → „Profil” → usunięcie konta. Dane konta znikają z bazy od razu; z szyfrowanych kopii zapasowych po 30 dniach."
+        },
+        {
+          "nazwa": "Sprzeciw i ograniczenie:",
+          "tekst": " zgłoszenie w repozytorium projektu (sekcja „Kto przetwarza dane”)."
+        },
+        {
+          "nazwa": "Skarga:",
+          "tekst": " do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl)."
+        }
+      ],
+      "konto": "Moje konto"
     }
   }
 }

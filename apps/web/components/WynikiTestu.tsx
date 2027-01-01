@@ -2,83 +2,67 @@ import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { KrzywaKapitalu } from "@/components/KrzywaKapitalu";
 import { Tabela } from "@/components/kino/Tabela";
 import { Porownanie } from "@/components/kino/Wskazniki";
-import { powodWyjscia } from "@/lib/etykiety";
 import { cenaZLiczby, czas, czasTrwania, dzienDanych, liczba, procent } from "@/lib/format";
-import { NAZWA_STRATEGII } from "@/lib/laboratorium";
+import { type NapisyWynikow, nazwaStrategiiN, wstaw, wstawElementy } from "@/lib/napisy";
 import type { Backtest } from "@/lib/typy";
 
 type Metryki = Backtest["result"]["metrics"];
-/** `opis`: jedno zdanie prostym językiem, widoczne pod liczbą (poprawki interfejsu
- * 10.12.2026, pkt 8); nazwa techniczna w nawiasie tylko tam, gdzie jest powszechna. */
-type Kafel = { nazwa: string; opis: string; wartosc: (m: Metryki) => string | null };
+type NapisyKafli = NapisyWynikow["wyniki"]["kafle"];
+/** Kafel metryki: nazwa i jedno zdanie prostym językiem (widoczne pod liczbą, poprawki
+ * interfejsu 10.12.2026, pkt 8) są w słowniku pod kluczem `klucz`; nazwa techniczna
+ * w nawiasie tylko tam, gdzie jest powszechna. `null` = brak danych, `nieDotyczy` = 0 transakcji. */
+type Kafel = {
+  klucz: keyof NapisyKafli;
+  wartosc: (m: Metryki) => string | null | typeof NIE_DOTYCZY;
+};
 
-const BRAK_TRANSAKCJI = "nie dotyczy (0 transakcji)";
+const NIE_DOTYCZY = Symbol("nie dotyczy");
 
 function lubBrak(x: number | null, format: (x: number) => string): string | null {
   return x === null ? null : format(x);
 }
 
 export const KAFLE: Kafel[] = [
+  { klucz: "zysk", wartosc: (m) => procent(m.total_return, 1) },
+  { klucz: "cagr", wartosc: (m) => lubBrak(m.cagr, (x) => procent(x, 1)) },
+  { klucz: "sharpe", wartosc: (m) => lubBrak(m.sharpe, (x) => liczba(x, 2)) },
+  { klucz: "sortino", wartosc: (m) => lubBrak(m.sortino, (x) => liczba(x, 2)) },
   {
-    nazwa: "Zysk albo strata",
-    opis: "O ile zmienił się kapitał od początku do końca testu, po kosztach.",
-    wartosc: (m) => procent(m.total_return, 1),
-  },
-  {
-    nazwa: "Średnio na rok (CAGR)",
-    opis: "Jaki byłby zysk co roku, gdyby wynik rozłożyć równo na lata.",
-    wartosc: (m) => lubBrak(m.cagr, (x) => procent(x, 1)),
-  },
-  {
-    nazwa: "Zysk względem wahań (Sharpe)",
-    opis: "Ile zysku przypada na nerwowe wahania kapitału. Wyżej znaczy spokojniejszy zysk; poniżej 0 to strata.",
-    wartosc: (m) => lubBrak(m.sharpe, (x) => liczba(x, 2)),
-  },
-  {
-    nazwa: "Zysk względem spadków (Sortino)",
-    opis: "Jak poprzednia liczba, ale liczy tylko wahania w dół. Wyżej znaczy lepiej.",
-    wartosc: (m) => lubBrak(m.sortino, (x) => liczba(x, 2)),
-  },
-  {
-    nazwa: "Największy spadek",
-    opis: "Ile najwięcej kapitał stracił od szczytu do dołka i jak długo trwało odrabianie (albo do końca testu).",
+    klucz: "spadek",
     wartosc: (m) => `${procent(m.max_drawdown, 1)} (${czasTrwania(m.max_drawdown_duration_hours)})`,
   },
   {
-    nazwa: "Udane transakcje",
-    opis: "Jaka część transakcji zakończyła się zyskiem.",
-    wartosc: (m) => (m.trades === 0 ? BRAK_TRANSAKCJI : lubBrak(m.win_rate, (x) => procent(x, 1))),
+    klucz: "udane",
+    wartosc: (m) => (m.trades === 0 ? NIE_DOTYCZY : lubBrak(m.win_rate, (x) => procent(x, 1))),
   },
   {
-    nazwa: "Zyski do strat (profit factor)",
-    opis: "Suma zysków podzielona przez sumę strat. Powyżej 1 zyski przeważają nad stratami.",
-    wartosc: (m) =>
-      m.trades === 0 ? BRAK_TRANSAKCJI : lubBrak(m.profit_factor, (x) => liczba(x, 2)),
+    klucz: "zyskiDoStrat",
+    wartosc: (m) => (m.trades === 0 ? NIE_DOTYCZY : lubBrak(m.profit_factor, (x) => liczba(x, 2))),
   },
-  {
-    nazwa: "Liczba transakcji",
-    opis: "Ile zakończonych transakcji było w teście.",
-    wartosc: (m) => liczba(m.trades, 0, true),
-  },
+  { klucz: "transakcje", wartosc: (m) => liczba(m.trades, 0, true) },
 ];
 
 export function KafelMetryki({
   kafel,
   wynik,
   odniesienie,
+  napisy: n,
 }: {
   kafel: Kafel;
   wynik: Metryki;
   odniesienie: Metryki;
+  napisy: NapisyWynikow["wyniki"];
 }) {
-  const w = kafel.wartosc(wynik);
-  const o = kafel.wartosc(odniesienie);
+  const tekst = (x: ReturnType<Kafel["wartosc"]>) => (x === NIE_DOTYCZY ? n.nieDotyczy : x);
+  const w = tekst(kafel.wartosc(wynik));
+  const o = tekst(kafel.wartosc(odniesienie));
+  const { nazwa, opis } = n.kafle[kafel.klucz];
   return (
     <div className="karta stos-maly" data-testid="kafel-metryki">
-      <p className="etykieta-karty">{kafel.nazwa}</p>
-      <p className="wartosc-glowna">{w ?? <span className="drugorzedny">brak danych</span>}</p>
-      <p className="kafel__porownanie">samo posiadanie aktywa: {o ?? "brak danych"}</p>
-      <p className="kafel__opis drugorzedny">{kafel.opis}</p>
+      <p className="etykieta-karty">{nazwa}</p>
+      <p className="wartosc-glowna">{w ?? <span className="drugorzedny">{n.brakDanych}</span>}</p>
+      <p className="kafel__porownanie">{wstaw(n.odniesienie, { wartosc: o ?? n.brakDanych })}</p>
+      <p className="kafel__opis drugorzedny">{opis}</p>
     </div>
   );
 }
@@ -86,41 +70,60 @@ export function KafelMetryki({
 /** Wynik testu zwykłym językiem: „Gdyby 10.12.2024 zamienić 10 000 USDT na BTC…” i jedno
  * zdanie porównania z „kup i trzymaj” (poprawki interfejsu 10.12.2026, pkt 8). Wszystkie
  * liczby z odpowiedzi API; różnica kapitałów to odejmowanie dwóch liczb z API. */
-export function podsumowanieTestu(wynik: Backtest): [string, string] {
+export function podsumowanieTestu(wynik: Backtest, napisy: NapisyWynikow): [string, string] {
+  const n = napisy.wyniki;
   const r = wynik.result;
   const b = wynik.benchmark;
   const q = wynik.quote;
-  const start = cenaZLiczby(wynik.initial_capital);
   const zw = (x: number) => `${x > 0 ? "+" : ""}${procent(x, 1)}`;
-  const pierwsze =
-    wynik.strategy.type === "buy_and_hold"
-      ? `Gdyby ${dzienDanych(wynik.coverage.data_start)} zamienić ${start} ${q} na ${wynik.asset.symbol} i nic nie zmieniać do ${dzienDanych(wynik.coverage.data_end)}, po kosztach byłoby ${cenaZLiczby(r.final_capital)} ${q} (${zw(r.metrics.total_return)}).`
-      : `Gdyby ${dzienDanych(wynik.coverage.data_start)} przeznaczyć ${start} ${q} na ${wynik.asset.symbol} według strategii „${NAZWA_STRATEGII[wynik.strategy.type]}”, do ${dzienDanych(wynik.coverage.data_end)} po kosztach byłoby ${cenaZLiczby(r.final_capital)} ${q} (${zw(r.metrics.total_return)}).`;
+  const kupITrzymaj = wynik.strategy.type === "buy_and_hold";
+  const pierwsze = wstaw(kupITrzymaj ? n.zdanieKup : n.zdanieStrategia, {
+    od: dzienDanych(wynik.coverage.data_start),
+    do: dzienDanych(wynik.coverage.data_end),
+    start: cenaZLiczby(wynik.initial_capital),
+    q,
+    symbol: wynik.asset.symbol,
+    nazwa: nazwaStrategiiN(napisy.nazwyStrategii, wynik.strategy.type),
+    koniec: cenaZLiczby(r.final_capital),
+    zmiana: zw(r.metrics.total_return),
+  });
   const roznica = r.final_capital - b.final_capital;
-  const drugie =
-    wynik.strategy.type === "buy_and_hold"
-      ? "To jest punkt odniesienia: inne strategie porównujemy właśnie z tym wynikiem."
-      : Math.abs(roznica) < 0.005
-        ? `Samo posiadanie aktywa przez cały okres dałoby tyle samo: ${cenaZLiczby(b.final_capital)} ${q}.`
-        : `Samo posiadanie aktywa przez cały okres dałoby ${cenaZLiczby(b.final_capital)} ${q} (${zw(b.metrics.total_return)}), czyli strategia wypadła o ${cenaZLiczby(Math.abs(roznica))} ${q} ${roznica > 0 ? "lepiej" : "gorzej"}.`;
+  const wartosci = {
+    kwota: cenaZLiczby(b.final_capital),
+    q,
+    zmiana: zw(b.metrics.total_return),
+    roznica: cenaZLiczby(Math.abs(roznica)),
+  };
+  const drugie = kupITrzymaj
+    ? n.punktOdniesienia
+    : wstaw(Math.abs(roznica) < 0.005 ? n.tyleSamo : roznica > 0 ? n.lepiej : n.gorzej, wartosci);
   return [pierwsze, drugie];
 }
 
-export function WynikiTestu({ wynik, strefa }: { wynik: Backtest; strefa?: string }) {
+export function WynikiTestu({
+  wynik,
+  strefa,
+  napisy,
+}: {
+  wynik: Backtest;
+  strefa?: string;
+  napisy: NapisyWynikow;
+}) {
+  const n = napisy.wyniki;
   const r = wynik.result;
   const b = wynik.benchmark;
-  const [zdanie, porownanie] = podsumowanieTestu(wynik);
+  const [zdanie, porownanie] = podsumowanieTestu(wynik, napisy);
   return (
     <div className="stos" data-testid="wyniki-testu">
       <Porownanie
         wiersze={[
           {
-            nazwa: "Strategia · zwrot po kosztach",
+            nazwa: n.zwrotStrategii,
             liczba: r.metrics.total_return,
             tekst: procent(r.metrics.total_return, 1),
           },
           {
-            nazwa: "Kup i trzymaj · zwrot po kosztach",
+            nazwa: n.zwrotKup,
             liczba: b.metrics.total_return,
             tekst: procent(b.metrics.total_return, 1),
           },
@@ -129,43 +132,57 @@ export function WynikiTestu({ wynik, strefa }: { wynik: Backtest; strefa?: strin
       <p className="kino-lead" data-testid="wyniki-podsumowanie">
         {zdanie} {porownanie}
       </p>
-      <p className="drugorzedny">Wynik z przeszłości nie mówi, co stanie się dalej.</p>
+      <p className="drugorzedny">{napisy.przeszlosc}</p>
       <p className="drugorzedny">
-        {wynik.asset.symbol}/{wynik.quote}, {dzienDanych(wynik.coverage.data_start)} –{" "}
-        {dzienDanych(wynik.coverage.data_end)} (dni UTC); kapitał początkowy{" "}
-        <span className="liczby">{cenaZLiczby(wynik.initial_capital)}</span>, końcowy{" "}
-        <span className="liczby">{cenaZLiczby(r.final_capital)}</span> {wynik.quote} (kup i trzymaj:{" "}
-        <span className="liczby">{cenaZLiczby(b.final_capital)}</span>).
+        {wstawElementy(n.zakres, {
+          para: `${wynik.asset.symbol}/${wynik.quote}`,
+          od: dzienDanych(wynik.coverage.data_start),
+          do: dzienDanych(wynik.coverage.data_end),
+          start: <span className="liczby">{cenaZLiczby(wynik.initial_capital)}</span>,
+          koniec: <span className="liczby">{cenaZLiczby(r.final_capital)}</span>,
+          q: wynik.quote,
+          kup: <span className="liczby">{cenaZLiczby(b.final_capital)}</span>,
+        })}
       </p>
       {wynik.coverage.missing_bars > 0 ? (
         <KomunikatOstrzegawczy
           rodzaj="ostrzeżenie"
-          tekst={`W wybranym okresie brakuje ${wynik.coverage.missing_bars} z ${wynik.coverage.bars + wynik.coverage.missing_bars} świec godzinowych.`}
+          napisy={napisy.komunikat}
+          tekst={wstaw(n.luka, {
+            brak: String(wynik.coverage.missing_bars),
+            wszystkie: String(wynik.coverage.bars + wynik.coverage.missing_bars),
+          })}
         />
       ) : null}
       <div className="kafle">
         {KAFLE.map((k) => (
-          <KafelMetryki key={k.nazwa} kafel={k} wynik={r.metrics} odniesienie={b.metrics} />
+          <KafelMetryki
+            key={k.klucz}
+            kafel={k}
+            wynik={r.metrics}
+            odniesienie={b.metrics}
+            napisy={n}
+          />
         ))}
       </div>
-      <h2>Jak zmieniał się kapitał</h2>
-      <KrzywaKapitalu wynik={r} odniesienie={b} />
-      <h2>Transakcje</h2>
+      <h2>{n.kapital}</h2>
+      <KrzywaKapitalu wynik={r} odniesienie={b} napisy={n.krzywa} />
+      <h2>{n.transakcje}</h2>
       {r.trades.length === 0 ? (
-        <p data-testid="brak-transakcji">Strategia nie zawarła żadnej transakcji w tym okresie.</p>
+        <p data-testid="brak-transakcji">{n.brakTransakcji}</p>
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
-        <section className="przewijanie" tabIndex={0} aria-label="Lista transakcji, przewijana">
+        <section className="przewijanie" tabIndex={0} aria-label={n.listaTransakcji}>
           <Tabela data-testid="tabela-transakcji">
-            <caption className="tylko-czytnik">Lista transakcji strategii</caption>
+            <caption className="tylko-czytnik">{n.podpisTabeli}</caption>
             <thead>
               <tr>
-                <th scope="col">Początek</th>
-                <th scope="col">Koniec</th>
+                <th scope="col">{n.poczatek}</th>
+                <th scope="col">{n.koniec}</th>
                 <th scope="col" className="do-prawej">
-                  Wynik
+                  {n.wynik}
                 </th>
-                <th scope="col">Powód zakończenia</th>
+                <th scope="col">{n.powod}</th>
               </tr>
             </thead>
             <tbody>
@@ -179,20 +196,30 @@ export function WynikiTestu({ wynik, strefa }: { wynik: Backtest; strefa?: strin
                     {t.trade_return > 0 ? "+" : ""}
                     {procent(t.trade_return, 2)}
                   </td>
-                  <td>{powodWyjscia(t.exit_reason)}</td>
+                  <td>
+                    {Object.hasOwn(n.powody, t.exit_reason)
+                      ? n.powody[t.exit_reason as keyof typeof n.powody]
+                      : t.exit_reason}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </Tabela>
         </section>
       )}
-      <section className="stos-maly" aria-label="Uwagi do wyniku">
-        {wynik.notes.map((n) => (
-          <KomunikatOstrzegawczy key={n} rodzaj="podpowiedź" tekst={n} />
+      <section className="stos-maly" aria-label={n.uwagi}>
+        {wynik.notes.map((uwaga) => (
+          <KomunikatOstrzegawczy
+            key={uwaga}
+            rodzaj="podpowiedź"
+            tekst={uwaga}
+            napisy={napisy.komunikat}
+          />
         ))}
         <KomunikatOstrzegawczy
           rodzaj="ostrzeżenie"
-          tekst="Uproszczenia testu: brak kosztu finansowania (funding) i stały poślizg, niezależny od wolumenu."
+          tekst={n.uproszczenia}
+          napisy={napisy.komunikat}
         />
       </section>
     </div>

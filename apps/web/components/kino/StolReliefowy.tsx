@@ -17,7 +17,8 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
 import { cenaZLiczby, dzienDanych } from "@/lib/format";
 import { naReliefie, ukladReliefu, wygladz } from "@/lib/kino/uklad";
-import { NAZWA_STRATEGII, type Pola } from "@/lib/laboratorium";
+import type { Pola } from "@/lib/laboratorium";
+import { type NapisyLaboratorium, nazwaStrategiiN, wstaw, wstawElementy } from "@/lib/napisy";
 import type { Asset, Backtest } from "@/lib/typy";
 
 export type TerenStartowy = {
@@ -59,8 +60,10 @@ export function StolReliefowy({
   teren,
   czasDanych,
   konto,
+  napisy,
 }: {
   aktywa: Asset[];
+  napisy: NapisyLaboratorium;
   poczatkowe: Pola;
   teren: TerenStartowy | null;
   czasDanych: string | null;
@@ -68,6 +71,7 @@ export function StolReliefowy({
   konto: "zalogowany" | "niezalogowany" | null;
 }) {
   const { webgl } = useScena();
+  const t = napisy.stol;
   const [wynik, setWynik] = useState<Backtest | null>(null);
   const naStan = useCallback((stan: StanTestu, trwa: boolean) => {
     if (trwa) return;
@@ -99,13 +103,19 @@ export function StolReliefowy({
       const koniecTrasy = naReliefie(1, seria.trasa.at(-1) as number, 0, u);
       const start = naReliefie(0, wynik.initial_capital, 0, u);
       const a: Podpis = {
-        tekst: `Strategia: ${cenaZLiczby(wynik.result.final_capital)} ${wynik.quote}`,
+        tekst: wstaw(t.podpisStrategia, {
+          kwota: cenaZLiczby(wynik.result.final_capital),
+          q: wynik.quote,
+        }),
         x: koniecTrasy[0],
         y: koniecTrasy[1],
         rodzaj: "trasa",
       };
       const b: Podpis = {
-        tekst: `Kup i trzymaj: ${cenaZLiczby(wynik.benchmark.final_capital)} ${wynik.quote}`,
+        tekst: wstaw(t.podpisKup, {
+          kwota: cenaZLiczby(wynik.benchmark.final_capital),
+          q: wynik.quote,
+        }),
         x: koniecTerenu[0],
         y: koniecTerenu[1],
         rodzaj: "teren",
@@ -113,7 +123,10 @@ export function StolReliefowy({
       rozsun(a, b);
       return [
         {
-          tekst: `Start: ${cenaZLiczby(wynik.initial_capital)} ${wynik.quote}`,
+          tekst: wstaw(t.podpisStart, {
+            kwota: cenaZLiczby(wynik.initial_capital),
+            q: wynik.quote,
+          }),
           x: start[0],
           y: start[1],
           rodzaj: "os",
@@ -133,7 +146,7 @@ export function StolReliefowy({
       ];
     }
     return [];
-  }, [seria, u, wynik, teren]);
+  }, [seria, u, wynik, teren, t]);
 
   const od = wynik ? wynik.coverage.data_start : teren?.od;
   const do_ = wynik ? wynik.coverage.data_end : teren?.do;
@@ -149,26 +162,20 @@ export function StolReliefowy({
         <div className="kino-relief__naglowek">
           <h2 id="relief-tytul">
             {wynik
-              ? "Strategia a samo posiadanie aktywa"
+              ? t.tytulWynik
               : teren
-                ? `Cena ${teren.symbol}`
-                : "Historia ceny"}
+                ? wstaw(t.tytulCena, { symbol: teren.symbol })
+                : t.tytulHistoria}
           </h2>
           <p className="drugorzedny" data-testid="relief-opis">
-            {wynik ? (
-              <>
-                Jasna linia: kapitał przy samym posiadaniu {wynik.asset.symbol} przez cały okres.
-                Złota linia: kapitał strategii po kosztach. Obie w tej samej skali, więc złota linia
-                pod jasną znaczy wynik gorszy niż samo posiadanie.
-              </>
-            ) : teren ? (
-              <>
-                Cena {teren.symbol} na koniec każdego dnia, ostatnie {teren.zamkniecia.length} dni.
-                Po teście pojawi się tu złota linia: jak zmieniałby się kapitał strategii.
-              </>
-            ) : (
-              <>Brak historii ceny do narysowania terenu. Wynik testu pojawi się niżej.</>
-            )}
+            {wynik
+              ? wstaw(t.opisWynik, { symbol: wynik.asset.symbol })
+              : teren
+                ? wstaw(t.opisTeren, {
+                    symbol: teren.symbol,
+                    dni: String(teren.zamkniecia.length),
+                  })
+                : t.opisBrak}
           </p>
         </div>
         <div className="kino-relief__stol" data-kino-relief aria-hidden="true">
@@ -212,23 +219,28 @@ export function StolReliefowy({
         ) : null}
       </section>
       <div className="kino-panel kino-laboratorium" data-kino-panel>
-        <FormularzStrategii aktywa={aktywa} poczatkowe={poczatkowe} naStan={naStan} />
+        <FormularzStrategii
+          aktywa={aktywa}
+          poczatkowe={poczatkowe}
+          naStan={naStan}
+          napisy={napisy}
+        />
         {wynik && konto === "zalogowany" ? (
           <>
             <FormularzKonta
               // nowy wynik = nowy formularz (bez komunikatu po poprzednim zapisie)
               key={JSON.stringify([wynik.strategy, wynik.costs])}
               akcja={zapiszStrategie}
-              etykieta="Zapis strategii na koncie"
-              przycisk="Zapisz strategię na koncie"
+              etykieta={t.zapisEtykieta}
+              przycisk={t.zapisPrzycisk}
               testId="zapis-strategii"
             >
               <Pole
                 formularz="zapis-strategii"
                 nazwa="nazwa"
-                etykieta="Nazwa strategii"
+                etykieta={t.nazwaStrategii}
                 autouzupelnianie="off"
-                wartosc={`${wynik.asset.symbol}: ${NAZWA_STRATEGII[wynik.strategy.type]}`}
+                wartosc={`${wynik.asset.symbol}: ${nazwaStrategiiN(napisy.nazwyStrategii, wynik.strategy.type)}`}
                 min={1}
                 maks={80}
               />
@@ -238,11 +250,13 @@ export function StolReliefowy({
                 value={JSON.stringify({ strategy: wynik.strategy, costs: wynik.costs })}
               />
             </FormularzKonta>
-            <NaKontoPapierowe wynik={wynik} />
+            <NaKontoPapierowe wynik={wynik} napisy={napisy} />
           </>
         ) : wynik && konto === "niezalogowany" ? (
           <p className="drugorzedny" data-stan="zapis-niezalogowany">
-            Zapis strategii na koncie działa po zalogowaniu. <Link href="/konto">Logowanie</Link>
+            {wstawElementy(t.zapisNiezalogowany, {
+              link: <Link href="/konto">{t.logowanie}</Link>,
+            })}
           </p>
         ) : null}
       </div>

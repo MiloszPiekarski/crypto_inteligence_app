@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AGENCI, agent, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
+import { KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
 import { uruchom } from "@/lib/kino/teatr";
+import { type NapisyBiura, wstaw } from "@/lib/napisy";
 
-export function WirtualneBiuro({ aktywo }: { aktywo?: { id: string; symbol: string } }) {
+export function WirtualneBiuro({
+  aktywo,
+  napisy: n,
+}: {
+  aktywo?: { id: string; symbol: string };
+  napisy: NapisyBiura;
+}) {
   const ekran = useRef<HTMLCanvasElement>(null);
   const scena = useRef<ReturnType<typeof uruchom>>(undefined);
   const [wybor, ustaw] = useState(-1);
@@ -58,9 +65,9 @@ export function WirtualneBiuro({ aktywo }: { aktywo?: { id: string; symbol: stri
       <div className="biuro-kadr" aria-hidden="true">
         <canvas ref={ekran} />
       </div>
-      <fieldset className="biuro-wybor" aria-label="Wybierz stanowisko">
+      <fieldset className="biuro-wybor" aria-label={n.wybor}>
         <button type="button" value="-1" aria-pressed={wybor === -1} onClick={() => wybierz(-1)}>
-          Całe biuro
+          {n.calosc}
         </button>
         {KOLEJNOSC_AGENTOW.map((a, i) => (
           <button
@@ -71,26 +78,22 @@ export function WirtualneBiuro({ aktywo }: { aktywo?: { id: string; symbol: stri
             onClick={() => wybierz(i)}
           >
             <i aria-hidden="true" />
-            {agent(a)}
+            {n.agenci[i]?.nazwa}
           </button>
         ))}
       </fieldset>
       <div className="biuro-opis" aria-live="polite">
-        <p>
-          {nazwa
-            ? AGENCI[nazwa]?.poLudzku
-            : "Wybierz stanowisko, żeby sprawdzić, co analizuje dany model."}
-        </p>
+        <p>{nazwa ? n.agenci[wybor]?.opis : n.podpowiedz}</p>
         {aktywo ? (
           <a
             className="przycisk"
             href={`/aktywa/${aktywo.id}#${nazwa ? "agent-" + nazwa : "agenci-tytul"}`}
           >
-            Zobacz analizę {aktywo.symbol} ↗
+            {wstaw(n.zobacz, { symbol: aktywo.symbol })} ↗
           </a>
         ) : null}
       </div>
-      <small>Ilustracja pracy modeli. Wykresy na monitorach są poglądowe.</small>
+      <small>{n.ilustracja}</small>
     </div>
   );
 }
