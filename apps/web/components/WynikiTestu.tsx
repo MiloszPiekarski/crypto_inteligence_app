@@ -2,8 +2,18 @@ import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { KrzywaKapitalu } from "@/components/KrzywaKapitalu";
 import { Tabela } from "@/components/kino/Tabela";
 import { Porownanie } from "@/components/kino/Wskazniki";
-import { cenaZLiczby, czas, czasTrwania, dzienDanych, liczba, procent } from "@/lib/format";
-import { type NapisyWynikow, nazwaStrategiiN, wstaw, wstawElementy } from "@/lib/napisy";
+import { useJezykFormatu } from "@/components/Strefa";
+import {
+  cenaZLiczby,
+  czas,
+  czasTrwania,
+  dzienDanych,
+  type JezykFormatu,
+  liczba,
+  procent,
+} from "@/lib/format";
+import { type NapisyWynikow, wstaw, wstawElementy } from "@/lib/napisy";
+import { nazwaStrategiiN } from "@/lib/nazwa-strategii";
 import type { Backtest } from "@/lib/typy";
 
 type Metryki = Backtest["result"]["metrics"];
@@ -13,7 +23,7 @@ type NapisyKafli = NapisyWynikow["wyniki"]["kafle"];
  * w nawiasie tylko tam, gdzie jest powszechna. `null` = brak danych, `nieDotyczy` = 0 transakcji. */
 type Kafel = {
   klucz: keyof NapisyKafli;
-  wartosc: (m: Metryki) => string | null | typeof NIE_DOTYCZY;
+  wartosc: (m: Metryki, jf: JezykFormatu) => string | null | typeof NIE_DOTYCZY;
 };
 
 const NIE_DOTYCZY = Symbol("nie dotyczy");
@@ -23,23 +33,26 @@ function lubBrak(x: number | null, format: (x: number) => string): string | null
 }
 
 export const KAFLE: Kafel[] = [
-  { klucz: "zysk", wartosc: (m) => procent(m.total_return, 1) },
-  { klucz: "cagr", wartosc: (m) => lubBrak(m.cagr, (x) => procent(x, 1)) },
-  { klucz: "sharpe", wartosc: (m) => lubBrak(m.sharpe, (x) => liczba(x, 2)) },
-  { klucz: "sortino", wartosc: (m) => lubBrak(m.sortino, (x) => liczba(x, 2)) },
+  { klucz: "zysk", wartosc: (m, jf) => procent(m.total_return, 1, jf) },
+  { klucz: "cagr", wartosc: (m, jf) => lubBrak(m.cagr, (x) => procent(x, 1, jf)) },
+  { klucz: "sharpe", wartosc: (m, jf) => lubBrak(m.sharpe, (x) => liczba(x, 2, false, jf)) },
+  { klucz: "sortino", wartosc: (m, jf) => lubBrak(m.sortino, (x) => liczba(x, 2, false, jf)) },
   {
     klucz: "spadek",
-    wartosc: (m) => `${procent(m.max_drawdown, 1)} (${czasTrwania(m.max_drawdown_duration_hours)})`,
+    wartosc: (m, jf) =>
+      `${procent(m.max_drawdown, 1, jf)} (${czasTrwania(m.max_drawdown_duration_hours)})`,
   },
   {
     klucz: "udane",
-    wartosc: (m) => (m.trades === 0 ? NIE_DOTYCZY : lubBrak(m.win_rate, (x) => procent(x, 1))),
+    wartosc: (m, jf) =>
+      m.trades === 0 ? NIE_DOTYCZY : lubBrak(m.win_rate, (x) => procent(x, 1, jf)),
   },
   {
     klucz: "zyskiDoStrat",
-    wartosc: (m) => (m.trades === 0 ? NIE_DOTYCZY : lubBrak(m.profit_factor, (x) => liczba(x, 2))),
+    wartosc: (m, jf) =>
+      m.trades === 0 ? NIE_DOTYCZY : lubBrak(m.profit_factor, (x) => liczba(x, 2, false, jf)),
   },
-  { klucz: "transakcje", wartosc: (m) => liczba(m.trades, 0, true) },
+  { klucz: "transakcje", wartosc: (m, jf) => liczba(m.trades, 0, true, jf) },
 ];
 
 export function KafelMetryki({
@@ -53,9 +66,10 @@ export function KafelMetryki({
   odniesienie: Metryki;
   napisy: NapisyWynikow["wyniki"];
 }) {
+  const jf = useJezykFormatu();
   const tekst = (x: ReturnType<Kafel["wartosc"]>) => (x === NIE_DOTYCZY ? n.nieDotyczy : x);
-  const w = tekst(kafel.wartosc(wynik));
-  const o = tekst(kafel.wartosc(odniesienie));
+  const w = tekst(kafel.wartosc(wynik, jf));
+  const o = tekst(kafel.wartosc(odniesienie, jf));
   const { nazwa, opis } = n.kafle[kafel.klucz];
   return (
     <div className="karta stos-maly" data-testid="kafel-metryki">
@@ -70,29 +84,33 @@ export function KafelMetryki({
 /** Wynik testu zwykłym językiem: „Gdyby 10.12.2024 zamienić 10 000 USDT na BTC…” i jedno
  * zdanie porównania z „kup i trzymaj” (poprawki interfejsu 10.12.2026, pkt 8). Wszystkie
  * liczby z odpowiedzi API; różnica kapitałów to odejmowanie dwóch liczb z API. */
-export function podsumowanieTestu(wynik: Backtest, napisy: NapisyWynikow): [string, string] {
+export function podsumowanieTestu(
+  wynik: Backtest,
+  napisy: NapisyWynikow,
+  jf: JezykFormatu = "pl",
+): [string, string] {
   const n = napisy.wyniki;
   const r = wynik.result;
   const b = wynik.benchmark;
   const q = wynik.quote;
-  const zw = (x: number) => `${x > 0 ? "+" : ""}${procent(x, 1)}`;
+  const zw = (x: number) => `${x > 0 ? "+" : ""}${procent(x, 1, jf)}`;
   const kupITrzymaj = wynik.strategy.type === "buy_and_hold";
   const pierwsze = wstaw(kupITrzymaj ? n.zdanieKup : n.zdanieStrategia, {
-    od: dzienDanych(wynik.coverage.data_start),
-    do: dzienDanych(wynik.coverage.data_end),
-    start: cenaZLiczby(wynik.initial_capital),
+    od: dzienDanych(wynik.coverage.data_start, jf),
+    do: dzienDanych(wynik.coverage.data_end, jf),
+    start: cenaZLiczby(wynik.initial_capital, jf),
     q,
     symbol: wynik.asset.symbol,
     nazwa: nazwaStrategiiN(napisy.nazwyStrategii, wynik.strategy.type),
-    koniec: cenaZLiczby(r.final_capital),
+    koniec: cenaZLiczby(r.final_capital, jf),
     zmiana: zw(r.metrics.total_return),
   });
   const roznica = r.final_capital - b.final_capital;
   const wartosci = {
-    kwota: cenaZLiczby(b.final_capital),
+    kwota: cenaZLiczby(b.final_capital, jf),
     q,
     zmiana: zw(b.metrics.total_return),
-    roznica: cenaZLiczby(Math.abs(roznica)),
+    roznica: cenaZLiczby(Math.abs(roznica), jf),
   };
   const drugie = kupITrzymaj
     ? n.punktOdniesienia
@@ -109,10 +127,11 @@ export function WynikiTestu({
   strefa?: string;
   napisy: NapisyWynikow;
 }) {
+  const jf = useJezykFormatu();
   const n = napisy.wyniki;
   const r = wynik.result;
   const b = wynik.benchmark;
-  const [zdanie, porownanie] = podsumowanieTestu(wynik, napisy);
+  const [zdanie, porownanie] = podsumowanieTestu(wynik, napisy, jf);
   return (
     <div className="stos" data-testid="wyniki-testu">
       <Porownanie
@@ -120,12 +139,12 @@ export function WynikiTestu({
           {
             nazwa: n.zwrotStrategii,
             liczba: r.metrics.total_return,
-            tekst: procent(r.metrics.total_return, 1),
+            tekst: procent(r.metrics.total_return, 1, jf),
           },
           {
             nazwa: n.zwrotKup,
             liczba: b.metrics.total_return,
-            tekst: procent(b.metrics.total_return, 1),
+            tekst: procent(b.metrics.total_return, 1, jf),
           },
         ]}
       />
@@ -136,12 +155,12 @@ export function WynikiTestu({
       <p className="drugorzedny">
         {wstawElementy(n.zakres, {
           para: `${wynik.asset.symbol}/${wynik.quote}`,
-          od: dzienDanych(wynik.coverage.data_start),
-          do: dzienDanych(wynik.coverage.data_end),
-          start: <span className="liczby">{cenaZLiczby(wynik.initial_capital)}</span>,
-          koniec: <span className="liczby">{cenaZLiczby(r.final_capital)}</span>,
+          od: dzienDanych(wynik.coverage.data_start, jf),
+          do: dzienDanych(wynik.coverage.data_end, jf),
+          start: <span className="liczby">{cenaZLiczby(wynik.initial_capital, jf)}</span>,
+          koniec: <span className="liczby">{cenaZLiczby(r.final_capital, jf)}</span>,
           q: wynik.quote,
-          kup: <span className="liczby">{cenaZLiczby(b.final_capital)}</span>,
+          kup: <span className="liczby">{cenaZLiczby(b.final_capital, jf)}</span>,
         })}
       </p>
       {wynik.coverage.missing_bars > 0 ? (
@@ -188,13 +207,13 @@ export function WynikiTestu({
             <tbody>
               {r.trades.map((t) => (
                 <tr key={t.entry_ts}>
-                  <td>{czas(t.entry_ts, strefa)}</td>
-                  <td>{czas(t.exit_ts, strefa)}</td>
+                  <td>{czas(t.entry_ts, strefa, jf)}</td>
+                  <td>{czas(t.exit_ts, strefa, jf)}</td>
                   <td
                     className={`do-prawej liczby ${t.trade_return > 0 ? "kierunek-wzrost" : t.trade_return < 0 ? "kierunek-spadek" : "kierunek-neutralny"}`}
                   >
                     {t.trade_return > 0 ? "+" : ""}
-                    {procent(t.trade_return, 2)}
+                    {procent(t.trade_return, 2, jf)}
                   </td>
                   <td>
                     {Object.hasOwn(n.powody, t.exit_reason)

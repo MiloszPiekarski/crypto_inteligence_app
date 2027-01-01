@@ -1,4 +1,4 @@
-import { procent } from "@/lib/format";
+import { type JezykFormatu, procent } from "@/lib/format";
 import { wstaw } from "@/lib/napisy";
 import pl from "@/messages/pl.json";
 
@@ -16,16 +16,24 @@ export function zakresToru(przewagi: number[]): number {
 /** Ten sam odczyt prostym językiem (przyrząd na stronie „Trafność modeli”, poprawki interfejsu
  * 10.12.2026, pkt 9): „trafniej o 2,1% niż zgadywanie”, „tak samo jak zgadywanie”. Szczegół
  * techniczny (Brier) zostaje w `opisPrzewagi`. */
-export function przewagaPoLudzku(przewaga: number, t: NapisyPrzewagi = pl.metody.przewaga): string {
-  const ile = procent(Math.abs(przewaga), 1);
-  if (ile === "0,0%") return t.tak;
+export function przewagaPoLudzku(
+  przewaga: number,
+  t: NapisyPrzewagi = pl.metody.przewaga,
+  jf: JezykFormatu = "pl",
+): string {
+  const ile = procent(Math.abs(przewaga), 1, jf);
+  if (ile === procent(0, 1, jf)) return t.tak;
   return wstaw(przewaga > 0 ? t.lepiej : t.gorzej, { ile });
 }
 
 /** Opis po zaokrągleniu do 0,1% (różnica względna Briera, jak w karcie agenta): różnica
  * mniejsza niż 0,05% to „tak samo”. */
-export function opisPrzewagi(przewaga: number, t: NapisyPrzewagi = pl.metody.przewaga): string {
-  const ile = procent(Math.abs(przewaga), 1);
-  if (ile === "0,0%") return t.opisTak;
+export function opisPrzewagi(
+  przewaga: number,
+  t: NapisyPrzewagi = pl.metody.przewaga,
+  jf: JezykFormatu = "pl",
+): string {
+  const ile = procent(Math.abs(przewaga), 1, jf);
+  if (ile === procent(0, 1, jf)) return t.opisTak;
   return wstaw(przewaga > 0 ? t.opisNizszy : t.opisWyzszy, { ile });
 }

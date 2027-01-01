@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import type { NapisyStozka } from "@/components/kino/StozekKino";
-import { useStrefa } from "@/components/Strefa";
+import { useJezykFormatu, useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { cenaZLiczby, czas, etykietaOsi } from "@/lib/format";
 import { wstaw, wstawElementy } from "@/lib/napisy";
@@ -21,7 +21,8 @@ export function OpisStozka({
   ceny: Record<keyof Quantiles, number>;
   napisy: NapisyStozka;
 }) {
-  const liczba = (x: number) => <span className="liczby">{cenaZLiczby(x)}</span>;
+  const jf = useJezykFormatu();
+  const liczba = (x: number) => <span className="liczby">{cenaZLiczby(x, jf)}</span>;
   return (
     <p data-testid="stozek-opis">
       {wstawElementy(napisy.opis, {
@@ -50,6 +51,7 @@ export function StozekScenariuszy({
   napisy: NapisyStozka;
 }) {
   const strefa = useStrefa();
+  const jf = useJezykFormatu();
   const ostatnia = historia.at(-1) as Swieca;
   const ceny = useMemo(() => cenyScenariuszy(ostatnia.close, kwantyle), [ostatnia.close, kwantyle]);
   const opcje = useMemo(() => {
@@ -97,7 +99,7 @@ export function StozekScenariuszy({
       },
       endLabel: {
         show: true,
-        formatter: `${nazwa}: ${cenaZLiczby(wartosc)}`,
+        formatter: `${nazwa}: ${cenaZLiczby(wartosc, jf)}`,
         color: kolor("tekst"),
         fontFamily: RODZINA,
         fontSize: 12,
@@ -109,10 +111,10 @@ export function StozekScenariuszy({
       textStyle: { fontFamily: RODZINA, color: kolor("tekst-drugorzedny") },
       tooltip: {
         trigger: "axis",
-        valueFormatter: (v: unknown) => (typeof v === "number" ? `${cenaZLiczby(v)} USDT` : ""),
+        valueFormatter: (v: unknown) => (typeof v === "number" ? `${cenaZLiczby(v, jf)} USDT` : ""),
         axisPointer: {
           label: {
-            formatter: (p: { value: number }) => czas(new Date(p.value).toISOString(), strefa),
+            formatter: (p: { value: number }) => czas(new Date(p.value).toISOString(), strefa, jf),
           },
         },
       },
@@ -120,14 +122,14 @@ export function StozekScenariuszy({
         type: "time",
         axisLine: { lineStyle: { color: kolor("wykres-os") } },
         axisLabel: {
-          formatter: (v: number) => etykietaOsi(v, strefa),
+          formatter: (v: number) => etykietaOsi(v, strefa, jf),
           hideOverlap: true,
         },
       },
       yAxis: {
         type: "value",
         scale: true,
-        axisLabel: { formatter: (v: number) => cenaZLiczby(v) },
+        axisLabel: { formatter: (v: number) => cenaZLiczby(v, jf) },
         splitLine: { lineStyle: { color: kolor("obramowanie") } },
       },
       series: [
@@ -145,7 +147,7 @@ export function StozekScenariuszy({
         granica(napisy.dolna, ceny.q05, true),
       ],
     };
-  }, [historia, ostatnia, ceny, strefa, napisy]);
+  }, [historia, ostatnia, ceny, strefa, napisy, jf]);
   const ref = useWykres(opcje);
   return (
     <div className="stos">
@@ -154,7 +156,7 @@ export function StozekScenariuszy({
         className="wykres"
         style={{ height: "clamp(320px, 55vh, 720px)" }}
         role="img"
-        aria-label={wstaw(napisy.wykresAria, { czas: czas(asOf, strefa) })}
+        aria-label={wstaw(napisy.wykresAria, { czas: czas(asOf, strefa, jf) })}
         data-testid="stozek"
       />
       {opis ? <OpisStozka ceny={ceny} napisy={napisy} /> : null}

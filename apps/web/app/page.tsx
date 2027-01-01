@@ -12,7 +12,15 @@ import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
 import { TOKEN_RYZYKA } from "@/lib/etykiety";
-import { cena, cenaZLiczby, czas, koniecSwiecy, procent, zmiana } from "@/lib/format";
+import {
+  cena,
+  cenaZLiczby,
+  czas,
+  type JezykFormatu,
+  koniecSwiecy,
+  procent,
+  zmiana,
+} from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { type NapisyEtykiet, napisyBiura, rezimN, ryzykoN, wstaw } from "@/lib/napisy";
 import {
@@ -65,15 +73,15 @@ const PRODUKTY = [
 ] as const;
 
 /** Wiersz karty „Rynek teraz”: para (odnośnik do strony aktywa), cena i zmiana w 24 h. */
-function Para({ w, n }: { w: Wiersz; n: NapisyStartu }) {
-  const z = w.zmiana === null ? null : zmiana(w.zmiana);
+function Para({ w, n, jf }: { w: Wiersz; n: NapisyStartu; jf: JezykFormatu }) {
+  const z = w.zmiana === null ? null : zmiana(w.zmiana, 2, jf);
   return (
     <li className="kino-start__para" data-testid={`start-${w.symbol}`}>
       <Link href={`/aktywa/${w.id}`} className="kino-start__para-nazwa">
         <span className="kino-start__symbol">{w.symbol}</span>{" "}
         <span className="drugorzedny">{w.nazwa}</span>
       </Link>
-      <span className={`liczby${w.wyszarzony ? " drugorzedny" : ""}`}>{cena(w.cena)} USDT</span>
+      <span className={`liczby${w.wyszarzony ? " drugorzedny" : ""}`}>{cena(w.cena, jf)} USDT</span>
       {z ? (
         <span className={`liczby kierunek-${z.kierunek}`} title={n.panel.zmiana24h}>
           {z.tekst}{" "}
@@ -89,8 +97,18 @@ function Para({ w, n }: { w: Wiersz; n: NapisyStartu }) {
 }
 
 /** Wiersz tabeli „Rynki teraz”: aktywo, cena, zmiana w 24 h, ryzyko z aktualnej oceny. */
-function WierszRynku({ w, n, e }: { w: Wiersz; n: NapisyStartu; e: NapisyEtykiet }) {
-  const z = w.zmiana === null ? null : zmiana(w.zmiana);
+function WierszRynku({
+  w,
+  n,
+  e,
+  jf,
+}: {
+  w: Wiersz;
+  n: NapisyStartu;
+  e: NapisyEtykiet;
+  jf: JezykFormatu;
+}) {
+  const z = w.zmiana === null ? null : zmiana(w.zmiana, 2, jf);
   return (
     <tr data-testid={`rynki-${w.symbol}`}>
       <th scope="row">
@@ -99,7 +117,7 @@ function WierszRynku({ w, n, e }: { w: Wiersz; n: NapisyStartu; e: NapisyEtykiet
           <span className="drugorzedny kino-start__nazwa">{w.nazwa}</span>
         </Link>
       </th>
-      <td className={`liczby${w.wyszarzony ? " drugorzedny" : ""}`}>{cena(w.cena)}</td>
+      <td className={`liczby${w.wyszarzony ? " drugorzedny" : ""}`}>{cena(w.cena, jf)}</td>
       <td>
         {z ? (
           <span className={`liczby kierunek-${z.kierunek}`}>
@@ -131,12 +149,14 @@ function SygnalyTeraz({
   ids,
   strefa,
   n,
+  jf,
 }: {
   sygnaly: SignalsNow | null;
   dziennik: SignalHistory | null;
   ids: Record<string, string>;
   strefa: string;
   n: NapisyStartu["sygnaly"];
+  jf: JezykFormatu;
 }) {
   return (
     <section
@@ -166,12 +186,12 @@ function SygnalyTeraz({
               <span>
                 {n.wStrefie}{" "}
                 <b className="liczby">
-                  {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
+                  {cenaZLiczby(s.entry_low, jf)}–{cenaZLiczby(s.entry_high, jf)} {s.quote}
                 </b>
                 ,
               </span>{" "}
               <span>
-                {n.pewnosc} <b className="liczby">{procent(s.confidence, 0)}</b>.
+                {n.pewnosc} <b className="liczby">{procent(s.confidence, 0, jf)}</b>.
                 <Udzial ile={s.confidence} razem={1} />
               </span>{" "}
               {ids[s.asset] ? <Link href={`/aktywa/${ids[s.asset]}`}>{n.plan}</Link> : null}
@@ -200,12 +220,12 @@ function SygnalyTeraz({
               ) : null}
               :{" "}
               {new Date(sygnaly.as_of).getTime() > new Date(c.enter_until).getTime()
-                ? wstaw(n.carryWTrakcie, { zamkniecie: czas(c.close_by, strefa) })
+                ? wstaw(n.carryWTrakcie, { zamkniecie: czas(c.close_by, strefa, jf) })
                 : wstaw(n.carryWejscie, {
-                    wejscie: czas(c.enter_until, strefa),
-                    zamkniecie: czas(c.close_by, strefa),
+                    wejscie: czas(c.enter_until, strefa, jf),
+                    zamkniecie: czas(c.close_by, strefa, jf),
                   })}
-              ; {n.pewnosc} <span className="liczby">{procent(c.confidence, 0)}</span>.{" "}
+              ; {n.pewnosc} <span className="liczby">{procent(c.confidence, 0, jf)}</span>.{" "}
               <Link href="/sygnaly">{n.plan}</Link>
             </li>
           ))}
@@ -220,7 +240,7 @@ function SygnalyTeraz({
       {dziennik && dziennik.settled >= dziennik.min_signals ? (
         <p className="drugorzedny" data-testid="start-sygnaly-wynik">
           {wstaw(n.sredniWynik, {
-            wynik: procent(wynikProcent(dziennik.mean_net ?? 0)),
+            wynik: procent(wynikProcent(dziennik.mean_net ?? 0), 1, jf),
             n: String(dziennik.settled),
           })}
         </p>
@@ -245,6 +265,7 @@ export default async function StronaGlowna({
   preload("/kino/orbita.webp", { as: "image", fetchPriority: "high" });
   const teraz = new Date();
   const [strefa, { jezyk, s }] = await Promise.all([strefaZadania(), slownik()]);
+  const jf = jezyk;
   const n = s.start;
   const e = s.etykiety;
   const [przeglad, sygnaly, dziennik] = await Promise.all([
@@ -255,7 +276,7 @@ export default async function StronaGlowna({
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const p = w.length > 0 ? podsumowanie(w) : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
-  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa, jezyk);
   const zakladka = zakladkaRynkow(rynki);
   const tabela = rynkiStrony(w, zakladka, 10);
   const przyklad = w.find((a) => a.symbol === "BTC") ?? w[0];
@@ -290,10 +311,11 @@ export default async function StronaGlowna({
                       </span>
                       {x.symbol}
                     </strong>
-                    <span className="liczby">{cena(x.cena)} USDT</span>
+                    <span className="liczby">{cena(x.cena, jf)} USDT</span>
                     {x.zmiana !== null && !x.wyszarzony ? (
-                      <span className={`kierunek-${zmiana(x.zmiana).kierunek}`}>
-                        {zmiana(x.zmiana).tekst} <span className="tylko-czytnik">{n.w24h}</span>
+                      <span className={`kierunek-${zmiana(x.zmiana, 2, jf).kierunek}`}>
+                        {zmiana(x.zmiana, 2, jf).tekst}{" "}
+                        <span className="tylko-czytnik">{n.w24h}</span>
                       </span>
                     ) : null}
                   </Link>
@@ -348,6 +370,7 @@ export default async function StronaGlowna({
           ids={Object.fromEntries(w.map((x) => [x.symbol, x.id]))}
           strefa={strefa}
           n={n.sygnaly}
+          jf={jezyk}
         />
 
         <section
@@ -373,7 +396,7 @@ export default async function StronaGlowna({
               <>
                 <ul className="kino-start__pary">
                   {paryKarty(w, 5).map((x) => (
-                    <Para key={x.id} w={x} n={n} />
+                    <Para key={x.id} w={x} n={n} jf={jezyk} />
                   ))}
                 </ul>
                 <dl className="kino-start__dane">
@@ -401,7 +424,7 @@ export default async function StronaGlowna({
                     <dt>{n.panel.daneNa}</dt>
                     <dd className="liczby">
                       {ostatniaSwieca
-                        ? czas(koniecSwiecy(ostatniaSwieca), strefa)
+                        ? czas(koniecSwiecy(ostatniaSwieca), strefa, jf)
                         : n.panel.czasNieznany}
                     </dd>
                   </div>
@@ -477,7 +500,7 @@ export default async function StronaGlowna({
               </thead>
               <tbody>
                 {tabela.map((x) => (
-                  <WierszRynku key={x.id} w={x} n={n} e={e} />
+                  <WierszRynku key={x.id} w={x} n={n} e={e} jf={jezyk} />
                 ))}
               </tbody>
             </Tabela>

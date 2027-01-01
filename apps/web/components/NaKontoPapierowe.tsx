@@ -1,7 +1,8 @@
 "use client";
 import { wlaczNaKoncie } from "@/app/laboratorium/actions";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
-import { type NapisyLaboratorium, nazwaStrategiiN } from "@/lib/napisy";
+import type { NapisyLaboratorium } from "@/lib/napisy";
+import { nazwaStrategiiN } from "@/lib/nazwa-strategii";
 import type { Backtest, BacktestRequest } from "@/lib/typy";
 
 /** Zapytanie, które dało ten wynik (te same bloki strategii i koszty). */

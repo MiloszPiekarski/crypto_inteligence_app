@@ -93,27 +93,27 @@ function sformatuj(
   if (typeof w === "boolean") return jezyk === "en" ? (w ? "yes" : "no") : w ? "tak" : "nie";
   if (typeof w === "string") {
     if (rodzaj === "rezim") return rezimN(e, w);
-    if (rodzaj === "czas") return czas(w, strefa);
+    if (rodzaj === "czas") return czas(w, strefa, jezyk);
     return w;
   }
   switch (rodzaj) {
     // agenci zapisują zwroty i straty logarytmicznie; ludziom pokazujemy zwrot prosty (D13)
     case "zwrot":
-      return procent(zwrotProsty(w), 2);
+      return procent(zwrotProsty(w), 2, jezyk);
     case "strata":
-      return procent(strataProsta(w), 2);
+      return procent(strataProsta(w), 2, jezyk);
     case "procent2":
-      return procent(w, 2);
+      return procent(w, 2, jezyk);
     case "procent1":
-      return procent(w, 1);
+      return procent(w, 1, jezyk);
     case "liczba1":
-      return liczba(w, 1);
+      return liczba(w, 1, false, jezyk);
     case "liczba2":
-      return liczba(w, 2);
+      return liczba(w, 2, false, jezyk);
     case "liczba3":
-      return liczba(w, 3);
+      return liczba(w, 3, false, jezyk);
     default:
-      return liczba(w, 0, true);
+      return liczba(w, 0, true, jezyk);
   }
 }
 
@@ -177,7 +177,7 @@ export function opisaneFakty(
       typeof w === "number" && klucz.startsWith(P_UP_REZIMU)
         ? e.bezSprawdzonejTrafnosci
         : typeof w === "number"
-          ? liczba(w, Number.isInteger(w) ? 0 : 4)
+          ? liczba(w, Number.isInteger(w) ? 0 : 4, false, jezyk)
           : sformatuj(w, "tekst", undefined, e, jezyk);
     techniczne.push({ klucz, opis: opisTechniczny(klucz, e, jezyk), wartosc });
   }

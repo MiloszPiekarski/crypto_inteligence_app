@@ -1,5 +1,5 @@
 import { czyOdniesienie } from "@/lib/etykiety";
-import { liczba, szansa } from "@/lib/format";
+import { type JezykFormatu, liczba, szansa } from "@/lib/format";
 import { agentN, type NapisyAktywa, type NapisyEtykiet, wstaw } from "@/lib/napisy";
 import { szansaAgentaDoPokazania, szansaDoPokazania } from "@/lib/sygnaly";
 import type { Assessment, Evidence } from "@/lib/typy";
@@ -26,11 +26,13 @@ export function LinaAgentow({
   ocena,
   napisy: n = pl.aktywo.lina,
   etykiety: e = pl.etykiety,
+  jezyk: jf = "pl",
 }: {
   dowody: Evidence[];
   ocena: Assessment | null;
   napisy?: NapisyAktywa["lina"];
   etykiety?: NapisyEtykiet;
+  jezyk?: JezykFormatu;
 }) {
   const agent = (nazwa: string) => agentN(e, nazwa);
   const aktywne = dowody.filter((d) => d.status === "active" && d.p_up !== null);
@@ -87,7 +89,7 @@ export function LinaAgentow({
                 style={{ left: pozycja(d.p_up as number), ["--i" as string]: i }}
               />
             </span>
-            <span className="lina__wartosc liczby">{szansa(d.p_up as number)}</span>
+            <span className="lina__wartosc liczby">{szansa(d.p_up as number, jf)}</span>
           </li>
         ))}
         {laczna !== null ? (
@@ -110,15 +112,15 @@ export function LinaAgentow({
                 <span className="lina__laczna-znak" />
               </span>
             </span>
-            <span className="lina__wartosc liczby">{szansa(laczna)}</span>
+            <span className="lina__wartosc liczby">{szansa(laczna, jf)}</span>
           </li>
         ) : null}
       </ol>
       <div className="lina__skala-wiersz" aria-hidden="true">
         <span className="lina__skala-tor">
-          <span className="lina__skala lina__skala--lewa">{szansa(0.5 - zakres)}</span>
+          <span className="lina__skala lina__skala--lewa">{szansa(0.5 - zakres, jf)}</span>
           <span className="lina__skala lina__skala--srodek">50%</span>
-          <span className="lina__skala lina__skala--prawa">{szansa(0.5 + zakres)}</span>
+          <span className="lina__skala lina__skala--prawa">{szansa(0.5 + zakres, jf)}</span>
         </span>
       </div>
       {bezPrzewagi.length > 0 ? (
@@ -135,7 +137,8 @@ export function LinaAgentow({
         <details className="szczegoly-zaawansowane">
           <summary>{n.szczegoly}</summary>
           <p className="drugorzedny">
-            {n.rozrzut} <span className="liczby">{liczba(ocena.disagreement.spread * 100, 1)}</span>{" "}
+            {n.rozrzut}{" "}
+            <span className="liczby">{liczba(ocena.disagreement.spread * 100, 1, false, jf)}</span>{" "}
             {n.rozrzutOpis}
           </p>
         </details>

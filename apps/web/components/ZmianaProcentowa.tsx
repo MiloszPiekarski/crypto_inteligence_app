@@ -1,5 +1,5 @@
 import { Podpowiedz } from "@/components/Podpowiedz";
-import { zmiana } from "@/lib/format";
+import { type JezykFormatu, zmiana } from "@/lib/format";
 
 export const POWOD_BRAKU_ZMIANY =
   "Brak świecy sprzed 24 h. Zmiana pojawi się po uzupełnieniu danych.";
@@ -8,9 +8,11 @@ export const POWOD_BRAKU_ZMIANY =
 export function ZmianaProcentowa({
   wartosc,
   powodBraku = POWOD_BRAKU_ZMIANY,
+  jezyk: jf = "pl",
 }: {
   wartosc: number | null;
   powodBraku?: string;
+  jezyk?: JezykFormatu;
 }) {
   if (wartosc === null) {
     return (
@@ -19,7 +21,7 @@ export function ZmianaProcentowa({
       </span>
     );
   }
-  const z = zmiana(wartosc);
+  const z = zmiana(wartosc, 2, jf);
   return (
     <span className={`liczby kierunek-${z.kierunek}`}>
       <span aria-hidden="true">{z.tekst}</span>

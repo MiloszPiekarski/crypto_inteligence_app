@@ -6,7 +6,7 @@
  * z CSS. Wartości są w tekście przy każdym torze, więc igła jest tylko obrazem.
  */
 
-import { procent } from "@/lib/format";
+import { type JezykFormatu, procent } from "@/lib/format";
 import type { WierszMetod } from "@/lib/metody";
 import { agentN, type NapisyEtykiet, wstaw } from "@/lib/napisy";
 import { opisPrzewagi, przewagaPoLudzku, zakresToru } from "@/lib/przewaga";
@@ -20,9 +20,11 @@ export type NapisyPrzyrzadu = Pick<(typeof pl)["metody"], "przyrzad" | "przewaga
 export function PrzyrzadStacji({
   wiersze,
   napisy: n = { ...pl.metody, etykiety: pl.etykiety },
+  jezyk: jf = "pl",
 }: {
   wiersze: WierszMetod[];
   napisy?: NapisyPrzyrzadu;
+  jezyk?: JezykFormatu;
 }) {
   const t = n.przyrzad;
   const agenci = wiersze.filter((w) => !w.odniesienie);
@@ -55,9 +57,12 @@ export function PrzyrzadStacji({
                   ? w.blok
                     ? t.bezOceny
                     : wstaw(t.zaMalo, { n: String(w.n), minimum: String(w.minimum) })
-                  : przewagaPoLudzku(w.przewaga, n.przewaga)}
+                  : przewagaPoLudzku(w.przewaga, n.przewaga, jf)}
                 {w.przewaga === null ? null : (
-                  <span className="tylko-czytnik"> ({opisPrzewagi(w.przewaga, n.przewaga)})</span>
+                  <span className="tylko-czytnik">
+                    {" "}
+                    ({opisPrzewagi(w.przewaga, n.przewaga, jf)})
+                  </span>
                 )}
               </span>
             </li>
@@ -65,9 +70,9 @@ export function PrzyrzadStacji({
         })}
       </ol>
       <p className="stacja__skala" aria-hidden="true">
-        <span>{wstaw(t.gorzej, { ile: procent(zakres, 0) })}</span>
+        <span>{wstaw(t.gorzej, { ile: procent(zakres, 0, jf) })}</span>
         <span>{t.zgadywanie}</span>
-        <span>{wstaw(t.lepiej, { ile: procent(zakres, 0) })}</span>
+        <span>{wstaw(t.lepiej, { ile: procent(zakres, 0, jf) })}</span>
       </p>
     </figure>
   );
