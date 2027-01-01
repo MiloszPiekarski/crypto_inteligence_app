@@ -6,7 +6,7 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { useStrefa } from "@/components/Strefa";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { rezim, TOKEN_RYZYKA, WERDYKT } from "@/lib/etykiety";
-import { cena, czas, procent, wolumen } from "@/lib/format";
+import { cena, czas, type JezykFormatu, procent, wolumen } from "@/lib/format";
 import { jakoscDanychN, type NapisyTabeli, rezimN, ryzykoN, werdyktN, wstaw } from "@/lib/napisy";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
 import { szansaDoPokazania } from "@/lib/sygnaly";
@@ -102,7 +102,7 @@ function podpowiedzKolumny(n: NapisyTabeli, k: OpisKolumny): string | undefined 
   return k.podpowiedz === "opisWerdyktu" ? n.etykiety.opisWerdyktu : n[k.podpowiedz];
 }
 
-function BrakOceny({ w, n }: { w: Wiersz; n: NapisyTabeli }) {
+function BrakOceny({ w, n, jf }: { w: Wiersz; n: NapisyTabeli; jf: JezykFormatu }) {
   const strefa = useStrefa();
   return (
     <span className="drugorzedny">
@@ -111,7 +111,7 @@ function BrakOceny({ w, n }: { w: Wiersz; n: NapisyTabeli }) {
         nazwa={n.dlaczegoBrakOceny}
         tresc={
           w.ocenaWygasla
-            ? wstaw(n.ocenaWygasla, { czas: czas(w.ocenaWygasla, strefa) })
+            ? wstaw(n.ocenaWygasla, { czas: czas(w.ocenaWygasla, strefa, jf) })
             : wstaw(n.brakAktualnejOceny, { powod: n.etykiety.brakAktualnejOceny })
         }
       />
@@ -130,13 +130,15 @@ export function TabelaPrzegladu({
   wiersze: Wiersz[];
   /** gotowe napisy w języku interfejsu (z serwera; bez next-intl w przeglądarce) */
   napisy: NapisyTabeli;
-  jezyk?: string;
+  jezyk?: JezykFormatu;
   szukaj?: string;
   /** aktywne i otwarte sygnały (E19b): symbol → strona; brak wpisu = brak sygnału */
   sygnaly?: Readonly<Record<string, "long" | "short">>;
   /** symbole z sygnałem typu bez potwierdzenia na żywo (recenzja S26, W5) */
   testowe?: ReadonlySet<string>;
 }) {
+  // język formatu liczb = język interfejsu z serwera (ten sam co sortowanie nazw)
+  const jf = jezyk;
   const [fraza, setFraza] = useState(szukaj);
   const [sort, setSort] = useState<Sort>(null);
   const [tylkoSygnaly, setTylkoSygnaly] = useState(false);
@@ -258,22 +260,22 @@ export function TabelaPrzegladu({
                   </span>
                 )}
               </td>
-              <td className="do-prawej liczby">{cena(w.cena)}</td>
+              <td className="do-prawej liczby">{cena(w.cena, jf)}</td>
               <td className="do-prawej">
-                <ZmianaProcentowa wartosc={w.zmiana} />
+                <ZmianaProcentowa wartosc={w.zmiana} jezyk={jf} />
               </td>
               <td className="do-prawej liczby">
                 {w.wolumen === null ? (
                   <span className="drugorzedny">{n.brakDanych}</span>
                 ) : (
                   <>
-                    {wolumen(w.wolumen)} <span className="drugorzedny">{w.symbol}</span>
+                    {wolumen(w.wolumen, jf)} <span className="drugorzedny">{w.symbol}</span>
                   </>
                 )}
               </td>
               <td>
                 {w.ocena === null ? (
-                  <BrakOceny w={w} n={n} />
+                  <BrakOceny w={w} n={n} jf={jf} />
                 ) : w.ocena.pUp === null || !w.ocena.kierunek ? (
                   <span className="drugorzedny">{n.etykiety.werdykt.brak}</span>
                 ) : (
@@ -286,7 +288,7 @@ export function TabelaPrzegladu({
                     </span>{" "}
                     {/* ADR-0011 pkt 2: przy braku przewagi bez liczby „około 50%” */}
                     {w.ocena.kierunek !== "no_edge" && szansaDoPokazania(w.ocena.pUp) ? (
-                      <span className="drugorzedny liczby">({procent(w.ocena.pUp, 1)})</span>
+                      <span className="drugorzedny liczby">({procent(w.ocena.pUp, 1, jf)})</span>
                     ) : null}
                   </>
                 )}

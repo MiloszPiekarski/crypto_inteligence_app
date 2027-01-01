@@ -9,10 +9,10 @@ import {
 import { opisLimitu } from "@/components/Czat";
 import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
 import { StanLadowania } from "@/components/Stany";
-import { useStrefa } from "@/components/Strefa";
+import { useJezykFormatu, useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
 import { MAKS_ZDANIA } from "@/lib/ai";
-import { dzienDanych, liczba, procent } from "@/lib/format";
+import { dzienDanych, type JezykFormatu, liczba, procent } from "@/lib/format";
 import { type NapisyLaboratorium, wstaw, wstawElementy } from "@/lib/napisy";
 import type { Asset, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
 
@@ -31,13 +31,14 @@ export function wierszePodgladu(
   z: BacktestRequest,
   aktywa: Asset[],
   napisy: Pick<NapisyLaboratorium, "generator" | "nazwyStrategii">,
+  jf: JezykFormatu = "pl",
 ): [string, string][] {
   const w = napisy.generator.wiersze;
   const s = z.strategy;
   const symbol = aktywa.find((a) => a.id === z.asset_id)?.symbol ?? w.spozaListy;
   const wiersze: [string, string][] = [
     [w.aktywo, symbol],
-    [w.okres, wstaw(w.okresWartosc, { od: dzienDanych(z.start), do: dzienDanych(z.end) })],
+    [w.okres, wstaw(w.okresWartosc, { od: dzienDanych(z.start, jf), do: dzienDanych(z.end, jf) })],
     [w.strategia, napisy.nazwyStrategii[s.type]],
   ];
   if (s.type === "ema_cross") {
@@ -45,16 +46,16 @@ export function wierszePodgladu(
       w.ema,
       wstaw(w.emaWartosc, { szybka: String(s.fast ?? 12), wolna: String(s.slow ?? 26) }),
     ]);
-    wiersze.push([w.sl, s.stop_loss == null ? w.brak : procent(s.stop_loss, 2)]);
-    wiersze.push([w.tp, s.take_profit == null ? w.brak : procent(s.take_profit, 2)]);
+    wiersze.push([w.sl, s.stop_loss == null ? w.brak : procent(s.stop_loss, 2, jf)]);
+    wiersze.push([w.tp, s.take_profit == null ? w.brak : procent(s.take_profit, 2, jf)]);
   }
   if (s.type === "assessment_threshold") {
-    wiersze.push([w.progWejscia, procent(s.enter_above ?? 0.55, 1)]);
-    wiersze.push([w.progWyjscia, procent(s.exit_below ?? 0.5, 1)]);
+    wiersze.push([w.progWejscia, procent(s.enter_above ?? 0.55, 1, jf)]);
+    wiersze.push([w.progWyjscia, procent(s.exit_below ?? 0.5, 1, jf)]);
   }
-  wiersze.push([w.kapital, `${liczba(z.initial_capital ?? 10_000, 2, true)} USDT`]);
-  wiersze.push([w.prowizja, procent(z.costs?.taker_fee ?? 0.001, 3)]);
-  wiersze.push([w.poslizg, procent(z.costs?.slippage ?? 0.0005, 3)]);
+  wiersze.push([w.kapital, `${liczba(z.initial_capital ?? 10_000, 2, true, jf)} USDT`]);
+  wiersze.push([w.prowizja, procent(z.costs?.taker_fee ?? 0.001, 3, jf)]);
+  wiersze.push([w.poslizg, procent(z.costs?.slippage ?? 0.0005, 3, jf)]);
   return wiersze;
 }
 
@@ -73,6 +74,7 @@ function Podglad({
     rodzaj: "pusty",
   });
   const strefa = useStrefa();
+  const jf = useJezykFormatu();
   if (szkic.status !== "ready" || szkic.request === null) {
     return (
       <div
@@ -95,7 +97,7 @@ function Podglad({
     <div className="stos" data-testid="podglad-szkicu">
       <h3>{g.podglad}</h3>
       <dl className="fakty">
-        {wierszePodgladu(zadanie, aktywa, napisy).map(([e, w]) => (
+        {wierszePodgladu(zadanie, aktywa, napisy, jf).map(([e, w]) => (
           <div key={e}>
             <dt>{e}</dt>
             <dd>{w}</dd>

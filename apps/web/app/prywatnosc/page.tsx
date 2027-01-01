@@ -35,7 +35,9 @@ const SEKCJE = [
 
 export default async function Prywatnosc() {
   const [czasDanych, { s }] = await Promise.all([
-    strefaZadania().then((strefa) => czasDanychSceny(strefa)),
+    Promise.all([strefaZadania(), slownik()]).then(([strefa, { jezyk }]) =>
+      czasDanychSceny(strefa, undefined, jezyk),
+    ),
     slownik(),
   ]);
   const t = s.prywatnosc;

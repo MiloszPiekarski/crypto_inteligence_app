@@ -1,18 +1,17 @@
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { WERDYKT } from "@/lib/etykiety";
-import { cenaZLiczby, liczba, procent, szansa } from "@/lib/format";
+import { cenaZLiczby, dzienDanych, type JezykFormatu, liczba, procent, szansa } from "@/lib/format";
 import { type NapisyAktywa, type NapisyEtykiet, rezimN, wstaw, wstawElementy } from "@/lib/napisy";
 import { analogie, rezimRozpoznany, ryzykoKwotowo, zakresCeny } from "@/lib/scenariusze";
-import { dataDnia } from "@/lib/sygnaly";
 import type { Assessment, Chance, Evidence, Outlook } from "@/lib/typy";
 import pl from "@/messages/pl.json";
 
 type NapisyPerspektywy = NapisyAktywa["perspektywa"];
 
 /** Szansa z API: liczba albo granica tam, gdzie test nie potwierdził liczby (S27d). */
-function zapisSzansy(s: Chance, n: NapisyPerspektywy): string {
-  if (s.kind === "value") return szansa(s.p);
-  return wstaw(s.kind === "below" ? n.mniejNiz : n.ponad, { p: szansa(s.p) });
+function zapisSzansy(s: Chance, n: NapisyPerspektywy, jf: JezykFormatu): string {
+  if (s.kind === "value") return szansa(s.p, jf);
+  return wstaw(s.kind === "below" ? n.mniejNiz : n.ponad, { p: szansa(s.p, jf) });
 }
 
 function kotwica(dowody: Evidence[], nazwa: string): Evidence | undefined {
@@ -20,18 +19,23 @@ function kotwica(dowody: Evidence[], nazwa: string): Evidence | undefined {
 }
 
 /** Krotność słownie: „1,8 raza”. */
-const razy = (x: number, n: NapisyPerspektywy) => wstaw(n.razy, { x: liczba(x, 1) });
+const razy = (x: number, n: NapisyPerspektywy, jf: JezykFormatu) =>
+  wstaw(n.razy, { x: liczba(x, 1, false, jf) });
 
 /** Wynik testu panelu na prawdziwych cenach (S27d), jednym zdaniem. */
-function opisTestu(c: NonNullable<Outlook["checked"]>, n: NapisyPerspektywy): string {
+function opisTestu(
+  c: NonNullable<Outlook["checked"]>,
+  n: NapisyPerspektywy,
+  jf: JezykFormatu,
+): string {
   return wstaw(n.opisTestu, {
     pary: String(c.pairs),
-    od: dataDnia(c.period_from),
-    do: dataDnia(c.period_to),
-    pokrycie: procent(c.range_80_coverage, 1),
-    min: procent(c.range_80_bucket_min, 1),
-    maks: procent(c.range_80_bucket_max, 1),
-    blad: liczba(100 * c.chance_max_abs_error, 1),
+    od: dzienDanych(c.period_from, jf),
+    do: dzienDanych(c.period_to, jf),
+    pokrycie: procent(c.range_80_coverage, 1, jf),
+    min: procent(c.range_80_bucket_min, 1, jf),
+    maks: procent(c.range_80_bucket_max, 1, jf),
+    blad: liczba(100 * c.chance_max_abs_error, 1, false, jf),
   });
 }
 
@@ -50,6 +54,7 @@ export function PerspektywaCeny({
   perspektywa,
   napisy: n = pl.aktywo.perspektywa,
   etykiety: e = pl.etykiety,
+  jezyk: jf = "pl",
 }: {
   symbol: string;
   ocena: Assessment;
@@ -60,6 +65,7 @@ export function PerspektywaCeny({
   perspektywa: Outlook | null;
   napisy?: NapisyPerspektywy;
   etykiety?: NapisyEtykiet;
+  jezyk?: JezykFormatu;
 }) {
   const pp = perspektywa?.assessment_id === ocena.assessment_id ? perspektywa : null;
   const zakres = pp?.range_80 && zamkniecie !== null ? zakresCeny(zamkniecie, pp.range_80) : null;
@@ -83,13 +89,13 @@ export function PerspektywaCeny({
         <p className="kino-lead" data-testid="perspektywa-zakres">
           {wstawElementy(n.zakres, {
             symbol,
-            od: <strong className="liczby">{cenaZLiczby(zakres.od)}</strong>,
-            do: <strong className="liczby">{cenaZLiczby(zakres.do)}</strong>,
+            od: <strong className="liczby">{cenaZLiczby(zakres.od, jf)}</strong>,
+            do: <strong className="liczby">{cenaZLiczby(zakres.do, jf)}</strong>,
           })}{" "}
           <Podpowiedz
             nazwa={e.wyjasnienie}
             tresc={wstaw(n.zakresPodpowiedz, {
-              test: pp?.checked ? opisTestu(pp.checked, n) : "",
+              test: pp?.checked ? opisTestu(pp.checked, n, jf) : "",
             })}
           />
         </p>
@@ -104,23 +110,23 @@ export function PerspektywaCeny({
         {pp?.drop && pp.rise ? (
           <>
             <div data-testid="perspektywa-spadek">
-              <dt>{wstaw(n.szansaSpadku, { prog: procent(pp.move_threshold, 0) })}</dt>
+              <dt>{wstaw(n.szansaSpadku, { prog: procent(pp.move_threshold, 0, jf) })}</dt>
               <dd className="liczby kierunek-spadek">
                 <span aria-hidden="true">▼ </span>
-                {zapisSzansy(pp.drop, n)}
+                {zapisSzansy(pp.drop, n, jf)}
               </dd>
             </div>
             <div data-testid="perspektywa-wzrost">
-              <dt>{wstaw(n.szansaWzrostu, { prog: procent(pp.move_threshold, 0) })}</dt>
+              <dt>{wstaw(n.szansaWzrostu, { prog: procent(pp.move_threshold, 0, jf) })}</dt>
               <dd className="liczby kierunek-wzrost">
                 <span aria-hidden="true">▲ </span>
-                {zapisSzansy(pp.rise, n)}
+                {zapisSzansy(pp.rise, n, jf)}
               </dd>
             </div>
           </>
         ) : pp?.chances_hidden === "macro" ? (
           <div data-testid="perspektywa-szanse-makro">
-            <dt>{wstaw(n.szanseRuchu, { prog: procent(pp.move_threshold, 0) })}</dt>
+            <dt>{wstaw(n.szanseRuchu, { prog: procent(pp.move_threshold, 0, jf) })}</dt>
             <dd className="drugorzedny">{n.szanseMakro}</dd>
           </div>
         ) : null}
@@ -129,7 +135,7 @@ export function PerspektywaCeny({
             <dt>{n.wahania}</dt>
             <dd>
               <span className="liczby">
-                {zm.ratio >= 1 ? razy(zm.ratio, n) : razy(1 / zm.ratio, n)}
+                {zm.ratio >= 1 ? razy(zm.ratio, n, jf) : razy(1 / zm.ratio, n, jf)}
               </span>{" "}
               {/* S27 (weryfikacja 19.12.2026): „zwykle” bez okresu kłóciło się z prognozami,
                   które porównują z ostatnimi 30 dniami; tu okres podany wprost */}
@@ -139,7 +145,7 @@ export function PerspektywaCeny({
             </dd>
             <dd className="drugorzedny">
               {wstawElementy(n.percentyl, {
-                procent: <span className="liczby">{procent(zm.percentile, 0)}</span>,
+                procent: <span className="liczby">{procent(zm.percentile, 0, jf)}</span>,
                 okno: String(zm.window_days),
                 dni: String(zm.days),
               })}
@@ -157,15 +163,15 @@ export function PerspektywaCeny({
         ) : null}
         {kw ? (
           <div data-testid="perspektywa-ryzyko">
-            <dt>{wstaw(n.zlyDzien, { kapital: liczba(kw.kapital, 0, true) })}</dt>
+            <dt>{wstaw(n.zlyDzien, { kapital: liczba(kw.kapital, 0, true, jf) })}</dt>
             <dd>
               {wstawElementy(n.strataPonad, {
-                kwota: <span className="liczby">{liczba(kw.var95, 0, true)}</span>,
+                kwota: <span className="liczby">{liczba(kw.var95, 0, true, jf)}</span>,
               })}
             </dd>
             <dd className="drugorzedny">
               {wstawElementy(n.zlyDzienOpis, {
-                kwota: <span className="liczby">{liczba(kw.cvar95, 0, true)}</span>,
+                kwota: <span className="liczby">{liczba(kw.cvar95, 0, true, jf)}</span>,
               })}
             </dd>
           </div>
@@ -176,8 +182,8 @@ export function PerspektywaCeny({
             {an.przewaga ? (
               <dd>
                 {wstawElementy(n.analogiePo, {
-                  wzrosty: <span className="liczby">{liczba(an.wzrosty, 0)}</span>,
-                  spadki: <span className="liczby">{liczba(an.spadki, 0)}</span>,
+                  wzrosty: <span className="liczby">{liczba(an.wzrosty, 0, false, jf)}</span>,
+                  spadki: <span className="liczby">{liczba(an.spadki, 0, false, jf)}</span>,
                 })}
               </dd>
             ) : (
@@ -188,7 +194,7 @@ export function PerspektywaCeny({
                 {n.mediana}{" "}
                 <span className="liczby">
                   {an.mediana > 0 ? "+" : ""}
-                  {procent(an.mediana, 1)}
+                  {procent(an.mediana, 1, jf)}
                 </span>
               </dd>
             ) : null}
@@ -210,13 +216,15 @@ export function PerspektywaCeny({
         <ul className="lista drugorzedny">
           <li>
             {n.szczegolyZakres}
-            {pp?.checked ? <> {opisTestu(pp.checked, n)}</> : null}
+            {pp?.checked ? <> {opisTestu(pp.checked, n, jf)}</> : null}
             {q ? (
               <>
                 {" "}
                 {n.kwantyle}{" "}
                 <span className="liczby">
-                  {[q.q05, q.q25, q.q50, q.q75, q.q95].map((x) => liczba(x, 4)).join(" · ")}
+                  {[q.q05, q.q25, q.q50, q.q75, q.q95]
+                    .map((x) => liczba(x, 4, false, jf))
+                    .join(" · ")}
                 </span>
                 .
               </>
@@ -225,8 +233,8 @@ export function PerspektywaCeny({
           {zm ? (
             <li>
               {wstawElementy(n.szczegolyWahania, {
-                sigma: <span className="liczby">{procent(zm.sigma_24h, 2)}</span>,
-                norma: <span className="liczby">{procent(zm.norm, 2)}</span>,
+                sigma: <span className="liczby">{procent(zm.sigma_24h, 2, jf)}</span>,
+                norma: <span className="liczby">{procent(zm.norm, 2, jf)}</span>,
                 okna: String(zm.windows),
                 okno: String(zm.window_days),
               })}

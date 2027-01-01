@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tabela } from "@/components/kino/Tabela";
-import { useStrefa } from "@/components/Strefa";
+import { useJezykFormatu, useStrefa } from "@/components/Strefa";
 import { useBlisko } from "@/components/useBlisko";
 import {
   cena,
@@ -20,6 +20,7 @@ import {
   czas,
   dzienDanych,
   etykietaOsi,
+  type JezykFormatu,
   liczba,
   nazwaStrefy,
 } from "@/lib/format";
@@ -52,8 +53,9 @@ export function czasSwiecy(
   interwal: Timeframe,
   strefa: string,
   dzienUtc = "dzień UTC",
+  jf: JezykFormatu = "pl",
 ): string {
-  return interwal === "1d" ? `${dzienDanych(iso)} (${dzienUtc})` : czas(iso, strefa);
+  return interwal === "1d" ? `${dzienDanych(iso, jf)} (${dzienUtc})` : czas(iso, strefa, jf);
 }
 
 export function WykresCeny({
@@ -73,7 +75,8 @@ export function WykresCeny({
   // wykres rysowany dopiero przy zbliżeniu do widoku (na telefonie leży daleko pod pierwszym ekranem)
   const blisko = useBlisko(plotno);
   const strefa = useStrefa();
-  const czasS = (iso: string) => czasSwiecy(iso, interwal, strefa, n.dzienUtc);
+  const jf = useJezykFormatu();
+  const czasS = (iso: string) => czasSwiecy(iso, interwal, strefa, n.dzienUtc, jf);
   const [wlaczone, setWlaczone] = useState<Record<Wskaznik, boolean>>({
     ema: true,
     bb: false,
@@ -125,14 +128,14 @@ export function WykresCeny({
         // dni świec dziennych zostają w UTC (domyślne etykiety, `null`)
         tickMarkFormatter: (t: unknown, typ: TickMarkType) =>
           interwal !== "1d" && typeof t === "number" && typ >= TickMarkType.DayOfMonth
-            ? etykietaOsi(t * 1000, strefa)
+            ? etykietaOsi(t * 1000, strefa, jf)
             : null,
       },
       localization: {
-        locale: "pl-PL",
-        priceFormatter: (p: number) => cenaZLiczby(p),
+        locale: jf === "en" ? "en-GB" : "pl-PL",
+        priceFormatter: (p: number) => cenaZLiczby(p, jf),
         timeFormatter: (t: number) =>
-          czasSwiecy(new Date(t * 1000).toISOString(), interwal, strefa),
+          czasSwiecy(new Date(t * 1000).toISOString(), interwal, strefa, n.dzienUtc, jf),
       },
     });
     const puste = brakujaceCzasy(przerwy, KROK_MS[interwal]);
@@ -224,7 +227,7 @@ export function WykresCeny({
     wykres.timeScale().fitContent();
     setCzeka(null);
     return () => wykres.remove();
-  }, [blisko, dane, przerwy, wskazniki, wlaczone, interwal, strefa]);
+  }, [blisko, dane, przerwy, wskazniki, wlaczone, interwal, strefa, jf, n.dzienUtc]);
 
   const ostatnie = [...dane].reverse().slice(0, 24);
   return (
@@ -345,17 +348,19 @@ export function WykresCeny({
               {swiece.slice(0, 24).map((c) => (
                 <tr key={c.ts}>
                   <th scope="row">{czasS(c.ts)}</th>
-                  <td className="do-prawej liczby">{cena(c.open)}</td>
-                  <td className="do-prawej liczby">{cena(c.high)}</td>
-                  <td className="do-prawej liczby">{cena(c.low)}</td>
-                  <td className="do-prawej liczby">{cena(c.close)}</td>
+                  <td className="do-prawej liczby">{cena(c.open, jf)}</td>
+                  <td className="do-prawej liczby">{cena(c.high, jf)}</td>
+                  <td className="do-prawej liczby">{cena(c.low, jf)}</td>
+                  <td className="do-prawej liczby">{cena(c.close, jf)}</td>
                 </tr>
               ))}
             </tbody>
           </Tabela>
         </section>
         <p className="drugorzedny">
-          {wstaw(n.liczbaSwiec, { n: liczba(ostatnie.length === 0 ? 0 : dane.length, 0) })}
+          {wstaw(n.liczbaSwiec, {
+            n: liczba(ostatnie.length === 0 ? 0 : dane.length, 0, false, jf),
+          })}
         </p>
       </details>
     </section>

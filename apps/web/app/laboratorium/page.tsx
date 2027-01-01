@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function StolReliefowyStrona() {
   const teraz = new Date();
-  const [aktywa, przeglad, { s }] = await Promise.all([
+  const [aktywa, przeglad, { jezyk, s }] = await Promise.all([
     pobierzAktywa(),
     pobierzPrzeglad(),
     slownik(),
@@ -53,7 +53,7 @@ export default async function StolReliefowyStrona() {
       : null;
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const ostatniaSwieca = w.length > 0 ? podsumowanie(w).ostatniaSwieca : null;
-  const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania());
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania(), jezyk);
   const dostepne = logowanieDostepne();
   const uzytkownik = dostepne ? await pobierzUzytkownika() : null;
 

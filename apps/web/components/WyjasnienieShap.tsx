@@ -1,6 +1,6 @@
 import { Tabela } from "@/components/kino/Tabela";
 import { cechy, nazwaCechy, podsumowanieShap, punktyProcentowe, wartoscCechy } from "@/lib/cechy";
-import { liczba, szansa } from "@/lib/format";
+import { type JezykFormatu, liczba, szansa } from "@/lib/format";
 import type { Jezyk } from "@/lib/jezyk";
 import { type NapisyAktywa, type NapisyEtykiet, wstaw } from "@/lib/napisy";
 import { szansaAgentaDoPokazania } from "@/lib/sygnaly";
@@ -15,11 +15,11 @@ type NapisyShap = NapisyAktywa["shap"];
  * udziały SHAP w logicie, wzory cech, wartość bazowa i mediana zwrotu w „Szczegółach dla
  * zaawansowanych”. Kolor i strzałka mówią o kierunku, liczba jest zawsze obok. */
 
-export function zapisUdzialu(x: number): string {
-  if (x === 0) return liczba(0, 3);
+export function zapisUdzialu(x: number, jf: JezykFormatu = "pl"): string {
+  if (x === 0) return liczba(0, 3, false, jf);
   const znak = x > 0 ? "+" : "−";
   const abs = Math.abs(x);
-  return `${znak}${abs < 0.001 ? liczba(abs, 5) : liczba(abs, 3)}`;
+  return `${znak}${abs < 0.001 ? liczba(abs, 5, false, jf) : liczba(abs, 3, false, jf)}`;
 }
 
 export function szerokosc(x: number, maks: number): number {
@@ -27,9 +27,9 @@ export function szerokosc(x: number, maks: number): number {
   return Math.min(100, (Math.abs(x) / maks) * 100);
 }
 
-function zapisPunktow(pp: number, n: NapisyShap): string {
+function zapisPunktow(pp: number, n: NapisyShap, jf: JezykFormatu): string {
   if (!Number.isFinite(pp)) return n.brakDanych;
-  const t = liczba(Math.abs(pp), 1);
+  const t = liczba(Math.abs(pp), 1, false, jf);
   if (t === "0,0") return n.okZero;
   return wstaw(n.punkty, { znak: pp > 0 ? "+" : "−", t });
 }
@@ -57,6 +57,7 @@ function Kierunek({
   n: NapisyShap;
   jezyk: Jezyk;
 }) {
+  const jf: JezykFormatu = jezyk;
   const pp = (u: number) => (p === null ? Number.NaN : punktyProcentowe(u, p));
   const wiersze = [
     ...czesc.top.map((c) => ({
@@ -106,7 +107,7 @@ function Kierunek({
                     <span aria-hidden="true">
                       {k === "wzrost" ? "▲ " : k === "spadek" ? "▼ " : ""}
                     </span>
-                    {zapisPunktow(w.pp, n)}
+                    {zapisPunktow(w.pp, n, jf)}
                   </span>
                 </td>
               </tr>
@@ -125,11 +126,13 @@ function TabelaTechniczna({
   id,
   tytul,
   n,
+  jezyk: jf = "pl",
 }: {
   czesc: ShapPart;
   id: string;
   tytul: string;
   n: NapisyShap;
+  jezyk?: JezykFormatu;
 }) {
   const wiersze = [
     ...czesc.top.map((c) => ({
@@ -169,11 +172,15 @@ function TabelaTechniczna({
                   {w.nazwa}
                 </th>
                 <td className="liczby">
-                  {w.klucz === "rest" ? "" : w.wartosc === null ? n.brak : liczba(w.wartosc, 4)}
+                  {w.klucz === "rest"
+                    ? ""
+                    : w.wartosc === null
+                      ? n.brak
+                      : liczba(w.wartosc, 4, false, jf)}
                 </td>
                 <td className="shap__udzial">
                   <Slupek x={w.udzial} maks={maks} />
-                  <span className={`liczby kierunek-${k}`}>{zapisUdzialu(w.udzial)}</span>
+                  <span className={`liczby kierunek-${k}`}>{zapisUdzialu(w.udzial, jf)}</span>
                 </td>
               </tr>
             );
@@ -182,8 +189,8 @@ function TabelaTechniczna({
       </Tabela>
       <p className="drugorzedny liczby">
         {wstaw(n.bilans, {
-          baza: zapisUdzialu(czesc.base),
-          wynik: zapisUdzialu(czesc.output),
+          baza: zapisUdzialu(czesc.base, jf),
+          wynik: zapisUdzialu(czesc.output, jf),
           jednostka,
         })}
       </p>
@@ -202,6 +209,7 @@ export function WyjasnienieShap({
   etykiety?: NapisyEtykiet;
   jezyk?: Jezyk;
 }) {
+  const jf: JezykFormatu = jezyk;
   const p = wyjasnienie.p_up;
   const zdania = podsumowanieShap(wyjasnienie.direction.top, jezyk);
   return (
@@ -210,7 +218,7 @@ export function WyjasnienieShap({
         {p === null
           ? n.brakSzansy
           : szansaAgentaDoPokazania("ml_forecaster", p)
-            ? wstaw(n.szansa, { p: szansa(p) })
+            ? wstaw(n.szansa, { p: szansa(p, jf) })
             : wstaw(n.bezPrzewagi, { opis: e.bezPotwierdzonejPrzewagi })}{" "}
         {zdania.join(" ")}
       </p>
@@ -227,12 +235,14 @@ export function WyjasnienieShap({
             id="shap-kierunek-szczegoly"
             tytul={n.tytulLogit}
             n={n}
+            jezyk={jezyk}
           />
           <TabelaTechniczna
             czesc={wyjasnienie.median}
             id="shap-mediana"
             tytul={n.tytulMediana}
             n={n}
+            jezyk={jezyk}
           />
           {wyjasnienie.model_version ? (
             <p className="drugorzedny">

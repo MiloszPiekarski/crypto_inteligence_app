@@ -1,10 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
-import { STREFA_DOMYSLNA } from "@/lib/format";
+import { type JezykFormatu, STREFA_DOMYSLNA } from "@/lib/format";
 import { CIASTECZKO_STREFY, poprawnaStrefa } from "@/lib/strefa";
 
-const Kontekst = createContext<string>(STREFA_DOMYSLNA);
+// strefa i język formatu w jednym kontekście (jeden dostawca, mniej JS na każdej stronie)
+const Kontekst = createContext<[string, JezykFormatu]>([STREFA_DOMYSLNA, "pl"]);
 // jedna próba zapisu na wczytanie strony: przy zablokowanych ciasteczkach odświeżenie nie
 // zmieni strefy, więc bez tej blokady widok odświeżałby się w kółko
 let zapisano = false;
@@ -12,13 +13,27 @@ let zapisano = false;
 /** Strefa czasu dla komponentów klienta (wykresy, wyniki testu): ta sama, którą serwer
  * odczytał z ciasteczka, więc tekst po hydratacji się nie zmienia. */
 export function useStrefa(): string {
-  return useContext(Kontekst);
+  return useContext(Kontekst)[0];
+}
+
+/** Język formatu liczb i dat dla komponentów klienta (E12, EN część 6): ten, który serwer
+ * odczytał z ciasteczka `jezyk`, więc tekst po hydratacji się nie zmienia. */
+export function useJezykFormatu(): JezykFormatu {
+  return useContext(Kontekst)[1];
 }
 
 /** Podaje strefę żądania komponentom klienta i, gdy strefa przeglądarki jest inna niż
  * w ciasteczku (pierwsza wizyta, podróż, zmiana czasu systemu), zapisuje ją i odświeża
  * widok, żeby serwer pokazał czasy w strefie użytkownika. */
-export function StrefaCzasu({ strefa, children }: { strefa: string; children: ReactNode }) {
+export function StrefaCzasu({
+  strefa,
+  jezyk = "pl",
+  children,
+}: {
+  strefa: string;
+  jezyk?: JezykFormatu;
+  children: ReactNode;
+}) {
   const router = useRouter();
   useEffect(() => {
     const przegladarki = poprawnaStrefa(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -30,5 +45,6 @@ export function StrefaCzasu({ strefa, children }: { strefa: string; children: Re
     document.cookie = `${CIASTECZKO_STREFY}=${przegladarki}; Path=/; Max-Age=31536000; SameSite=Lax${bezpieczne}`;
     router.refresh();
   }, [strefa, router]);
-  return <Kontekst.Provider value={strefa}>{children}</Kontekst.Provider>;
+  // nowa para tylko przy renderze układu (nawigacja, odświeżenie), więc bez `useMemo`
+  return <Kontekst.Provider value={[strefa, jezyk]}>{children}</Kontekst.Provider>;
 }
