@@ -29,6 +29,7 @@ const ZAKLADKI = [
 ] as const;
 const KATALOG = path.join(__dirname, ".out", "lighthouse");
 const PORT = 9333;
+const STREFA = "Europe/Warsaw";
 
 test.setTimeout(240_000);
 test.beforeAll(async () => scenariusz("dane"));
@@ -38,7 +39,14 @@ for (const motyw of ["ciemny", "jasny"] as const) {
     for (const [nazwa, adres] of ZAKLADKI) {
       const tryb = motyw === "jasny" ? ", tryb jasny" : "";
       test(`Lighthouse ≥ ${PROG}: ${nazwa} (${profil}${tryb})`, async ({ baseURL }) => {
-        const przegladarka = await chromium.launch({ args: [`--remote-debugging-port=${PORT}`] });
+        // Strefa przeglądarki = strefa z ciasteczka (TZ procesu Chromium). Przy różnych strefach
+        // `StrefaCzasu` zapisuje ciasteczko i woła `router.refresh()`; odświeżenie idzie już bez
+        // nagłówka `extraHeaders`, więc bez `motyw=jasny` i pomiar trybu jasnego w połowie
+        // przechodził na ciemny (ustalenie przy #619, 07.md pkt 17d).
+        const przegladarka = await chromium.launch({
+          args: [`--remote-debugging-port=${PORT}`],
+          env: { ...process.env, TZ: STREFA },
+        });
         try {
           const wynik = await lighthouse(
             new URL(adres, baseURL).toString(),
@@ -49,7 +57,7 @@ for (const motyw of ["ciemny", "jasny"] as const) {
                 skipAudits: ["is-crawlable"],
                 // strefa jak u powracającego użytkownika (pierwsza wizyta odświeża widok)
                 extraHeaders: {
-                  Cookie: `strefa=Europe/Warsaw${motyw === "jasny" ? "; motyw=jasny" : ""}`,
+                  Cookie: `strefa=${STREFA}${motyw === "jasny" ? "; motyw=jasny" : ""}`,
                 },
                 ...(profil === "komputer"
                   ? {
