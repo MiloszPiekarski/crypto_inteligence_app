@@ -138,9 +138,7 @@ describe("polski słownik = dawne teksty strony aktywa i biura (E12, EN część
     const { STRATEGIE } = await import("@/components/strategie");
     const e = await import("./etykiety");
     const n = await import("./napisy");
-    expect(pl.start.pokazy.laboratorium.kroki).toEqual(
-      STRATEGIE.map(({ nazwa, opis }) => ({ nazwa, opis })),
-    );
+    expect(pl.start.pokazy.laboratorium.kroki).toEqual(STRATEGIE);
     for (const slownik of [pl, en]) {
       const b = n.napisyBiura(slownik);
       expect(b.agenci).toHaveLength(e.KOLEJNOSC_AGENTOW.length);
@@ -390,5 +388,33 @@ describe("polski słownik = dawne teksty Laboratorium (E12, EN część 5: PL be
     expect(drugie).toBe(
       "Just holding the asset for the whole period would have given 4 601,00 USDT (\u221254,0%), so the strategy did 285,55 USDT worse.",
     );
+  });
+});
+
+describe("uwagi recenzji E12-en-laboratorium (N1, N4)", () => {
+  it("nazwa strategii z API: tylko własne klucze słownika, nieznany typ jako nazwa techniczna (N1)", async () => {
+    const { nazwaStrategiiN } = await import("./napisy");
+    const nazwy = pl.laboratorium.nazwyStrategii;
+    expect(nazwaStrategiiN(nazwy, "ema_cross")).toBe(nazwy.ema_cross);
+    for (const zly of [
+      "toString",
+      "constructor",
+      "__proto__",
+      "hasOwnProperty",
+      "nowa_strategia",
+    ]) {
+      expect(nazwaStrategiiN(nazwy, zly)).toBe(zly);
+    }
+  });
+
+  it("opcje formularza dobierane po id kroku, nie po pozycji w słowniku (N4)", async () => {
+    const { napisyLaboratorium } = await import("./napisy-laboratorium");
+    const odwrocone = structuredClone(pl);
+    odwrocone.start.pokazy.laboratorium.kroki.reverse();
+    expect(napisyLaboratorium(odwrocone).strategie).toEqual(napisyLaboratorium(pl).strategie);
+    for (const s of [pl, en]) {
+      const ids = s.start.pokazy.laboratorium.kroki.map((k) => k.id);
+      expect(ids).toEqual(["buy_and_hold", "ema_cross", "assessment_threshold"]);
+    }
   });
 });

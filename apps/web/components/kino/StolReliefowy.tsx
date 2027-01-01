@@ -18,7 +18,7 @@ import { NaKontoPapierowe } from "@/components/NaKontoPapierowe";
 import { cenaZLiczby, dzienDanych } from "@/lib/format";
 import { naReliefie, ukladReliefu, wygladz } from "@/lib/kino/uklad";
 import type { Pola } from "@/lib/laboratorium";
-import { type NapisyLaboratorium, wstaw, wstawElementy } from "@/lib/napisy";
+import { type NapisyLaboratorium, nazwaStrategiiN, wstaw, wstawElementy } from "@/lib/napisy";
 import type { Asset, Backtest } from "@/lib/typy";
 
 export type TerenStartowy = {
@@ -240,7 +240,7 @@ export function StolReliefowy({
                 nazwa="nazwa"
                 etykieta={t.nazwaStrategii}
                 autouzupelnianie="off"
-                wartosc={`${wynik.asset.symbol}: ${napisy.nazwyStrategii[wynik.strategy.type]}`}
+                wartosc={`${wynik.asset.symbol}: ${nazwaStrategiiN(napisy.nazwyStrategii, wynik.strategy.type)}`}
                 min={1}
                 maks={80}
               />

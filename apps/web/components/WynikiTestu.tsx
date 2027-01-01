@@ -3,7 +3,7 @@ import { KrzywaKapitalu } from "@/components/KrzywaKapitalu";
 import { Tabela } from "@/components/kino/Tabela";
 import { Porownanie } from "@/components/kino/Wskazniki";
 import { cenaZLiczby, czas, czasTrwania, dzienDanych, liczba, procent } from "@/lib/format";
-import { type NapisyWynikow, wstaw, wstawElementy } from "@/lib/napisy";
+import { type NapisyWynikow, nazwaStrategiiN, wstaw, wstawElementy } from "@/lib/napisy";
 import type { Backtest } from "@/lib/typy";
 
 type Metryki = Backtest["result"]["metrics"];
@@ -83,7 +83,7 @@ export function podsumowanieTestu(wynik: Backtest, napisy: NapisyWynikow): [stri
     start: cenaZLiczby(wynik.initial_capital),
     q,
     symbol: wynik.asset.symbol,
-    nazwa: napisy.nazwyStrategii[wynik.strategy.type],
+    nazwa: nazwaStrategiiN(napisy.nazwyStrategii, wynik.strategy.type),
     koniec: cenaZLiczby(r.final_capital),
     zmiana: zw(r.metrics.total_return),
   });
