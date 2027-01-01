@@ -2,7 +2,7 @@ import { Moneta } from "@/components/Moneta";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBrakDanych } from "@/components/Stany";
 import { WERDYKT } from "@/lib/etykiety";
-import { czas, procent } from "@/lib/format";
+import { czas, type JezykFormatu, procent } from "@/lib/format";
 import {
   agentN,
   type NapisyAktywa,
@@ -41,6 +41,7 @@ export function KartaOceny({
   strefa,
   napisy: n = pl.aktywo.ocena,
   etykiety: e = pl.etykiety,
+  jezyk: jf = "pl",
 }: {
   ocena: Assessment | null;
   teraz: Date;
@@ -48,6 +49,7 @@ export function KartaOceny({
   strefa?: string;
   napisy?: NapisyOceny;
   etykiety?: NapisyEtykiet;
+  jezyk?: JezykFormatu;
 }) {
   if (ocena === null) {
     return (
@@ -65,6 +67,7 @@ export function KartaOceny({
           tytul={n.brakTytul}
           powod={n.starsza}
           ostatnie={ocena.as_of}
+          jezyk={jf}
           napisOstatnie={n.ostatnieDane}
         />
       </section>
@@ -98,7 +101,7 @@ export function KartaOceny({
                   n.slaba
                 ) : (
                   <>
-                    {n.szansa24} <span className="liczby">{procent(ocena.p_up, 1)}</span>{" "}
+                    {n.szansa24} <span className="liczby">{procent(ocena.p_up, 1, jf)}</span>{" "}
                     <Podpowiedz tresc={n.opisSzansy} nazwa={e.wyjasnienie} />
                   </>
                 )}
@@ -132,8 +135,8 @@ export function KartaOceny({
             · {n.zakres}{" "}
             <span className="liczby">
               {wstaw(n.odDo, {
-                od: procent(zwrotProsty(q.q05), 1),
-                do: procent(zwrotProsty(q.q95), 1),
+                od: procent(zwrotProsty(q.q05), 1, jf),
+                do: procent(zwrotProsty(q.q95), 1, jf),
               })}
             </span>
           </>
@@ -144,7 +147,7 @@ export function KartaOceny({
             przewagi szansa wzrostu z reguły awaryjnej nie jest pokazywana jako liczba */}
         <div>
           <dt>{n.czasOceny}</dt>
-          <dd>{czas(ocena.as_of, strefa)}</dd>
+          <dd>{czas(ocena.as_of, strefa, jf)}</dd>
         </div>
         <div>
           <dt>{n.modele}</dt>

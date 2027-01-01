@@ -143,7 +143,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const ostatniaSwieca = w.length > 0 ? podsumowanie(w).ostatniaSwieca : null;
   const [strefa, { jezyk, s }] = await Promise.all([strefaZadania(), slownik()]);
-  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
+  const jf = jezyk;
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa, jezyk);
   const n = s.aktywo.strona;
   const t = s.aktywo;
   const e = s.etykiety;
@@ -211,20 +212,20 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             <dl className="wynik-notowanie liczby">
               <div>
                 <dt>{n.cena}</dt>
-                <dd data-testid="cena-aktywa">{cena(wiersz.close)} USDT</dd>
+                <dd data-testid="cena-aktywa">{cena(wiersz.close, jf)} USDT</dd>
               </div>
               <div>
                 <dt>{n.zmiana24}</dt>
                 <dd>
-                  <ZmianaProcentowa wartosc={wiersz.change_24h} />
+                  <ZmianaProcentowa wartosc={wiersz.change_24h} jezyk={jf} />
                 </dd>
               </div>
               <div>
                 <dt>{wstaw(n.dane, { stan: jakoscDanychN(e, wiersz.dq_status) })}</dt>
                 <dd>
                   {wstaw(n.cenaZGodziny, {
-                    od: czas(wiersz.ts, strefa),
-                    do: godzina(koniecSwiecy(wiersz.ts), strefa),
+                    od: czas(wiersz.ts, strefa, jf),
+                    do: godzina(koniecSwiecy(wiersz.ts), strefa, jf),
                   })}
                 </dd>
               </div>
@@ -265,6 +266,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           <div className="kino-panel" data-kino-panel>
             {ocena.ok || brakOceny ? (
               <KartaOceny
+                jezyk={jf}
                 ocena={ocena.ok ? ocena.data : null}
                 teraz={teraz}
                 liczbaAgentow={KOLEJNOSC_AGENTOW.length}
@@ -278,6 +280,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           </div>
           <div className="kino-panel" data-kino-panel>
             <PasekRyzyka
+              jezyk={jf}
               ryzyko={aktualna?.risk ?? null}
               zmiennosc={
                 perspektywa.ok && perspektywa.data.assessment_id === aktualna?.assessment_id
@@ -338,6 +341,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
 
         {aktualna ? (
           <PerspektywaCeny
+            jezyk={jf}
             symbol={a.symbol}
             ocena={aktualna}
             zamkniecie={stozek?.zamkniecie ?? null}
@@ -361,7 +365,10 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           {stozek && aktualna && historia ? (
             <>
               <p className="kino-drugorzedny">
-                {wstaw(n.scenariuszeOpis, { symbol: a.symbol, czas: czas(aktualna.as_of, strefa) })}
+                {wstaw(n.scenariuszeOpis, {
+                  symbol: a.symbol,
+                  czas: czas(aktualna.as_of, strefa, jf),
+                })}
               </p>
               <StozekKino
                 zamkniecia={stozek.zamkniecia}
@@ -388,7 +395,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
               powod={
                 aktualna
                   ? aktualna.quantiles
-                    ? wstaw(n.brakCenBezCeny, { czas: czas(aktualna.as_of, strefa) })
+                    ? wstaw(n.brakCenBezCeny, { czas: czas(aktualna.as_of, strefa, jf) })
                     : n.brakCenBezZakresu
                   : n.brakCenBezOceny
               }
@@ -426,6 +433,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           </h2>
           {narracja.ok ? (
             <KartyNarracji
+              jezyk={jf}
               narracja={narracja.data}
               dowody={dowody.ok ? dowody.data.items : []}
               strefa={strefa}
@@ -471,6 +479,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           ) : (
             <>
               <LinaAgentow
+                jezyk={jf}
                 dowody={dowody.data.items}
                 ocena={aktualna}
                 napisy={t.lina}

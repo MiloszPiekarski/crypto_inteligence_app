@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { PonowProbe } from "@/components/PonowProbe";
 import type { Blad } from "@/lib/api";
-import { czas } from "@/lib/format";
+import { czas, type JezykFormatu } from "@/lib/format";
 
 export function StanBrakDanych({
   tytul = "Brak danych",
@@ -9,6 +9,7 @@ export function StanBrakDanych({
   ostatnie,
   strefa,
   napisOstatnie = "Ostatnie dane",
+  jezyk: jf = "pl",
 }: {
   tytul?: string;
   powod: string;
@@ -16,6 +17,7 @@ export function StanBrakDanych({
   strefa?: string;
   /** napis przed czasem ostatnich danych w języku interfejsu (E12, EN część 3) */
   napisOstatnie?: string;
+  jezyk?: JezykFormatu;
 }) {
   return (
     <div className="stan stan--brak" data-stan="brak-danych">
@@ -27,7 +29,7 @@ export function StanBrakDanych({
         <p>{powod}</p>
         {ostatnie ? (
           <p className="drugorzedny">
-            {napisOstatnie}: {czas(ostatnie, strefa)}
+            {napisOstatnie}: {czas(ostatnie, strefa, jf)}
           </p>
         ) : null}
       </div>

@@ -1,6 +1,6 @@
 /** Model widoku „Trafność modeli”: wiersze porównania agentów z metryk API. */
 import { czyOdniesienie } from "@/lib/etykiety";
-import { liczba } from "@/lib/format";
+import { type JezykFormatu, liczba } from "@/lib/format";
 import { wstaw } from "@/lib/napisy";
 import type { Agent, AgentMetrics, BrierPoint, MetricsBlock } from "@/lib/typy";
 import pl from "@/messages/pl.json";
@@ -83,9 +83,10 @@ export function odpowiedzKalibracji(
   nazwa: string,
   ece: number | null,
   t: NapisyOdpowiedzi = pl.metody.odpowiedz,
+  jf: JezykFormatu = "pl",
 ): string {
   if (ece === null) return wstaw(t.kalibracjaBrak, { nazwa });
-  const pp = liczba(ece * 100, 1);
+  const pp = liczba(ece * 100, 1, false, jf);
   const ocena = ece <= PROG_ECE ? t.kalibracjaDobra : t.kalibracjaZla;
   return wstaw(t.kalibracja, { nazwa, pp, ocena });
 }

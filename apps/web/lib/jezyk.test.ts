@@ -391,9 +391,23 @@ describe("polski słownik = dawne teksty Laboratorium (E12, EN część 5: PL be
   });
 });
 
+describe("liczby po angielsku w cechach, faktach i odczytach (E12, EN część 6)", () => {
+  it("wartości cech i faktów: kropka dziesiętna po angielsku, przecinek po polsku", async () => {
+    const { wartoscCechy } = await import("./cechy");
+    expect(wartoscCechy("vol_realized_24h", 0.0321, "en")).toBe("3.2%");
+    expect(wartoscCechy("vol_realized_24h", 0.0321, "pl")).toBe("3,2%");
+    expect(wartoscCechy("nieznana_cecha", 1.23456, "en")).toBe("1.2346");
+    expect(wartoscCechy("nieznana_cecha", 1.23456)).toBe("1,2346");
+    const { przewagaPoLudzku, opisPrzewagi } = await import("./przewaga");
+    expect(przewagaPoLudzku(0.0004, en.metody.przewaga, "en")).toBe(en.metody.przewaga.tak);
+    expect(opisPrzewagi(0.021, en.metody.przewaga, "en")).toContain("2.1%");
+    expect(opisPrzewagi(0.021)).toContain("2,1%");
+  });
+});
+
 describe("uwagi recenzji E12-en-laboratorium (N1, N4)", () => {
   it("nazwa strategii z API: tylko własne klucze słownika, nieznany typ jako nazwa techniczna (N1)", async () => {
-    const { nazwaStrategiiN } = await import("./napisy");
+    const { nazwaStrategiiN } = await import("./nazwa-strategii");
     const nazwy = pl.laboratorium.nazwyStrategii;
     expect(nazwaStrategiiN(nazwy, "ema_cross")).toBe(nazwy.ema_cross);
     for (const zly of [
