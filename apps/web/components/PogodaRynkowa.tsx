@@ -41,7 +41,7 @@ export function PogodaRynkowa({
   const przewaga = zdaniePrzewagi(p, jezyk);
   return (
     <section
-      className="kino-panel stos"
+      className="kino-panel kino-panel--pozniej stos"
       data-kino-panel
       data-testid="pogoda-rynkowa"
       aria-labelledby="pogoda-rynkowa-tytul"
@@ -150,7 +150,7 @@ export function NajnowszeWiadomosci({
   const lista = wynik.ok ? wiadomosci(wynik.data) : [];
   return (
     <section
-      className="kino-panel stos"
+      className="kino-panel kino-panel--pozniej stos"
       data-kino-panel
       data-testid="wiadomosci"
       aria-labelledby="wiadomosci-tytul"
