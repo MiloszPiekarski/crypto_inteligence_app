@@ -10,6 +10,7 @@ import { pobierzAktywa, pobierzPrzeglad, pobierzSwiece } from "@/lib/api";
 import { logowanieDostepne } from "@/lib/auth";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { domyslne } from "@/lib/laboratorium";
+import { napisyLaboratorium } from "@/lib/napisy-laboratorium";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { pobierzUzytkownika } from "@/lib/sesja";
 import { slownik } from "@/lib/slownik";
@@ -34,6 +35,7 @@ export default async function StolReliefowyStrona() {
     slownik(),
   ]);
   const t = s.laboratorium;
+  const napisy = napisyLaboratorium(s);
   const lista = aktywa.ok
     ? [...aktywa.data.items].sort((a, b) => a.symbol.localeCompare(b.symbol))
     : [];
@@ -113,6 +115,7 @@ export default async function StolReliefowyStrona() {
           teren={teren}
           czasDanych={czasDanych}
           konto={!dostepne ? null : uzytkownik === null ? "niezalogowany" : "zalogowany"}
+          napisy={napisy}
         />
       )}
       <section
@@ -138,7 +141,7 @@ export default async function StolReliefowyStrona() {
             </p>
           </div>
         ) : !aktywa.ok || lista.length === 0 ? null : (
-          <GeneratorStrategii aktywa={lista} />
+          <GeneratorStrategii aktywa={lista} napisy={napisy} />
         )}
       </section>
     </div>

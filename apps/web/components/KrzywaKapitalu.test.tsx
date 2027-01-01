@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { kwotaDymka, obsuniecieDymka, opcjeKrzywejKapitalu } from "@/components/KrzywaKapitalu";
 import type { BacktestRun } from "@/lib/typy";
+import pl from "@/messages/pl.json";
 
 // separator tysięcy jak w lib/format.ts (grupuj)
 const SEP = " ";
@@ -32,6 +33,7 @@ describe("dymek krzywej kapitału", () => {
       przebieg([10000, 9000]),
       przebieg([10000, 9500]),
       "Europe/Warsaw",
+      pl.laboratorium.wyniki.krzywa,
     );
     expect(o.tooltip.valueFormatter(4451.087987510435)).toBe(`4${SEP}451,09 USDT`);
     expect(o.tooltip.axisPointer.label.formatter({ value: Date.UTC(2026, 10, 17) })).toBe(

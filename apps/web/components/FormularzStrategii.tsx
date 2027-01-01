@@ -5,30 +5,27 @@ import { StanLadowania, StanPusty } from "@/components/Stany";
 import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
 import { type BledyPol, POCZATEK_DANYCH, type Pola } from "@/lib/laboratorium";
+import { type NapisyLaboratorium, wstaw } from "@/lib/napisy";
 import type { Asset } from "@/lib/typy";
-import { STRATEGIE } from "./strategie";
 
-/** Przykłady jednym kliknięciem: wypełniają formularz i od razu uruchamiają test. */
+/** Przykłady jednym kliknięciem: wypełniają formularz i od razu uruchamiają test; nazwy
+ * w tej samej kolejności w słowniku (`laboratorium.formularz.przyklad`). */
 const PRZYKLADY: {
-  nazwa: string;
   symbol: string;
   dni: number;
   zmiany: Partial<Pola>;
 }[] = [
   {
-    nazwa: "Kup i trzymaj: BTC, ostatni rok",
     symbol: "BTC",
     dni: 365,
     zmiany: { strategia: "buy_and_hold" },
   },
   {
-    nazwa: "Średnie 20 i 50 godzin na ETH, 2 lata",
     symbol: "ETH",
     dni: 730,
     zmiany: { strategia: "ema_cross", emaSzybka: "20", emaWolna: "50", sl: "", tp: "" },
   },
   {
-    nazwa: "Średnie 12 i 26 godzin na SOL z ochroną strat 5%",
     symbol: "SOL",
     dni: 365,
     zmiany: { strategia: "ema_cross", emaSzybka: "12", emaWolna: "26", sl: "5", tp: "10" },
@@ -78,9 +75,11 @@ export function FormularzStrategii({
   aktywa,
   poczatkowe,
   naStan,
+  napisy,
 }: {
   aktywa: Asset[];
   poczatkowe: Pola;
+  napisy: NapisyLaboratorium;
   /** Opcjonalnie: powiadomienie o stanie testu (scena kinowa rysuje z wyniku Stół reliefowy).
    * Nie zmienia działania formularza. */
   naStan?: (stan: StanTestu, trwa: boolean) => void;
@@ -102,9 +101,10 @@ export function FormularzStrategii({
     setDoWyslania(false);
     formularz.current?.requestSubmit();
   }, [doWyslania]);
-  const przyklady = PRZYKLADY.flatMap((p) => {
+  const t = napisy.formularz;
+  const przyklady = PRZYKLADY.flatMap((p, i) => {
     const a = aktywa.find((x) => x.symbol === p.symbol);
-    return a ? [{ ...p, id: a.id }] : [];
+    return a ? [{ ...p, id: a.id, nazwa: t.przyklad[i] ?? p.symbol }] : [];
   });
   const bledy = stan.rodzaj === "bledy" ? stan.bledy : {};
   const ustaw =
@@ -129,7 +129,7 @@ export function FormularzStrategii({
     <div className="siatka">
       {przyklady.length > 0 ? (
         <div className="kol-12 stos-maly" data-testid="przyklady-strategii">
-          <p>Przykłady na start (test rusza od razu po kliknięciu):</p>
+          <p>{t.przyklady}</p>
           <div className="przyklady">
             {przyklady.map((p) => (
               <button
@@ -162,7 +162,7 @@ export function FormularzStrategii({
         data-gotowy={gotowy ? "tak" : "nie"}
       >
         <div className="pole-formularza">
-          <label htmlFor="pole-aktywo">Aktywo</label>
+          <label htmlFor="pole-aktywo">{t.aktywo}</label>
           <select
             id="pole-aktywo"
             name="aktywo"
@@ -179,13 +179,13 @@ export function FormularzStrategii({
           {bledy.aktywo ? <p className="blad-pola">{bledy.aktywo}</p> : null}
         </div>
         <div className="pary-pol">
-          {pole("od", "Okres od", { type: "date", min: "2023-01-01" })}
-          {pole("do", "Okres do", { type: "date" })}
+          {pole("od", t.od, { type: "date", min: "2023-01-01" })}
+          {pole("do", t.do, { type: "date" })}
         </div>
-        <p className="drugorzedny">Dane od 01.01.2023; okres najwyżej 3 lata. Daty w UTC.</p>
+        <p className="drugorzedny">{t.zakres}</p>
         <fieldset>
-          <legend>Strategia</legend>
-          {STRATEGIE.map((s) => (
+          <legend>{t.strategia}</legend>
+          {napisy.strategie.map((s) => (
             <label key={s.id} className="opcja">
               <input
                 type="radio"
@@ -202,80 +202,77 @@ export function FormularzStrategii({
         </fieldset>
         {pola.strategia === "ema_cross" ? (
           <fieldset>
-            <legend>Parametry przecięcia EMA (świece 1 h)</legend>
+            <legend>{t.parametryEma}</legend>
             <div className="pary-pol">
-              {pole("emaSzybka", "EMA szybka", { inputMode: "numeric" })}
-              {pole("emaWolna", "EMA wolna", { inputMode: "numeric" })}
-              {pole("sl", "Stały SL (%), opcjonalnie", { inputMode: "decimal" })}
-              {pole("tp", "Stały TP (%), opcjonalnie", { inputMode: "decimal" })}
+              {pole("emaSzybka", t.emaSzybka, { inputMode: "numeric" })}
+              {pole("emaWolna", t.emaWolna, { inputMode: "numeric" })}
+              {pole("sl", t.sl, { inputMode: "decimal" })}
+              {pole("tp", t.tp, { inputMode: "decimal" })}
             </div>
           </fieldset>
         ) : null}
         {pola.strategia === "assessment_threshold" ? (
           <fieldset>
-            <legend>Progi szansy wzrostu z oceny łącznej</legend>
+            <legend>{t.progi}</legend>
             <div className="pary-pol">
-              {pole("progStart", "Próg początku transakcji (%)", { inputMode: "decimal" })}
-              {pole("progKoniec", "Próg końca transakcji (%)", { inputMode: "decimal" })}
+              {pole("progStart", t.progStart, { inputMode: "decimal" })}
+              {pole("progKoniec", t.progKoniec, { inputMode: "decimal" })}
             </div>
           </fieldset>
         ) : null}
         <fieldset>
-          <legend>Koszty (na każde wypełnienie)</legend>
+          <legend>{t.koszty}</legend>
           <div className="pary-pol">
-            {pole("prowizja", "Prowizja taker (%)", { inputMode: "decimal" })}
-            {pole("poslizg", "Poślizg (%)", { inputMode: "decimal" })}
+            {pole("prowizja", t.prowizja, { inputMode: "decimal" })}
+            {pole("poslizg", t.poslizg, { inputMode: "decimal" })}
           </div>
         </fieldset>
         {/* przed hydratacją klik wysłałby formularz bez JS i wynik walidacji by przepadł */}
         <button type="submit" className="przycisk przycisk--glowny" disabled={trwa || !gotowy}>
-          {trwa ? "Liczę…" : "Uruchom test na historii"}
+          {trwa ? t.licze : t.uruchom}
         </button>
         {stan.rodzaj === "bledy" ? (
           <p role="alert" className="blad-pola">
-            Formularz zawiera błędy: {Object.keys(stan.bledy).length}. Opis jest przy polach.
+            {wstaw(t.bledy, { ile: String(Object.keys(stan.bledy).length) })}
           </p>
         ) : null}
       </form>
-      <section className="kol-8 stos" aria-label="Wynik testu" aria-live="polite">
+      <section className="kol-8 stos" aria-label={t.sekcjaWyniku} aria-live="polite">
         {trwa ? (
-          <StanLadowania wiersze={4} wysokosc={72} />
+          <StanLadowania wiersze={4} wysokosc={72} napis={napisy.ladowanie} />
         ) : stan.rodzaj === "wynik" ? (
-          <WynikiTestu wynik={stan.wynik} strefa={strefa} />
+          <WynikiTestu wynik={stan.wynik} strefa={strefa} napisy={napisy} />
         ) : stan.rodzaj === "blad" ? (
           <div className="stan stan--blad" role="alert" data-stan="blad">
             <span className="stan__ikona" aria-hidden="true">
               ⚠
             </span>
             <div className="stos-maly">
-              <p className="stan__tytul">Test na historii: {stan.blad.title}</p>
-              {stan.blad.detail ? <p>{stan.blad.detail}</p> : null}
+              <p className="stan__tytul">
+                {t.bladTestu} <span data-z-api="">{stan.blad.title}</span>
+              </p>
+              {stan.blad.detail ? <p data-z-api="">{stan.blad.detail}</p> : null}
               {/* dopisek o zakresie danych tylko przy błędzie parametrów (422); przy 503
                   i limicie czasu sugerowałby złą przyczynę (drugi audyt E12b, U15) */}
               {stan.blad.status === 422 ? (
-                <p data-testid="dopisek-zakres">
-                  Dane są dostępne od 01.01.2023. Po zmianie okresu test można uruchomić ponownie.
-                </p>
+                <p data-testid="dopisek-zakres">{t.dopisekZakres}</p>
               ) : (
-                <p data-testid="dopisek-ponow">Test można uruchomić ponownie za chwilę.</p>
+                <p data-testid="dopisek-ponow">{t.dopisekPonow}</p>
               )}
             </div>
           </div>
         ) : (
-          <StanPusty tytul="Jeszcze nie ma wyniku">
-            <p>
-              Tu pojawi się wynik: metryki, krzywa kapitału i lista transakcji, zawsze obok wyniku
-              „kup i trzymaj” z tego samego okresu.
-            </p>
+          <StanPusty tytul={t.pustyTytul}>
+            <p>{t.pustyOpis}</p>
             <svg
               viewBox="0 0 320 80"
               className="przyklad-krzywej"
               role="img"
-              aria-label="Przykładowy kształt krzywej kapitału (ilustracja, nie wynik)"
+              aria-label={t.ilustracjaEtykieta}
             >
               <path d="M0 60 L40 52 L80 58 L120 40 L160 46 L200 28 L240 36 L280 18 L320 24" />
             </svg>
-            <p className="drugorzedny">Ilustracja przykładowa, nie wynik.</p>
+            <p className="drugorzedny">{t.ilustracja}</p>
           </StanPusty>
         )}
       </section>

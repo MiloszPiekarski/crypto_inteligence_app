@@ -1,5 +1,9 @@
 /** Formularz Laboratorium: wartości domyślne, walidacja i zamiana na żądanie API. */
 import type { BacktestRequest } from "@/lib/typy";
+import type pl from "@/messages/pl.json";
+
+/** Komunikaty walidacji w języku interfejsu (akcja serwera bierze je ze słownika żądania). */
+export type BledyFormularza = (typeof pl)["laboratorium"]["bledy"];
 
 export const POCZATEK_DANYCH = "2023-01-01";
 export const MAKS_DNI = 1096;
@@ -76,25 +80,25 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function sprawdz(
   p: Pola,
   teraz: Date,
+  b: BledyFormularza,
 ): { ok: true; zadanie: BacktestRequest } | { ok: false; bledy: BledyPol } {
   const bledy: BledyPol = {};
-  if (!UUID.test(p.aktywo)) bledy.aktywo = "Wybór aktywa z listy jest wymagany.";
+  if (!UUID.test(p.aktywo)) bledy.aktywo = b.aktywo;
   const od = data(p.od);
   const koniec = data(p.do);
-  if (!od) bledy.od = "Data w formacie RRRR-MM-DD jest wymagana.";
-  else if (p.od < POCZATEK_DANYCH) bledy.od = "Dane są dostępne od 01.01.2023.";
-  if (!koniec) bledy.do = "Data w formacie RRRR-MM-DD jest wymagana.";
-  else if (koniec.getTime() > teraz.getTime())
-    bledy.do = "Koniec okresu nie może być w przyszłości.";
+  if (!od) bledy.od = b.data;
+  else if (p.od < POCZATEK_DANYCH) bledy.od = b.odPoczatek;
+  if (!koniec) bledy.do = b.data;
+  else if (koniec.getTime() > teraz.getTime()) bledy.do = b.doPrzyszlosc;
   if (od && koniec && !bledy.od && !bledy.do) {
     const dni = (koniec.getTime() - od.getTime()) / DZIEN_MS;
-    if (dni < 1) bledy.do = "Koniec okresu musi być późniejszy niż początek.";
-    else if (dni > MAKS_DNI) bledy.do = "Okres testu to najwyżej 3 lata (1096 dni).";
+    if (dni < 1) bledy.do = b.doPozniej;
+    else if (dni > MAKS_DNI) bledy.do = b.doMaks;
   }
   const ulamek = (pole: "prowizja" | "poslizg") => {
     const x = liczbaZPola(p[pole]);
     if (x === null || x > 1) {
-      bledy[pole] = "Wartość od 0 do 1 (procent).";
+      bledy[pole] = b.ulamek;
       return 0;
     }
     return x / 100;
@@ -106,16 +110,16 @@ export function sprawdz(
     const szybka = liczbaZPola(p.emaSzybka);
     const wolna = liczbaZPola(p.emaWolna);
     if (szybka === null || !Number.isInteger(szybka) || szybka < 2 || szybka > 500)
-      bledy.emaSzybka = "Liczba całkowita od 2 do 500.";
+      bledy.emaSzybka = b.emaSzybka;
     if (wolna === null || !Number.isInteger(wolna) || wolna < 3 || wolna > 1000)
-      bledy.emaWolna = "Liczba całkowita od 3 do 1000.";
+      bledy.emaWolna = b.emaWolna;
     if (!bledy.emaSzybka && !bledy.emaWolna && (szybka as number) >= (wolna as number))
-      bledy.emaWolna = "Okres wolnej EMA musi być większy niż szybkiej.";
+      bledy.emaWolna = b.emaKolejnosc;
     const opcjonalny = (pole: "sl" | "tp", maks: number) => {
       if (p[pole].trim() === "") return null;
       const x = liczbaZPola(p[pole]);
       if (x === null || x <= 0 || x >= maks) {
-        bledy[pole] = `Wartość większa od 0 i mniejsza od ${maks} (procent) albo puste pole.`;
+        bledy[pole] = b.opcjonalny.replace("{maks}", String(maks));
         return null;
       }
       return x / 100;
@@ -131,12 +135,10 @@ export function sprawdz(
   } else if (p.strategia === "assessment_threshold") {
     const start = liczbaZPola(p.progStart);
     const stop = liczbaZPola(p.progKoniec);
-    if (start === null || start <= 0 || start >= 100)
-      bledy.progStart = "Wartość między 0 a 100 (procent).";
-    if (stop === null || stop <= 0 || stop >= 100)
-      bledy.progKoniec = "Wartość między 0 a 100 (procent).";
+    if (start === null || start <= 0 || start >= 100) bledy.progStart = b.prog;
+    if (stop === null || stop <= 0 || stop >= 100) bledy.progKoniec = b.prog;
     if (!bledy.progStart && !bledy.progKoniec && (stop as number) > (start as number))
-      bledy.progKoniec = "Próg końca nie może być wyższy niż próg początku.";
+      bledy.progKoniec = b.progKolejnosc;
     strategy = {
       type: "assessment_threshold",
       enter_above: (start ?? 0) / 100,
@@ -144,7 +146,7 @@ export function sprawdz(
       direction: "long",
     };
   } else if (p.strategia !== "buy_and_hold") {
-    bledy.strategia = "Wybór strategii jest wymagany.";
+    bledy.strategia = b.strategia;
   }
   if (Object.keys(bledy).length > 0) return { ok: false, bledy };
   return {
