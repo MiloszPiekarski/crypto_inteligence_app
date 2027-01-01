@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Kontrakt } from "@/components/Kontrakt";
+import { Pierscien } from "@/components/kino/Wskazniki";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { cenaZLiczby, czas, procent } from "@/lib/format";
 import {
@@ -63,7 +64,8 @@ export function PlanTransakcji({
               <span>
                 w strefie{" "}
                 <b>
-                  {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
+                  {cenaZLiczby(s.entry_low)}–<wbr />
+                  {cenaZLiczby(s.entry_high)} {s.quote}
                 </b>
                 <span className="tylko-czytnik">, </span>
               </span>
@@ -82,20 +84,23 @@ export function PlanTransakcji({
             </span>
           </p>
           <p className="kino-drugorzedny miara-planu">
-            Szansa, że cel padnie przed stopem:{" "}
-            <strong className="liczby" data-testid="plan-pewnosc">
-              {procent(s.confidence, 0)}
-            </strong>{" "}
-            (model skalibrowany na historii; sygnał powstaje dopiero od 60%).
-            {typ ? (
-              <span data-testid="plan-trafnosc">
-                {" "}
-                W teście poza próbą ten typ: {trafnoscTypu(typ, dane.min_signals)}; na żywo:{" "}
-                {naZywoTypu(typ, dane.min_signals)}.
-              </span>
-            ) : null}{" "}
-            Stan sygnału: {STATUSY[s.status]}.{" "}
-            <Podpowiedz tresc="Sygnał jest zapisany w dzienniku przed faktem i rozliczony po świecach. Typ sygnału jest wyłączany, gdy przestaje mieć przewagę." />
+            <Pierscien ile={s.confidence} razem={1} />
+            <span>
+              Szansa, że cel padnie przed stopem:{" "}
+              <strong className="liczby" data-testid="plan-pewnosc">
+                {procent(s.confidence, 0)}
+              </strong>{" "}
+              (model skalibrowany na historii; sygnał powstaje dopiero od 60%).
+              {typ ? (
+                <span data-testid="plan-trafnosc">
+                  {" "}
+                  W teście poza próbą ten typ: {trafnoscTypu(typ, dane.min_signals)}; na żywo:{" "}
+                  {naZywoTypu(typ, dane.min_signals)}.
+                </span>
+              ) : null}{" "}
+              Stan sygnału: {STATUSY[s.status]}.{" "}
+              <Podpowiedz tresc="Sygnał jest zapisany w dzienniku przed faktem i rozliczony po świecach. Typ sygnału jest wyłączany, gdy przestaje mieć przewagę." />
+            </span>
           </p>
           <ol className="stos" data-testid="plan-kroki">
             {krokiPlanu(s, strefa, kapital).map((krok) => (

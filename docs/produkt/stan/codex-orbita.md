@@ -1,5 +1,7 @@
 # GoatCash Studio · wygląd i ruch
 
+> Aktualizacja E12h. Opis pokoi i sposobu renderowania zastępuje [Biuro 3D i prezentacja wyników](codex-biuro-3d.md). Poniżej pozostaje dokumentacja wcześniejszej wersji.
+
 Gałąź `codex/E12f-studio` łączy nową oprawę z wcześniejszą przebudową wyników. Zastępuje wersje z #492 i #494. [Inwentaryzacja i problemy widoków przed zmianami](./codex-redesign.md).
 
 ![Start z danymi testowymi](../../praca/gui/codex-orbita/start-1440.jpg)

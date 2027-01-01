@@ -5,7 +5,7 @@ export function Zdania({ tekst }: { tekst: string }) {
   let od = 0;
   return (
     <span className="zdania">
-      {tekst.split(/(?<=[.!?])(?=\s+[A-ZĄĆĘŁŃÓŚŹŻ])|(?<=\n)(?=\S)/u).map((zdanie) => {
+      {tekst.split(/(?<=[.!?])(?=[ \t]+[A-ZĄĆĘŁŃÓŚŹŻ])|(?<=\n)(?=\S)/u).map((zdanie) => {
         od += zdanie.length;
         const czesci: ReactNode[] = [];
         let poczatek = 0;

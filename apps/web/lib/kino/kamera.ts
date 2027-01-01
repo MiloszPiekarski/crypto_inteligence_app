@@ -140,7 +140,10 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
         } else {
           // Zachowaj cały obrys pokoju przy obrocie i zostaw miejsce na przyciski.
           const skala =
-            Math.min(h / (7.24 + (spokoj ? 0 : Math.abs(dx) * 0.51)), w / 8.48) *
+            Math.min(
+              h / ((w / h < 1.6 ? 8.36 : 7.5) + (spokoj ? 0 : Math.abs(dx) * 0.68)),
+              w / 8.48,
+            ) *
             (1 - 0.21 * dolot);
           gpu.draw(
             w,
@@ -148,7 +151,7 @@ export function kamera(kino: HTMLElement, poInterakcji = false) {
             sekundy,
             dolot,
             spokoj ? 0 : dx,
-            [[nr, w * (0.5 + kierunek * dolot * 0.09), h * (w / h < 1.6 ? 0.63 : 0.652), skala]],
+            [[nr, w * (0.5 + kierunek * dolot * 0.09), h * (w / h < 1.6 ? 0.67 : 0.652), skala]],
             true,
             spokoj ? 0 : dy,
             spokoj ? 0 : nacisk,

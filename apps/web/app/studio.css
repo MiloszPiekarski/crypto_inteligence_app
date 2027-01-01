@@ -654,3 +654,82 @@ body:has(> main .kino) > .baner-porady {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 740px) {
+  .kino.kino [data-widok] .sala .sala-podpis {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    top: 0;
+    margin: 0;
+    padding-top: 8px;
+  }
+  .kino.kino [data-widok] .sala .sala-podpis b {
+    font-size: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .kino [data-testid="plan-wniosek"] .parametry > span:is(:first-child, :last-child) {
+    grid-column: 1 / -1;
+  }
+}
+
+.kino .wynik-rynek .bilans-liczby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 15px;
+  margin: 14px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #c6d5e6;
+}
+.kino .bilans-liczby > div {
+  display: flex;
+  flex-direction: column-reverse;
+  flex: auto;
+}
+.kino .bilans-liczby dd {
+  margin: 0;
+  font:
+    620 clamp(26px, 2.3vw, 40px) / 1.18 "Inter Variable",
+    sans-serif;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: white;
+}
+.kino .bilans-liczby > div:first-child:not(:only-child) dd {
+  color: #79e1c0;
+}
+.kino .bilans-liczby > div:last-child:not(:only-child) dd {
+  color: #ff93a7;
+}
+.kino .kino-tresc .miara-planu {
+  display: grid;
+  grid-template-columns: clamp(46px, 7vw, 86px) 1fr;
+  align-items: center;
+  gap: clamp(12px, 2vw, 28px);
+  max-width: 80ch;
+}
+.kino .miara-planu .wynik-kolo {
+  width: 100%;
+  height: auto;
+}
+.kino [data-testid="start-carry"] > li {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border-block: 1px solid #b6cff83b;
+  background: #142538;
+}
+.kino [data-testid="start-carry"] :is(strong, b) {
+  display: block;
+  font-size: 1.35rem;
+  color: #f4fbff;
+}
+@media (min-width: 1360px) {
+  .kino [data-testid="plan-kroki"]:has(> li:nth-child(5):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
