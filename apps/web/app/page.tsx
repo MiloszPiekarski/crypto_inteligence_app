@@ -211,21 +211,29 @@ function SygnalyTeraz({
         <ul className="stos" data-testid="start-carry">
           {sygnaly.carry.map((c) => (
             <li key={c.signal_id}>
-              <strong>Carry {c.asset}</strong>
-              {c.type_status === "testowy" ? (
-                <span className="drugorzedny" data-testid="carry-testowy">
-                  {" "}
-                  {wstaw(n.typTestowy, { opis: n.opisTestowego })}
-                </span>
-              ) : null}
-              :{" "}
-              {new Date(sygnaly.as_of).getTime() > new Date(c.enter_until).getTime()
-                ? wstaw(n.carryWTrakcie, { zamkniecie: czas(c.close_by, strefa, jf) })
-                : wstaw(n.carryWejscie, {
-                    wejscie: czas(c.enter_until, strefa, jf),
-                    zamkniecie: czas(c.close_by, strefa, jf),
-                  })}
-              ; {n.pewnosc} <span className="liczby">{procent(c.confidence, 0, jf)}</span>.{" "}
+              <span>
+                <strong>Carry {c.asset}</strong>
+                {c.type_status === "testowy" ? (
+                  <span className="drugorzedny" data-testid="carry-testowy">
+                    {" "}
+                    {wstaw(n.typTestowy, { opis: n.opisTestowego })}
+                  </span>
+                ) : null}
+                :{" "}
+              </span>
+              <span>
+                {new Date(sygnaly.as_of).getTime() > new Date(c.enter_until).getTime()
+                  ? wstaw(n.carryWTrakcie, { zamkniecie: czas(c.close_by, strefa, jf) })
+                  : wstaw(n.carryWejscie, {
+                      wejscie: czas(c.enter_until, strefa, jf),
+                      zamkniecie: czas(c.close_by, strefa, jf),
+                    })}
+                ;
+              </span>{" "}
+              <span>
+                {n.pewnosc} <b className="liczby">{procent(c.confidence, 0, jf)}</b>.
+                <Udzial ile={c.confidence} razem={1} />
+              </span>{" "}
               <Link href="/sygnaly">{n.plan}</Link>
             </li>
           ))}

@@ -1,5 +1,3 @@
-// Kolejność czwórek odpowiada arkuszom tekstur. Identyfikatory są niezależne
-// od historycznych nazw teł, które kilka zakładek dzieli ze sobą.
 export const pokoje = [
   ["", "Centrala", "#71efff"],
   ["rynek", "Rynek", "#57fbb0"],
@@ -14,13 +12,6 @@ export const pokoje = [
   ["konto", "Konto", "#ffd095"],
   ["prywatnosc", "Prywatność", "#96c6ff"],
 ] as const;
-export const arkusze = ["panorama", "badania", "administracja"].map((n) => "/kino/" + n + ".webp");
 export function numerPokoju(adres: string) {
   return pokoje.findIndex(([s]) => s === adres.split(/[/?#]/)[1]);
-}
-export function kadrPokoju(i: number) {
-  return {
-    backgroundImage: "url(" + arkusze[Math.floor(i / 4)] + ")",
-    backgroundPosition: (i % 2 ? "100%" : "0%") + " " + (i % 4 > 1 ? "100%" : "0%"),
-  };
 }

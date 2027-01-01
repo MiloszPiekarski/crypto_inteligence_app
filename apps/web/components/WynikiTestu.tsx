@@ -149,7 +149,7 @@ export function WynikiTestu({
         ]}
       />
       <p className="kino-lead" data-testid="wyniki-podsumowanie">
-        {zdanie} {porownanie}
+        <span>{zdanie}</span> <span>{porownanie}</span>
       </p>
       <p className="drugorzedny">{napisy.przeszlosc}</p>
       <p className="drugorzedny">

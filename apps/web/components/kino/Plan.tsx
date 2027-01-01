@@ -1,6 +1,6 @@
 "use client";
 import { useRef } from "react";
-import { kadrPokoju, numerPokoju, pokoje } from "@/lib/kino/pokoje";
+import { numerPokoju, pokoje } from "@/lib/kino/pokoje";
 import type { Napisy } from "@/lib/napisy";
 
 export function Plan({
@@ -40,7 +40,7 @@ export function Plan({
                 if (i !== tutaj && href) idz(href);
               }}
             >
-              <span className="plan-tlo" style={kadrPokoju(i)} />
+              <span className="plan-tlo" style={{ color: pokoje[i]?.[2] }} />
               <span className="plan-opis">
                 {t.sale[i] ?? nazwa}
                 {i === tutaj ? ` · ${t.tuJestes}` : ""}

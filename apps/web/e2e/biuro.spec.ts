@@ -104,3 +104,25 @@ test("Sygnały na telefonie: liczniki, poziomy, ryzyko i rozwinięcie planu", as
   await expect(kontrakt.locator("ol")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("Przeciąganie obraca pokój bez otwierania planu, kliknięcie otwiera plan", async ({
+  page,
+}) => {
+  await page.goto("/rynek");
+  await gotowyWidok(page);
+  const kadr = page.locator('[data-sala="1"] canvas');
+  await expect(kadr).toBeVisible();
+  const r = await kadr.boundingBox();
+  if (!r) throw new Error("Brak kadru pokoju");
+  const y = r.y + r.height / 2;
+  await page.mouse.move(r.x + r.width * 0.24, y);
+  const przed = await kadr.screenshot();
+  await page.mouse.down();
+  await page.mouse.move(r.x + r.width * 0.72, y, { steps: 8 });
+  await page.mouse.up();
+  const plan = page.locator("#plan-biura");
+  await expect(plan).toBeHidden();
+  await expect.poll(async () => przed.equals(await kadr.screenshot())).toBe(false);
+  await page.locator(".sala-okno").click();
+  await expect(plan).toBeVisible();
+});

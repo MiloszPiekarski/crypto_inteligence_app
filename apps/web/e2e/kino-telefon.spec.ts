@@ -135,7 +135,7 @@ test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page })
   expect(ramka && ramka.x >= 0 && ramka.x + ramka.width <= 390).toBe(true);
 });
 
-// Mierzymy widoczne wnętrze i treść, łącznie z załadowaniem obrazu.
+// Sprawdzamy kadr orbity i rzeczywisty bufor renderowania pomieszczeń.
 // Historyczne etykiety OKX i Bybit nie wyznaczają już wysokości sceny.
 async function sprawdzKadr(page: Page, plik: string) {
   await expect
@@ -148,11 +148,25 @@ async function sprawdzKadr(page: Page, plik: string) {
         const sala = document.querySelector(start ? ".kino-start__hero" : ".kino-tytul .sala");
         if (!zdjecie || !tytul || !naglowek || !sala) return "Brak elementu";
         const url = getComputedStyle(zdjecie).backgroundImage;
-        if (!url.includes("/kino/" + nazwa + ".webp")) return url;
-        const obraz = new Image();
-        obraz.src = "/kino/" + nazwa + ".webp";
-        await obraz.decode();
-        if (obraz.naturalWidth < 800) return "Za mały obraz";
+        if (start) {
+          if (!url.includes("/kino/" + nazwa + ".webp")) return url;
+          const obraz = new Image();
+          obraz.src = "/kino/" + nazwa + ".webp";
+          await obraz.decode();
+          if (obraz.naturalWidth < 800) return "Za mały obraz";
+        } else {
+          if (url.includes("url(")) return "Wnętrze z pliku: " + url;
+          const ekran = zdjecie.querySelector("canvas");
+          if (
+            !ekran ||
+            ekran.hidden ||
+            ekran.width < Math.min(window.innerWidth, 800) ||
+            ekran.height < 270
+          )
+            return "Brak kadru 3D";
+          if (ekran.getBoundingClientRect().width < document.documentElement.clientWidth - 1)
+            return "Za wąski kadr 3D";
+        }
         const r = sala.getBoundingClientRect();
         const h = tytul.getBoundingClientRect();
         const nad = r.top - naglowek.getBoundingClientRect().bottom;
