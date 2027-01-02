@@ -1,16 +1,27 @@
 /** Fakty z dowodu agenta (`Evidence.facts`) opisane słowami. Klucze bez opisu trafiają do
- * „szczegółów technicznych” z nazwą z API, żeby nic nie znikało po cichu. */
+ * „szczegółów technicznych” z nazwą z API, żeby nic nie znikało po cichu. Które liczby wolno
+ * pokazać, rozstrzyga ta sama reguła co w trybie zaawansowanym (`faktUkryty` z lib/quant.ts,
+ * lista dozwolonych z recenzji E12-2, B1; W1): ukryta liczba ma zamiast wartości powód. */
 
 import { czas, liczba, procent } from "@/lib/format";
 import type { Jezyk } from "@/lib/jezyk";
 import { type NapisyEtykiet, rezimN } from "@/lib/napisy";
 import { strataProsta, zwrotProsty } from "@/lib/ocena";
-import { udzialWzrostow } from "@/lib/scenariusze";
-import { AGENCI_Z_PRZEWAGA, szansaDoPokazania } from "@/lib/sygnaly";
+import { faktUkryty, type Ukrycie } from "@/lib/quant";
+import { AGENCI_Z_PRZEWAGA } from "@/lib/sygnaly";
 import en from "@/messages/en.json";
 import pl from "@/messages/pl.json";
 
 type Wartosc = number | string | boolean;
+
+/** Powód ukrycia słowami karty agenta (te same etykiety co wniosek karty): brak przewagi
+ * u agenta z potwierdzoną przewagą, inaczej „bez potwierdzonej przewagi”; szanse bez
+ * sprawdzonej trafności; klucz spoza listy dozwolonych (decyzja pkt 20 stanu 07). */
+function powod(u: Ukrycie, agent: string, e: NapisyEtykiet): string {
+  if (u === "no_edge")
+    return AGENCI_Z_PRZEWAGA.has(agent) ? e.bezPrzewagi : e.bezPotwierdzonejPrzewagi;
+  return u === "unverified" ? e.bezSprawdzonejTrafnosci : e.bezPrzegladu;
+}
 type Rodzaj =
   | "procent2"
   | "zwrot"
@@ -135,7 +146,7 @@ export type Fakt = { klucz: string; opis: string; wartosc: string };
 export function opisaneFakty(
   facts: Record<string, Wartosc>,
   strefa?: string,
-  /** nazwa agenta: licznik wzrostów (`n_up`) tylko dla agenta z potwierdzoną przewagą */
+  /** nazwa agenta z rejestru: pary częstości i szanse w faktach według `faktUkryty` */
   agentDowodu = "",
   jezyk: Jezyk = "pl",
 ): {
@@ -145,40 +156,25 @@ export function opisaneFakty(
   const e: NapisyEtykiet = jezyk === "en" ? en.etykiety : pl.etykiety;
   const glowne: Fakt[] = [];
   const techniczne: Fakt[] = [];
-  // audyt 14.12.2026, W3: liczba wzrostów wśród analogii (`n_up` z `k`) albo okien 24 h
-  // (`n_up` z `n_windows`) to częstość; bliżej 50% bez licznika, jak `_plain_facts` w LLM
-  const proba = facts.k ?? facts.n_windows;
-  // w razie wątpliwości (brak liczebności próby) bez licznika, jak w LLM (recenzja S24, D2)
-  // recenzja S26, W3: `n_up` z `k` to ta sama informacja co szansa agenta, więc tylko dla
-  // agenta z potwierdzoną przewagą (`AGENCI_Z_PRZEWAGA`, dziś żaden), jak w danych dla LLM
-  const wzrostyUkryte = !(
-    AGENCI_Z_PRZEWAGA.has(agentDowodu) &&
-    typeof facts.n_up === "number" &&
-    typeof proba === "number" &&
-    proba > 0 &&
-    szansaDoPokazania(udzialWzrostow(facts.n_up, proba))
-  );
+  // recenzja E12-2, W1: jedna reguła dla obu trybów; obejmuje dawne reguły tego pliku
+  // (`prob_*` i `p_up_state_*`: bez sprawdzonej trafności; `n_up`: para częstości, recenzja
+  // S26, W3) oraz liczniki, próby, logity i klucze bez przeglądu
+  const ukryty = (klucz: string) => faktUkryty(klucz, facts, agentDowodu);
   for (const [klucz, [opis, rodzaj]] of Object.entries(OPISY)) {
     const w = facts[klucz];
     if (w === undefined) continue;
-    // audyt 19.12.2026 (C2; recenzja S26, B1): szansa stanu rynku (`prob_*`, filtr HMM) nie ma
-    // sprawdzonej trafności, więc bez liczby, jak w danych dla modelu językowego (`_plain_facts`)
-    const wartosc = klucz.startsWith("prob_")
-      ? e.bezSprawdzonejTrafnosci
-      : klucz === "n_up" && wzrostyUkryte
-        ? e.bezPotwierdzonejPrzewagi
-        : sformatuj(w, rodzaj, strefa, e, jezyk);
+    const u = ukryty(klucz);
+    const wartosc = u ? powod(u, agentDowodu, e) : sformatuj(w, rodzaj, strefa, e, jezyk);
     glowne.push({ klucz, opis: jezyk === "en" ? (OPISY_EN[klucz] ?? opis) : opis, wartosc });
   }
   for (const [klucz, w] of Object.entries(facts).sort(([a], [b]) => a.localeCompare(b))) {
     if (klucz in OPISY) continue;
-    // audyt 19.12.2026 (C2; recenzja S26, B1): szansa wzrostu w stanie rynku bez liczby
-    const wartosc =
-      typeof w === "number" && klucz.startsWith(P_UP_REZIMU)
-        ? e.bezSprawdzonejTrafnosci
-        : typeof w === "number"
-          ? liczba(w, Number.isInteger(w) ? 0 : 4, false, jezyk)
-          : sformatuj(w, "tekst", undefined, e, jezyk);
+    const u = ukryty(klucz);
+    const wartosc = u
+      ? powod(u, agentDowodu, e)
+      : typeof w === "number"
+        ? liczba(w, Number.isInteger(w) ? 0 : 4, false, jezyk)
+        : sformatuj(w, "tekst", undefined, e, jezyk);
     techniczne.push({ klucz, opis: opisTechniczny(klucz, e, jezyk), wartosc });
   }
   return { glowne, techniczne };

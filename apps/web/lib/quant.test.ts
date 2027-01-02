@@ -120,6 +120,7 @@ describe("surowe liczby: reguły prezentacji wyników (ADR-0011 pkt 2, W1)", () 
     const ukryteZwykly = new Set([
       pl.etykiety.bezSprawdzonejTrafnosci,
       pl.etykiety.bezPotwierdzonejPrzewagi,
+      pl.etykiety.bezPrzegladu,
     ]);
     let sprawdzone = 0;
     for (const d of DOWODY) {

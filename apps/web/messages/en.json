@@ -173,7 +173,8 @@
     },
     "bezPrzewagi": "no edge (chance below 60% in either direction)",
     "bezPotwierdzonejPrzewagi": "no confirmed edge (live, it does not guess better than the usual frequency of rises)",
-    "bezSprawdzonejTrafnosci": "no number: accuracy not verified"
+    "bezSprawdzonejTrafnosci": "no number: accuracy not verified",
+    "bezPrzegladu": "no number: not yet reviewed whether this number can be shown"
   },
   "tabela": {
     "tytul": "All pairs",

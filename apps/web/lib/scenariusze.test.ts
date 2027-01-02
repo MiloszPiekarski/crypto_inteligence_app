@@ -84,10 +84,13 @@ describe("ryzyko, reżim i analogie z faktów dowodów", () => {
 
   it("fakty: liczba wzrostów ukryta przy częstości bliżej 50% (audyt W3)", () => {
     const glowne = (f: Record<string, number | string>) =>
-      Object.fromEntries(opisaneFakty(f).glowne.map((x) => [x.klucz, x.wartosc]));
+      Object.fromEntries(
+        opisaneFakty(f, undefined, "historical").glowne.map((x) => [x.klucz, x.wartosc]),
+      );
     // recenzja S26, W3: licznik tylko dla agenta z potwierdzoną przewagą (dziś żaden)
     expect(glowne({ k: 20, n_up: 11 }).n_up).toBe(BEZ_POTWIERDZONEJ_PRZEWAGI);
-    expect(glowne({ k: 20, n_up: 11 }).k).toBe("20");
+    // recenzja E12-2, B1 i W1: próba `k` ukryta razem z licznikiem, jak w trybie zaawansowanym
+    expect(glowne({ k: 20, n_up: 11 }).k).toBe(BEZ_POTWIERDZONEJ_PRZEWAGI);
     expect(glowne({ k: 20, n_up: 16 }).n_up).toBe(BEZ_POTWIERDZONEJ_PRZEWAGI);
     expect(glowne({ n_up: 16 }).n_up).toBe(BEZ_POTWIERDZONEJ_PRZEWAGI);
   });
