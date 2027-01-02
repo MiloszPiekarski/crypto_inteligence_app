@@ -22,6 +22,7 @@ import { PlanTransakcji } from "@/components/PlanTransakcji";
 import { PrognozaWahan } from "@/components/PrognozaWahan";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { OpisStozka, StozekScenariuszy } from "@/components/StozekScenariuszy";
+import { SuroweLiczby } from "@/components/SuroweLiczby";
 import { WyjasnienieShap } from "@/components/WyjasnienieShap";
 import { WykresCeny } from "@/components/WykresCeny";
 import { WykresPrzyszlosci } from "@/components/WykresPrzyszlosci";
@@ -51,10 +52,12 @@ import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { jakoscDanychN, napisyBiura, wstaw } from "@/lib/napisy";
 import { cenyScenariuszy, czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
+import { surowe } from "@/lib/quant";
 import { daneDlaApi } from "@/lib/sesja";
 import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import { kapitalZCiasteczka } from "@/lib/sygnaly";
+import { CIASTECZKO_TRYBU, trybZCiasteczka } from "@/lib/tryb";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
 
@@ -171,7 +174,10 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
 
   const a = aktywo.data;
   // kapitał i ryzyko na transakcję z Mojego konta (ciasteczko, E19b S3); bez nich plan bez ilości
-  const kapital = kapitalZCiasteczka((await cookies()).get("gc_kapital")?.value);
+  const ciasteczka = await cookies();
+  const kapital = kapitalZCiasteczka(ciasteczka.get("gc_kapital")?.value);
+  // tryb zaawansowany (E12-2, persona quant): panel „Surowe liczby” pod agentami
+  const tryb = trybZCiasteczka(ciasteczka.get(CIASTECZKO_TRYBU)?.value);
   // obserwowanie tylko dla zalogowanych (audyt końcowy, F1); gość nie widzi przycisku
   const konto = logowanieDostepne() ? await daneDlaApi() : null;
   const obserwowane = konto ? await pobierzObserwowane(konto) : null;
@@ -507,6 +513,19 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             </>
           )}
         </section>
+
+        <SuroweLiczby
+          tryb={tryb}
+          symbol={a.symbol}
+          dane={surowe(aktualna, dowody.ok ? dowody.data.items : [])}
+          bladDowodow={
+            dowody.ok ? null : <StanBledu blad={dowody.blad} sekcja={t.quant.sekcjaDowody} />
+          }
+          zastrzezenie={s.porada.tekst}
+          strefa={strefa}
+          jezyk={jf}
+          napisy={t.quant}
+        />
       </div>
       <MiejsceSceny
         miejsce="obserwatorium"

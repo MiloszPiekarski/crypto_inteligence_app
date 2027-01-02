@@ -695,6 +695,10 @@ web-theme-test: ## [E12] tryb jasny i ciemny: arkusz jasny aktualny, tokeny jasn
 	uv run python scripts/kino_tokens.py
 	$(PLAYWRIGHT) e2e/motyw.spec.ts
 
+web-quant-test: ## [E12] persona quant: tryb zaawansowany strony aktywa (przełącznik bez JS, 403 z obcego źródła, surowe liczby z regułami prezentacji, CSV i JSON, axe i telefon w każdym stanie) (G12, E12-2)
+	pnpm --filter @goatcash/web test lib/quant.test.ts components/SuroweLiczby.test.tsx
+	$(PLAYWRIGHT) e2e/tryb.spec.ts
+
 web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
 	$(PLAYWRIGHT) e2e/animacje.spec.ts
 
