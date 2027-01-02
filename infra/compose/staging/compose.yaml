@@ -389,6 +389,12 @@ services:
     # 60–99% przez ok. 10 min po północy (staging-logs 19.12.2026), a nice nie zmniejsza
     # zajętości; z limitem liczy dłużej, ale nie zabiera procesora zbieraniu (G20a, p95 < 70%).
     cpus: 1.0
+    # Udział CPU poniżej workera (512) i api (1024): w soaku 3 (E15, 02.01.2027) kompaktacja
+    # dnia 00:16–00:45 UTC na pełnym rdzeniu z domyślnymi 1024 udziałami zbiegła się z jedynymi
+    # porcjami k6 ponad progiem (28 i 29); nice 10 w kontenerze nie zmniejsza udziału cgroup.
+    # Kompaktacja nie ma terminu (co 10 min sprawdza gotowe dni), więc może liczyć dłużej.
+    # Test: scripts/tests/test_compose_priorytety_cpu.py.
+    cpu_shares: 256
     pids_limit: 64
     stop_grace_period: 30s
     healthcheck:

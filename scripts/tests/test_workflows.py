@@ -627,6 +627,7 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
                 "top-zapytan",
                 "reset-statystyk-zapytan",
                 "procesy-api",
+                "zadania-bazy",
             ],
             "default": "uprawnienia-logow",
         }
@@ -737,6 +738,57 @@ def test_staging_admin_api_processes_read_only_fixed() -> None:
         "client_addr",
         "pg_terminate",
         "pg_cancel",
+        "ALTER",
+        "GRANT",
+        "CREATE",
+        "DROP",
+        "docker compose restart",
+        "docker compose up",
+        "docker compose stop",
+        "secrets.",
+        "set -x",
+    ):
+        assert forbidden not in run, forbidden
+
+
+def test_staging_admin_db_jobs_read_only_fixed() -> None:
+    """Zadania TimescaleDB i log postgresa po północy UTC (E15, soak 3 z 02.01.2027: porcje k6
+    28 i 29 ponad progiem 00:07–01:08 UTC; decyzja rozmowy 01): akcja tylko z listy, bez wejścia
+    w poleceniu zdalnym, tylko odczyt (`pg_monitor`, transakcja READ ONLY, `docker compose logs`),
+    bez tekstu zapytań z logu i z literałami zamaskowanymi. SQL na Postgresie:
+    test_staging_admin_db.py."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    step = next(
+        s for s in steps if s.get("name") == "zadania TimescaleDB i log postgresa po północy UTC"
+    )
+    assert step["if"] == "inputs.akcja == 'zadania-bazy'"
+    assert "env" not in step  # nic z wejścia workflow
+    run = str(step["run"])
+    assert "docker compose exec -T postgres psql -X -q -U postgres -d postgres -f -" in run
+    assert "logs --no-color --timestamps --since 24h postgres" in run
+    assert "SET ROLE pg_monitor;" in run
+    assert run.index("SET ROLE pg_monitor;") < run.index("BEGIN READ ONLY;")
+    assert run.index("BEGIN READ ONLY;") < run.index("FROM timescaledb_information.jobs j")
+    assert "SET search_path = pg_catalog;" in run
+    assert "timescaledb_information.job_stats" in run
+    # okno po północy UTC; linie z tekstem zapytań odrzucone, literały zamaskowane
+    assert "T(00:|01:0|01:1[0-4])" in run
+    assert 'grep -v -E "(STATEMENT|DETAIL|CONTEXT|QUERY): "' in run
+    assert 'sed -E "s/\\x27[^\\x27]*\\x27/?/g"' in run
+    assert run.index("grep -v -E") < run.index("tail -n 150")
+    assert "| tr '`' \"'\" |" in run  # bez ``` w Summary
+    assert 'grep -q "== koniec zadania-bazy"' in run
+    for forbidden in (
+        "pg_stat_activity",
+        "query,",
+        "client_addr",
+        "pg_terminate",
+        "pg_cancel",
+        "alter_job",
+        "run_job",
+        "delete_job",
         "ALTER",
         "GRANT",
         "CREATE",
