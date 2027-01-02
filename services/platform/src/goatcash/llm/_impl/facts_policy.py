@@ -144,7 +144,7 @@ FACTS_ALLOWED_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 CHANCE_FACT_PREFIXES = ("p_up_state_", "prob_")
 _IDENT = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
-_NUMBER_IN_TEXT = re.compile(r"\d[.,]\d|\d\s*%")
+NUMBER_IN_TEXT = re.compile(r"\d[.,]\d|\d\s*%")
 
 
 def fact_allowed(key: str) -> bool:
@@ -198,7 +198,7 @@ def _shown(
 def _plain_value_ok(key: str, value: object) -> bool:
     """Liczba tylko z listy dozwolonych; tekst tylko jako identyfikator bez liczby."""
     if isinstance(value, str):
-        return bool(_IDENT.fullmatch(value)) and not _NUMBER_IN_TEXT.search(value)
+        return bool(_IDENT.fullmatch(value)) and not NUMBER_IN_TEXT.search(value)
     number = isinstance(value, int | float) and not isinstance(value, bool)
     return number and fact_allowed(key)
 

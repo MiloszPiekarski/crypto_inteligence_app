@@ -221,3 +221,7 @@ def test_allowlist_matches_panel() -> None:
     assert {a: tuple(p) for a, p in ts_pairs.items()} == dict(fp.FREQ_PAIRS)
     ts_patterns = set(re.findall(r"wzor: /(\^shap_[^/]+\$)/", source))
     assert ts_patterns == {p.pattern for p in fp.FACTS_ALLOWED_PATTERNS}
+    # reguła tekstów (N2 w panelu): liczba dziesiętna albo procent w tekście faktu
+    text_rule = re.search(r"const LICZBA_W_TEKSCIE = /(.+)/;", source)
+    assert text_rule is not None
+    assert text_rule.group(1) == fp.NUMBER_IN_TEXT.pattern
