@@ -433,6 +433,42 @@ cykl godzinny workera. Zapas na p95 z cache jest mały (294 ms przy progu 300 ms
 24 h pojedyncza porcja z pełną godziną może go przekroczyć. Następny krok: soak 24 h w oknie od
 rozmowy 01.
 
+## Soak 24 h — trzecia próba 01–02.01.2027 (staging `440d8468`: #604, #607, #609, #610)
+
+Start 01.01 o 10:10:36 UTC ([53123750336](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53123750336)),
+koniec 02.01 ok. 10:55 UTC, wynik: soak-wynik [53288046883](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/53288046883).
+Okno od rozmowy 01 bez wdrożeń: strażnik anulował wszystkie 16 przebiegów deploy-staging z tego
+czasu, a scalanie zmian w narzędziach testu było zakazane. Staging przez całą dobę stał na
+`440d8468`. Komplet 48 porcji po 30 min.
+
+**Wynik: ❌ 46/48** (warunek: 48 porcji z kodem 0). Porcje 28 (ok. 00:07–00:37 UTC) i 29
+(00:38–01:08) przekroczyły jeden próg, p95 z cache:
+
+| Porcja                      | p95 z cache                       | p95 bez cache | max    | żądania | 503 | `checks` |
+| --------------------------- | --------------------------------- | ------------- | ------ | ------- | --- | -------- |
+| 27 (23:36–00:07, z północą) | 191 ms                            | 173 ms        | 3,6 s  | 956 821 | 0   | 100%     |
+| **28**                      | **988 ms** ✗                      | 920 ms        | 3,7 s  | 773 126 | 0   | 100%     |
+| **29**                      | **454 ms** ✗                      | 423 ms        | 5,1 s  | 901 687 | 0   | 100%     |
+| 30                          | 62 ms                             | 55 ms         | 1,0 s  | 975 260 | 0   | 100%     |
+| pozostałe 44                | ≤ 250 ms (mediana wszystkich 148) | ≤ 250 ms      | ≤ 11 s | —       | 0   | 100%     |
+
+Cała doba: 46 187 238 żądań, 0 × 5xx, 0 × 503, 0 × 429, 0 nieudanych sprawdzeń, backtesty
+285/285. Przeszły wszystkie porcje z cyklem godzinnym workera (ok. 24), po poprawkach #604, #607, #609
+i #610. Porcje 28 i 29 nie mają błędów, tylko cały serwer jest wolniejszy. Przyczyna według
+rozmowy 02 (staging-logs 53242472491): dobowa kompaktacja strumienia (stream-compact) 2027-01-01
+od 00:16:18 do 00:44:54 UTC (1716 s, 6,51 mln wiadomości) na pełnym rdzeniu (`cpus: 1.0`) z
+domyślnym `cpu_shares` 1024, czyli 2 razy więcej niż worker po #610. Porcja 29 nachodzi na
+kompaktację tylko przez 7 min, a i tak ma p95 454 ms, więc po 00:45 mogło działać jeszcze inne
+zadanie dobowe (np. kompresja Timescale); sprawdzi to akcja zadania-bazy z #623.
+
+**Pamięć:** k6 w każdej porcji ≤ ok. 340 MiB. api: 615 MiB (10:46), 675 (15:23), 884 (19:26),
+921 (23:28), 963 (03:31), 1015 MiB (07:31). Przyrost zwalnia z ok. 50 do ok. 13 MiB/h, ale nie
+ustał; do sprawdzenia po stronie aplikacji (profil pamięci api w dłuższym przebiegu), daleko od
+limitu. Postgres ok. 2,0 GiB, obciążenie serwera 4–6.
+
+**Dalej:** #623 (rozmowa 02: `cpu_shares` 256 dla stream-compact i akcja zadania-bazy), beta10 ok.
+00:17 UTC w środku kompaktacji, potem nowy pełny soak 24 h jako dowód G15.
+
 ## Dalej
 
 Poprawkę robi rozmowa 02 (decyzja rozmowy 01, 25.12.2026; `http_api/signals.py` należy do
