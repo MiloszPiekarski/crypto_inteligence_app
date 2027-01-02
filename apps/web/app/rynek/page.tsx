@@ -314,11 +314,7 @@ export default async function PrzegladRynku({
           ) : null}
           <PogodaRynkowa p={pogoda(w)} napisy={n.pogoda} etykiety={e} jezyk={jezyk} />
           {wiadomosciPanel}
-          <section
-            className="kino-panel kino-panel--tabela kino-panel--pozniej"
-            data-kino-panel
-            aria-label={n.pary}
-          >
+          <section className="kino-panel kino-panel--tabela" data-kino-panel aria-label={n.pary}>
             {/* klucz: nowa fraza z wyszukiwarki w nagłówku (ta sama zakładka, bez przeładowania)
                 ustawia filtr tabeli od nowa */}
             <TabelaPrzegladu

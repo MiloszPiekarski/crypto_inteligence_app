@@ -620,14 +620,6 @@ body:has(> main .kino) > .baner-porady {
   background: var(--kino-szklo-mocne);
   overflow-x: auto;
 }
-/* Panel pod pierwszym ekranem (E12-4, Lighthouse na telefonie): przeglądarka pomija styl,
-   układ i malowanie jego treści, dopóki panel nie zbliży się do okna. Treść zostaje w DOM,
-   w drzewie dostępności, w wyszukiwaniu na stronie i w kolejności Tab; wysokość zastępcza
-   tylko do pierwszego wyświetlenia (potem przeglądarka pamięta prawdziwą, `auto`). */
-.kino-panel--pozniej {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 40rem;
-}
 
 /* Obserwatorium */
 .kino-obserwatorium {
