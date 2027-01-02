@@ -1092,6 +1092,26 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   (53123750336, staging 440d8468), po raz pierwszy bez zamrożenia scaleń, tylko ze strażnikiem
   wdrożeń i zakazem zmian w narzędziach testu (`koordynacja.md`, „Okna bez wdrożeń”). Zapas
   p95 z cache jest mały (294 przy progu 300 ms).
+  **Wynik trzeciego soaku (KONIEC 02.01 10:55 UTC, soak-wynik 53288046883): ❌ 46/48.** Porcje
+  28 (00:07–00:37) i 29 (00:38–01:08) przekroczyły tylko p95 z cache (988 i 454 ms przy progu
+  300), bez błędów; pozostałe 46 porcji ≤ 250 ms (mediana 148), razem 46,2 mln żądań, 0 × 5xx,
+  0 × 503, 0 × 429, backtesty 285/285. Przyczyna (rozmowa 02, staging-logs 53242472491):
+  dobowa kompaktacja `stream-compact` 00:16–00:45 (1716 s, 6,51 mln wiadomości) z domyślnym
+  `cpu_shares` 1024, dwa razy więcej niż worker. Poprawka #623 (02, E6): `cpu_shares: 256`
+  dla kompaktacji (limit `cpus: 1.0` zostaje) i akcja `zadania-bazy` w `staging-admin.yml`
+  (zadania TimescaleDB i log postgresa z filtrem białej listy; decyzja 01: bez recenzenta,
+  bo test na prawdziwym potoku z sekretami i pięć zabitych mutacji). Do obserwacji: RAM api
+  615 → 1015 MiB w 21 h (przyrost zwalnia). Strażnik zatrzymany 11:03, wdrożenie main
+  cc882ee4 wznowione (53278783493). Dalej: #623 → beta10 ok. 00:17 UTC 03.01 (obejmuje
+  kompaktację) → czwarty pełny soak. Staging w czasie soaku: 16 wdrożeń anulowanych przez
+  strażnika, scalanie szło kolejką bez przerwy.
+- **W1 z recenzji E12-2 (02.01, zamknięte):** narrator i czat przekazywały modelowi językowemu
+  fakty agentów, które są szansą albo częstością w okolicy 50% (`logit`, `p_same_direction`,
+  pary częstości poziomów i pochodnych), wbrew ADR-0011 pkt 2. Poprawka: lista dozwolonych
+  faktów na stronie (#621, rozmowa 07, `apps/web/lib/quant.ts`) i w warstwie LLM (#622,
+  rozmowa 05, `llm/_impl/facts_policy.py`, niezależna recenzja
+  `docs/recenzje/E10-narrator-fakty.md`), z testem zgodności Python ↔ TS; zmiana listy po
+  jednej stronie wymaga zmiany po drugiej.
 - **Sprawy właściciela** (stan 21.12.2026; każda z rekomendacją, kosztem i odwracalnością;
   pilne na górze, bo od 20.12 rozmowy 05, 10 i 11 już pracują):
   1. **hosting produkcji (E16, pilne: rozmowa 10 czeka, #441, ADR-0014 „proponowana”):**
