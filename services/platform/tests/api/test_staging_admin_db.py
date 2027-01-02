@@ -395,3 +395,45 @@ def test_processes_counts_connections_by_role_without_query_text(db: Db) -> None
     assert re.search(rf"^\s*{re.escape(str(user))}\s*\|\s*idle\s*\|\s*[1-9]", text, re.M), text
     assert "SELECT 1" not in text  # bez tekstu zapytań
     assert "ERROR" not in out.stderr
+
+
+def jobs_sql() -> str:
+    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    steps = wf["jobs"]["staging-admin"]["steps"]
+    run = next(
+        str(s["run"])
+        for s in steps
+        if s.get("name") == "zadania TimescaleDB i log postgresa po północy UTC"
+    )
+    found = re.search(r"cat <<'SQL'\n(.*?)\nSQL\n", run, re.S)
+    assert found, "brak skryptu SQL w kroku zadań bazy"
+    return found.group(1) + "\n"
+
+
+def test_db_jobs_lists_compression_policies_as_pg_monitor(db: Db) -> None:
+    """`zadania-bazy` (E15, soak 3 z 02.01.2027): zadania TimescaleDB (polityki kompresji
+    z migracji 0001, 0004 i 0012) są widoczne jako `pg_monitor` w transakcji tylko do odczytu;
+    skrypt przechodzi bez błędu jako superużytkownik (jak `-U postgres` na serwerze)."""
+    if db.container:
+        cmd = ["docker", "exec", "-i", db.container, "psql", "-U", "test", "-d", "test"]
+    else:
+        psql = shutil.which("psql")
+        assert psql, "bez Dockera test wymaga psql w PATH"
+        cmd = [psql, "-d", db.url]
+    out = subprocess.run(  # noqa: S603 (stała lista argumentów, bez powłoki)
+        [*cmd, "-X", "-q", "-f", "-"],
+        input=jobs_sql(),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    text = out.stdout
+    assert "ERROR" not in out.stderr, out.stderr
+    for column in ("zadanie", "procedura", "ostatni_start", "czas", "nastepny_start", "bledy"):
+        assert column in text, text
+    (expected,) = db.sql(
+        "SELECT count(*) FROM timescaledb_information.jobs WHERE proc_name = 'policy_compression'"
+    )[0]
+    assert int(expected) >= 3  # candles_1m i inne z 0001, feature_values (0004), premium_index
+    assert len(re.findall(r"\|\s*policy_compression\s*\|", text)) == int(expected), text
+    assert "premium_index" in text
