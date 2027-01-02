@@ -1962,14 +1962,16 @@ def test_gate_timeout_has_margin_for_g1() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
     temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
     30 min, więc też 45 min. 14.12.2026 (#317) G1 na macOS 40–41 min i przerwany po 45 min,
-    więc 60 min. Pozostałe bramki zostają przy 30 min. Od 16.12.2026 job `gate` biegnie tylko
-    na Linuksie (G1 do 31 min), a macOS ma własne limity w `gate-macos` (test niżej)."""
+    więc 60 min. 02.01.2027 G6 na ubuntu 17–27 min na main i przerwany po 30 min na #628
+    (po OWASP ZAP 737 s), więc 45 min. Pozostałe bramki zostają przy 30 min. Od 16.12.2026
+    job `gate` biegnie tylko na Linuksie (G1 do 31 min), a macOS ma własne limity
+    w `gate-macos` (test niżej)."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
-    expr = "${{ matrix.gate == '1' && 60 || 30 }}"
+    expr = "${{ matrix.gate == '1' && 60 || matrix.gate == '6' && 45 || 30 }}"
     assert gate["timeout-minutes"] == expr
     matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
-    assert "1" in cast(list[str], matrix["gate"])
+    assert {"1", "6"} <= set(cast(list[str], matrix["gate"]))
 
 
 def _playwright_targets() -> set[str]:

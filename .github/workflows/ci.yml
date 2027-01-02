@@ -337,7 +337,10 @@ jobs:
     # G1 na macOS (14.12.2026, #317): 40–41 min na main i w PR (12–14.12), przerwany po 45 min
     # przy rosnącym zbiorze testów (krok `make gate G=1`, bez błędu testu). 60 min: zapas
     # ok. 45%; oczekiwanie wdrożenia na CI (`wait-for-ci.sh`) podniesione razem z nim.
-    timeout-minutes: ${{ matrix.gate == '1' && 60 || 30 }}
+    # G6 na ubuntu (02.01.2027): na main 17–27 min (10 przebiegów 53278783468…53303159761),
+    # na #628 przerwany po 30 min zaraz po OWASP ZAP (737 s). 45 min: zapas ok. 40%; zakres
+    # ZAP i testów bez zmian (decyzja rozmowy 01 z 02.01.2027).
+    timeout-minutes: ${{ matrix.gate == '1' && 60 || matrix.gate == '6' && 45 || 30 }}
     env:
       GATE: ${{ matrix.gate }}
     strategy:
