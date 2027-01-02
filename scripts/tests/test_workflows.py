@@ -773,11 +773,9 @@ def test_staging_admin_db_jobs_read_only_fixed() -> None:
     assert run.index("BEGIN READ ONLY;") < run.index("FROM timescaledb_information.jobs j")
     assert "SET search_path = pg_catalog;" in run
     assert "timescaledb_information.job_stats" in run
-    # okno po północy UTC; linie z tekstem zapytań odrzucone, literały zamaskowane
+    # okno po północy UTC; tylko znane komunikaty (test filtra: ..._drops_passwords_...)
     assert "T(00:|01:0|01:1[0-4])" in run
-    assert 'grep -v -E "(STATEMENT|DETAIL|CONTEXT|QUERY): "' in run
-    assert 'sed -E "s/\\x27[^\\x27]*\\x27/?/g"' in run
-    assert run.index("grep -v -E") < run.index("tail -n 150")
+    assert "znane komunikaty serwera" in run
     assert "| tr '`' \"'\" |" in run  # bez ``` w Summary
     assert 'grep -q "== koniec zadania-bazy"' in run
     for forbidden in (
@@ -800,6 +798,81 @@ def test_staging_admin_db_jobs_read_only_fixed() -> None:
         "set -x",
     ):
         assert forbidden not in run, forbidden
+
+
+def _postgres_log_filter() -> str:
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    run = next(
+        str(s["run"])
+        for s in steps
+        if s.get("name") == "zadania TimescaleDB i log postgresa po północy UTC"
+    )
+    start = run.index('grep -E "^[^|]*[|] [0-9]{4}')
+    end = run.index('rm -f "$w";', start) + len('rm -f "$w";')
+    return run[start:end]
+
+
+SEKRET = "Tajne-Haslo-123"
+LOG_WEJSCIE = [
+    # linie bezpieczne z białej listy
+    "LOG:  checkpoint complete: wrote 1234 buffers (7.5%)",
+    'LOG:  automatic vacuum of table "postgres.public.candles_1m": index scans: 1',
+    "ERROR:  canceling statement due to statement timeout",
+    'LOG:  background worker "Compression Policy [1000]" (PID 77) exited with exit code 1',
+    # hasła i tekst zapytań (uwaga rozmowy 01 z 02.01.2027): nic z tego nie może wyjść
+    f"LOG:  statement: ALTER ROLE goatcash_api PASSWORD '{SEKRET}'",
+    f"LOG:  statement: CREATE USER x WITH ENCRYPTED PASSWORD '{SEKRET}'",
+    f'ERROR:  syntax error at or near "{SEKRET}" at character 30',
+    f"STATEMENT:  ALTER ROLE x PASSWORD '{SEKRET}'",
+    f"DETAIL:  Key (email)=({SEKRET}) already exists.",
+    f"LOG:  duration: 12.3 ms  statement: SELECT '{SEKRET}'",
+    # literał E'…\'…' (ucieczka z prostego wzorca apostrofów) w linii z białej listy
+    f"LOG:  checkpoint starting: time E'ab\\'{SEKRET}'",
+    f'LOG:  automatic analyze of table "t" $q${SEKRET}$q$',  # literał w dolarach
+    f"LOG:  checkpoint complete: '{SEKRET}",  # literał bez zamknięcia (ucięta linia)
+    f'FATAL:  password authentication failed for user "{SEKRET}"',
+    f"LOG:  execute <unnamed>: SELECT {SEKRET}",
+    f"    PASSWORD '{SEKRET}'",  # kontynuacja wielolinijkowego zapytania
+    # linia z białej listy z hasłem bez apostrofów (np. komunikat rozszerzenia)
+    f'LOG:  background worker "x" (PID 1) exited: password={SEKRET}',
+]
+
+
+def test_staging_admin_postgres_log_filter_drops_passwords_and_query_text(tmp_path: Path) -> None:
+    """Log postgresa może nieść hasła (`PASSWORD '…'`, `ENCRYPTED PASSWORD`, cytaty w błędach
+    składni; uwaga rozmowy 01 z 02.01.2027). Ten sam potok, który dostaje serwer, na liniach
+    wejściowych z sekretem: przechodzą tylko znane komunikaty z okna 00:00–01:15 UTC, a sekret
+    nie pojawia się w wyniku w żadnej postaci."""
+    lines = [
+        f"postgres-1  | 2027-01-02T00:{10 + i:02d}:00.0Z 2027-01-02 00:{10 + i:02d}:00 UTC "
+        f"[{i}]: {msg}"
+        for i, msg in enumerate(LOG_WEJSCIE)
+    ]
+    lines.append(
+        "postgres-1  | 2027-01-02T02:00:00.0Z 2027-01-02 02:00:00 UTC [99]: "
+        "LOG:  checkpoint complete: poza oknem"
+    )
+    log = tmp_path / "pg.log"
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    script = f'l="{log}"; w="$(mktemp)"; ' + _postgres_log_filter()
+    out = subprocess.run(  # noqa: S603 (stała lista argumentów)
+        ["bash", "-c", script],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    for part in (SEKRET, "Tajne", "Haslo"):
+        assert part not in out, out
+    assert "checkpoint complete: wrote 1234 buffers" in out
+    assert "automatic vacuum of table" in out
+    assert "canceling statement due to statement timeout" in out
+    assert "Compression Policy [1000]" in out
+    assert "poza oknem" not in out
+    # liczby według poziomu z całego okna (bez treści linii)
+    assert re.search(r"^\s*[1-9]\d* ERROR: $", out, re.M), out
+    assert re.search(r"^\s*[1-9]\d* LOG: $", out, re.M), out
 
 
 def _staging_admin_role_run() -> str:
