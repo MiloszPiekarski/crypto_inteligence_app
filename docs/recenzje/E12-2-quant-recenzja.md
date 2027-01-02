@@ -259,3 +259,150 @@ Decyzje asystenta, zgoda ogólna właściciela 16.12.2026.
 - **D3:** bez zmian, zgodnie z propozycją recenzji: pliki `data:` są tylko w trybie
   zaawansowanym włączanym jawnie, a tryb zwykły nie renderuje odnośników (budżet G12p3 bez
   wpływu); wzmianka w `docs/gates/G12.md`.
+
+## Ponowna recenzja (02.01.2027)
+
+- **Zakres:** commit `ca5d4707` na `origin/claude/E12-2-quant`, diff `36bc0d30..ca5d4707`
+  (`lib/quant.ts`, `lib/quant.test.ts`, `components/SuroweLiczby.test.tsx`,
+  `test/dowody-wszystkich-agentow.json`, `test/dane.ts`, teksty PL/EN, `docs/produkt/stan/07.md`
+  pkt 19 (g)–(j), `docs/gates/G12.md`). Porównanie z kodem agentów na tym samym commicie
+  (`agents/_impl/agents.py`, `ml/_impl/forecaster.py`, `ml/_impl/explain.py`,
+  `agents/config/agents.yaml`). Tylko odczyt kodu; testów nie uruchamiałem, generatora danych
+  testowych nie odtwarzałem.
+
+### Ocena poprawek
+
+**B1: usunięte.** `faktUkryty` sprawdza teraz w takiej kolejności: (1) pary częstości agenta
+(`PARY_CZESTOSCI`), (2) fakty, które same są szansą (`SZANSE_W_FAKTACH`: `p_same_direction`,
+`logit`, `shap_dir_base`), (3) `prob_*` i `*p_up*`, (4) lista dozwolonych
+(`FAKTY_DOZWOLONE` + wzory SHAP `_contrib` / `_value`), (5) każda inna liczba dostaje
+`unreviewed`. Sprawdziłem:
+
+- **Lista dozwolonych a kod agentów.** Przejrzałem każdy z ok. 75 kluczy z kodem, który go
+  zapisuje. Żaden nie jest szansą ani licznikiem wyników:
+  - `donchian_pos_168h` i `bb_pctb_20` to położenie ceny w kanale 0–1, `rsi_14` to wskaźnik
+    0–100, `kalman_gain` to parametr filtru;
+  - `support_strength` / `resistance_strength` to `level.touches`, czyli liczba pivotów
+    w poziomie, a nie wynik dotknięć z `touch_reactions`;
+  - `t_stat`, `fit_samples`, `n_pairs`, `n_returns`, `steps_observed`, `library_size` to
+    liczebności i statystyki bez kierunku.
+
+  Wszystko, co jest szansą albo licznikiem wyników, jest w krokach (1)–(3):
+  - `n_up` / `k`, `n_up` / `n_windows`, `n_same_direction` / `n_windows`;
+  - `bucket_up` / `bucket_n`;
+  - `support_bounces` / `support_touches`, `resistance_rejections` / `resistance_touches`;
+  - `p_same_direction`, `logit`, `shap_dir_base`;
+  - `prob_*`, `p_up_state_*`.
+- **Kolejność jest odporna na pomyłkę na liście.** Dopisanie klucza z pary albo
+  `p_same_direction` do `FAKTY_DOZWOLONE` nic nie zmienia, bo pary i szanse mają
+  pierwszeństwo. `n_windows` jest dozwolone tylko poza parą (`baseline_vol`), co pokazuje test.
+  `Object.hasOwn` na liście dozwolonych chroni przed kluczami typu `constructor`.
+- **Bezpieczne domyślnie także przy nowych nazwach agentów.** `PARY_CZESTOSCI` jest kluczowane
+  nazwą agenta, a nie rodzajem (`kind`). Nowy wariant, np. `historical_4h` albo
+  `derivatives_4h` (jak `ml_forecaster_4h`), nie trafi do par, ale jego `n_up`, `k`,
+  `bucket_up`, `bucket_n`, `support_*` nie są na liście dozwolonych, więc dostaną
+  `unreviewed`. Jedyny wyjątek to `n_windows`, które samo nic nie zdradza.
+
+**W2: usunięte.**
+
+- `test/dowody-wszystkich-agentow.json` ma 14 wpisów: wszystkie nazwy z `agents.yaml`,
+  w tym trzy horyzonty ML.
+- Test porównuje zbiór agentów z rejestrem (wyrażenie regularne na `agents.yaml`), więc nowy
+  agent bez dowodu w danych zatrzyma CI.
+- Pokrycie kluczy sprawdziłem skryptem: zebrałem wszystkie dosłowne klucze faktów z
+  `agents.py` (`facts["…"]` i słowniki `facts = {…}` / `facts |= {…}`) i porównałem z danymi.
+  - Jedyny klucz z kodu, którego nie ma w danych, to `no_direction` z gałęzi
+    `baseline_persistence` bez kierunku. To tekst, nie liczba.
+  - Pozostałe gałęzie warunkowe dają tylko podzbiory kluczy, które dane już mają: GARCH
+    w `risk`, brak wsparcia lub oporu w `levels`, brak OI w `derivatives`, brak `kappa_*`
+    i prognozy w `mean_reversion`, brak `_value` w SHAP.
+  - Klucze z f-stringów (`coef_{name}` z 6 stałych nazw, `prob_{label}`,
+    `p_up_state_{label}`, `analog_{n:02d}`) są pokryte: wszystkie `coef_*` są w danych
+    i na liście, dwa prefiksy szans są ukryte regułą (3), `analog_*` to tekst.
+  - Fakty ML (`forecaster.facts` + `explain.shap_facts`) są w danych w całości.
+- **Szczelność testu decyzji.** Test „każdy klucz liczbowy ma decyzję” dubluje listy z kodu
+  w `jawnieUkryty`, zamiast wołać `faktUkryty`. Mimo to usunięcie pary albo szansy z kodu
+  wywraca test `KLUCZE_B1` (oczekuje `no_edge` w tabeli, CSV i JSON). Nowa, nieprzejrzana
+  liczba jest ukryta niezależnie od testu (krok 5). Czego żaden test nie złapie: świadomego
+  dopisania szansy o nowej nazwie do `FAKTY_DOZWOLONE`. To cecha każdej listy dozwolonych;
+  chroni przed tym wymagany powód przy kluczu i przegląd PR.
+
+**D1, D2, D4: załatwione.**
+
+- D1: decyzja (h) w `07.md` pkt 19.
+- D2: `komorkaCsv` używa teraz `/^\s*[=+\-@\t\r]/` (`lib/quant.ts:402`).
+- D4: test z `<img src=x onerror=alert(1)>` sprawdza brak `img` i `[onerror]`.
+
+**D3:** bez zmian, uzasadnione w (i). **W1:** odłożone jawnie do osobnego PR w (j).
+
+### Nowe ustalenia
+
+**N1 (drobne): uzasadnienie ukrycia `shap_dir_base` jest nieprawdziwe.**
+
+- Komentarz przy `shap_dir_rest` (`lib/quant.ts`, „bez ukrytego `shap_dir_base` szansy
+  z nich nie da się złożyć”) i zdanie o tym w (h) nie zgadzają się z danymi. Wartość bazowa
+  to średni logit z danych uczących, czyli praktycznie 0.
+- W danych testowych: `shap_dir_base` wynosi 0,0005 (4 h), 0,0016 (7 d) i −0,06 (24 h).
+  σ(Σ `_contrib` + `shap_dir_rest`) daje szansę przed kalibracją 0,4543 przy pełnej 0,4544
+  (4 h) i 0,4440 przy 0,4444 (7 d). Ukrycie bazy niczego więc realnie nie chroni.
+- Nie zmienia to werdyktu. Po kalibracji izotonicznej `p_up` różni się od tej liczby
+  (0,462 / 0,565 / 0,546), a obliczenie z udziałów to ta sama klasa co D1, przyjęta w (h).
+  Udziały SHAP są też od G8p2 w panelu „Dlaczego?” w trybie zwykłym.
+- Poprawka: uczciwie przeredagować komentarz i zdanie w (h), np. „udziały SHAP kierunku
+  z bazą ≈ 0 dają logit przed kalibracją rachunkiem (suma i σ); przyjęte jak w (h),
+  bo to nie jest skalibrowane `p_up` i wymaga obliczenia”. Ewentualnie ukryć `shap_dir_rest`
+  na warunkach `logit`, jeśli właściciel woli ostrzej.
+
+**N2 (drobne): teksty faktów przechodzą bez warunku.**
+
+- `faktUkryty` zwraca `null` dla każdej wartości nieliczbowej (`typeof w !== "number"`),
+  więc dla tekstów reguła „domyślnie bezpiecznie” nie obowiązuje.
+- Dziś nie ma przecieku. Wszystkie teksty w danych i w kodzie to identyfikatory, znaczniki
+  czasu, etykiety i stałe zdania: `model`, `regime`, `method`, `mode`, `bucket`, `overheat`,
+  `*_kind`, `reason`, `no_direction`, `analog_NN`, hashe.
+- Przyszły agent może jednak zapisać szansę tekstem (np. `reason: "p=0,52"`), a ten
+  przejdzie do tabeli, CSV i JSON.
+- Poprawka (do tego PR albo do W1): teksty też przez listę dozwolonych kluczy i wzorów
+  (`analog_\d{2}`, `shap_*_feature`), albo test na danych wszystkich agentów, że żaden
+  tekst faktu nie zawiera liczby z przecinkiem lub kropką dziesiętną poza znanymi kluczami
+  (znaczniki czasu, hashe).
+
+**N3 (drobne): dostęp do obiektów reguł bez `Object.hasOwn`.**
+
+- `PARY_CZESTOSCI[agent] ?? []` dla nazwy agenta w rodzaju `constructor` albo `toString`
+  zwraca funkcję z prototypu, a `.find` rzuca wyjątek i wywraca render strony.
+  `SZANSE_W_FAKTACH[klucz]` dla `constructor` daje wartość prawdziwą, ale skutkiem jest
+  tylko ukrycie.
+- Nazwy agentów i klucze faktów pochodzą z własnego kodu, więc ryzyko jest teoretyczne.
+- Poprawka: `Object.hasOwn(...) ? … : []` albo obiekty `Object.freeze(Object.assign(Object.create(null), …))`,
+  spójnie z `faktDozwolony`.
+
+**N4 (drobne, dokumentacja):** opisy mówią „13 agentów”, a test i dane mają 14 wpisów
+(`expect(rejestr).toHaveLength(14)`). `07.md` (g) wyjaśnia to („14 wpisów: trzy horyzonty
+ML”), ale commit i `_zrodlo` mówią o 13. Warto ujednolicić.
+
+### Nowy werdykt
+
+**Akceptuję z uwagami.** B1 i W2 są usunięte. W trybie zaawansowanym, w CSV i w JSON żadna
+liczba, która sama jest szansą albo licznikiem wyników, nie jest pokazana bez warunku ≥ 60%
+i potwierdzonej przewagi agenta. Nieznane liczby są domyślnie ukryte z jawnym powodem, a
+dane testowe pokrywają wszystkie liczbowe klucze faktów z kodu agentów. N1–N4 to drobne
+uwagi do decyzji asystenta; N1 (uczciwy opis) warto poprawić przed scaleniem, bo to zapis
+decyzji w dokumentacji. Warunek bez zmian: W1 (ta sama luka w trybie zwykłym
+i w `_plain_facts`) musi mieć osobny PR z niezależną recenzją warstwy LLM, zgodnie z
+pkt 19 (j), i wpis w `docs/stan-pracy.md` jako otwarta sprawa.
+
+## Odpowiedź na ponowną recenzję (02.01.2027)
+
+- **N1:** komentarze w `lib/quant.ts` przy `shap_dir_base` i `shap_dir_rest` przeredagowane:
+  baza jest ukryta, bo sama jest szansą, ale ukrycie nie chroni przed rachunkiem z udziałów
+  SHAP; to ta sama klasa co D1 (`07.md` pkt 19 (h) i (k)).
+- **N2:** tekst faktu z liczbą dziesiętną (`0.53`, `0,53`) albo procentem (`53%`) jest ukryty
+  jako `unreviewed` (`LICZBA_W_TEKSCIE`); test sprawdza przykłady i to, że żaden tekst faktu
+  w danych wszystkich agentów nie jest dziś ukryty tą regułą.
+- **N3:** `Object.hasOwn` przy `PARY_CZESTOSCI` i `SZANSE_W_FAKTACH`; test z nazwami
+  `constructor`, `__proto__`, `toString`, `hasOwnProperty`.
+- **N4:** opis danych testowych: 14 wpisów rejestru (13 agentów, `ml_forecaster` w trzech
+  horyzontach).
+- Testy N2 i N3 padają na wersji sprzed tej odpowiedzi (2 z 2), po poprawce 30/30 w plikach
+  quant, vitest całość 906 passed.

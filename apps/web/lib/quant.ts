@@ -111,8 +111,10 @@ const SZANSE_W_FAKTACH: Readonly<Record<string, "szansa" | "logit">> = {
   p_same_direction: "szansa",
   // Trend: p_up = 1 / (1 + e^−logit) (pkt 19 stanu 07)
   logit: "logit",
-  // ML: wartość bazowa SHAP kierunku to logit średniej szansy z danych uczących (przed
-  // kalibracją), czyli szansa w okolicy 50% pod inną nazwą
+  // ML: wartość bazowa SHAP kierunku (logit średniej szansy z danych uczących, przed
+  // kalibracją). Ukryta, bo sama jest szansą (logit ok. 0, czyli ok. 50%). Uwaga z ponownej
+  // recenzji E12-2 (N1): ukrycie nie chroni przed rachunkiem, bo suma udziałów SHAP daje
+  // szansę przed kalibracją prawie bez bazy; to ta sama klasa co decyzja D1 (pkt 19 (h))
   shap_dir_base: "logit",
 };
 
@@ -206,8 +208,8 @@ export const FAKTY_DOZWOLONE: Readonly<Record<string, string>> = {
   // SHAP mediany zwrotu: w przestrzeni zwrotu (rozkład, nie szansa)
   shap_q50_base: "wartość bazowa SHAP mediany zwrotu (zwrot)",
   shap_q50_rest: "suma pozostałych udziałów SHAP mediany (zwrot)",
-  // SHAP kierunku bez wartości bazowej: udziały cech w logicie przed kalibracją; bez
-  // ukrytego `shap_dir_base` szansy z nich nie da się złożyć (pkt 19 (e))
+  // SHAP kierunku bez wartości bazowej: udziały cech w logicie przed kalibracją; szansę
+  // przed kalibracją da się z nich policzyć rachunkiem (decyzja D1, pkt 19 (h); N1)
   shap_dir_rest: "suma pozostałych udziałów SHAP kierunku (bez wartości bazowej)",
 };
 
@@ -223,6 +225,9 @@ export function faktDozwolony(klucz: string): boolean {
   );
 }
 
+/** Liczba dziesiętna („0.53”, „0,53”) albo procent („53%”, „53 %”) w tekście faktu (N2). */
+const LICZBA_W_TEKSCIE = /\d[.,]\d|\d\s*%/;
+
 /** Czy fakt agenta trzeba ukryć i dlaczego (lista dozwolonych, recenzja E12-2, B1). Kolejność:
  * (1) pary częstości agenta i (2) szanse w faktach: pokazane tylko na warunkach szansy agenta
  * (`no_edge`); (3) szanse stanu rynku `prob_*` i każdy klucz z `p_up` (`unverified`);
@@ -234,7 +239,9 @@ export function faktUkryty(
   agent: string,
 ): Ukrycie | null {
   const w = facts[klucz];
-  const para = (PARY_CZESTOSCI[agent] ?? []).find((p) => p.licznik === klucz || p.proba === klucz);
+  // Object.hasOwn: nazwa agenta z API nie może trafić w klucze prototypu (N3)
+  const pary = Object.hasOwn(PARY_CZESTOSCI, agent) ? PARY_CZESTOSCI[agent] : undefined;
+  const para = (pary ?? []).find((p) => p.licznik === klucz || p.proba === klucz);
   if (para) {
     const licznik = facts[para.licznik];
     const proba = facts[para.proba];
@@ -246,8 +253,11 @@ export function faktUkryty(
       szansaDoPokazania(udzialWzrostow(licznik, proba));
     return widoczna ? null : "no_edge";
   }
+  // tekst z liczbą dziesiętną albo procentem może nieść szansę zapisaną słowami (N2): ukryty
+  // jak nieprzejrzana liczba; dziś teksty faktów to identyfikatory, daty i stałe zdania
+  if (typeof w === "string") return LICZBA_W_TEKSCIE.test(w) ? "unreviewed" : null;
   if (typeof w !== "number") return null;
-  const szansa = SZANSE_W_FAKTACH[klucz];
+  const szansa = Object.hasOwn(SZANSE_W_FAKTACH, klucz) ? SZANSE_W_FAKTACH[klucz] : undefined;
   if (szansa) {
     const p = szansa === "logit" ? 1 / (1 + Math.exp(-w)) : w;
     return szansaAgentaDoPokazania(agent, p) ? null : "no_edge";

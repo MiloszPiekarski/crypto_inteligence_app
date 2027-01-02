@@ -419,3 +419,29 @@ describe("lista dozwolonych kluczy faktów (recenzja E12-2, B1 i W2)", () => {
     expect(faktUkryty("bucket_up", f("derivatives"), "derivatives")).toBe("no_edge");
   });
 });
+
+describe("ponowna recenzja E12-2 (N2, N3)", () => {
+  it("N2: tekst faktu z liczbą dziesiętną albo procentem jest ukryty, zwykłe teksty widoczne", () => {
+    expect(faktUkryty("opis", { opis: "szansa 0.53" }, "trend")).toBe("unreviewed");
+    expect(faktUkryty("opis", { opis: "szansa 0,53" }, "trend")).toBe("unreviewed");
+    expect(faktUkryty("opis", { opis: "53% wzrostów" }, "trend")).toBe("unreviewed");
+    expect(faktUkryty("opis", { opis: "53 %" }, "trend")).toBe("unreviewed");
+    expect(faktUkryty("model", { model: "garch" }, "risk")).toBe(null);
+    expect(faktUkryty("a", { a: "2024-01-12T00:00:00Z BTC" }, "historical")).toBe(null);
+    // żaden tekst faktu w danych wszystkich agentów nie jest dziś ukryty tą regułą
+    for (const d of DOWODY_WSZYSTKICH) {
+      const f = d.facts as Record<string, number | string | boolean>;
+      for (const [k, v] of Object.entries(f)) {
+        if (typeof v === "string")
+          expect(faktUkryty(k, f, d.agent.name), `${d.agent.name}.${k}`).toBe(null);
+      }
+    }
+  });
+
+  it("N3: nazwa agenta z kluczy prototypu nie wywraca reguł", () => {
+    for (const agent of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(() => faktUkryty("n_up", { n_up: 5, k: 10 }, agent)).not.toThrow();
+      expect(faktUkryty("toString", { toString: 0.5 }, agent)).toBe("unreviewed");
+    }
+  });
+});
