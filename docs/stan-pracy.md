@@ -74,14 +74,18 @@ M63 i badania rodzin prowadzi dalej rozmowa `claude/tender-ptolemy-9g3dfb`.
   **Bramka G21a (29.12.2026):** `gates/G21a.yaml` w `gate-next`, na `main` od 30.12.2026 (PR #581), ADR-0014 BA-22. Do zaliczenia: `brain-regime`
   i `brain-crash` na serwerze po wdrożeniu (ciężkie, okno od rozmowy 01 albo zgoda właściciela), raport
   `docs/gates/G21a.md` i wcześniej G20c.
+  **Krachy (BA3, 02.01.2027, przebieg 53304319531, zgoda właściciela „Uruchom oba testy”):** zero złamanych limitów
+  w pięciu prawdziwych krachach, u strażnika i w całym mózgu (`docs/mozg-ai/krachy-2027-01-02.md`). Do G21a zostają
+  `brain-regime` na obecnym kodzie, raport i G20c.
+  **Wyjście na raty (BA4, 02.01.2027, przebieg 53310686904):** nie jest lepsze w żadnej z ośmiu strategii, zostaje
+  jeden cel (`docs/mozg-ai/brain-plans-2027-01-02.md`). Otwarte: czy strategie, które na historii tracą na obu
+  giełdach, mają dalej zajmować miejsca biurka (decyzja właściciela).
 - Na `main`: BA1 (PR #505); BA2, BA3, część 1 BA4, BA5 i rdzeń BA7 (PR #509); wdrożenie BA2, krachy
   całego mózgu i wyjście na raty (PR #535).
 - **Wyjście na raty (BA4, ADR-0014 BA-18)** w tym samym PR co wdrożenie BA2: po recenzji, na żywo
-  wyłączone. O włączeniu decyduje porównanie `brain-plans` na prawdziwej historii.
+  wyłączone. Porównanie `brain-plans` z 02.01.2027 nie dało podstaw do włączenia.
 - **BA3 i BA4 (część 1, po szóstej recenzji: można scalić, bez wdrożenia):** biurko papierowe z wynikiem jak w laboratorium, wynik
-  przy kosztach ×2, polecenie `crash`. Zostały: przebieg krachów na prawdziwej historii, cały
-  potok w krachach, cele częściowe i przesuwany stop razem
-  z etykietą w laboratorium.
+  przy kosztach ×2, polecenie `crash`. Krachy na prawdziwej historii i wybór planu wyjścia: wyżej (02.01.2027).
 - **Wdrożenie mózgu:** `compose_staging_test.sh` przeszedł 25.12.2026 w całości na lokalnym Dockerze
   (start, powrót, aktualizacja, odtworzenie z kopii), drugi raz z blokadą startu bez zaliczonego
   pomiaru. Serwer (arm64) i prawdziwa giełda: jeszcze nie.
