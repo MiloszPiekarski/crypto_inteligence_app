@@ -190,7 +190,8 @@ describe("fakty z dowodu", () => {
     ]);
     expect(f.techniczne).toEqual([
       { klucz: "flaga", opis: "flaga", wartosc: "tak" },
-      { klucz: "nowy_klucz", opis: "nowy_klucz", wartosc: "1,2346" },
+      // recenzja E12-2, W1: liczba spoza listy dozwolonych (lib/quant.ts) bez liczby
+      { klucz: "nowy_klucz", opis: "nowy_klucz", wartosc: pl.etykiety.bezPrzegladu },
     ]);
   });
   it("recenzja S26, B1: szanse stanu rynku bez liczby przy każdej wartości", () => {
