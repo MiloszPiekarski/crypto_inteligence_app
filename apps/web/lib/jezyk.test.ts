@@ -287,8 +287,13 @@ describe("polski słownik = dawne teksty metod, czatu, prywatności i stanów (E
 
   it("polityka prywatności opisuje każde ciasteczko platformy, w obu językach te same", async () => {
     const { CIASTECZKO_JEZYKA } = await import("./jezyk");
+    const { CIASTECZKO_MOTYWU } = await import("./motyw");
+    const { CIASTECZKO_TRYBU } = await import("./tryb");
     const kody = (s: typeof pl) => s.prywatnosc.przegladarka.lista.map((c) => c.kod);
     expect(kody(pl)).toContain(CIASTECZKO_JEZYKA);
+    // tryb kolorów (E12-6) i tryb zaawansowany (E12-2): ciasteczka od 01.01 i 02.01.2027
+    expect(kody(pl)).toContain(CIASTECZKO_MOTYWU);
+    expect(kody(pl)).toContain(CIASTECZKO_TRYBU);
     expect(kody(pl)).toEqual(
       expect.arrayContaining(["better-auth.session_token", "porada", "strefa", "gc_kapital"]),
     );

@@ -20,10 +20,15 @@ import type {
   MarketOverview,
   OverviewItem,
 } from "@/lib/typy";
+import dowodyWszystkich from "@/test/dowody-wszystkich-agentow.json";
 
 export const PRZEGLAD = przeglad as unknown as MarketOverview;
 export const OCENA = ocenaBtc as unknown as Assessment;
 export const DOWODY = dowodyBtc.items as unknown as Evidence[];
+/** Dowody wszystkich agentów rejestru z pełnymi kluczami faktów, wygenerowane prawdziwym
+ * kodem agentów na danych syntetycznych testów Pythona (źródło w polu `_zrodlo` pliku;
+ * recenzja E12-2, W2). Tylko do testów reguł prezentacji, nie do testów E2E. */
+export const DOWODY_WSZYSTKICH = dowodyWszystkich.items as unknown as Evidence[];
 export const AGENCI = agenci as unknown as Agent[];
 export const METRYKI_TREND = metrykiTrend as unknown as AgentMetrics;
 export const METRYKI_RYZYKO = metrykiRyzyko as unknown as AgentMetrics;
