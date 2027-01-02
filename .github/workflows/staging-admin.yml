@@ -19,7 +19,16 @@
 #     api (`docker compose top`, dowód liczby procesów uvicorna z `WEB_CONCURRENCY`), połączenia
 #     klientów według roli i stanu (`pg_stat_activity` jako `pg_monitor`, bez tekstu zapytań
 #     i adresów) oraz odpowiedzi 503 na `POST /v1/backtests` i przekroczenia limitu czasu
-#     backtestu według godziny z 24 h (limit miejsc czy błąd); nic nie zmienia na serwerze.
+#     backtestu według godziny z 24 h (limit miejsc czy błąd); nic nie zmienia na serwerze;
+#   - `zadania-bazy` (E15, soak 3 z 02.01.2027: porcje k6 28 i 29 ponad progiem 00:07–01:08 UTC):
+#     zadania TimescaleDB (polityki kompresji: ostatni start, czas, wynik, następny start;
+#     `timescaledb_information.jobs` i `job_stats` jako `pg_monitor` w transakcji tylko do
+#     odczytu) oraz log kontenera postgres z okna 00:00–01:15 UTC z 24 h: liczba linii według
+#     poziomu i tylko znane komunikaty serwera z białej listy (checkpoint, autovacuum, anulowanie
+#     po limicie czasu, zadania i procesy w tle, pliki tymczasowe, blokady), bez linii z hasłem,
+#     tekstem zapytania, cytatem z zapytania albo `$`, reszta linii od pierwszego apostrofu
+#     ucięta (uwaga rozmowy 01 z 02.01.2027: log może nieść `PASSWORD '…'`); nic nie zmienia
+#     na serwerze.
 # Tylko ręcznie; środowisko `staging` (tylko main); Tailscale (OIDC, tag goatcash-ci: tylko
 # tcp:22) i klucz wdrożeń jak staging-logs.yml. Polecenia zdalne są stałe; adres i rola idą
 # przez stdin, a psql wstawia adres jako literał (:'email').
@@ -41,6 +50,7 @@ on:
             top-zapytan,
             reset-statystyk-zapytan,
             procesy-api,
+            zadania-bazy,
           ]
         default: uprawnienia-logow
 
@@ -313,6 +323,38 @@ jobs:
             | tee "$RUNNER_TEMP/wynik.txt"
           grep -q "== procesy kontenera api" "$RUNNER_TEMP/wynik.txt"
           grep -q "== koniec procesy-api" "$RUNNER_TEMP/wynik.txt"
+      - name: zadania TimescaleDB i log postgresa po północy UTC
+        if: inputs.akcja == 'zadania-bazy'
+        run: |
+          set -euo pipefail
+          {
+            cat <<'SQL'
+          \set ON_ERROR_STOP on
+          SET client_min_messages = warning;
+          SET search_path = pg_catalog;
+          -- Tylko odczyt katalogu zadań: rola wbudowana, transakcja tylko do odczytu.
+          SET ROLE pg_monitor;
+          BEGIN READ ONLY;
+          SELECT j.job_id AS zadanie,
+                 j.proc_name AS procedura,
+                 coalesce(j.hypertable_name::text, '-') AS tabela,
+                 j.schedule_interval AS co_ile,
+                 coalesce(to_char(s.last_run_started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '-') AS ostatni_start,
+                 coalesce(s.last_run_duration::text, '-') AS czas,
+                 coalesce(s.last_run_status, '-') AS wynik,
+                 coalesce(to_char(s.next_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '-') AS nastepny_start,
+                 coalesce(s.total_runs, 0) AS przebiegi,
+                 coalesce(s.total_failures, 0) AS bledy
+          FROM timescaledb_information.jobs j
+          LEFT JOIN timescaledb_information.job_stats s ON s.job_id = j.job_id
+          ORDER BY s.last_run_started_at DESC NULLS LAST, j.job_id;
+          COMMIT;
+          SQL
+          } | ssh goatcash-staging \
+            'set -eu; cd /srv/goatcash/compose; t="$(cat .image-tag)"; echo "== zadania TimescaleDB"; GOATCASH_IMAGE_TAG="$t" docker compose exec -T postgres psql -X -q -U postgres -d postgres -f -; l="$(mktemp)"; GOATCASH_IMAGE_TAG="$t" docker compose logs --no-color --timestamps --since 24h postgres > "$l" 2>&1 || { tail -n 5 "$l"; rm -f "$l"; exit 1; }; w="$(mktemp)"; grep -E "^[^|]*[|] [0-9]{4}-[0-9]{2}-[0-9]{2}T(00:|01:0|01:1[0-4])" "$l" > "$w" || true; rm -f "$l"; echo "== postgres 00:00-01:15 UTC: linie według poziomu (tylko liczby)"; grep -o -E "(LOG|ERROR|WARNING|FATAL|PANIC): " "$w" | sort | uniq -c; echo "== postgres 00:00-01:15 UTC: znane komunikaty serwera (ostatnie 150)"; grep -E "(LOG|ERROR|WARNING|FATAL): +(checkpoint (starting|complete)|automatic (vacuum|analyze) of table|canceling statement due to (statement timeout|lock timeout|user request|conflict)|canceling autovacuum task|terminating (connection|background worker|autovacuum)|background worker .* (started|exited|terminated)|job [0-9]+ |temporary file: path|process [0-9]+ (still waiting|acquired) |deadlock detected|database system )" "$w" | grep -v -i -E "password|statement: |syntax error| at or near |execute |\\$" | sed -E "s/\x27.*/?/" | cut -c1-300 | tail -n 150; rm -f "$w"; echo "== koniec zadania-bazy"' \
+            | tr '`' "'" | tee "$RUNNER_TEMP/wynik.txt"
+          grep -q "== zadania TimescaleDB" "$RUNNER_TEMP/wynik.txt"
+          grep -q "== koniec zadania-bazy" "$RUNNER_TEMP/wynik.txt"
       - name: wynik w zakładce Summary
         if: always()
         run: |

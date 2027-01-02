@@ -35,3 +35,15 @@ def test_api_ma_pierwszenstwo_przed_workerem() -> None:
 def test_worker_nie_jest_zaglodzony() -> None:
     # Worker ma heartbeat 15 min; zbyt mały udział mógłby go zatrzymać przy długiej rywalizacji.
     assert _udzialy(_uslugi()["worker"]) >= 256
+
+
+def test_kompaktacja_ustepuje_workerowi_i_api() -> None:
+    # Soak 3 (E15, 02.01.2027): kompaktacja dnia 00:16–00:45 UTC z domyślnymi 1024 udziałami
+    # zbiegła się z porcjami k6 ponad progiem; ma mniej udziałów niż worker i api.
+    uslugi = _uslugi()
+    kompaktacja = _udzialy(uslugi["stream-compact"])
+    assert kompaktacja < _udzialy(uslugi["worker"]) < _udzialy(uslugi["api"])
+    # Bez zagłodzenia: dzień musi się policzyć przed następnym (ok. 29 min na pełnym rdzeniu).
+    assert kompaktacja >= 128
+    # Limit rdzenia zostaje (G20a: kompaktacja nie zabiera procesora zbieraniu na żywo).
+    assert uslugi["stream-compact"]["cpus"] == 1.0
