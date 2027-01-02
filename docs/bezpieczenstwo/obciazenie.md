@@ -453,7 +453,7 @@ czasu, a scalanie zmian w narzędziach testu było zakazane. Staging przez cał�
 | pozostałe 44                | ≤ 250 ms (mediana wszystkich 148) | ≤ 250 ms      | ≤ 11 s | —       | 0   | 100%     |
 
 Cała doba: 46 187 238 żądań, 0 × 5xx, 0 × 503, 0 × 429, 0 nieudanych sprawdzeń, backtesty
-285/285. Przeszły wszystkie 24 porcje z cyklem godzinnym workera, po poprawkach #604, #607, #609
+285/285. Przeszły wszystkie porcje z cyklem godzinnym workera (ok. 24), po poprawkach #604, #607, #609
 i #610. Porcje 28 i 29 nie mają błędów, tylko cały serwer jest wolniejszy. Przyczyna według
 rozmowy 02 (staging-logs 53242472491): dobowa kompaktacja strumienia (stream-compact) 2027-01-01
 od 00:16:18 do 00:44:54 UTC (1716 s, 6,51 mln wiadomości) na pełnym rdzeniu (`cpus: 1.0`) z
