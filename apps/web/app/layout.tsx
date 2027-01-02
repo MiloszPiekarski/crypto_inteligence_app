@@ -1,15 +1,19 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { BanerPorady } from "@/components/BanerPorady";
 import { Scena } from "@/components/kino/Scena";
+import { PrzelacznikMotywu } from "@/components/PrzelacznikMotywu";
 import { RejestracjaSW } from "@/components/RejestracjaSW";
 import { Stopka } from "@/components/Stopka";
 import { StrefaCzasu } from "@/components/Strefa";
 import { pobierzAktywa } from "@/lib/api";
+import { ARKUSZ_JASNY } from "@/lib/arkusz-jasny";
 import { BRAND, pageTitle } from "@/lib/brand";
 import { robotyIndeksowania } from "@/lib/indeksowanie";
 import { jezykZCiasteczka } from "@/lib/jezyk";
+import { BARWA_PASKA, CIASTECZKO_MOTYWU, type Motyw, motywZCiasteczka } from "@/lib/motyw";
 import type { Napisy } from "@/lib/napisy";
 import { poradaZwinieta } from "@/lib/porada-serwer";
 import { strefaZadania } from "@/lib/strefa-serwer";
@@ -23,6 +27,9 @@ import "./orbita.css";
 import "./pietro.css";
 import "./wyniki.css";
 import "./studio.css";
+// tryb jasny (E12-6): arkusz jasny (app/jasny.css + app/jasny-reczne.css) nie jest importowany
+// tutaj, tylko wczytywany jako osobny plik przy `motyw=jasny` (ARKUSZ_JASNY niżej), więc tryb
+// ciemny go nie pobiera
 
 // Metadane liczone przy żądaniu (strony i tak są dynamiczne): `robots` zależy od zmiennej
 // serwera `GOATCASH_INDEXING` (lib/indeksowanie.ts), więc ten sam obraz działa na stagingu
@@ -46,8 +53,14 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// barwa paska przeglądarki = tło sceny (token `kino.tlo`)
-export const viewport: Viewport = { themeColor: "#04060B" };
+async function motywZadania(): Promise<Motyw> {
+  return motywZCiasteczka((await cookies()).get(CIASTECZKO_MOTYWU)?.value);
+}
+
+// barwa paska przeglądarki = tło sceny (token `kino.tlo`, w trybie jasnym `kino-jasny.tlo`)
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: BARWA_PASKA[await motywZadania()] };
+}
 
 // Strony zależą od danych z API i od nagłówka CSP z nonce: zawsze renderowane na żądanie.
 export const dynamic = "force-dynamic";
@@ -59,13 +72,14 @@ export const dynamic = "force-dynamic";
 // z nawigacją, wyszukiwarką i czasem danych daje scena. Czasy są w strefie przeglądarki
 // (ciasteczko `strefa`, decyzja właściciela 08.12.2026; bez ciasteczka UTC).
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [strefa, aktywa, zwinieta, locale, rama, slownik] = await Promise.all([
+  const [strefa, aktywa, zwinieta, locale, rama, slownik, motyw] = await Promise.all([
     strefaZadania(),
     pobierzAktywa(),
     poradaZwinieta(),
     getLocale(),
     getTranslations("rama"),
     getMessages(),
+    motywZadania(),
   ]);
   const jezyk = jezykZCiasteczka(locale);
   // napisy ramy dla komponentów klienckich (bez next-intl w przeglądarce, lib/napisy.ts):
@@ -77,8 +91,17 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     ? aktywa.data.items.map(({ id, symbol, name }) => ({ id, symbol, name }))
     : [];
   return (
-    <html lang={jezyk}>
+    // tryb kolorów z ciasteczka na <html> już w HTML z serwera: bez mignięcia i bez skryptu;
+    // ciemny bez atrybutu (domyślny wygląd bez zmian)
+    <html lang={jezyk} data-motyw={motyw === "jasny" ? "jasny" : undefined}>
       <body>
+        {/* Arkusz trybu jasnego tylko przy `motyw=jasny` (E12-6): plik z tego samego źródła
+            (CSP `style-src 'self'`), nazwa ze skrótem treści (niezmienny, next.config.ts).
+            `precedence` przenosi go do <head> po arkuszach sceny (ta sama kaskada co przy
+            imporcie) i wstrzymuje pokazanie strony do wczytania: bez mignięcia ciemnego. */}
+        {motyw === "jasny" ? (
+          <link rel="stylesheet" href={ARKUSZ_JASNY} precedence="motyw-jasny" />
+        ) : null}
         <a href="#tresc" className="pomin">
           {rama("pomin")}
         </a>
@@ -87,8 +110,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           napisy={{ ...napisy.porada, metody: napisy.rama.metody }}
         />
         <main id="tresc" className="ramka widok">
-          <StrefaCzasu strefa={strefa}>
-            <Scena stopka={<Stopka />} aktywa={doSzukania} napisy={napisy} jezyk={jezyk}>
+          <StrefaCzasu strefa={strefa} jezyk={jezyk}>
+            <Scena
+              stopka={<Stopka />}
+              motyw={<PrzelacznikMotywu motyw={motyw} />}
+              aktywa={doSzukania}
+              napisy={napisy}
+              jezyk={jezyk}
+            >
               {children}
             </Scena>
           </StrefaCzasu>

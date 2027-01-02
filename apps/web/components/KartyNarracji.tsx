@@ -1,4 +1,5 @@
-import { czas } from "@/lib/format";
+import { Zdania } from "@/components/Zdania";
+import { czas, type JezykFormatu } from "@/lib/format";
 import { agentN, type NapisyAktywa, type NapisyEtykiet, wstaw } from "@/lib/napisy";
 import type { AssetNarrative, Evidence } from "@/lib/typy";
 import pl from "@/messages/pl.json";
@@ -15,8 +16,9 @@ export function zrodlo(
   blok: Pick<Blok, "source" | "model" | "prompt" | "generated_at">,
   strefa?: string,
   n: NapisyNarracji = pl.aktywo.narracja,
+  jf: JezykFormatu = "pl",
 ): string {
-  const kiedy = czas(blok.generated_at, strefa);
+  const kiedy = czas(blok.generated_at, strefa, jf);
   return blok.source === "llm"
     ? wstaw(n.zrodloLlm, { model: String(blok.model), prompt: String(blok.prompt), kiedy })
     : wstaw(n.zrodloSzablon, { kiedy });
@@ -62,12 +64,14 @@ export function KartyNarracji({
   strefa,
   napisy: t = pl.aktywo.narracja,
   etykiety: e = pl.etykiety,
+  jezyk: jf = "pl",
 }: {
   narracja: AssetNarrative;
   dowody: Evidence[];
   strefa?: string;
   napisy?: NapisyNarracji;
   etykiety?: NapisyEtykiet;
+  jezyk?: JezykFormatu;
 }) {
   const n = narracja.narrative.content;
   const k = narracja.counterpoint;
@@ -80,7 +84,9 @@ export function KartyNarracji({
           </p>
           <h3 data-z-api="">{n.headline}</h3>
         </div>
-        <p data-z-api="">{n.summary}</p>
+        <p data-z-api="">
+          <Zdania tekst={n.summary} />
+        </p>
         <div className="stos-maly">
           <h4>{t.coStoi}</h4>
           <ul className="lista">
@@ -113,7 +119,7 @@ export function KartyNarracji({
           <span data-z-api="">{n.confidence_text}</span>
         </p>
         <p className="drugorzedny" data-testid="zrodlo-narratora">
-          {zrodlo(narracja.narrative, strefa, t)}
+          {zrodlo(narracja.narrative, strefa, t, jf)}
         </p>
       </article>
       <article className="karta stos" data-testid="karta-adwokata" aria-labelledby="adwokat">
@@ -129,7 +135,7 @@ export function KartyNarracji({
               <Odnosniki ids={k.content.evidence} dowody={dowody} n={t} e={e} />
             </p>
             <p className="drugorzedny" data-testid="zrodlo-adwokata">
-              {zrodlo(k, strefa, t)}
+              {zrodlo(k, strefa, t, jf)}
             </p>
           </>
         )}

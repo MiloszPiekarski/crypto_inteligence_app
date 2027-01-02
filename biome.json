@@ -18,6 +18,8 @@
       "!services/platform/tests/marketdata/fixtures",
       "!apps/web/e2e/fixtures",
       "!apps/web/app/tokens.css",
+      "!apps/web/app/jasny.css",
+      "!apps/web/public/style",
       "!apps/web/lib/format.wektory.json",
       "!packages/contracts/openapi/openapi.json",
       "!services/platform/src/goatcash/signals/config/carry/model",

@@ -40,6 +40,7 @@ from goatcash.fusion.api import (
     load_rules,
     load_templates,
 )
+from goatcash.llm._impl.facts_policy import pair_share, shown_facts
 from goatcash.llm._impl.gateway import Gateway, Outcome
 from goatcash.llm._impl.validator import (
     Facts,
@@ -209,59 +210,23 @@ def _shap(facts: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-CHANCE_FACT_PREFIXES = ("p_up_state_", "prob_")
 # Audyt 19.12.2026 (C3, decyzja S46): szansa wzrostu agenta trafia do modelu językowego
 # i szablonu tylko dla agentów z `fusion.api.DIRECTION_PROVEN` (dziś żaden): „Historyczny:
 # szansa wzrostu 36,5%” od agenta gorszego od częstości wprowadzał w błąd.
-_IDENT = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
 
 
 def up_share(facts: Mapping[str, Any]) -> float | None:
     """Częstość wzrostów z faktów agenta (Historyczny: `n_up` z `k` analogii, częstość:
     `n_up` z `n_windows` okien), z poprawką Laplace'a jak `p_up` agenta; None bez liczników."""
-    n_up = facts.get("n_up")
-    total = facts.get("k", facts.get("n_windows"))
-    if not isinstance(n_up, int) or not isinstance(total, int) or total <= 0:
-        return None
-    return (n_up + 1) / (total + 2)
+    total = "k" if "k" in facts else "n_windows"
+    return pair_share(facts, ("n_up", total))
 
 
-def _up_share_shown(facts: Mapping[str, Any]) -> bool:
-    """`n_up` tylko przy częstości z przewagą; bez dającej się policzyć częstości (inny typ,
-    brak `k` i `n_windows`) ukryty, w razie wątpliwości nie pokazujemy (recenzja S24, D2)."""
-    share = up_share(facts)
-    return share is not None and edge_shown(share)
-
-
-def _plain_facts(facts: Mapping[str, Any], proven: bool = False) -> dict[str, Any]:
-    """Fakty dowodu bez kluczy SHAP (osobna sekcja), liczby zaokrąglone do 4 miejsc.
-
-    Tekst faktu trafia do danych tylko jako identyfikator (`[a-z][a-z0-9_.-]*`, np. nazwa
-    metody): dowolny tekst mógłby nieść polecenie dla modelu albo liczby, które walidator
-    uznałby za „liczby z danych” (test wstrzykiwania G10p)."""
-    out: dict[str, Any] = {}
-    # recenzja S26, W3: `n_up` z `k` to ta sama informacja co szansa wzrostu agenta, więc
-    # tylko dla agenta z potwierdzoną przewagą (`proven`, `DIRECTION_PROVEN`) i od 60%
-    hidden_up = not (proven and _up_share_shown(facts))
-    for key, value in facts.items():
-        if key.startswith(("shap_", "probe")):
-            continue
-        # audyt 14.12.2026, W3: liczba wzrostów wśród analogii albo okien 24 h to ukryta
-        # częstość (n_up / k); bliżej 50% model jej nie dostaje (tylko liczebność próby)
-        if key == "n_up" and hidden_up:
-            continue
-        # audyt 19.12.2026 (C2, C3): szansa stanu rynku (filtr HMM) i szansa wzrostu w stanie
-        # nie mają sprawdzonej trafności, więc model nie dostaje ich wcale (wcześniej: od 60%,
-        # decyzja S21); panel pokazuje stan rynku bez liczby
-        if key.startswith(CHANCE_FACT_PREFIXES):
-            continue
-        if isinstance(value, float):
-            out[key] = round(value, 4)
-        elif (isinstance(value, int) and not isinstance(value, bool)) or (
-            isinstance(value, str) and _IDENT.match(value)
-        ):
-            out[key] = value
-    return out
+def _plain_facts(facts: Mapping[str, Any], agent: str, proven: bool = False) -> dict[str, Any]:
+    """Fakty dowodu dla modelu: lista dozwolonych z `facts_policy` (zgłoszenie W1
+    z 02.01.2027, zgodna z panelem), bez kluczy SHAP (osobna sekcja), liczby zaokrąglone do
+    4 miejsc. Tekst faktu tylko jako identyfikator bez liczby (test wstrzykiwania G10p)."""
+    return shown_facts(facts, agent, proven=proven)
 
 
 @cache
@@ -306,7 +271,7 @@ def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dic
             item["przedział_90_proc"] = _interval(e.quantiles.model_dump())
         if e.regime_view is not None:
             item["reżim"] = REGIME_LABELS.get(e.regime_view, e.regime_view)
-        facts = _plain_facts(e.facts, proven=e.agent.name in DIRECTION_PROVEN)
+        facts = _plain_facts(e.facts, e.agent.name, e.agent.name in DIRECTION_PROVEN)
         if facts:
             item["fakty"] = facts
         dowody.append(item)

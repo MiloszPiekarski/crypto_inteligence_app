@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useJezykFormatu } from "@/components/Strefa";
 import { cenaZLiczby } from "@/lib/format";
 import { PODPIS_WASKI, STOZEK_WASKI, ukladStozka } from "@/lib/kino/uklad";
 import { type NapisyAktywa, wstaw } from "@/lib/napisy";
@@ -53,6 +54,7 @@ export function StozekKino({
 }) {
   const PODPISY_STOZKA = podpisyStozka(napisy);
   const ref = useRef<HTMLDivElement>(null);
+  const jf = useJezykFormatu();
   const [wym, setWym] = useState<{ w: number; h: number }>({ w: 1000, h: 520 });
   useEffect(() => {
     const el = ref.current;
@@ -94,7 +96,7 @@ export function StozekKino({
   // na linię historii; cenę oceny podaje oś („ocena”) i nagłówek strony aktywa
   const podpisOceny = waski
     ? null
-    : wstaw(napisy.cenaPrzyOcenie, { cena: cenaZLiczby(zamkniecie) });
+    : wstaw(napisy.cenaPrzyOcenie, { cena: cenaZLiczby(zamkniecie, jf) });
   return (
     <>
       <div
@@ -108,9 +110,9 @@ export function StozekKino({
           role="img"
           aria-label={wstaw(napisy.kinoAria, {
             symbol,
-            gorna: cenaZLiczby(ceny.q95),
-            srodek: cenaZLiczby(ceny.q50),
-            dolna: cenaZLiczby(ceny.q05),
+            gorna: cenaZLiczby(ceny.q95, jf),
+            srodek: cenaZLiczby(ceny.q50, jf),
+            dolna: cenaZLiczby(ceny.q05, jf),
           })}
         >
           <line x1={x0} x2={x0} y1={H * 0.04} y2={H * 0.94} className="kino-stozek__teraz" />
@@ -139,7 +141,7 @@ export function StozekKino({
                   y={yp + (waski ? 5 : 2)}
                   className="kino-stozek__podpis"
                 >
-                  {waski ? cenaZLiczby(ceny[k]) : `${nazwa}: ${cenaZLiczby(ceny[k])}`}
+                  {waski ? cenaZLiczby(ceny[k], jf) : `${nazwa}: ${cenaZLiczby(ceny[k], jf)}`}
                 </text>
                 {waski ? null : (
                   <text x={x1 + 12} y={yp + 18} className="kino-stozek__os">
@@ -172,7 +174,7 @@ export function StozekKino({
             <dt>
               {nazwa} ({wyjasnienie})
             </dt>
-            <dd>{cenaZLiczby(ceny[k])} USDT</dd>
+            <dd>{cenaZLiczby(ceny[k], jf)} USDT</dd>
           </div>
         ))}
       </dl>

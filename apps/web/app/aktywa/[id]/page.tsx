@@ -22,6 +22,7 @@ import { PlanTransakcji } from "@/components/PlanTransakcji";
 import { PrognozaWahan } from "@/components/PrognozaWahan";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { OpisStozka, StozekScenariuszy } from "@/components/StozekScenariuszy";
+import { SuroweLiczby } from "@/components/SuroweLiczby";
 import { WyjasnienieShap } from "@/components/WyjasnienieShap";
 import { WykresCeny } from "@/components/WykresCeny";
 import { WykresPrzyszlosci } from "@/components/WykresPrzyszlosci";
@@ -51,10 +52,12 @@ import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { jakoscDanychN, napisyBiura, wstaw } from "@/lib/napisy";
 import { cenyScenariuszy, czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
+import { surowe } from "@/lib/quant";
 import { daneDlaApi } from "@/lib/sesja";
 import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import { kapitalZCiasteczka } from "@/lib/sygnaly";
+import { CIASTECZKO_TRYBU, trybZCiasteczka } from "@/lib/tryb";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
 
@@ -143,7 +146,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const ostatniaSwieca = w.length > 0 ? podsumowanie(w).ostatniaSwieca : null;
   const [strefa, { jezyk, s }] = await Promise.all([strefaZadania(), slownik()]);
-  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
+  const jf = jezyk;
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa, jezyk);
   const n = s.aktywo.strona;
   const t = s.aktywo;
   const e = s.etykiety;
@@ -170,7 +174,10 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
 
   const a = aktywo.data;
   // kapitał i ryzyko na transakcję z Mojego konta (ciasteczko, E19b S3); bez nich plan bez ilości
-  const kapital = kapitalZCiasteczka((await cookies()).get("gc_kapital")?.value);
+  const ciasteczka = await cookies();
+  const kapital = kapitalZCiasteczka(ciasteczka.get("gc_kapital")?.value);
+  // tryb zaawansowany (E12-2, persona quant): panel „Surowe liczby” pod agentami
+  const tryb = trybZCiasteczka(ciasteczka.get(CIASTECZKO_TRYBU)?.value);
   // obserwowanie tylko dla zalogowanych (audyt końcowy, F1); gość nie widzi przycisku
   const konto = logowanieDostepne() ? await daneDlaApi() : null;
   const obserwowane = konto ? await pobierzObserwowane(konto) : null;
@@ -211,20 +218,20 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             <dl className="wynik-notowanie liczby">
               <div>
                 <dt>{n.cena}</dt>
-                <dd data-testid="cena-aktywa">{cena(wiersz.close)} USDT</dd>
+                <dd data-testid="cena-aktywa">{cena(wiersz.close, jf)} USDT</dd>
               </div>
               <div>
                 <dt>{n.zmiana24}</dt>
                 <dd>
-                  <ZmianaProcentowa wartosc={wiersz.change_24h} />
+                  <ZmianaProcentowa wartosc={wiersz.change_24h} jezyk={jf} />
                 </dd>
               </div>
               <div>
                 <dt>{wstaw(n.dane, { stan: jakoscDanychN(e, wiersz.dq_status) })}</dt>
                 <dd>
                   {wstaw(n.cenaZGodziny, {
-                    od: czas(wiersz.ts, strefa),
-                    do: godzina(koniecSwiecy(wiersz.ts), strefa),
+                    od: czas(wiersz.ts, strefa, jf),
+                    do: godzina(koniecSwiecy(wiersz.ts), strefa, jf),
                   })}
                 </dd>
               </div>
@@ -265,6 +272,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           <div className="kino-panel" data-kino-panel>
             {ocena.ok || brakOceny ? (
               <KartaOceny
+                jezyk={jf}
                 ocena={ocena.ok ? ocena.data : null}
                 teraz={teraz}
                 liczbaAgentow={KOLEJNOSC_AGENTOW.length}
@@ -278,6 +286,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           </div>
           <div className="kino-panel" data-kino-panel>
             <PasekRyzyka
+              jezyk={jf}
               ryzyko={aktualna?.risk ?? null}
               zmiennosc={
                 perspektywa.ok && perspektywa.data.assessment_id === aktualna?.assessment_id
@@ -338,6 +347,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
 
         {aktualna ? (
           <PerspektywaCeny
+            jezyk={jf}
             symbol={a.symbol}
             ocena={aktualna}
             zamkniecie={stozek?.zamkniecie ?? null}
@@ -361,7 +371,10 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           {stozek && aktualna && historia ? (
             <>
               <p className="kino-drugorzedny">
-                {wstaw(n.scenariuszeOpis, { symbol: a.symbol, czas: czas(aktualna.as_of, strefa) })}
+                {wstaw(n.scenariuszeOpis, {
+                  symbol: a.symbol,
+                  czas: czas(aktualna.as_of, strefa, jf),
+                })}
               </p>
               <StozekKino
                 zamkniecia={stozek.zamkniecia}
@@ -388,7 +401,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
               powod={
                 aktualna
                   ? aktualna.quantiles
-                    ? wstaw(n.brakCenBezCeny, { czas: czas(aktualna.as_of, strefa) })
+                    ? wstaw(n.brakCenBezCeny, { czas: czas(aktualna.as_of, strefa, jf) })
                     : n.brakCenBezZakresu
                   : n.brakCenBezOceny
               }
@@ -426,6 +439,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           </h2>
           {narracja.ok ? (
             <KartyNarracji
+              jezyk={jf}
               narracja={narracja.data}
               dowody={dowody.ok ? dowody.data.items : []}
               strefa={strefa}
@@ -471,6 +485,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           ) : (
             <>
               <LinaAgentow
+                jezyk={jf}
                 dowody={dowody.data.items}
                 ocena={aktualna}
                 napisy={t.lina}
@@ -498,6 +513,19 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             </>
           )}
         </section>
+
+        <SuroweLiczby
+          tryb={tryb}
+          symbol={a.symbol}
+          dane={surowe(aktualna, dowody.ok ? dowody.data.items : [])}
+          bladDowodow={
+            dowody.ok ? null : <StanBledu blad={dowody.blad} sekcja={t.quant.sekcjaDowody} />
+          }
+          zastrzezenie={s.porada.tekst}
+          strefa={strefa}
+          jezyk={jf}
+          napisy={t.quant}
+        />
       </div>
       <MiejsceSceny
         miejsce="obserwatorium"

@@ -1,4 +1,5 @@
 import type { Wymiana } from "@/app/zapytaj/actions";
+import { Zdania } from "@/components/Zdania";
 import type { ChatStep } from "@/lib/typy";
 
 /** Jedna wymiana czatu: pytanie, kroki agenta (wywołane narzędzia), odpowiedź z dowodami.
@@ -66,7 +67,9 @@ export function OdpowiedzCzatu({ wymiana }: { wymiana: Wymiana }) {
       ) : null}
       <div className={`stos-maly ${s.klasa ? `komunikat ${s.klasa}` : ""}`}>
         <p className="etykieta-karty">{s.etykieta}</p>
-        <p data-testid="tresc-odpowiedzi">{o.answer}</p>
+        <p data-testid="tresc-odpowiedzi">
+          <Zdania tekst={o.answer} />
+        </p>
         {ogolna ? (
           <p className="drugorzedny">
             Odpowiedź z ogólnej wiedzy o kryptowalutach, bez liczb z danych platformy.

@@ -40,8 +40,14 @@ checks:
   - id: web-visual
     name: "regresja wizualna: 6 zakładek na 1440×900 i 390×844 względem wzorców (E12-9, F-26)"
     run: make -s web-visual-test
+  - id: web-theme
+    name: "tryb jasny i ciemny: przełącznik bez JS i bez mignięcia, tokeny jasne z kontrastem AA, axe w trybie jasnym na każdym widoku i stanie (E12-6, F-26, NF-06)"
+    run: make -s web-theme-test
+  - id: web-quant
+    name: "persona quant: tryb zaawansowany strony aktywa bez JS i bez mignięcia, surowe liczby z ukryciem szans bez przewagi, CSV i JSON, axe i telefon 390 px w każdym stanie (E12-2, F-26, NF-06)"
+    run: make -s web-quant-test
   - id: web-lighthouse
-    name: "Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO), 7 zakładek, telefon i komputer (E12-10, F-26)"
+    name: "Lighthouse ≥ 90 (wydajność, dostępność, dobre praktyki, SEO), 7 zakładek, telefon i komputer, tryb ciemny i jasny (E12-10, E12-6, F-26)"
     run: make -s web-lighthouse-test
 reports:
   - docs/gates/G12.md

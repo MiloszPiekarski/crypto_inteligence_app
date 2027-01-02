@@ -1,4 +1,7 @@
-/** Formatowanie liczb i czasu po polsku (design-system.md, „Liczby i jednostki”).
+/** Formatowanie liczb i czasu po polsku (design-system.md, „Liczby i jednostki”), a przy
+ * `jezyk = "en"` po angielsku (E12, EN część 6): kropka dziesiętna, przecinek tysięcy, daty
+ * „8 Dec 2026” i zegar 24-godzinny (decyzja w docs/produkt/stan/07.md). Język jest ostatnim
+ * parametrem z domyślnym „pl”, więc wywołania bez niego (inne rozmowy) wyglądają jak dotąd.
  *
  * Zaokrąglanie działa na zapisie dziesiętnym, nie na liczbach binarnych: dla liczb z API
  * (`number`) bierzemy dokładne rozwinięcie dziesiętne wartości i zaokrąglamy do parzystej,
@@ -11,6 +14,13 @@ const MINUS = "−";
  * (drugi audyt E12b, U8); liczby nie pokazujemy. */
 export const BRAK_LICZBY = "brak danych";
 const NBSP = " ";
+
+/** Język formatu: ten sam kod co język interfejsu (`lib/jezyk.ts`). */
+export type JezykFormatu = "pl" | "en";
+/** Język bez podania (`undefined`) = polski: wszystkie warunki sprawdzają tylko `"en"`. */
+const brak = (j?: JezykFormatu) => (j === "en" ? "no data" : BRAK_LICZBY);
+const bezCzasu = (j?: JezykFormatu) => (j === "en" ? "unknown time" : "czas nieznany");
+const MIESIACE_EN = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 
 /** Zaokrąglenie zapisu dziesiętnego (np. "-12.3450") do `digits` miejsc, połówki do parzystej. */
 export function zaokraglijZapis(zapis: string, digits: number): string {
@@ -37,32 +47,31 @@ function dokladnyZapis(x: number): string {
   return x.toFixed(100);
 }
 
-function grupuj(calosc: string): string {
-  return calosc.replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
-}
-
-function poPolsku(zapis: string, grupy: boolean): string {
+/** Zapis dziesiętny po polsku (przecinek, grupy spacją) albo po angielsku
+ * (kropka, grupy przecinkiem); minus U+2212 w obu. */
+function poLudzku(zapis: string, grupy: boolean, j?: JezykFormatu): string {
+  const en = j === "en";
   const ujemna = zapis.startsWith("-");
   const [calosc = "0", ulamek] = zapis.replace("-", "").split(".");
-  const lewa = grupy ? grupuj(calosc) : calosc;
-  return (ujemna ? MINUS : "") + (ulamek === undefined ? lewa : `${lewa},${ulamek}`);
+  const lewa = grupy ? calosc.replace(/\B(?=(\d{3})+(?!\d))/g, en ? "," : NBSP) : calosc;
+  return (ujemna ? MINUS : "") + (ulamek === undefined ? lewa : lewa + (en ? "." : ",") + ulamek);
 }
 
 /** Liczba po polsku, jak `number()` w Pythonie: przecinek, minus U+2212, bez „−0”. */
-export function liczba(x: number, digits: number, grupy = false): string {
-  if (!Number.isFinite(x)) return BRAK_LICZBY;
-  return poPolsku(zaokraglijZapis(dokladnyZapis(x), digits), grupy);
+export function liczba(x: number, digits: number, grupy = false, j?: JezykFormatu): string {
+  if (!Number.isFinite(x)) return brak(j);
+  return poLudzku(zaokraglijZapis(dokladnyZapis(x), digits), grupy, j);
 }
 
 /** Ułamek jako procent, jak `percent()` w Pythonie: 0,0321 → „3,2%”. */
-export function procent(x: number, digits = 1): string {
-  if (!Number.isFinite(x)) return BRAK_LICZBY;
-  return `${liczba(100 * x, digits)}%`;
+export function procent(x: number, digits = 1, j?: JezykFormatu): string {
+  if (!Number.isFinite(x)) return brak(j);
+  return `${liczba(100 * x, digits, false, j)}%`;
 }
 
 /** Szansa wzrostu: procent bez miejsc po przecinku (karta oceny). */
-export function szansa(p: number): string {
-  return procent(p, 0);
+export function szansa(p: number, j?: JezykFormatu): string {
+  return procent(p, 0, j);
 }
 
 function miejscaCeny(zapis: string): number {
@@ -73,28 +82,29 @@ function miejscaCeny(zapis: string): number {
 }
 
 /** Cena z API (zapis dziesiętny jako napis): „96 432,10”; poniżej 1 więcej miejsc. */
-export function cena(zapis: string): string {
-  return poPolsku(zaokraglijZapis(zapis, miejscaCeny(zapis)), true);
+export function cena(zapis: string, j?: JezykFormatu): string {
+  return poLudzku(zaokraglijZapis(zapis, miejscaCeny(zapis)), true, j);
 }
 
-export function cenaZLiczby(x: number): string {
-  if (!Number.isFinite(x)) return BRAK_LICZBY;
-  return cena(dokladnyZapis(x));
+export function cenaZLiczby(x: number, j?: JezykFormatu): string {
+  if (!Number.isFinite(x)) return brak(j);
+  return cena(dokladnyZapis(x), j);
 }
 
-const SKALE: [number, string][] = [
-  [1e9, "mld"],
-  [1e6, "mln"],
-  [1e3, "tys."],
-  [1, ""],
+/** Próg, skrót po polsku, skrót po angielsku. */
+const SKALE: [number, string, string][] = [
+  [1e9, "mld", "B"],
+  [1e6, "mln", "M"],
+  [1e3, "tys.", "K"],
+  [1, "", ""],
 ];
 
 /** Wolumen w skrócie: „1,2 mln”, „512,3 tys.”, poniżej tysiąca bez skrótu. Skala po
  * zaokrągleniu: 999 950 to „1,0 mln”, nie „1000,0 tys.” (drugi audyt E12b, U17). */
-export function wolumen(zapis: string): string {
+export function wolumen(zapis: string, j?: JezykFormatu): string {
   const wartosc = Number(zapis);
   const zaokraglona = (k: number): string => {
-    const [prog] = SKALE[k] as [number, string];
+    const [prog] = SKALE[k] as [number, string, string];
     return prog === 1
       ? zaokraglijZapis(zapis, 0)
       : zaokraglijZapis(dokladnyZapis(wartosc / prog), 1);
@@ -102,10 +112,10 @@ export function wolumen(zapis: string): string {
   let k = SKALE.findIndex(([prog]) => wartosc >= prog);
   if (k === -1) k = SKALE.length - 1;
   if (k > 0 && Number(zaokraglona(k)) >= 1000) k -= 1;
-  const [prog, nazwa] = SKALE[k] as [number, string];
+  const [prog, nazwa, nazwaEn] = SKALE[k] as [number, string, string];
   return prog === 1
-    ? poPolsku(zaokraglona(k), true)
-    : `${poPolsku(zaokraglona(k), false)}${NBSP}${nazwa}`;
+    ? poLudzku(zaokraglona(k), true, j)
+    : `${poLudzku(zaokraglona(k), false, j)}${NBSP}${j === "en" ? nazwaEn : nazwa}`;
 }
 
 export type Kierunek = "wzrost" | "spadek" | "neutralny";
@@ -113,16 +123,23 @@ export type Zmiana = { kierunek: Kierunek; tekst: string; czytnik: string };
 const ZNAK: Record<Kierunek, string> = { wzrost: "▲", spadek: "▼", neutralny: "■" };
 
 /** Zmiana procentowa: kierunek po zaokrągleniu (−0,004% to „bez zmiany”, nie spadek). */
-export function zmiana(x: number, digits = 2): Zmiana {
+export function zmiana(x: number, digits = 2, j?: JezykFormatu): Zmiana {
   if (!Number.isFinite(x)) {
-    return { kierunek: "neutralny", tekst: BRAK_LICZBY, czytnik: BRAK_LICZBY };
+    return { kierunek: "neutralny", tekst: brak(j), czytnik: brak(j) };
   }
   const zapis = zaokraglijZapis(dokladnyZapis(100 * x), digits);
-  const modul = poPolsku(zapis.replace("-", ""), true);
+  const modul = poLudzku(zapis.replace("-", ""), true, j);
   const zero = Number(zapis) === 0;
   const kierunek: Kierunek = zero ? "neutralny" : zapis.startsWith("-") ? "spadek" : "wzrost";
   const prefiks = zero ? "±" : kierunek === "spadek" ? MINUS : "+";
-  const slowo = zero ? "bez zmiany" : `${kierunek} o ${modul} procent`;
+  const slowo =
+    j === "en"
+      ? zero
+        ? "no change"
+        : `${kierunek === "spadek" ? "down" : "up"} ${modul} percent`
+      : zero
+        ? "bez zmiany"
+        : `${kierunek} o ${modul} procent`;
   return { kierunek, tekst: `${ZNAK[kierunek]} ${prefiks}${modul}%`, czytnik: slowo };
 }
 
@@ -172,21 +189,28 @@ function czesci(d: Date, strefa: string): Czesci {
   };
 }
 
+/** Dzień i miesiąc: „08.12” po polsku, „8 Dec” po angielsku; `rok` dopisuje rok
+ * („08.12.2026”, „8 Dec 2026”). */
+function dzienMiesiac(c: Czesci, j?: JezykFormatu, rok = false): string {
+  return j === "en"
+    ? `${+c.dzien} ${MIESIACE_EN[+c.miesiac - 1]}${rok ? ` ${c.rok}` : ""}`
+    : `${c.dzien}.${c.miesiac}${rok ? `.${c.rok}` : ""}`;
+}
+
 /** Chwila w strefie użytkownika z jej nazwą: „08.12.2026, 13:00 CET” (decyzja właściciela
  * 08.12.2026: czas w strefie przeglądarki, z datą; wcześniej zawsze UTC). */
-export function czas(iso: string, strefa: string = STREFA_DOMYSLNA): string {
+export function czas(iso: string, strefa: string = STREFA_DOMYSLNA, j?: JezykFormatu): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "czas nieznany";
+  if (Number.isNaN(d.getTime())) return bezCzasu(j);
   const c = czesci(d, strefa);
-  return `${c.dzien}.${c.miesiac}.${c.rok}, ${c.godz}:${c.min} ${c.strefa}`;
+  return `${dzienMiesiac(c, j, true)}, ${c.godz}:${c.min} ${c.strefa}`;
 }
 
 /** Data chwili w strefie użytkownika: „08.12.2026”. */
-export function data(iso: string, strefa: string = STREFA_DOMYSLNA): string {
+export function data(iso: string, strefa: string = STREFA_DOMYSLNA, j?: JezykFormatu): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "data nieznana";
-  const c = czesci(d, strefa);
-  return `${c.dzien}.${c.miesiac}.${c.rok}`;
+  if (Number.isNaN(d.getTime())) return j === "en" ? "unknown date" : "data nieznana";
+  return dzienMiesiac(czesci(d, strefa), j, true);
 }
 
 /** Dzień w strefie użytkownika jako wartość pola daty: „2026-12-08”. */
@@ -209,8 +233,8 @@ export function poczatekDnia(dzien: string, strefa: string = STREFA_DOMYSLNA): n
 
 /** Dzień danych dziennych (agregat dnia UTC, np. Brier dnia, okres testu): data bez
  * przeliczania strefy, bo dzień jest identyfikatorem danych, nie chwilą. */
-export function dzienDanych(iso: string): string {
-  return data(iso, STREFA_DOMYSLNA);
+export function dzienDanych(iso: string, j?: JezykFormatu): string {
+  return data(iso, STREFA_DOMYSLNA, j);
 }
 
 /** Koniec świecy o początku `iso` (API podaje czas otwarcia świecy): świeca 15:00 trwa
@@ -222,20 +246,24 @@ export function koniecSwiecy(iso: string, godzin = 1): string {
 }
 
 /** Godzina w strefie użytkownika: „13:00 CET”. */
-export function godzina(iso: string, strefa: string = STREFA_DOMYSLNA): string {
+export function godzina(iso: string, strefa: string = STREFA_DOMYSLNA, j?: JezykFormatu): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "czas nieznany";
+  if (Number.isNaN(d.getTime())) return bezCzasu(j);
   const c = czesci(d, strefa);
   return `${c.godz}:${c.min} ${c.strefa}`;
 }
 
 /** Krótka etykieta osi czasu wykresu w strefie użytkownika: „08.12 13:00” (nazwa strefy
  * stoi raz, w opisie wykresu, a nie przy każdej etykiecie). */
-export function etykietaOsi(ms: number, strefa: string = STREFA_DOMYSLNA): string {
+export function etykietaOsi(
+  ms: number,
+  strefa: string = STREFA_DOMYSLNA,
+  j?: JezykFormatu,
+): string {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return "";
   const c = czesci(d, strefa);
-  return `${c.dzien}.${c.miesiac} ${c.godz}:${c.min}`;
+  return `${dzienMiesiac(c, j)} ${c.godz}:${c.min}`;
 }
 
 /** Sama nazwa strefy („CET”, „GMT-8”, „UTC”) w chwili `ms` (z czasem letnim: „CEST”). */

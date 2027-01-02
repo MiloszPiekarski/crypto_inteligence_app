@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tabela } from "@/components/kino/Tabela";
-import { useStrefa } from "@/components/Strefa";
+import { useJezykFormatu, useStrefa } from "@/components/Strefa";
 import { useBlisko } from "@/components/useBlisko";
 import {
   cena,
@@ -20,11 +20,12 @@ import {
   czas,
   dzienDanych,
   etykietaOsi,
+  type JezykFormatu,
   liczba,
   nazwaStrefy,
 } from "@/lib/format";
 import { type NapisyAktywa, wstaw } from "@/lib/napisy";
-import { kolor, RODZINA } from "@/lib/tokeny";
+import { kolor, kolorRysunku, RODZINA } from "@/lib/tokeny";
 import type { Candle, IndicatorPoint, Timeframe } from "@/lib/typy";
 import {
   brakujaceCzasy,
@@ -52,8 +53,9 @@ export function czasSwiecy(
   interwal: Timeframe,
   strefa: string,
   dzienUtc = "dzień UTC",
+  jf: JezykFormatu = "pl",
 ): string {
-  return interwal === "1d" ? `${dzienDanych(iso)} (${dzienUtc})` : czas(iso, strefa);
+  return interwal === "1d" ? `${dzienDanych(iso, jf)} (${dzienUtc})` : czas(iso, strefa, jf);
 }
 
 export function WykresCeny({
@@ -73,7 +75,8 @@ export function WykresCeny({
   // wykres rysowany dopiero przy zbliżeniu do widoku (na telefonie leży daleko pod pierwszym ekranem)
   const blisko = useBlisko(plotno);
   const strefa = useStrefa();
-  const czasS = (iso: string) => czasSwiecy(iso, interwal, strefa, n.dzienUtc);
+  const jf = useJezykFormatu();
+  const czasS = (iso: string) => czasSwiecy(iso, interwal, strefa, n.dzienUtc, jf);
   const [wlaczone, setWlaczone] = useState<Record<Wskaznik, boolean>>({
     ema: true,
     bb: false,
@@ -104,35 +107,35 @@ export function WykresCeny({
     const wykres: IChartApi = createChart(el, {
       autoSize: true,
       layout: {
-        background: { color: kolor("tlo") },
-        textColor: kolor("tekst-drugorzedny"),
+        background: { color: kolorRysunku("tlo") },
+        textColor: kolorRysunku("tekst-drugorzedny"),
         fontFamily: RODZINA,
         fontSize: 12,
         // znak z odnośnikiem wstrzykuje styl bez nonce (CSP) i jest odnośnikiem wewnątrz
         // obrazu (axe); atrybucja biblioteki jest tekstem w stopce
         attributionLogo: false,
-        panes: { separatorColor: kolor("obramowanie") },
+        panes: { separatorColor: kolorRysunku("obramowanie") },
       },
       grid: {
-        vertLines: { color: kolor("obramowanie") },
-        horzLines: { color: kolor("obramowanie") },
+        vertLines: { color: kolorRysunku("obramowanie") },
+        horzLines: { color: kolorRysunku("obramowanie") },
       },
-      rightPriceScale: { borderColor: kolor("wykres-os") },
+      rightPriceScale: { borderColor: kolorRysunku("wykres-os") },
       timeScale: {
-        borderColor: kolor("wykres-os"),
+        borderColor: kolorRysunku("wykres-os"),
         timeVisible: interwal !== "1d",
         // biblioteka nie ma opcji strefy: etykiety godzin formatujemy w strefie użytkownika,
         // dni świec dziennych zostają w UTC (domyślne etykiety, `null`)
         tickMarkFormatter: (t: unknown, typ: TickMarkType) =>
           interwal !== "1d" && typeof t === "number" && typ >= TickMarkType.DayOfMonth
-            ? etykietaOsi(t * 1000, strefa)
+            ? etykietaOsi(t * 1000, strefa, jf)
             : null,
       },
       localization: {
-        locale: "pl-PL",
-        priceFormatter: (p: number) => cenaZLiczby(p),
+        locale: jf === "en" ? "en-GB" : "pl-PL",
+        priceFormatter: (p: number) => cenaZLiczby(p, jf),
         timeFormatter: (t: number) =>
-          czasSwiecy(new Date(t * 1000).toISOString(), interwal, strefa),
+          czasSwiecy(new Date(t * 1000).toISOString(), interwal, strefa, n.dzienUtc, jf),
       },
     });
     const puste = brakujaceCzasy(przerwy, KROK_MS[interwal]);
@@ -142,7 +145,7 @@ export function WykresCeny({
     // Luka w danych: szary pas na całą wysokość zamiast linii łączącej brzegi.
     if (puste.length > 0) {
       const pas = wykres.addSeries(HistogramSeries, {
-        color: kolor("obramowanie"),
+        color: kolorRysunku("obramowanie"),
         priceScaleId: "luki",
         priceLineVisible: false,
         lastValueVisible: false,
@@ -154,13 +157,13 @@ export function WykresCeny({
     }
 
     const swieczki = wykres.addSeries(CandlestickSeries, {
-      upColor: kolor("wzrost"),
-      borderUpColor: kolor("wzrost"),
-      wickUpColor: kolor("wzrost"),
+      upColor: kolorRysunku("wzrost"),
+      borderUpColor: kolorRysunku("wzrost"),
+      wickUpColor: kolorRysunku("wzrost"),
       // świeca spadkowa: sam obrys (kierunek także kształtem, nie tylko kolorem)
-      downColor: kolor("tlo"),
-      borderDownColor: kolor("spadek"),
-      wickDownColor: kolor("spadek"),
+      downColor: kolorRysunku("tlo"),
+      borderDownColor: kolorRysunku("spadek"),
+      wickDownColor: kolorRysunku("spadek"),
     });
     swieczki.setData(
       zPustymi(
@@ -195,26 +198,26 @@ export function WykresCeny({
       return seria;
     };
     if (wlaczone.ema) {
-      linia("ema_20", kolor("akcent"), LineStyle.Solid);
-      linia("ema_50", kolor("ostrzezenie-tekst"), LineStyle.Dashed);
+      linia("ema_20", kolorRysunku("akcent"), LineStyle.Solid);
+      linia("ema_50", kolorRysunku("ostrzezenie-tekst"), LineStyle.Dashed);
     }
     if (wlaczone.bb) {
-      linia("bb_upper", kolor("wykres-os"), LineStyle.Dotted);
-      linia("bb_middle", kolor("wykres-os"), LineStyle.Solid);
-      linia("bb_lower", kolor("wykres-os"), LineStyle.Dotted);
+      linia("bb_upper", kolorRysunku("wykres-os"), LineStyle.Dotted);
+      linia("bb_middle", kolorRysunku("wykres-os"), LineStyle.Solid);
+      linia("bb_lower", kolorRysunku("wykres-os"), LineStyle.Dotted);
     }
     if (wlaczone.rsi && wskazniki) {
-      const rsi = linia("rsi_14", kolor("tekst"), LineStyle.Solid, 1);
+      const rsi = linia("rsi_14", kolorRysunku("tekst"), LineStyle.Solid, 1);
       rsi?.createPriceLine({
         price: 70,
-        color: kolor("wykres-os"),
+        color: kolorRysunku("wykres-os"),
         lineStyle: LineStyle.Dashed,
         lineWidth: 1,
         title: "70",
       });
       rsi?.createPriceLine({
         price: 30,
-        color: kolor("wykres-os"),
+        color: kolorRysunku("wykres-os"),
         lineStyle: LineStyle.Dashed,
         lineWidth: 1,
         title: "30",
@@ -224,7 +227,7 @@ export function WykresCeny({
     wykres.timeScale().fitContent();
     setCzeka(null);
     return () => wykres.remove();
-  }, [blisko, dane, przerwy, wskazniki, wlaczone, interwal, strefa]);
+  }, [blisko, dane, przerwy, wskazniki, wlaczone, interwal, strefa, jf, n.dzienUtc]);
 
   const ostatnie = [...dane].reverse().slice(0, 24);
   return (
@@ -345,17 +348,19 @@ export function WykresCeny({
               {swiece.slice(0, 24).map((c) => (
                 <tr key={c.ts}>
                   <th scope="row">{czasS(c.ts)}</th>
-                  <td className="do-prawej liczby">{cena(c.open)}</td>
-                  <td className="do-prawej liczby">{cena(c.high)}</td>
-                  <td className="do-prawej liczby">{cena(c.low)}</td>
-                  <td className="do-prawej liczby">{cena(c.close)}</td>
+                  <td className="do-prawej liczby">{cena(c.open, jf)}</td>
+                  <td className="do-prawej liczby">{cena(c.high, jf)}</td>
+                  <td className="do-prawej liczby">{cena(c.low, jf)}</td>
+                  <td className="do-prawej liczby">{cena(c.close, jf)}</td>
                 </tr>
               ))}
             </tbody>
           </Tabela>
         </section>
         <p className="drugorzedny">
-          {wstaw(n.liczbaSwiec, { n: liczba(ostatnie.length === 0 ? 0 : dane.length, 0) })}
+          {wstaw(n.liczbaSwiec, {
+            n: liczba(ostatnie.length === 0 ? 0 : dane.length, 0, false, jf),
+          })}
         </p>
       </details>
     </section>

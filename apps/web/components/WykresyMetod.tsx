@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { Tabela } from "@/components/kino/Tabela";
+import { useJezykFormatu } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { dzienDanych, liczba, procent } from "@/lib/format";
 import { wstaw } from "@/lib/napisy";
@@ -29,6 +30,7 @@ export function WykresKalibracji({
   ece: number | null;
   napisy: NapisyWykresowMetod;
 }) {
+  const jf = useJezykFormatu();
   const opcje = useMemo(() => {
     const maks = Math.max(1, ...koszyki.map((k) => k.n));
     return {
@@ -39,8 +41,8 @@ export function WykresKalibracji({
         trigger: "item",
         formatter: (p: { data: [number, number, number] }) =>
           wstaw(t.dymek, {
-            p: procent(p.data[0], 1),
-            w: procent(p.data[1], 1),
+            p: procent(p.data[0], 1, jf),
+            w: procent(p.data[1], 1, jf),
             n: String(p.data[2]),
           }),
       },
@@ -52,7 +54,10 @@ export function WykresKalibracji({
         name: t.osX,
         nameLocation: "middle",
         nameGap: 28,
-        axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => procent(v, 0) },
+        axisLabel: {
+          color: kolor("tekst-drugorzedny"),
+          formatter: (v: number) => procent(v, 0, jf),
+        },
       },
       yAxis: {
         ...OS(),
@@ -60,7 +65,10 @@ export function WykresKalibracji({
         min: 0,
         max: 1,
         name: t.osY,
-        axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => procent(v, 0) },
+        axisLabel: {
+          color: kolor("tekst-drugorzedny"),
+          formatter: (v: number) => procent(v, 0, jf),
+        },
       },
       series: [
         {
@@ -81,7 +89,7 @@ export function WykresKalibracji({
         },
       ],
     };
-  }, [koszyki, t]);
+  }, [koszyki, t, jf]);
   const ref = useWykres(opcje);
   return (
     <div className="stos-maly">
@@ -94,7 +102,7 @@ export function WykresKalibracji({
       />
       <p className="drugorzedny">
         {t.opisKalibracji}
-        {ece !== null ? wstaw(t.ece, { ece: liczba(ece, 3) }) : ""}
+        {ece !== null ? wstaw(t.ece, { ece: liczba(ece, 3, false, jf) }) : ""}
       </p>
       <details>
         <summary className="przycisk przycisk--maly">{t.pokazKoszyki}</summary>
@@ -121,9 +129,9 @@ export function WykresKalibracji({
                   <th scope="row">
                     {k.bin * 10}–{k.bin * 10 + 10}%
                   </th>
-                  <td className="do-prawej liczby">{procent(k.mean_p, 1)}</td>
-                  <td className="do-prawej liczby">{procent(k.freq_up, 1)}</td>
-                  <td className="do-prawej liczby">{liczba(k.n, 0, true)}</td>
+                  <td className="do-prawej liczby">{procent(k.mean_p, 1, jf)}</td>
+                  <td className="do-prawej liczby">{procent(k.freq_up, 1, jf)}</td>
+                  <td className="do-prawej liczby">{liczba(k.n, 0, true, jf)}</td>
                 </tr>
               ))}
             </tbody>
@@ -142,6 +150,7 @@ export function WykresBriera({
   punkty: BrierPoint[];
   napisy: NapisyWykresowMetod;
 }) {
+  const jf = useJezykFormatu();
   const opcje = useMemo(() => {
     const seria = (
       nazwa: string,
@@ -151,7 +160,7 @@ export function WykresBriera({
     ) => ({
       name: nazwa,
       type: "line",
-      data: punkty.map((p) => [dzienDanych(p.day), p[pole]]),
+      data: punkty.map((p) => [dzienDanych(p.day, jf), p[pole]]),
       symbolSize: 7,
       lineStyle: { color: barwa, width: 2, type: typ },
       itemStyle: { color: barwa },
@@ -163,9 +172,9 @@ export function WykresBriera({
       grid: { left: 16, right: 24, top: 40, bottom: 24, containLabel: true },
       tooltip: {
         trigger: "axis",
-        valueFormatter: (v: unknown) => (typeof v === "number" ? liczba(v, 3) : t.brak),
+        valueFormatter: (v: unknown) => (typeof v === "number" ? liczba(v, 3, false, jf) : t.brak),
       },
-      xAxis: { ...OS(), type: "category", data: punkty.map((p) => dzienDanych(p.day)) },
+      xAxis: { ...OS(), type: "category", data: punkty.map((p) => dzienDanych(p.day, jf)) },
       yAxis: {
         ...OS(),
         type: "value",
@@ -175,7 +184,10 @@ export function WykresBriera({
         nameTextStyle: { align: "left", color: kolor("tekst-drugorzedny") },
         // różnice między dniami są rzędu 0,001: 3 miejsca po przecinku, inaczej etykiety
         // osi powtarzały się (0,26 / 0,26 / 0,25)
-        axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => liczba(v, 3) },
+        axisLabel: {
+          color: kolor("tekst-drugorzedny"),
+          formatter: (v: number) => liczba(v, 3, false, jf),
+        },
       },
       series: [
         seria(t.agent, "brier", kolor("akcent"), "solid"),
@@ -183,7 +195,7 @@ export function WykresBriera({
         seria(t.czestosc, "brier_baseline_freq", kolor("tekst"), "dotted"),
       ],
     };
-  }, [punkty, t]);
+  }, [punkty, t, jf]);
   const ref = useWykres(opcje);
   return (
     <div className="stos-maly">
@@ -239,14 +251,18 @@ export function WykresBriera({
             <tbody>
               {punkty.map((p) => (
                 <tr key={p.day}>
-                  <th scope="row">{dzienDanych(p.day)}</th>
+                  <th scope="row">{dzienDanych(p.day, jf)}</th>
                   <td className="do-prawej liczby">{p.n}</td>
-                  <td className="do-prawej liczby">{liczba(p.brier, 3)}</td>
+                  <td className="do-prawej liczby">{liczba(p.brier, 3, false, jf)}</td>
                   <td className="do-prawej liczby">
-                    {p.brier_baseline_50 === null ? t.brak : liczba(p.brier_baseline_50, 3)}
+                    {p.brier_baseline_50 === null
+                      ? t.brak
+                      : liczba(p.brier_baseline_50, 3, false, jf)}
                   </td>
                   <td className="do-prawej liczby">
-                    {p.brier_baseline_freq === null ? t.brak : liczba(p.brier_baseline_freq, 3)}
+                    {p.brier_baseline_freq === null
+                      ? t.brak
+                      : liczba(p.brier_baseline_freq, 3, false, jf)}
                   </td>
                 </tr>
               ))}

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { kadrPokoju, numerPokoju, pokoje } from "@/lib/kino/pokoje";
+import { numerPokoju, pokoje } from "@/lib/kino/pokoje";
 import type { NapisySali } from "@/lib/napisy";
 
 /** Polskie napisy sali: zakładki, które jeszcze nie przekazują słownika (tłumaczenie EN idzie
@@ -11,22 +11,6 @@ const SALA_PL: NapisySali = {
   ilustracja: "Ilustracja pracy agentów",
   sale: pokoje.map((p) => p[1]),
 };
-
-// Nazwy trzech starszych zasobów są używane także przez przejścia sceny.
-const sale = [
-  "start",
-  "rynek",
-  "sygnaly",
-  "aktywa",
-  "laboratorium",
-  "stacja",
-  "mozg",
-  "rozmowa",
-  "skaner",
-  "alerty",
-  "konto",
-  "prywatnosc",
-] as const;
 
 export function Pokoj({ typ, napisy: n = SALA_PL }: { typ: string; napisy?: NapisySali }) {
   const i = numerPokoju("/" + typ);
@@ -78,15 +62,6 @@ export function Pokoj({ typ, napisy: n = SALA_PL }: { typ: string; napisy?: Napi
         <span
           data-sala={i}
           aria-hidden="true"
-          style={
-            i > 0
-              ? {
-                  backgroundImage: `url(/kino/${sale[i]}.webp)`,
-                  backgroundPosition: "center",
-                  backgroundSize: "cover",
-                }
-              : kadrPokoju(i)
-          }
           ref={(el) => {
             if (el) el.dataset.gotowa = "";
           }}

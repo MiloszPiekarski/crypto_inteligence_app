@@ -9,8 +9,9 @@ import { Tabela } from "@/components/kino/Tabela";
 import { Pierscien } from "@/components/kino/Wskazniki";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
+import { Zdania } from "@/components/Zdania";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
-import { liczba, procent } from "@/lib/format";
+import { type JezykFormatu, liczba, procent } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import {
   bezRozliczen,
@@ -58,15 +59,17 @@ function Wzgledem({
   t,
   brier,
   odniesienie,
+  jf,
 }: {
   t: NapisyMetod;
   brier: number | null;
   odniesienie: number | null;
+  jf: JezykFormatu;
 }) {
   if (brier === null || odniesienie === null)
     return <span className="drugorzedny">{t.nieDotyczy}</span>;
   const r = odniesienie - brier;
-  const ile = liczba(Math.abs(r), 4);
+  const ile = liczba(Math.abs(r), 4, false, jf);
   if (Number(ile.replace(",", ".")) === 0) return <span>{t.bezRoznicy}</span>;
   return r > 0 ? (
     <span className="lepszy">{wstaw(t.nizszy, { ile })}</span>
@@ -95,7 +98,7 @@ function Naglowek({
 }
 
 export default async function StacjaKalibracji({ searchParams }: Props) {
-  const [parametry, { s }] = await Promise.all([searchParams, slownik()]);
+  const [parametry, { jezyk: jf, s }] = await Promise.all([searchParams, slownik()]);
   const t = s.metody;
   const e: NapisyEtykiet = s.etykiety;
   const agent = (nazwa: string) => agentN(e, nazwa);
@@ -109,7 +112,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
   const [agenci, przeglad] = await Promise.all([pobierzAgentow(), pobierzPrzeglad()]);
   const wp = przeglad.ok ? wierszePrzegladu(przeglad.data.items, new Date()) : [];
   const ostatniaSwieca = wp.length > 0 ? podsumowanie(wp).ostatniaSwieca : null;
-  const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania());
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania(), jf);
   if (!agenci.ok) {
     return (
       <div data-widok="metody" className="kino-tresc">
@@ -156,11 +159,13 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               </strong>{" "}
               {t.miara}
             </span>
-            {wstaw(t.lead, {
-              lepsi: String(p.lepsi),
-              oceniani: String(p.oceniani),
-              zrodlo: t.zrodla[zrodlo],
-            })}
+            <span className="opis-miary">
+              {wstaw(t.lead, {
+                lepsi: String(p.lepsi),
+                oceniani: String(p.oceniani),
+                zrodlo: t.zrodla[zrodlo],
+              })}
+            </span>
           </p>
         )}
       </Naglowek>
@@ -208,7 +213,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
             ]}
           />
           <div className="kino-panel kino-stacja" data-kino-panel data-kino-wyscig>
-            <PrzyrzadStacji wiersze={wiersze} napisy={{ ...t, etykiety: e }} />
+            <PrzyrzadStacji wiersze={wiersze} napisy={{ ...t, etykiety: e }} jezyk={jf} />
           </div>
           <section
             className="kino-panel kino-panel--tabela stos"
@@ -262,21 +267,22 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                       </td>
                     ) : (
                       <>
-                        <td className="do-prawej liczby">{liczba(w.blok.n, 0, true)}</td>
+                        <td className="do-prawej liczby">{liczba(w.blok.n, 0, true, jf)}</td>
                         <td className="do-prawej liczby">
-                          {wartosc(t, w.blok.brier, (x) => liczba(x, 4))}
+                          {wartosc(t, w.blok.brier, (x) => liczba(x, 4, false, jf))}
                         </td>
                         <td className="do-prawej liczby">
-                          {wartosc(t, w.blok.log_loss, (x) => liczba(x, 4))}
+                          {wartosc(t, w.blok.log_loss, (x) => liczba(x, 4, false, jf))}
                         </td>
                         <td className="do-prawej liczby">
-                          {wartosc(t, w.blok.ece, (x) => liczba(x, 3))}
+                          {wartosc(t, w.blok.ece, (x) => liczba(x, 3, false, jf))}
                         </td>
                         <td className="do-prawej liczby">
-                          {wartosc(t, w.blok.coverage_90, (x) => procent(x, 1))}
+                          {wartosc(t, w.blok.coverage_90, (x) => procent(x, 1, jf))}
                         </td>
                         <td>
                           <Wzgledem
+                            jf={jf}
                             t={t}
                             brier={w.blok.brier}
                             odniesienie={w.blok.brier_baseline_50}
@@ -284,6 +290,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                         </td>
                         <td>
                           <Wzgledem
+                            jf={jf}
                             t={t}
                             brier={w.blok.brier}
                             odniesienie={w.blok.brier_baseline_freq}
@@ -320,7 +327,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               </h2>
               {blok && wybrany ? (
                 <p data-testid="odpowiedz-kalibracji">
-                  {odpowiedzKalibracji(agent(wybrany.nazwa), blok.ece, t.odpowiedz)}
+                  {odpowiedzKalibracji(agent(wybrany.nazwa), blok.ece, t.odpowiedz, jf)}
                 </p>
               ) : null}
               <fieldset className="rzad grupa" data-testid="wybor-agenta">
@@ -371,12 +378,12 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                       {blok.by_regime.map((r) => (
                         <tr key={r.regime}>
                           <th scope="row">{rezimN(e, r.regime)}</th>
-                          <td className="do-prawej liczby">{liczba(r.n, 0, true)}</td>
+                          <td className="do-prawej liczby">{liczba(r.n, 0, true, jf)}</td>
                           <td className="do-prawej liczby">
-                            {wartosc(t, r.brier, (x) => liczba(x, 4))}
+                            {wartosc(t, r.brier, (x) => liczba(x, 4, false, jf))}
                           </td>
                           <td className="do-prawej liczby">
-                            {wartosc(t, r.ece, (x) => liczba(x, 3))}
+                            {wartosc(t, r.ece, (x) => liczba(x, 3, false, jf))}
                           </td>
                         </tr>
                       ))}
@@ -395,7 +402,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               </h2>
               {pelne && pelne.brier_by_day.length >= 2 ? (
                 <p data-testid="odpowiedz-briera">
-                  {odpowiedzBriera(pelne.brier_by_day, t.odpowiedz)}
+                  <Zdania tekst={odpowiedzBriera(pelne.brier_by_day, t.odpowiedz)} />
                 </p>
               ) : null}
               <p className="drugorzedny">{t.brierOpis}</p>

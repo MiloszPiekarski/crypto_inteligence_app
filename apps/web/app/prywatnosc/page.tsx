@@ -5,6 +5,7 @@ import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
 import { Karta } from "@/components/kino/Wskazniki";
+import { Zdania } from "@/components/Zdania";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { wstaw, wstawElementy } from "@/lib/napisy";
 import { slownik } from "@/lib/slownik";
@@ -35,7 +36,9 @@ const SEKCJE = [
 
 export default async function Prywatnosc() {
   const [czasDanych, { s }] = await Promise.all([
-    strefaZadania().then((strefa) => czasDanychSceny(strefa)),
+    Promise.all([strefaZadania(), slownik()]).then(([strefa, { jezyk }]) =>
+      czasDanychSceny(strefa, undefined, jezyk),
+    ),
     slownik(),
   ]);
   const t = s.prywatnosc;
@@ -124,7 +127,9 @@ export default async function Prywatnosc() {
             ))}
           </tbody>
         </Tabela>
-        <p className="drugorzedny">{t.dane.podstawa}</p>
+        <p className="drugorzedny">
+          <Zdania tekst={t.dane.podstawa} />
+        </p>
       </section>
 
       <section
@@ -133,7 +138,9 @@ export default async function Prywatnosc() {
         aria-labelledby="pr-ai"
       >
         <h2 id="pr-ai">{t.ai.h2}</h2>
-        <p>{t.ai.tekst}</p>
+        <p>
+          <Zdania tekst={t.ai.tekst} />
+        </p>
         <p>{t.ai.narracje}</p>
       </section>
 

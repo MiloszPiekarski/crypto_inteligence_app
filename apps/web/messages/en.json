@@ -56,6 +56,13 @@
     "przelacz": "Polski",
     "opis": "Przełącz na polski"
   },
+  "motyw": {
+    "etykieta": "Colour mode",
+    "jasny": "Light mode",
+    "ciemny": "Dark mode",
+    "opisJasny": "Switch to light mode",
+    "opisCiemny": "Switch to dark mode"
+  },
   "porada": {
     "tekst": "This is not investment advice. GoatCash shows analysis results for information only; investment decisions are yours.",
     "obszar": "Information that this is not investment advice",
@@ -166,7 +173,8 @@
     },
     "bezPrzewagi": "no edge (chance below 60% in either direction)",
     "bezPotwierdzonejPrzewagi": "no confirmed edge (live, it does not guess better than the usual frequency of rises)",
-    "bezSprawdzonejTrafnosci": "no number: accuracy not verified"
+    "bezSprawdzonejTrafnosci": "no number: accuracy not verified",
+    "bezPrzegladu": "no number: not yet reviewed whether this number can be shown"
   },
   "tabela": {
     "tytul": "All pairs",
@@ -248,7 +256,37 @@
     "aktualne": "Current data",
     "aktualneOpis": "Number of pairs whose latest exchange prices passed quality checks and are current.",
     "parZDanymi": "pairs with current data",
-    "pary": "Pairs"
+    "pary": "Pairs",
+    "pogoda": {
+      "tytul": "Market weather",
+      "opis": "Market state of each pair with a current model rating (no older than 2 h): uptrend, downtrend, sideways, high volatility or extreme swings. It describes recent price moves, not a forecast; the state model has no verified accuracy.",
+      "brakTytul": "No current ratings",
+      "brakPowod": "No pair has a rating newer than 2 h right now, so the panel does not describe the market state.",
+      "bezStanu": "Model did not recognise the state",
+      "bezOceny": "Without a current rating: {n}. These pairs are not counted in the panel.",
+      "pole": "{symbol}: {stan}",
+      "przewagaTytul": "Direction edge · 24 h",
+      "przewagaOpis": "A side appears only with an edge verified on history and a chance of at least 60% either way. The table below and the asset page show the full rating of each pair."
+    },
+    "wiadomosci": {
+      "tytul": "Latest news",
+      "opis": "Headlines from publisher RSS feeds and OKX and Bybit announcements, fetched every 5 minutes, with no language model and no assessment of price impact. Titles in the language of the source.",
+      "brakTytul": "No news",
+      "brakPowod": "News is fetched every 5 minutes; the first items appear after the first cycle.",
+      "sekcjaBledu": "News",
+      "nieaktualne": "Note: news has not been refreshed for more than 20 minutes.",
+      "ostatnio": "Last refresh: {czas}.",
+      "wiecej": "All news and data collection status: AI Brain tab",
+      "zrodla": {
+        "coindesk": "CoinDesk",
+        "cointelegraph": "Cointelegraph",
+        "theblock": "The Block",
+        "decrypt": "Decrypt",
+        "okx-announcements": "OKX announcements",
+        "bybit-announcements": "Bybit announcements",
+        "okx-status": "OKX maintenance"
+      }
+    }
   },
   "start": {
     "kicker": "GoatCash · free crypto market analysis",
@@ -765,6 +803,53 @@
       "wersjaAgenta": "Agent version",
       "wersjaModelu": "Model version",
       "techniczne": "Technical details"
+    },
+    "quant": {
+      "tytul": "Raw numbers",
+      "zacheta": "Advanced mode shows the same assessment and agent evidence data here without turning it into words: return quantiles, agent versions and data cut-offs and all facts, with CSV and JSON files to download.",
+      "wlacz": "Turn on advanced mode",
+      "wylacz": "Turn off advanced mode",
+      "opisWlacz": "Turn on advanced mode: raw numbers of the assessment and agent evidence",
+      "opisWylacz": "Turn off advanced mode and go back to the standard mode",
+      "wniosek": "The same API data as above, without turning it into words. A chance of a rise without an edge (below 60% either way) and numbers without verified accuracy stay hidden here and in the files too; the file says what was hidden and why. Tables show up to 4 decimal places, files are not rounded.",
+      "pobierz": "Download data",
+      "csv": "CSV",
+      "json": "JSON",
+      "opisCsv": "Download CSV: one row is one value",
+      "opisJson": "Download JSON: fields as in the API",
+      "ocena": "Assessment (agent fusion)",
+      "brakOceny": "No current assessment (at most 2 h old): the assessment table and its quantiles will appear after the next recalculation.",
+      "kwantyle": "Return quantiles over the horizon",
+      "kwantyleOpis": "Log returns from the API; below each, the simple return exp(x) − 1.",
+      "dowody": "Agent evidence",
+      "fakty": "Agent facts",
+      "brakDowodow": "The API returned no agent evidence for this asset.",
+      "trafnosc": "Agent accuracy in numbers (Brier, log loss, ECE, interval coverage) is on the {link} tab.",
+      "trafnoscLink": "Model accuracy",
+      "przewijana": "{nazwa}: scrollable table",
+      "ocenaWiersz": "assessment",
+      "kolumny": {
+        "pole": "Field",
+        "wartosc": "Value",
+        "zrodlo": "Source",
+        "agent": "Agent",
+        "wersja": "Version",
+        "model": "Model version",
+        "status": "Status",
+        "asOf": "Evidence time",
+        "cutoff": "Data up to",
+        "rezim": "Market state (code)",
+        "fakt": "Fact (API key)"
+      },
+      "ukryte": {
+        "no_edge": "hidden: no edge",
+        "unverified": "hidden: accuracy not verified",
+        "unreviewed": "hidden: key not yet reviewed for display rules"
+      },
+      "pusto": "not in API",
+      "brakTytul": "No raw data",
+      "brakPowod": "There is no current assessment and no agent evidence for this asset; the data will appear after the next recalculation.",
+      "sekcjaDowody": "Raw numbers: agent evidence"
     }
   },
   "stany": {
@@ -818,7 +903,7 @@
       "aktywo": "Asset",
       "od": "Period from",
       "do": "Period to",
-      "zakres": "Data from 01.01.2023; period up to 3 years. Dates in UTC.",
+      "zakres": "Data from 1 Jan 2023; period up to 3 years. Dates in UTC.",
       "strategia": "Strategy",
       "parametryEma": "EMA crossover parameters (1 h candles)",
       "emaSzybka": "Fast EMA",
@@ -836,7 +921,7 @@
       "bledy": "The form has errors: {ile}. The description is next to the fields.",
       "sekcjaWyniku": "Test result",
       "bladTestu": "Test on history:",
-      "dopisekZakres": "Data is available from 01.01.2023. After changing the period, the test can be run again.",
+      "dopisekZakres": "Data is available from 1 Jan 2023. After changing the period, the test can be run again.",
       "dopisekPonow": "The test can be run again in a moment.",
       "pustyTytul": "No result yet",
       "pustyOpis": "The result will appear here: metrics, the equity curve and the list of trades, always next to the “buy and hold” result for the same period.",
@@ -846,7 +931,7 @@
     "bledy": {
       "aktywo": "Choosing an asset from the list is required.",
       "data": "A date in the YYYY-MM-DD format is required.",
-      "odPoczatek": "Data is available from 01.01.2023.",
+      "odPoczatek": "Data is available from 1 Jan 2023.",
       "doPrzyszlosc": "The end of the period cannot be in the future.",
       "doPozniej": "The end of the period must be later than the start.",
       "doMaks": "The test period is at most 3 years (1096 days).",
@@ -1193,7 +1278,7 @@
     "tytul": "Privacy policy",
     "kicker": "Account · Privacy",
     "lead": "What data GoatCash collects, why, where and for how long it is stored, and how to download and delete it. As of {data}.",
-    "data": "31 December 2026",
+    "data": "2 January 2027",
     "spis": ["In short", "Controller", "Data", "AI", "Recipients", "Browser", "Rights"],
     "skrot": {
       "h2": "In short",
@@ -1330,6 +1415,14 @@
         {
           "kod": "gc_kapital",
           "tekst": "Cookie {kod} (only after saving in \"My account\", one year): capital and risk per trade, from which the trade plan computes the coin amount; no account and nothing stored on the server."
+        },
+        {
+          "kod": "motyw",
+          "tekst": "The {kod} cookie (only after changing the colour mode with the switch, one year): light or dark mode."
+        },
+        {
+          "kod": "tryb",
+          "tekst": "The {kod} cookie (only after turning on advanced mode on an asset page, one year): standard or advanced mode (raw numbers)."
         }
       ],
       "pamiec": "Browser storage: the animation switch setting.",

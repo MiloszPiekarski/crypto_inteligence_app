@@ -56,6 +56,13 @@
     "przelacz": "English",
     "opis": "Switch to English"
   },
+  "motyw": {
+    "etykieta": "Tryb kolorów",
+    "jasny": "Tryb jasny",
+    "ciemny": "Tryb ciemny",
+    "opisJasny": "Przełącz na tryb jasny",
+    "opisCiemny": "Przełącz na tryb ciemny"
+  },
   "porada": {
     "tekst": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.",
     "obszar": "Informacja o braku porady inwestycyjnej",
@@ -166,7 +173,8 @@
     },
     "bezPrzewagi": "brak przewagi (szansa poniżej 60% w każdą stronę)",
     "bezPotwierdzonejPrzewagi": "bez potwierdzonej przewagi (na żywo nie zgaduje lepiej niż zwykła częstość wzrostów)",
-    "bezSprawdzonejTrafnosci": "bez liczby: trafności nie sprawdzaliśmy"
+    "bezSprawdzonejTrafnosci": "bez liczby: trafności nie sprawdzaliśmy",
+    "bezPrzegladu": "bez liczby: jeszcze nie sprawdziliśmy, czy tę liczbę można pokazać"
   },
   "tabela": {
     "tytul": "Wszystkie pary",
@@ -248,7 +256,37 @@
     "aktualne": "Aktualne dane",
     "aktualneOpis": "Liczba par, dla których ostatnie ceny z giełd przeszły kontrole jakości i są aktualne.",
     "parZDanymi": "par z danymi aktualnymi",
-    "pary": "Pary"
+    "pary": "Pary",
+    "pogoda": {
+      "tytul": "Pogoda rynkowa",
+      "opis": "Stan rynku każdej pary z aktualną oceną modeli (nie starszą niż 2 h): trend wzrostowy, trend spadkowy, ruch boczny, wysoka zmienność albo skrajne wahania. To opis ostatnich ruchów ceny, nie prognoza; model stanu nie ma sprawdzonej trafności.",
+      "brakTytul": "Brak aktualnych ocen",
+      "brakPowod": "Żadna para nie ma teraz oceny nowszej niż 2 h, więc panel nie opisuje stanu rynku.",
+      "bezStanu": "Model nie rozpoznał stanu",
+      "bezOceny": "Bez aktualnej oceny: {n}. Te pary nie wchodzą do liczb panelu.",
+      "pole": "{symbol}: {stan}",
+      "przewagaTytul": "Przewaga kierunku · 24 h",
+      "przewagaOpis": "Strona pojawia się tylko przy przewadze sprawdzonej na historii i szansie co najmniej 60% w którąś stronę. Pełną ocenę każdej pary pokazuje tabela niżej i strona aktywa."
+    },
+    "wiadomosci": {
+      "tytul": "Najnowsze wiadomości",
+      "opis": "Nagłówki z RSS wydawców i ogłoszeń giełd OKX i Bybit, pobierane co 5 minut, bez modelu językowego i bez oceny wpływu na ceny. Tytuły w języku źródła.",
+      "brakTytul": "Brak wiadomości",
+      "brakPowod": "Wiadomości są pobierane co 5 minut; pierwsze pojawią się po pierwszym cyklu.",
+      "sekcjaBledu": "Wiadomości",
+      "nieaktualne": "Uwaga: wiadomości nie były odświeżane od ponad 20 minut.",
+      "ostatnio": "Ostatnie odświeżenie: {czas}.",
+      "wiecej": "Wszystkie wiadomości i stan zbierania danych: zakładka Mózg AI",
+      "zrodla": {
+        "coindesk": "CoinDesk",
+        "cointelegraph": "Cointelegraph",
+        "theblock": "The Block",
+        "decrypt": "Decrypt",
+        "okx-announcements": "Ogłoszenia OKX",
+        "bybit-announcements": "Ogłoszenia Bybit",
+        "okx-status": "Przerwy techniczne OKX"
+      }
+    }
   },
   "start": {
     "kicker": "GoatCash · darmowa analiza rynku kryptowalut",
@@ -765,6 +803,53 @@
       "wersjaAgenta": "Wersja agenta",
       "wersjaModelu": "Wersja modelu",
       "techniczne": "Szczegóły techniczne"
+    },
+    "quant": {
+      "tytul": "Surowe liczby",
+      "zacheta": "Tryb zaawansowany pokazuje tu te same dane oceny i dowodów agentów bez zamiany na słowa: kwantyle zwrotu, wersje i granice danych agentów oraz wszystkie fakty, z plikami CSV i JSON do pobrania.",
+      "wlacz": "Włącz tryb zaawansowany",
+      "wylacz": "Wyłącz tryb zaawansowany",
+      "opisWlacz": "Włącz tryb zaawansowany: surowe liczby oceny i dowodów agentów",
+      "opisWylacz": "Wyłącz tryb zaawansowany i wróć do trybu zwykłego",
+      "wniosek": "Te same dane z API co wyżej, bez zamiany na słowa. Szansa wzrostu bez przewagi (poniżej 60% w każdą stronę) i liczby bez sprawdzonej trafności są ukryte także tutaj i w plikach; plik mówi, co ukryto i dlaczego. W tabelach liczby do 4 miejsc po przecinku, w plikach bez zaokrągleń.",
+      "pobierz": "Pobierz dane",
+      "csv": "CSV",
+      "json": "JSON",
+      "opisCsv": "Pobierz CSV: jeden wiersz to jedna wartość",
+      "opisJson": "Pobierz JSON: pola jak w API",
+      "ocena": "Ocena (fuzja agentów)",
+      "brakOceny": "Brak aktualnej oceny (najwyżej 2 h): tabela oceny i jej kwantyle pojawią się po następnym przeliczeniu.",
+      "kwantyle": "Kwantyle zwrotu w horyzoncie",
+      "kwantyleOpis": "Zwroty logarytmiczne z API; pod każdym zwrot prosty exp(x) − 1.",
+      "dowody": "Dowody agentów",
+      "fakty": "Fakty agentów",
+      "brakDowodow": "API nie zwróciło dowodów agentów dla tego aktywa.",
+      "trafnosc": "Trafność agentów w liczbach (Brier, log loss, ECE, pokrycie przedziałów) jest w zakładce {link}.",
+      "trafnoscLink": "Trafność modeli",
+      "przewijana": "{nazwa}: tabela przewijana",
+      "ocenaWiersz": "ocena",
+      "kolumny": {
+        "pole": "Pole",
+        "wartosc": "Wartość",
+        "zrodlo": "Źródło",
+        "agent": "Agent",
+        "wersja": "Wersja",
+        "model": "Wersja modelu",
+        "status": "Status",
+        "asOf": "Czas dowodu",
+        "cutoff": "Dane do",
+        "rezim": "Stan rynku (kod)",
+        "fakt": "Fakt (klucz API)"
+      },
+      "ukryte": {
+        "no_edge": "ukryte: brak przewagi",
+        "unverified": "ukryte: bez sprawdzonej trafności",
+        "unreviewed": "ukryte: klucz bez przeglądu reguł prezentacji"
+      },
+      "pusto": "brak w API",
+      "brakTytul": "Brak surowych danych",
+      "brakPowod": "Nie ma aktualnej oceny ani dowodów agentów dla tego aktywa; dane pojawią się po następnym przeliczeniu.",
+      "sekcjaDowody": "Surowe liczby: dowody agentów"
     }
   },
   "stany": {
@@ -1193,7 +1278,7 @@
     "tytul": "Polityka prywatności",
     "kicker": "Konto · Prywatność",
     "lead": "Jakie dane zbiera GoatCash, po co, gdzie i jak długo są przechowywane, oraz jak je pobrać i usunąć. Stan na {data}.",
-    "data": "31 grudnia 2026",
+    "data": "2 stycznia 2027",
     "spis": ["W skrócie", "Administrator", "Dane", "AI", "Odbiorcy", "Przeglądarka", "Prawa"],
     "skrot": {
       "h2": "W skrócie",
@@ -1330,6 +1415,14 @@
         {
           "kod": "gc_kapital",
           "tekst": "Ciasteczko {kod} (tylko po zapisaniu w „Moim koncie”, rok): kapitał i ryzyko na transakcję, z których plan transakcji liczy ilość waluty; bez konta i bez zapisu na serwerze."
+        },
+        {
+          "kod": "motyw",
+          "tekst": "Ciasteczko {kod} (tylko po zmianie trybu kolorów przełącznikiem, rok): tryb jasny albo ciemny."
+        },
+        {
+          "kod": "tryb",
+          "tekst": "Ciasteczko {kod} (tylko po włączeniu trybu zaawansowanego na stronie aktywa, rok): tryb zwykły albo zaawansowany (surowe liczby)."
         }
       ],
       "pamiec": "Pamięć przeglądarki: ustawienie przełącznika animacji.",

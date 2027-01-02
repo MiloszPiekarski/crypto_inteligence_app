@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Kontrakt } from "@/components/Kontrakt";
+import { Pierscien } from "@/components/kino/Wskazniki";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { cenaZLiczby, czas, procent } from "@/lib/format";
 import {
@@ -8,9 +10,7 @@ import {
   krokiCarry,
   krokiKwartalne,
   krokiPlanu,
-  kwartalneRyzyko,
   kwartalnyBrak,
-  kwartalnySlowami,
   naZywoTypu,
   OPIS_TESTOWEGO,
   STATUSY,
@@ -60,25 +60,47 @@ export function PlanTransakcji({
               <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
               {czynnosc(s.side)} {s.asset}
             </strong>{" "}
-            w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}, stop{" "}
-            {cenaZLiczby(s.stop)}, cel {cenaZLiczby(s.target1)}, zamknij najpóźniej{" "}
-            {czas(s.close_by, strefa)}.
-          </p>
-          <p className="kino-drugorzedny">
-            Szansa, że cel padnie przed stopem:{" "}
-            <strong className="liczby" data-testid="plan-pewnosc">
-              {procent(s.confidence, 0)}
-            </strong>{" "}
-            (model skalibrowany na historii; sygnał powstaje dopiero od 60%).
-            {typ ? (
-              <span data-testid="plan-trafnosc">
-                {" "}
-                W teście poza próbą ten typ: {trafnoscTypu(typ, dane.min_signals)}; na żywo:{" "}
-                {naZywoTypu(typ, dane.min_signals)}.
+            <span className="parametry">
+              <span>
+                w strefie{" "}
+                <b>
+                  {cenaZLiczby(s.entry_low)}–<wbr />
+                  {cenaZLiczby(s.entry_high)} {s.quote}
+                </b>
+                <span className="tylko-czytnik">, </span>
               </span>
-            ) : null}{" "}
-            Stan sygnału: {STATUSY[s.status]}.{" "}
-            <Podpowiedz tresc="Sygnał jest zapisany w dzienniku przed faktem i rozliczony po świecach. Typ sygnału jest wyłączany, gdy przestaje mieć przewagę." />
+              <span>
+                stop <b>{cenaZLiczby(s.stop)}</b>
+                <span className="tylko-czytnik">, </span>
+              </span>
+              <span>
+                cel <b>{cenaZLiczby(s.target1)}</b>
+                <span className="tylko-czytnik">, </span>
+              </span>
+              <span>
+                zamknij najpóźniej <b>{czas(s.close_by, strefa)}</b>
+                <span className="tylko-czytnik">.</span>
+              </span>
+            </span>
+          </p>
+          <p className="kino-drugorzedny miara-planu">
+            <Pierscien ile={s.confidence} razem={1} />
+            <span>
+              Szansa, że cel padnie przed stopem:{" "}
+              <strong className="liczby" data-testid="plan-pewnosc">
+                {procent(s.confidence, 0)}
+              </strong>{" "}
+              (model skalibrowany na historii; sygnał powstaje dopiero od 60%).
+              {typ ? (
+                <span data-testid="plan-trafnosc">
+                  {" "}
+                  W teście poza próbą ten typ: {trafnoscTypu(typ, dane.min_signals)}; na żywo:{" "}
+                  {naZywoTypu(typ, dane.min_signals)}.
+                </span>
+              ) : null}{" "}
+              Stan sygnału: {STATUSY[s.status]}.{" "}
+              <Podpowiedz tresc="Sygnał jest zapisany w dzienniku przed faktem i rozliczony po świecach. Typ sygnału jest wyłączany, gdy przestaje mieć przewagę." />
+            </span>
           </p>
           <ol className="stos" data-testid="plan-kroki">
             {krokiPlanu(s, strefa, kapital).map((krok) => (
@@ -144,11 +166,9 @@ export function PlanTransakcji({
           <div key={q.contract} className="stos-maly" data-testid="plan-kwartalny">
             <p className="kino-lead">
               {q.asset}: kup spot i sprzedaj kontrakt z datą wygaśnięcia {q.contract} (
-              {GIELDA_KWARTALNA[q.exchange]}). {kwartalnySlowami(q, strefa)}
+              {GIELDA_KWARTALNA[q.exchange]}).
             </p>
-            <p className="kino-drugorzedny" data-testid="plan-kwartalny-ryzyko">
-              {kwartalneRyzyko(q)}
-            </p>
+            <Kontrakt q={q} strefa={strefa} plan />
             <ol className="stos-maly">
               {krokiKwartalne(q, strefa).map((k) => (
                 <li key={k}>{k}</li>

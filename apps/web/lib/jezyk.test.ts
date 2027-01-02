@@ -287,8 +287,13 @@ describe("polski słownik = dawne teksty metod, czatu, prywatności i stanów (E
 
   it("polityka prywatności opisuje każde ciasteczko platformy, w obu językach te same", async () => {
     const { CIASTECZKO_JEZYKA } = await import("./jezyk");
+    const { CIASTECZKO_MOTYWU } = await import("./motyw");
+    const { CIASTECZKO_TRYBU } = await import("./tryb");
     const kody = (s: typeof pl) => s.prywatnosc.przegladarka.lista.map((c) => c.kod);
     expect(kody(pl)).toContain(CIASTECZKO_JEZYKA);
+    // tryb kolorów (E12-6) i tryb zaawansowany (E12-2): ciasteczka od 01.01 i 02.01.2027
+    expect(kody(pl)).toContain(CIASTECZKO_MOTYWU);
+    expect(kody(pl)).toContain(CIASTECZKO_TRYBU);
     expect(kody(pl)).toEqual(
       expect.arrayContaining(["better-auth.session_token", "porada", "strefa", "gc_kapital"]),
     );
@@ -391,9 +396,23 @@ describe("polski słownik = dawne teksty Laboratorium (E12, EN część 5: PL be
   });
 });
 
+describe("liczby po angielsku w cechach, faktach i odczytach (E12, EN część 6)", () => {
+  it("wartości cech i faktów: kropka dziesiętna po angielsku, przecinek po polsku", async () => {
+    const { wartoscCechy } = await import("./cechy");
+    expect(wartoscCechy("vol_realized_24h", 0.0321, "en")).toBe("3.2%");
+    expect(wartoscCechy("vol_realized_24h", 0.0321, "pl")).toBe("3,2%");
+    expect(wartoscCechy("nieznana_cecha", 1.23456, "en")).toBe("1.2346");
+    expect(wartoscCechy("nieznana_cecha", 1.23456)).toBe("1,2346");
+    const { przewagaPoLudzku, opisPrzewagi } = await import("./przewaga");
+    expect(przewagaPoLudzku(0.0004, en.metody.przewaga, "en")).toBe(en.metody.przewaga.tak);
+    expect(opisPrzewagi(0.021, en.metody.przewaga, "en")).toContain("2.1%");
+    expect(opisPrzewagi(0.021)).toContain("2,1%");
+  });
+});
+
 describe("uwagi recenzji E12-en-laboratorium (N1, N4)", () => {
   it("nazwa strategii z API: tylko własne klucze słownika, nieznany typ jako nazwa techniczna (N1)", async () => {
-    const { nazwaStrategiiN } = await import("./napisy");
+    const { nazwaStrategiiN } = await import("./nazwa-strategii");
     const nazwy = pl.laboratorium.nazwyStrategii;
     expect(nazwaStrategiiN(nazwy, "ema_cross")).toBe(nazwy.ema_cross);
     for (const zly of [

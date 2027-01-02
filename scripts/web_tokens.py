@@ -59,6 +59,9 @@ def render(tokens: Path = TOKENS) -> str:
         *_group(data, "promien", "promien"),
         *[line for line in _group(data, "siatka", "siatka") if "kolumny" not in line],
         "}",
+        # E12-6: tokeny trybu jasnego (grupa `motyw-jasny`) nie trafiają tutaj, tylko do pakietu
+        # trybu jasnego (apps/web/scripts/motyw-jasny.mjs), który wczytuje wyłącznie tryb jasny:
+        # tryb ciemny nie pobiera ich wcale
         "",
     ]
     return "\n".join(lines)

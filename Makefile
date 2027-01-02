@@ -690,6 +690,15 @@ web-visual-test: ## [E12] regresja wizualna: 6 zakładek na 1440×900 i 390×844
 web-visual-update: ## [E12] nowe wzorce regresji wizualnej po świadomej zmianie wyglądu (Linux; zrzuty do opisu PR)
 	$(PLAYWRIGHT) e2e/wizualne.spec.ts --update-snapshots=all
 
+web-theme-test: ## [E12] tryb jasny i ciemny: arkusz jasny aktualny, tokeny jasne (kontrast, ΔE2000), przełącznik bez JS, axe w trybie jasnym na każdym widoku (G12, E12-6)
+	cd apps/web && node scripts/motyw-jasny.mjs --check
+	uv run python scripts/kino_tokens.py
+	$(PLAYWRIGHT) e2e/motyw.spec.ts
+
+web-quant-test: ## [E12] persona quant: tryb zaawansowany strony aktywa (przełącznik bez JS, 403 z obcego źródła, surowe liczby z regułami prezentacji, CSV i JSON, axe i telefon w każdym stanie) (G12, E12-2)
+	pnpm --filter @goatcash/web test lib/quant.test.ts components/SuroweLiczby.test.tsx
+	$(PLAYWRIGHT) e2e/tryb.spec.ts
+
 web-animations-test: ## [E12] animacje wejścia ≤ 1,5 s, w pętli tylko szkielet i koza reżimu, przełącznik „Animacje” wyłącza wszystko (G12, D6 z audytu E12b)
 	$(PLAYWRIGHT) e2e/animacje.spec.ts
 

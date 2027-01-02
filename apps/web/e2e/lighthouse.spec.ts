@@ -13,6 +13,8 @@ import { BTC, scenariusz, test } from "./pomoc";
 // Wyjątek SEO (decyzja asystenta, zgoda ogólna właściciela 16.12.2026; raport G12): audyt
 // `is-crawlable` pominięty, bo staging celowo ma `noindex` (decyzja S46, ADR-0011: tylko dla
 // właściciela); pozostałe audyty SEO liczą się normalnie.
+//
+// E12-6: każda zakładka także w trybie jasnym (ciasteczko `motyw=jasny`, ten sam próg).
 
 const PROG = 90;
 const KATEGORIE = ["performance", "accessibility", "best-practices", "seo"] as const;
@@ -27,70 +29,84 @@ const ZAKLADKI = [
 ] as const;
 const KATALOG = path.join(__dirname, ".out", "lighthouse");
 const PORT = 9333;
+const STREFA = "Europe/Warsaw";
 
 test.setTimeout(240_000);
 test.beforeAll(async () => scenariusz("dane"));
 
-for (const profil of ["telefon", "komputer"] as const) {
-  for (const [nazwa, adres] of ZAKLADKI) {
-    test(`Lighthouse ≥ ${PROG}: ${nazwa} (${profil})`, async ({ baseURL }) => {
-      const przegladarka = await chromium.launch({ args: [`--remote-debugging-port=${PORT}`] });
-      try {
-        const wynik = await lighthouse(
-          new URL(adres, baseURL).toString(),
-          { port: PORT, output: "json", logLevel: "error", onlyCategories: [...KATEGORIE] },
-          {
-            extends: "lighthouse:default",
-            settings: {
-              skipAudits: ["is-crawlable"],
-              // strefa jak u powracającego użytkownika (pierwsza wizyta odświeża widok)
-              extraHeaders: { Cookie: "strefa=Europe/Warsaw" },
-              ...(profil === "komputer"
-                ? {
-                    formFactor: "desktop",
-                    screenEmulation: {
-                      mobile: false,
-                      width: 1350,
-                      height: 940,
-                      deviceScaleFactor: 1,
-                      disabled: false,
-                    },
-                    throttling: {
-                      rttMs: 40,
-                      throughputKbps: 10_240,
-                      cpuSlowdownMultiplier: 1,
-                      requestLatencyMs: 0,
-                      downloadThroughputKbps: 0,
-                      uploadThroughputKbps: 0,
-                    },
-                  }
-                : {}),
-            },
-          },
-        );
-        if (!wynik) throw new Error("Lighthouse nie zwrócił wyniku");
-        const lhr = wynik.lhr;
-        mkdirSync(KATALOG, { recursive: true });
-        writeFileSync(path.join(KATALOG, `${nazwa}-${profil}.json`), JSON.stringify(lhr));
-        const punkty = Object.fromEntries(
-          KATEGORIE.map((k) => [k, Math.round((lhr.categories[k]?.score ?? 0) * 100)]),
-        );
-        console.log(`lighthouse ${nazwa} ${profil}: ${JSON.stringify(punkty)}`);
-        const slabe = KATEGORIE.filter((k) => (punkty[k] ?? 0) < PROG).map((k) => {
-          const audyty = (lhr.categories[k]?.auditRefs ?? [])
-            .filter((a) => a.weight > 0 && (lhr.audits[a.id]?.score ?? 1) < 0.9)
-            .map((a) => `${a.id}=${lhr.audits[a.id]?.displayValue ?? lhr.audits[a.id]?.score}`);
-          return `${k} ${punkty[k]} (${audyty.join(", ")})`;
+for (const motyw of ["ciemny", "jasny"] as const) {
+  for (const profil of ["telefon", "komputer"] as const) {
+    for (const [nazwa, adres] of ZAKLADKI) {
+      const tryb = motyw === "jasny" ? ", tryb jasny" : "";
+      test(`Lighthouse ≥ ${PROG}: ${nazwa} (${profil}${tryb})`, async ({ baseURL }) => {
+        // Strefa przeglądarki = strefa z ciasteczka (TZ procesu Chromium). Przy różnych strefach
+        // `StrefaCzasu` zapisuje ciasteczko i woła `router.refresh()`; odświeżenie idzie już bez
+        // nagłówka `extraHeaders`, więc bez `motyw=jasny` i pomiar trybu jasnego w połowie
+        // przechodził na ciemny (ustalenie przy #619, 07.md pkt 17d).
+        const przegladarka = await chromium.launch({
+          args: [`--remote-debugging-port=${PORT}`],
+          env: { ...process.env, TZ: STREFA },
         });
-        // jeden wiersz z wynikami i najsłabszymi audytami (trafia do raportu bramki w CI)
-        if (slabe.length > 0) {
-          throw new Error(
-            `Lighthouse ${nazwa} ${profil}: ${JSON.stringify(punkty)}; ${slabe.join("; ")}`,
+        try {
+          const wynik = await lighthouse(
+            new URL(adres, baseURL).toString(),
+            { port: PORT, output: "json", logLevel: "error", onlyCategories: [...KATEGORIE] },
+            {
+              extends: "lighthouse:default",
+              settings: {
+                skipAudits: ["is-crawlable"],
+                // strefa jak u powracającego użytkownika (pierwsza wizyta odświeża widok)
+                extraHeaders: {
+                  Cookie: `strefa=${STREFA}${motyw === "jasny" ? "; motyw=jasny" : ""}`,
+                },
+                ...(profil === "komputer"
+                  ? {
+                      formFactor: "desktop",
+                      screenEmulation: {
+                        mobile: false,
+                        width: 1350,
+                        height: 940,
+                        deviceScaleFactor: 1,
+                        disabled: false,
+                      },
+                      throttling: {
+                        rttMs: 40,
+                        throughputKbps: 10_240,
+                        cpuSlowdownMultiplier: 1,
+                        requestLatencyMs: 0,
+                        downloadThroughputKbps: 0,
+                        uploadThroughputKbps: 0,
+                      },
+                    }
+                  : {}),
+              },
+            },
           );
+          if (!wynik) throw new Error("Lighthouse nie zwrócił wyniku");
+          const lhr = wynik.lhr;
+          mkdirSync(KATALOG, { recursive: true });
+          const plik = `${nazwa}-${profil}${motyw === "jasny" ? "-jasny" : ""}.json`;
+          writeFileSync(path.join(KATALOG, plik), JSON.stringify(lhr));
+          const punkty = Object.fromEntries(
+            KATEGORIE.map((k) => [k, Math.round((lhr.categories[k]?.score ?? 0) * 100)]),
+          );
+          console.log(`lighthouse ${nazwa} ${profil}${tryb}: ${JSON.stringify(punkty)}`);
+          const slabe = KATEGORIE.filter((k) => (punkty[k] ?? 0) < PROG).map((k) => {
+            const audyty = (lhr.categories[k]?.auditRefs ?? [])
+              .filter((a) => a.weight > 0 && (lhr.audits[a.id]?.score ?? 1) < 0.9)
+              .map((a) => `${a.id}=${lhr.audits[a.id]?.displayValue ?? lhr.audits[a.id]?.score}`);
+            return `${k} ${punkty[k]} (${audyty.join(", ")})`;
+          });
+          // jeden wiersz z wynikami i najsłabszymi audytami (trafia do raportu bramki w CI)
+          if (slabe.length > 0) {
+            throw new Error(
+              `Lighthouse ${nazwa} ${profil}${tryb}: ${JSON.stringify(punkty)}; ${slabe.join("; ")}`,
+            );
+          }
+        } finally {
+          await przegladarka.close();
         }
-      } finally {
-        await przegladarka.close();
-      }
-    });
+      });
+    }
   }
 }

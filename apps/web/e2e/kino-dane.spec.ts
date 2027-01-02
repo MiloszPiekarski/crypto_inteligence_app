@@ -1,5 +1,5 @@
 import { cenaZLiczby, liczba, procent } from "../lib/format";
-import { ATRAPA, BTC, expect, scenariusz, test } from "./pomoc";
+import { ATRAPA, BTC, expect, scenariusz, test, zapiszTekst } from "./pomoc";
 
 // G12p3, `web-kino-dane`: liczby, które rysuje scena, są liczbami z API. Wartości odniesienia
 // liczy test sam, z odpowiedzi atrapy API (te same pliki co w testach E12b), bez kodu układu
@@ -149,4 +149,97 @@ test("Aktywo: perspektywa 24 h = liczby z API (/outlook), panel tylko przelicza 
   await expect(zm).toContainText(
     `większe niż w ${procent(p.volatility.percentile, 0)} okresów 30-dniowych z ostatnich ${p.volatility.days} dni`,
   );
+});
+
+// E12-4 (rozmowa 07): Pogoda rynkowa i najnowsze wiadomości na Przeglądzie rynku. Grupy stanów,
+// liczby i odnośniki test liczy sam z odpowiedzi atrapy (bez lib/pogoda.ts).
+type PozycjaPogody = {
+  asset: { id: string; symbol: string };
+  assessment: { regime: string | null; direction: string | null } | null;
+};
+type Wiadomosci = {
+  news_recent: {
+    title: string;
+    url: string | null;
+    published_at: string | null;
+    received_at: string;
+  }[];
+};
+
+for (const stan of ["dane", "werdykt", "braki"] as const) {
+  test(`Pogoda rynkowa (${stan}): stany i przewaga = oceny z przeglądu API`, async ({ page }) => {
+    await scenariusz(stan);
+    const { items } = await api<{ items: PozycjaPogody[] }>("/v1/market/overview");
+    const zOcena = items.filter((i) => i.assessment !== null);
+    const grupy = new Map<string, string[]>();
+    for (const i of zOcena) {
+      const r = i.assessment?.regime ?? "brak";
+      grupy.set(r, [...(grupy.get(r) ?? []), i.asset.id]);
+    }
+    const przewaga = zOcena.filter((i) => ["up", "down"].includes(i.assessment?.direction ?? ""));
+
+    await page.goto("/rynek");
+    const panel = page.getByTestId("pogoda-rynkowa");
+    await expect(panel.getByRole("heading", { level: 2, name: "Pogoda rynkowa" })).toBeVisible();
+    const karty = panel.locator("[data-rezim]");
+    await expect(karty).toHaveCount(grupy.size);
+    for (const [rezim, ids] of grupy) {
+      const karta = panel.locator(`[data-rezim="${rezim}"]`);
+      await expect(karta).toContainText(`${ids.length} z ${zOcena.length} par`);
+      const hrefs = await karta
+        .getByRole("link")
+        .evaluateAll((a) => a.map((x) => x.getAttribute("href")));
+      expect(hrefs).toEqual(ids.map((id) => `/aktywa/${id}`));
+    }
+    if (przewaga.length === 0) {
+      await expect(panel.getByTestId("pogoda-przewaga")).toHaveCount(0);
+      await expect(page.getByTestId("pogoda-zdanie")).toContainText("brak przewagi");
+    } else {
+      const karta = panel.getByTestId("pogoda-przewaga");
+      await expect(karta).toContainText(`${przewaga.length} z ${zOcena.length} par`);
+      for (const i of przewaga) {
+        const znak = i.assessment?.direction === "up" ? "▲" : "▼";
+        await expect(
+          karta.getByRole("link", { name: new RegExp(`^${i.asset.symbol}: ${znak}`) }),
+        ).toHaveAttribute("href", `/aktywa/${i.asset.id}`);
+      }
+    }
+    const bez = items.length - zOcena.length;
+    if (bez > 0) await expect(panel).toContainText(`Bez aktualnej oceny: ${bez}.`);
+    if (stan === "dane") await zapiszTekst(page, "kino-pogoda");
+  });
+}
+
+test("Najnowsze wiadomości: nagłówki z API, odnośnik tylko https, link do Mózgu AI", async ({
+  page,
+}) => {
+  const dane = await api<Wiadomosci>("/v1/brain/data-status");
+  await page.goto("/rynek");
+  const lista = page.getByTestId("lista-wiadomosci");
+  await expect(lista.locator("li")).toHaveCount(Math.min(5, dane.news_recent.length));
+  for (const n of dane.news_recent.slice(0, 5)) {
+    const tekst = n.title.replace(/\s+/g, " ").trim();
+    await expect(lista).toContainText(tekst.slice(0, 30));
+    if (n.url?.startsWith("https://"))
+      await expect(lista.getByRole("link", { name: tekst })).toHaveAttribute("href", n.url);
+  }
+  await expect(lista.locator("a:not([href^='https://'])")).toHaveCount(0);
+  await expect(page.locator("script:not([src])", { hasText: "alert(1)" })).toHaveCount(0);
+  await page
+    .getByTestId("wiadomosci")
+    .getByRole("link", { name: /zakładka Mózg AI$/ })
+    .click();
+  await expect(page).toHaveURL(/\/mozg$/);
+});
+
+test("Przegląd rynku: awaria API = jeden komunikat błędu, bez pustych paneli", async ({ page }) => {
+  await scenariusz("blad");
+  await page.goto("/rynek");
+  await expect(page.locator('[data-stan="blad"]')).toHaveCount(1);
+  await expect(page.getByTestId("pogoda-rynkowa")).toHaveCount(0);
+  await expect(page.getByTestId("wiadomosci")).toHaveCount(0);
+  await scenariusz("pusto");
+  await page.goto("/rynek");
+  // brak par: panel rynku „brak danych”, wiadomości z własnym stanem (proces bez stanu)
+  await expect(page.getByTestId("wiadomosci").locator('[data-stan="brak-danych"]')).toBeVisible();
 });

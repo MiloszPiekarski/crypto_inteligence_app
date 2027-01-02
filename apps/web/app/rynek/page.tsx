@@ -5,15 +5,17 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
 import { Karta } from "@/components/kino/Wskazniki";
 import { Podpowiedz } from "@/components/Podpowiedz";
+import { NajnowszeWiadomosci, PogodaRynkowa } from "@/components/PogodaRynkowa";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
-import { pobierzOcene, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
+import { pobierzDaneMozgu, pobierzOcene, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
 import { czas, godzina, koniecSwiecy, zmiana } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { kolejnoscGrani } from "@/lib/kino/uklad";
 import { rezimN, wstaw } from "@/lib/napisy";
 import { czyAktualna } from "@/lib/ocena";
+import { pogoda } from "@/lib/pogoda";
 import { podsumowanie, wiersze, zdaniaRynku } from "@/lib/przeglad";
 import { slownik } from "@/lib/slownik";
 import { strefaZadania } from "@/lib/strefa-serwer";
@@ -39,9 +41,15 @@ export default async function PrzegladRynku({
   const fraza = typeof szukaj === "string" ? szukaj.slice(0, 40) : "";
   const teraz = new Date();
   const [strefa, { jezyk, s }] = await Promise.all([strefaZadania(), slownik()]);
+  const jf = jezyk;
   const n = s.rynek;
   const e = s.etykiety;
-  const [przeglad, sygnalyTeraz] = await Promise.all([pobierzPrzeglad(), pobierzSygnaly()]);
+  // E12-4: wiadomości z tego samego punktu API co zakładka Mózg AI (zbieranie RSS, M1)
+  const [przeglad, sygnalyTeraz, daneMozgu] = await Promise.all([
+    pobierzPrzeglad(),
+    pobierzSygnaly(),
+    pobierzDaneMozgu(),
+  ]);
   // kolumna „Sygnał” (E19b): aktywne i otwarte sygnały; błąd sygnałów = same kreski
   const sygnaly: Record<string, "long" | "short"> = Object.fromEntries(
     (sygnalyTeraz.ok ? sygnalyTeraz.data.signals : []).map((s) => [s.asset, s.side]),
@@ -60,16 +68,21 @@ export default async function PrzegladRynku({
   const ocena = btc ? await pobierzOcene(btc.asset.id) : null;
   const aktualna = ocena?.ok && czyAktualna(ocena.data.as_of, teraz) ? ocena.data : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
-  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa, jezyk);
   const ryzykoBtc = aktualna?.risk.level ?? null;
   // grań rynku: pary z danymi o zmianie 24 h, od największego wzrostu (jak „Grań rynku”)
   const gran = kolejnoscGrani(w);
   const mapa = gran.flatMap(({ id, symbol, zmiana: ruch, wyszarzony }) =>
-    ruch === null || wyszarzony ? [] : [{ id, symbol, ...zmiana(ruch) }],
+    ruch === null || wyszarzony ? [] : [{ id, symbol, ...zmiana(ruch, 2, jf) }],
   );
+  const ruchBtc = mapa.find((para) => para.symbol === "BTC");
   const zOcena = p ? p.pary - p.bezOceny : 0;
   // światło tła = stan rynku BTC z aktualnej oceny (scena bez opisu słowami, ADR-0010 „Zmiany”)
   const rezimBtc = p?.rezimBtc ?? null;
+
+  const wiadomosciPanel = (
+    <NajnowszeWiadomosci wynik={daneMozgu} napisy={n.wiadomosci} strefa={strefa} jezyk={jezyk} />
+  );
 
   const panorama = (
     <div data-widok="rynek" className="kino-tresc">
@@ -97,6 +110,31 @@ export default async function PrzegladRynku({
                     key={z}
                     ikona={ruch ? "rynek" : ryzyko ? "skaner" : "sygnaly"}
                     tytul={ruch ? n.kartaKierunek : ryzyko ? n.kartaRyzyko : n.kartaBitcoin}
+                    miary={
+                      ruch || ryzyko ? (
+                        <dl className="bilans-liczby">
+                          <div>
+                            <dt>{ruch ? n.rosnace : e.ryzyko.niskie}</dt>
+                            <dd>{ruch ? p.rosnace : p.ryzyko.niskie}</dd>
+                          </div>
+                          <div>
+                            <dt>{ruch ? n.bezZmiany : e.ryzyko.podwyzszone}</dt>
+                            <dd>{ruch ? p.bezZmiany : p.ryzyko.podwyższone}</dd>
+                          </div>
+                          <div>
+                            <dt>{ruch ? n.spadajace : e.ryzyko.wysokie}</dt>
+                            <dd>{ruch ? p.spadajace : p.ryzyko.wysokie}</dd>
+                          </div>
+                        </dl>
+                      ) : ruchBtc ? (
+                        <dl className="bilans-liczby">
+                          <div>
+                            <dt>BTC · 24 h</dt>
+                            <dd>{ruchBtc.tekst}</dd>
+                          </div>
+                        </dl>
+                      ) : null
+                    }
                   >
                     {z}{" "}
                     {ruch ? (
@@ -114,9 +152,9 @@ export default async function PrzegladRynku({
               {n.daneNa}{" "}
               {ostatniaSwieca
                 ? wstaw(n.ostatniaGodzina, {
-                    czas: czas(koniecSwiecy(ostatniaSwieca), strefa),
-                    od: godzina(ostatniaSwieca, strefa),
-                    do: godzina(koniecSwiecy(ostatniaSwieca), strefa),
+                    czas: czas(koniecSwiecy(ostatniaSwieca), strefa, jf),
+                    od: godzina(ostatniaSwieca, strefa, jf),
+                    do: godzina(koniecSwiecy(ostatniaSwieca), strefa, jf),
                   })
                 : n.czasNieznany}
             </p>
@@ -124,13 +162,20 @@ export default async function PrzegladRynku({
         ) : null}
       </header>
       {!przeglad.ok ? (
-        <div className="kino-panel" data-kino-panel>
-          <StanBledu blad={przeglad.blad} sekcja={n.sekcjaBledu} />
-        </div>
+        <>
+          <div className="kino-panel" data-kino-panel>
+            <StanBledu blad={przeglad.blad} sekcja={n.sekcjaBledu} />
+          </div>
+          {/* to, co działa dalej: wiadomości mają osobne źródło; przy awarii obu jeden błąd */}
+          {daneMozgu.ok ? wiadomosciPanel : null}
+        </>
       ) : !p ? (
-        <div className="kino-panel" data-kino-panel>
-          <StanBrakDanych tytul={n.brakTytul} powod={n.brakPowod} />
-        </div>
+        <>
+          <div className="kino-panel" data-kino-panel>
+            <StanBrakDanych tytul={n.brakTytul} powod={n.brakPowod} />
+          </div>
+          {wiadomosciPanel}
+        </>
       ) : (
         <>
           <div className="bilans-rynku">
@@ -263,9 +308,12 @@ export default async function PrzegladRynku({
                 pary={gran}
                 bezDanych={w.length - gran.length}
                 napisy={{ ...s.gran, etykiety: e }}
+                jezyk={jf}
               />
             </section>
           ) : null}
+          <PogodaRynkowa p={pogoda(w)} napisy={n.pogoda} etykiety={e} jezyk={jezyk} />
+          {wiadomosciPanel}
           <section className="kino-panel kino-panel--tabela" data-kino-panel aria-label={n.pary}>
             {/* klucz: nowa fraza z wyszukiwarki w nagłówku (ta sama zakładka, bez przeładowania)
                 ustawia filtr tabeli od nowa */}

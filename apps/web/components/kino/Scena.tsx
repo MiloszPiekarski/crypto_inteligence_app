@@ -205,12 +205,15 @@ function trybSpokojny(): boolean {
 export function Scena({
   children,
   stopka,
+  motyw,
   aktywa = [],
   napisy,
   jezyk,
 }: {
   children: ReactNode;
   stopka: ReactNode;
+  /** przełącznik trybu jasny/ciemny: formularz renderowany na serwerze (E12-6, bez JS) */
+  motyw: ReactNode;
   /** napisy ramy w języku interfejsu (tłumaczy serwer, lib/napisy.ts; E12-5) */
   napisy: Napisy;
   jezyk: Jezyk;
@@ -362,21 +365,29 @@ export function Scena({
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     silnik?.rozmiar(szer, wys, dpr);
     let biuro: ReturnType<typeof kamera>;
-    // Bez akceleracji początkowo wystarczy statyczny kadr. Otwieranie
-    // drugiego kontekstu WebGL przy ładowaniu blokuje dane na wolnym CPU.
+    // Pierwszy kadr także na telefonie bez akceleracji, po inicjalizacji treści.
     const sygnal = new AbortController();
     const uruchomBiuro = (poInterakcji = false) => {
       sygnal.abort();
-      void import("@/lib/kino/kamera")
-        .then(({ kamera }) => {
-          if (zyje && korzen.current) biuro = kamera(korzen.current, poInterakcji);
+      // Korzystamy z wyniku rozpoznania GPU w silniku cząstek.
+      // Przy WebGL liczonym na CPU nie kompilujemy shaderów po raz drugi.
+      void Promise.all([
+        import("@/lib/kino/kamera"),
+        silnik
+          ? import("@/lib/kino/wnetrza").then((m) => m.renderer)
+          : import("@/lib/kino/rzut").then((m) => m.rzut),
+      ])
+        .then(([{ kamera }, renderer]) => {
+          if (zyje && korzen.current) biuro = kamera(korzen.current, poInterakcji, renderer);
         })
         .catch(() => {
-          /* Zostaje kadr pokoju i natywny dialog. */
+          /* Nawigacja i natywny dialog działają niezależnie od płótna. */
         });
     };
     if (silnik || szer > 860 || spokojnie) uruchomBiuro();
     else {
+      const czekaj = setTimeout(() => uruchomBiuro(), 950);
+      sygnal.signal.addEventListener("abort", () => clearTimeout(czekaj));
       const obudz = (e: Event) => {
         if (e.target instanceof Element && e.target.closest(".sala, #plan-biura"))
           uruchomBiuro(true);
@@ -721,7 +732,12 @@ export function Scena({
       // nie tylko go zwalnia); czas sceny zamarza w chwili przełączenia
       if (!spokojnie) czasRuchu = t;
       const czasSceny = czasRuchu;
-      biuro?.klatka(t, spokojnie, mysz.gx);
+      // pokój 3D (drugi kontekst WebGL) rysujemy dopiero w spoczynku, nie w przylocie: pierwsza
+      // klatka pokoju nowej zakładki (przeniesione płótno, nowy rozmiar bufora, nowa bryła) przy
+      // wolnym GPU albo WebGL liczonym na procesorze blokuje potok na 0,5–1 s, a w przylocie
+      // wydłużała lot ponad 1 s (G12p3, `kino-ruch`, 02.01.2027); przez 0,16 s przylotu sala
+      // pokazuje własne tło i wejście z CSS (biuro.css, kino.css)
+      if (etap.rodzaj === "spoczynek") biuro?.klatka(t, spokojnie);
       let postep = 1;
       let srodek: [number, number] = [szer * 0.5, wys * 0.46];
       let promien = Math.min(szer, wys) * 0.2;
@@ -1594,6 +1610,7 @@ export function Scena({
           <div className="kino-animacje" id="ustawienia-kina">
             <PrzelacznikAnimacji napisy={napisy.animacje} />
             <PrzelacznikJezyka jezyk={jezyk} napisy={napisy.jezyk} />
+            {motyw}
           </div>
           {/* czas ostatniej świecy z danych zakładki; przy braku danych napisany wprost */}
           <p className="kino-czas liczby" data-testid="czas-danych">

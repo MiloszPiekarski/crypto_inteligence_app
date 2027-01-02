@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Kontrakt } from "@/components/Kontrakt";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Pokoj } from "@/components/kino/Pokoj";
 import { Spis } from "@/components/kino/Spis";
 import { Tabela } from "@/components/kino/Tabela";
+import { Pierscien } from "@/components/kino/Wskazniki";
 import { StanBledu } from "@/components/Stany";
+import { Zdania } from "@/components/Zdania";
 import {
   pobierzAktywa,
   pobierzDziennikKwartalny,
@@ -30,9 +33,7 @@ import {
   GIELDA_KWARTALNA,
   krokiCarry,
   krokiKwartalne,
-  kwartalneRyzyko,
   kwartalnyBrak,
-  kwartalnySlowami,
   naZywoTypu,
   OPIS_TESTOWEGO,
   ocenialny,
@@ -253,7 +254,18 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
         {c.hypotheses.map((h) => (
           <li key={h.hypothesis} className="karta stos">
             <p className="etykieta-karty">{h.title}</p>
-            <p>{cienSlowami(h, strefa)}</p>
+            {h.settled > 0 && h.since && h.status !== "nieuruchomiona" ? (
+              <div className="miara-cienia">
+                <Pierscien ile={h.hits} razem={h.settled} />
+                <strong>
+                  {h.hits} / {h.settled}
+                </strong>{" "}
+                trafione decyzje
+              </div>
+            ) : null}
+            <p>
+              <Zdania tekst={cienSlowami(h, strefa)} />
+            </p>
             {h.recent.length > 0 ? (
               // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
               <section className="przewijanie" tabIndex={0} aria-label="Decyzje w cieniu">
@@ -314,7 +326,9 @@ function DziennikKwartalny({ d, strefa }: { d: QuarterlyLedger; strefa: string }
           Dziennik jest chwilowo niedostępny; wpisy wrócą przy następnym odświeżeniu.
         </p>
       ) : (
-        <p data-testid="kwartalny-podsumowanie">{dziennikKwartalnySlowami(d)}</p>
+        <p data-testid="kwartalny-podsumowanie">
+          <Zdania tekst={dziennikKwartalnySlowami(d)} />
+        </p>
       )}
       {d.entries.length > 0 ? (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
@@ -488,10 +502,7 @@ export default async function Sygnaly() {
                       {q.asset}: kup spot, sprzedaj {q.contract} ({GIELDA_KWARTALNA[q.exchange]}) ·
                       zysk <span className="liczby">{procent(q.locked, 2)}</span>
                     </p>
-                    <p>{kwartalnySlowami(q, strefa)}</p>
-                    <p className="drugorzedny" data-testid="kwartalny-ryzyko">
-                      {kwartalneRyzyko(q)}
-                    </p>
+                    <Kontrakt q={q} strefa={strefa} />
                     <details className="objasnienia">
                       <summary>Plan krok po kroku</summary>
                       <ol className="stos-maly">
@@ -724,8 +735,15 @@ export default async function Sygnaly() {
                 <p className="etykieta-karty">
                   {b.krok} · {b.tytul}
                 </p>
-                <p className="drugorzedny">{b.co}</p>
-                <p>{b.wynik}</p>
+                <p>
+                  <Zdania tekst={b.wynik} />
+                </p>
+                <details className="objasnienia">
+                  <summary>Co badano</summary>
+                  <p className="drugorzedny">
+                    <Zdania tekst={b.co} />
+                  </p>
+                </details>
                 <details className="objasnienia">
                   <summary>Źródło wyniku</summary>
                   <p className="drugorzedny">Raport: {b.raport}</p>

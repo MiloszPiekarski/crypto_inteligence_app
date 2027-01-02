@@ -308,6 +308,10 @@ html {
   display: flex;
   gap: 8px;
 }
+/* formularz przełącznika trybu (E12-6) nie tworzy własnego pola w nagłówku (przycisk jak język) */
+.kino-motyw {
+  display: contents;
+}
 .kino-czas {
   color: var(--kino-tekst-2);
   font-size: 14px;

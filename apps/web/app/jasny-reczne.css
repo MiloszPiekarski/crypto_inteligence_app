@@ -1,0 +1,99 @@
+/* Tryb jasny (E12-6): poprawki ręczne po regułach generowanych (app/jasny.css); oba pliki idą
+   do jednego pakietu public/style/jasny-<skrót>.css, który wczytuje tylko tryb jasny. Reguły kolorów
+   są w @scope (:root[data-motyw="jasny"]), więc ciemny motyw zostaje bez zmian, a przeglądarka
+   bez @scope zostaje w całości przy ciemnym. W @scope specyficzność reguły nie obejmuje korzenia,
+   więc te reguły mają specyficzność kopii z jasny.css i wygrywają z nimi kolejnością. */
+
+@scope (:root[data-motyw="jasny"]) {
+  /* Wyspy ciemne: pas ilustracji sali, orbita startu i etykiety giełd leżą na obrazach, które
+     zostają ciemne, więc dostają z powrotem zmienne ciemnego motywu (wartości z kaskady ciemnej
+     na `.kino`, arkusz studio.css). Reguły tych elementów generator kopiuje bez zmiany kolorów
+     (granica `to (…)` bloków @scope, lista WYSPY w scripts/motyw-jasny.mjs). */
+  :where(.kino-start__hero, .sala, .kino-etykiety, #plan-biura) {
+    /* specyficzność 0: reguła ciemna samej wyspy (jeśli jest) wygrywa, tak jak w ciemnym */
+    color-scheme: dark;
+    color: #f5faff;
+    --kino-tlo: #09111f;
+    --kino-szklo: #0c1725ea;
+    --kino-szklo-mocne: #101c2b;
+    --kino-krawedz: #d4eaff30;
+    --kino-krawedz-mocna: #ffffff45;
+    --kino-tekst: #f5faff;
+    --kino-tekst-2: #c3d2e0;
+    --kino-zloto: #a8deff;
+    --lod: #a8deff;
+    --swit: #91d5ff;
+    --pulpit: #101928;
+    --papier: #f5faff;
+    --linia: #d4eaff30;
+    --szron: #ffffff09;
+    --panel: #111d2b;
+    --kolor-tekst: #f5faff;
+    --kolor-tekst-drugorzedny: #c3d2e0;
+    --kolor-akcent: #a8deff;
+    --kolor-tlo: #09111f;
+    --kolor-powierzchnia: #101c2b;
+    --kolor-obramowanie: #6b829b;
+    --kolor-wzrost: #7de0b2;
+    --kolor-spadek: #ffa292;
+    --kolor-fokus: #a6eaff;
+  }
+
+  /* Powierzchnie: odwrócenie jasności dawało tło strony i panele prawie tej samej jasności
+     (w ciemnym panel jest jaśniejszy od tła). W jasnym tło jest chłodną szarością, a panele
+     bielą z delikatnym cieniem, więc hierarchia „panel nad tłem” zostaje. */
+  .kino.kino .kino-tla {
+    background:
+      radial-gradient(ellipse at 0 12%, rgb(214 228 240 / 0.7), transparent 53%),
+      radial-gradient(ellipse at 100% 87%, rgb(226 222 240 / 0.6), transparent 57%), #eef1f5;
+  }
+  .kino.kino .kino-tresc .kino-panel {
+    background: rgb(255 255 255 / 0.94);
+    box-shadow:
+      0 1px 2px rgb(16 24 40 / 0.06),
+      0 10px 28px rgb(16 24 40 / 0.06);
+  }
+
+  /* strona startowa poza orbitą: przycisk główny w złocie marki (w ciemnym też złoty); przyciski
+     na orbicie (wyspa ciemna) zostają jak w ciemnym */
+  .kino
+    .kino-start
+    .przycisk:is(.przycisk--glowny, [aria-pressed="true"], [aria-current="true"]):not(
+      .kino-start__hero *
+    ) {
+    background: #f2b84b;
+    border-color: #c98f22;
+    color: #1d1303;
+  }
+  .kino .kino-start .przycisk--glowny:not(.kino-start__hero *):hover {
+    background: #f7c86a;
+  }
+
+  /* Przycisk główny i wybrany (aria-current, aria-pressed): w ciemnym jasny lód z ciemnym
+     tekstem; w jasnym odwrotnie: ciemny granat z białym tekstem (kontrast 12:1). */
+  .kino.kino
+    .kino-tresc:not(.kino-start)
+    .przycisk:is(
+      .przycisk--glowny,
+      [aria-current="true"],
+      [aria-pressed="true"],
+      [aria-current="page"]
+    ) {
+    background: #14344f;
+    border-color: #14344f;
+    color: #ffffff;
+  }
+  .kino.kino .kino-tresc:not(.kino-start) .przycisk--glowny:hover {
+    background: #1d4a6e;
+  }
+
+  /* Pasek notowań na dole orbity startu (wyspa ciemna, jasny tekst): w ciemnym orbita gaśnie
+     w ciemne tło strony, w jasnym gaśnie w jasne, więc pasek dostaje własne ciemne szkło
+     (karta notowań na dole pasa orbity) i jego tekst zostaje na ciemnym. */
+  .kino .kino-start .kino-start__hero .pasek-rynku {
+    background: rgb(9 17 31 / 0.94);
+    border-radius: 18px;
+    padding-inline: 20px;
+    box-shadow: 0 12px 32px rgb(9 17 31 / 0.18);
+  }
+}

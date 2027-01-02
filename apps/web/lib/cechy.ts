@@ -18,6 +18,12 @@ const zmianaProc = (x: number) => {
   return `${p > 0 ? "+" : ""}${procent(p, 1)}`;
 };
 const proc = (x: number) => procent(x, 1);
+/** To samo po angielsku (kropka dziesiętna; E12, EN część 6). */
+const zmianaProcEn = (x: number) => {
+  const p = Math.expm1(x);
+  return `${p > 0 ? "+" : ""}${procent(p, 1, "en")}`;
+};
+const procEn = (x: number) => procent(x, 1, "en");
 const poziom = (
   x: number,
   niski: number,
@@ -139,49 +145,50 @@ export const CECHY_EN: Record<string, Opis> = {
   ret_log_1h: {
     nazwa: "Price change in the last hour",
     objasnienie: "By how many percent the price changed over the last hour.",
-    wartosc: zmianaProc,
+    wartosc: zmianaProcEn,
   },
   ret_log_4h: {
     nazwa: "Price change over 4 hours",
     objasnienie: "By how many percent the price changed over the last 4 hours.",
-    wartosc: zmianaProc,
+    wartosc: zmianaProcEn,
   },
   ret_log_24h: {
     nazwa: "Price change over 24 h",
     objasnienie: "By how many percent the price changed over the last day.",
-    wartosc: zmianaProc,
+    wartosc: zmianaProcEn,
   },
   ret_log_168h: {
     nazwa: "Price change over the week",
     objasnienie: "By how many percent the price changed over the last 7 days.",
-    wartosc: zmianaProc,
+    wartosc: zmianaProcEn,
   },
   vol_realized_24h: {
     nazwa: "Price swings in the last day",
     objasnienie: "How strongly the price jumped from hour to hour over the last day.",
-    wartosc: proc,
+    wartosc: procEn,
   },
   vol_parkinson_24h: {
     nazwa: "Price spread in the last day",
     objasnienie: "How far apart the highest and lowest prices were in the hours of the last day.",
-    wartosc: proc,
+    wartosc: procEn,
   },
   atr_14_rel: {
     nazwa: "Typical move per hour",
     objasnienie: "Average range of an hourly candle over the last 14 hours, as a percent of price.",
-    wartosc: (x) => proc(x),
+    wartosc: (x) => procEn(x),
   },
   rsi_14: {
     nazwa: "Strength of recent rises (RSI)",
     objasnienie:
       "Above 70 the price has recently risen exceptionally strongly, below 30 it has fallen exceptionally strongly.",
-    wartosc: (x) => `${liczba(x, 0)} of 100 (${poziom(x, 30, 70, ["low", "medium", "high"])})`,
+    wartosc: (x) =>
+      `${liczba(x, 0, false, "en")} of 100 (${poziom(x, 30, 70, ["low", "medium", "high"])})`,
   },
   macd_rel: {
     nazwa: "Price momentum (MACD)",
     objasnienie:
       "Whether the short price average is above the long one (momentum up) or below it (down).",
-    wartosc: (x) => (x > 0 ? `up (${proc(x)})` : x < 0 ? `down (${proc(x)})` : "none"),
+    wartosc: (x) => (x > 0 ? `up (${procEn(x)})` : x < 0 ? `down (${procEn(x)})` : "none"),
   },
   macd_hist_rel: {
     nazwa: "Change in price momentum",
@@ -192,58 +199,59 @@ export const CECHY_EN: Record<string, Opis> = {
     nazwa: "Trend strength (ADX)",
     objasnienie: "How clear the current trend is, regardless of direction: above 25 clear.",
     wartosc: (x) =>
-      `${liczba(x, 0)} of 100 (${x > 25 ? "clear trend" : x < 20 ? "weak trend" : "moderate trend"})`,
+      `${liczba(x, 0, false, "en")} of 100 (${x > 25 ? "clear trend" : x < 20 ? "weak trend" : "moderate trend"})`,
   },
   ema_20_dist: {
     nazwa: "Price vs the 20-hour average",
     objasnienie:
       "By how many percent the price is above (plus) or below (minus) its short average.",
-    wartosc: (x) => `${x > 0 ? "+" : ""}${proc(x)}`,
+    wartosc: (x) => `${x > 0 ? "+" : ""}${procEn(x)}`,
   },
   ema_50_slope_24h: {
     nazwa: "Direction of the 50-hour average",
     objasnienie:
       "Whether the longer price average rose or fell over the day, and by how many percent.",
     wartosc: (x) =>
-      `${x > 0 ? "rising" : x < 0 ? "falling" : "flat"} (${x > 0 ? "+" : ""}${proc(x)})`,
+      `${x > 0 ? "rising" : x < 0 ? "falling" : "flat"} (${x > 0 ? "+" : ""}${procEn(x)})`,
   },
   bb_pctb_20: {
     nazwa: "Price position in the usual range",
     objasnienie:
       "Where the price is in the band of typical 20-hour swings: 0% is the bottom of the band, 100% the top.",
     wartosc: (x) =>
-      `${proc(x)} (${poziom(x, 0.2, 0.8, ["near the bottom", "in the middle", "near the top"])})`,
+      `${procEn(x)} (${poziom(x, 0.2, 0.8, ["near the bottom", "in the middle", "near the top"])})`,
   },
   bb_width_20: {
     nazwa: "Width of the usual range",
     objasnienie: "How wide the band of typical price swings over the last 20 hours is.",
-    wartosc: (x) => proc(x),
+    wartosc: (x) => procEn(x),
   },
   zscore_close_168h: {
     nazwa: "Price against the week",
     objasnienie:
       "How far the price is from the weekly average, in units of typical swings: above 2 unusually high.",
     wartosc: (x) =>
-      `${x > 0 ? "+" : ""}${liczba(x, 1)} (${Math.abs(x) >= 2 ? "unusually" : "normally"} ${x >= 0 ? "high" : "low"})`,
+      `${x > 0 ? "+" : ""}${liczba(x, 1, false, "en")} (${Math.abs(x) >= 2 ? "unusually" : "normally"} ${x >= 0 ? "high" : "low"})`,
   },
   donchian_pos_168h: {
     nazwa: "Price position in the week's range",
     objasnienie:
       "Where the price is between the lowest (0%) and highest (100%) price of the last 7 days.",
-    wartosc: (x) => proc(x),
+    wartosc: (x) => procEn(x),
   },
   volume_rel_168h: {
     nazwa: "Volume vs the week",
     objasnienie:
       "How much trading there was in the last hour compared with the weekly average (1 = the same).",
     wartosc: (x) =>
-      `${liczba(x, 2)} times the average (${poziom(x, 0.95, 1.05, ["less than usual", "as usual", "more than usual"])})`,
+      `${liczba(x, 2, false, "en")} times the average (${poziom(x, 0.95, 1.05, ["less than usual", "as usual", "more than usual"])})`,
   },
   corr_btc_168h: {
     nazwa: "Link with BTC",
     objasnienie:
       "How much this pair's price moves went together with BTC over the week: 1 = always together, 0 = independently.",
-    wartosc: (x) => `${liczba(x, 2)} (${poziom(x, 0.3, 0.7, ["weak", "medium", "strong"])})`,
+    wartosc: (x) =>
+      `${liczba(x, 2, false, "en")} (${poziom(x, 0.3, 0.7, ["weak", "medium", "strong"])})`,
   },
 };
 
@@ -259,7 +267,7 @@ export function wartoscCechy(klucz: string, x: number | null, jezyk: Jezyk = "pl
   const brak = jezyk === "en" ? "no data" : "brak danych";
   if (x === null) return brak;
   if (!Number.isFinite(x)) return brak;
-  return cechy(jezyk)[klucz]?.wartosc(x) ?? liczba(x, 4);
+  return cechy(jezyk)[klucz]?.wartosc(x) ?? liczba(x, 4, false, jezyk);
 }
 
 /**

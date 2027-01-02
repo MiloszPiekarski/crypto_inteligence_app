@@ -1,6 +1,6 @@
 import { StanBrakDanych } from "@/components/Stany";
 import { opisaneFakty } from "@/lib/fakty";
-import { czas, liczba, procent, szansa } from "@/lib/format";
+import { czas, type JezykFormatu, liczba, procent, szansa } from "@/lib/format";
 import type { Jezyk } from "@/lib/jezyk";
 import {
   agentN,
@@ -52,13 +52,14 @@ export function porownanieBriera(
   brier: number,
   odniesienie: number,
   n: NapisyKarty = pl.aktywo.agent,
+  jf: JezykFormatu = "pl",
 ): string {
   if (!Number.isFinite(brier) || !Number.isFinite(odniesienie) || !(odniesienie > 0)) {
     return n.porownanieNiedostepne;
   }
   const roznica = (odniesienie - brier) / odniesienie;
-  const tekst = procent(Math.abs(roznica), 1);
-  if (tekst === "0,0%") return n.takSamo;
+  const tekst = procent(Math.abs(roznica), 1, jf);
+  if (tekst === procent(0, 1, jf)) return n.takSamo;
   return wstaw(roznica > 0 ? n.brierNizszy : n.brierWyzszy, { o: tekst });
 }
 
@@ -69,6 +70,7 @@ export function trafnoscPoLudzku(
   blok: MetricsBlock,
   naZywo = false,
   n: NapisyKarty = pl.aktywo.agent,
+  jf: JezykFormatu = "pl",
 ): string | null {
   const kiedy = naZywo ? n.kiedyZywo : n.kiedyHistoria;
   if (blok.brier !== null && blok.brier_baseline_freq !== null) {
@@ -82,32 +84,34 @@ export function trafnoscPoLudzku(
     if (roznica < 0) return wstaw(n.trafnoscGorzej, { kiedy });
     // S47 (audyt planu 19.12.2026, W 2.1): „lepiej” tylko z testem istotności po dniach, którego
     // panel nie ma, więc bez tego słowa; liczby są w szczegółach
-    return wstaw(n.trafnoscNieWykazano, { kiedy, o: procent(roznica, 1) });
+    return wstaw(n.trafnoscNieWykazano, { kiedy, o: procent(roznica, 1, jf) });
   }
   if (blok.coverage_90 !== null && Number.isFinite(blok.coverage_90)) {
-    return wstaw(n.trafnoscPokrycie, { kiedy, procent: procent(blok.coverage_90, 0) });
+    return wstaw(n.trafnoscPokrycie, { kiedy, procent: procent(blok.coverage_90, 0, jf) });
   }
   return null;
 }
 
 const HISTORIA = "test historyczny";
 
-function JednaTrafnosc({ t, n }: { t: ZrodloTrafnosci; n: NapisyKarty }) {
+function JednaTrafnosc({ t, n, jf }: { t: ZrodloTrafnosci; n: NapisyKarty; jf: JezykFormatu }) {
   const { blok } = t;
   const historia = t.zrodlo === HISTORIA;
   const opis = wstaw(n.opisBloku, {
     nazwa: historia ? n.nazwaHistoria : n.nazwaZywo,
     zrodlo: historia ? n.zrodloHistoria : n.zrodloZywo,
-    n: liczba(blok.n, 0, true),
+    n: liczba(blok.n, 0, true, jf),
   });
   if (blok.brier !== null && blok.brier_baseline_freq !== null) {
     return (
       <p className="drugorzedny">
         {wstawElementy(n.brier, {
           opis,
-          brier: <span className="liczby">{liczba(blok.brier, 3)}</span>,
-          odniesienie: <span className="liczby">{liczba(blok.brier_baseline_freq, 3)}</span>,
-          porownanie: porownanieBriera(blok.brier, blok.brier_baseline_freq, n),
+          brier: <span className="liczby">{liczba(blok.brier, 3, false, jf)}</span>,
+          odniesienie: (
+            <span className="liczby">{liczba(blok.brier_baseline_freq, 3, false, jf)}</span>
+          ),
+          porownanie: porownanieBriera(blok.brier, blok.brier_baseline_freq, n, jf),
         })}
       </p>
     );
@@ -117,7 +121,7 @@ function JednaTrafnosc({ t, n }: { t: ZrodloTrafnosci; n: NapisyKarty }) {
       <p className="drugorzedny">
         {wstawElementy(n.pokrycie90, {
           opis,
-          procent: <span className="liczby">{procent(blok.coverage_90, 1)}</span>,
+          procent: <span className="liczby">{procent(blok.coverage_90, 1, jf)}</span>,
         })}
       </p>
     );
@@ -125,7 +129,15 @@ function JednaTrafnosc({ t, n }: { t: ZrodloTrafnosci; n: NapisyKarty }) {
   return <p className="drugorzedny">{wstaw(n.brakMiary, { opis })}</p>;
 }
 
-function Trafnosc({ metryki, n }: { metryki: AgentMetrics | null; n: NapisyKarty }) {
+function Trafnosc({
+  metryki,
+  n,
+  jf,
+}: {
+  metryki: AgentMetrics | null;
+  n: NapisyKarty;
+  jf: JezykFormatu;
+}) {
   const bloki = blokiTrafnosci(metryki);
   if (bloki.length === 0) {
     const liczbaRozliczonych = metryki?.live.n ?? 0;
@@ -137,16 +149,25 @@ function Trafnosc({ metryki, n }: { metryki: AgentMetrics | null; n: NapisyKarty
     );
   }
   const zdania = bloki
-    .map((t) => trafnoscPoLudzku(t.blok, t.zrodlo !== HISTORIA, n))
+    .map((t) => trafnoscPoLudzku(t.blok, t.zrodlo !== HISTORIA, n, jf))
     .filter((z): z is string => z !== null);
   return (
     <div className="stos-maly" data-testid="trafnosc">
-      {zdania.length > 0 ? <p data-testid="trafnosc-po-ludzku">{zdania.join(" ")}</p> : null}
+      {zdania.length > 0 ? (
+        <p data-testid="trafnosc-po-ludzku">
+          {zdania.map((z, i) => (
+            <span key={z}>
+              {i ? " " : ""}
+              {z}
+            </span>
+          ))}
+        </p>
+      ) : null}
       <details className="szczegoly-zaawansowane">
         <summary>{n.szczegoly}</summary>
         <div className="stos-maly">
           {bloki.map((t) => (
-            <JednaTrafnosc key={t.zrodlo} t={t} n={n} />
+            <JednaTrafnosc key={t.zrodlo} t={t} n={n} jf={jf} />
           ))}
         </div>
       </details>
@@ -163,11 +184,15 @@ export function pokryciaZakresu(m: AgentMetrics | null): number[] {
 
 /** S47 (audyt planu 19.12.2026, poz. 10–12): „9 na 10” tylko, gdy każde zmierzone pokrycie
  * zakresu 90% mieści się w 87–93%; inaczej zakres pod nazwą, z tym, co naprawdę obejmował. */
-export function opisZakresu(pokrycie: number[], n: NapisyKarty = pl.aktywo.agent): string {
+export function opisZakresu(
+  pokrycie: number[],
+  n: NapisyKarty = pl.aktywo.agent,
+  jf: JezykFormatu = "pl",
+): string {
   if (pokrycie.length === 0) return n.zakresNiezmierzony;
   const najgorsze = pokrycie.reduce((a, b) => (Math.abs(b - 0.9) > Math.abs(a - 0.9) ? b : a));
   if (pokrycie.every((c) => c >= 0.87 && c <= 0.93)) return n.zakres9na10;
-  return wstaw(n.zakresInny, { procent: procent(najgorsze, 0) });
+  return wstaw(n.zakresInny, { procent: procent(najgorsze, 0, jf) });
 }
 
 function Wniosek({
@@ -175,18 +200,20 @@ function Wniosek({
   pokrycie,
   n,
   e,
+  jf,
 }: {
   d: Evidence;
   pokrycie: number[];
   n: NapisyKarty;
   e: NapisyEtykiet;
+  jf: JezykFormatu;
 }) {
   return (
     <div className="stos-maly">
       {/* recenzja S26, B1: liczba tylko dla agenta z potwierdzoną przewagą (dziś żaden) */}
       {d.p_up !== null && szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
         <p>
-          {n.szansa24} <strong className="liczby">{szansa(d.p_up)}</strong>.
+          {n.szansa24} <strong className="liczby">{szansa(d.p_up, jf)}</strong>.
         </p>
       ) : null}
       {d.p_up !== null && !szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
@@ -198,9 +225,9 @@ function Wniosek({
       {d.quantiles ? (
         <p data-testid="agent-zakres">
           {wstawElementy(n.zakresOdDo, {
-            opis: opisZakresu(pokrycie, n),
-            od: <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1)}</span>,
-            do: <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1)}</span>,
+            opis: opisZakresu(pokrycie, n, jf),
+            od: <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1, jf)}</span>,
+            do: <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1, jf)}</span>,
           })}
         </p>
       ) : null}
@@ -234,6 +261,7 @@ export function KartaAgenta({
   const o = opisAgentaN(e, nazwa);
   const eksperymentalny =
     opis?.status === "experimental" || blokTrafnosci(metryki)?.blok.experimental === true;
+  const jf: JezykFormatu = jezyk;
   const fakty = dowod ? opisaneFakty(dowod.facts, strefa, nazwa, jezyk) : null;
   return (
     <article
@@ -256,7 +284,7 @@ export function KartaAgenta({
         <StanBrakDanych
           tytul={n.brakAktualnegoTytul}
           powod={wstaw(n.ostatniDowod, {
-            czas: czas(dowod.as_of, strefa),
+            czas: czas(dowod.as_of, strefa, jf),
             stan:
               dowod.status === "expired"
                 ? n.wygasl
@@ -267,8 +295,8 @@ export function KartaAgenta({
         />
       ) : (
         <>
-          <Wniosek d={dowod} pokrycie={pokryciaZakresu(metryki)} n={n} e={e} />
-          <Trafnosc metryki={metryki} n={n} />
+          <Wniosek d={dowod} pokrycie={pokryciaZakresu(metryki)} n={n} e={e} jf={jf} />
+          <Trafnosc metryki={metryki} n={n} jf={jf} />
           <details>
             <summary>{n.naCzym}</summary>
             <div className="stos">
@@ -291,11 +319,11 @@ export function KartaAgenta({
               <dl className="fakty">
                 <div>
                   <dt>{n.czasOceny}</dt>
-                  <dd>{czas(dowod.as_of, strefa)}</dd>
+                  <dd>{czas(dowod.as_of, strefa, jf)}</dd>
                 </div>
                 <div>
                   <dt>{n.daneDo}</dt>
-                  <dd>{czas(dowod.data_cutoff, strefa)}</dd>
+                  <dd>{czas(dowod.data_cutoff, strefa, jf)}</dd>
                 </div>
                 <div>
                   <dt>{n.wersjaAgenta}</dt>
