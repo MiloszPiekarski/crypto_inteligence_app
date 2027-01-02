@@ -732,7 +732,12 @@ export function Scena({
       // nie tylko go zwalnia); czas sceny zamarza w chwili przełączenia
       if (!spokojnie) czasRuchu = t;
       const czasSceny = czasRuchu;
-      if (etap.rodzaj === "spoczynek" || etap.rodzaj === "przylot") biuro?.klatka(t, spokojnie);
+      // pokój 3D (drugi kontekst WebGL) rysujemy dopiero w spoczynku, nie w przylocie: pierwsza
+      // klatka pokoju nowej zakładki (przeniesione płótno, nowy rozmiar bufora, nowa bryła) przy
+      // wolnym GPU albo WebGL liczonym na procesorze blokuje potok na 0,5–1 s, a w przylocie
+      // wydłużała lot ponad 1 s (G12p3, `kino-ruch`, 02.01.2027); przez 0,16 s przylotu sala
+      // pokazuje własne tło i wejście z CSS (biuro.css, kino.css)
+      if (etap.rodzaj === "spoczynek") biuro?.klatka(t, spokojnie);
       let postep = 1;
       let srodek: [number, number] = [szer * 0.5, wys * 0.46];
       let promien = Math.min(szer, wys) * 0.2;
