@@ -134,16 +134,22 @@ def test_up_counts_hidden_near_half() -> None:
     )
 
     assert up_share({"k": 20, "n_up": 11}) == pytest.approx(12 / 22)
-    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11, "library_size": 900})
-    assert _plain_facts({"k": 20, "n_up": 11})["k"] == 20  # liczebność próby zostaje
-    assert "n_up" not in _plain_facts({"method": "laplace", "n_windows": 26000, "n_up": 13200})
+    h = "historical"
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11, "library_size": 900}, h)
+    # zgłoszenie W1 z 02.01.2027 (recenzja E12-2, B1): próba pary częstości też ukryta, bo
+    # razem z nią ukrycie licznika nic nie daje; biblioteka analogii zostaje
+    assert _plain_facts({"k": 20, "n_up": 11, "library_size": 900}, h) == {"library_size": 900}
+    freq = {"method": "laplace", "n_windows": 26000, "n_up": 13200}
+    assert _plain_facts(freq, "baseline_freq") == {"method": "laplace"}
     # recenzja S26, W3: licznik tylko dla agenta z potwierdzoną przewagą (dziś żaden)
-    assert "n_up" not in _plain_facts({"k": 20, "n_up": 16})
-    assert _plain_facts({"k": 20, "n_up": 16}, proven=True)["n_up"] == 16  # 17/22 = 77%
-    assert _plain_facts({"k": 20, "n_up": 3}, proven=True)["n_up"] == 3  # 4/22 = 18%
-    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11}, proven=True)  # 12/22: bez przewagi
-    assert "n_up" not in _plain_facts({"n_up": 11})  # bez liczebności: w razie wątpliwości nie
-    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11.0})  # nie liczba całkowita
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 16}, h)
+    assert _plain_facts({"k": 20, "n_up": 16}, h, proven=True) == {"k": 20, "n_up": 16}  # 77%
+    assert _plain_facts({"k": 20, "n_up": 3}, h, proven=True)["n_up"] == 3  # 4/22 = 18%
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11}, h, proven=True)  # 12/22: bez przewagi
+    assert "n_up" not in _plain_facts({"n_up": 11}, h, proven=True)  # bez próby: nie
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 16.0}, h, proven=True)  # nie całkowita
+    # agent bez pary `n_up`: klucz spoza listy dozwolonych, ukryty zawsze
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 16}, "trend", proven=True)
     for c in CASES:  # każdy `n_up`, który trafia do modelu, oznacza przewagę
         for item in prepare(c.input()).data["dowody"]:
             facts = item.get("fakty", {})
@@ -192,6 +198,13 @@ def test_regime_chances_never_reach_model() -> None:
     (`p_up_state_*`) nie trafiają do modelu nawet daleko od 50% (wcześniej od 60%, decyzja S21),
     bo ich trafności nikt nie sprawdził. Inne fakty agenta zostają."""
     facts = narrator._plain_facts(  # pyright: ignore[reportPrivateUsage]
-        {"prob_trend_down": 0.82, "prob_crisis": 0.01, "p_up_state_trend_up": 0.9, "states": 5}
+        {
+            "prob_trend_down": 0.82,
+            "prob_crisis": 0.01,
+            "p_up_state_trend_up": 0.9,
+            "steps_observed": 5,
+        },
+        "regime",
+        proven=True,
     )
-    assert facts == {"states": 5}
+    assert facts == {"steps_observed": 5}
