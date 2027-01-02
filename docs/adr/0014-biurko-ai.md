@@ -368,6 +368,7 @@ zmian, bez kart A i B bez dowodu. Właściciel: „rob tak zeby porzadnie bylo�
   - porównanie bierze tylko transakcje rozliczone przed oknem dowodu (pierwsze 80% historii sprzed
     zamrożonego okresu), więc nie psuje późniejszego dowodu. Jest jedno na strategię i giełdę
     i zostaje w rejestrze. To wybór planu, a nie dowód przewagi: ten nadal daje tylko G20c;
+  - **wynik (02.01.2027, `docs/mozg-ai/brain-plans-2027-01-02.md`):** żadna strategia nie przechodzi na raty;
   - **zamrożony okres:** raty nie dają drugiej próby. Gdy strategia użyła go z jednym planem,
     drugi dostaje odmowę. Horyzont (M60) i wejście (M61) mają nadal osobne próby, jak przed tą
     zmianą. `brain-frozen` mierzy dziś wejście po rynku i jeden cel, a karty wystawiają limit: przed
