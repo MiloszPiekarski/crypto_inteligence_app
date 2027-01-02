@@ -173,7 +173,8 @@
     },
     "bezPrzewagi": "brak przewagi (szansa poniżej 60% w każdą stronę)",
     "bezPotwierdzonejPrzewagi": "bez potwierdzonej przewagi (na żywo nie zgaduje lepiej niż zwykła częstość wzrostów)",
-    "bezSprawdzonejTrafnosci": "bez liczby: trafności nie sprawdzaliśmy"
+    "bezSprawdzonejTrafnosci": "bez liczby: trafności nie sprawdzaliśmy",
+    "bezPrzegladu": "bez liczby: jeszcze nie sprawdziliśmy, czy tę liczbę można pokazać"
   },
   "tabela": {
     "tytul": "Wszystkie pary",
