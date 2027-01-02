@@ -1963,8 +1963,9 @@ def test_gate_timeout_has_margin_for_g1() -> None:
     temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
     30 min, więc też 45 min. 14.12.2026 (#317) G1 na macOS 40–41 min i przerwany po 45 min,
     więc 60 min. 02.01.2027 G6 na ubuntu 17–27 min na main i przerwany po 30 min na #628
-    (po OWASP ZAP 737 s), więc 45 min. Pozostałe bramki zostają przy 30 min. Od 16.12.2026 job `gate` biegnie tylko
-    na Linuksie (G1 do 31 min), a macOS ma własne limity w `gate-macos` (test niżej)."""
+    (po OWASP ZAP 737 s), więc 45 min. Pozostałe bramki zostają przy 30 min. Od 16.12.2026
+    job `gate` biegnie tylko na Linuksie (G1 do 31 min), a macOS ma własne limity
+    w `gate-macos` (test niżej)."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
     expr = "${{ matrix.gate == '1' && 60 || matrix.gate == '6' && 45 || 30 }}"
