@@ -842,7 +842,8 @@
       },
       "ukryte": {
         "no_edge": "ukryte: brak przewagi",
-        "unverified": "ukryte: bez sprawdzonej trafności"
+        "unverified": "ukryte: bez sprawdzonej trafności",
+        "unreviewed": "ukryte: klucz bez przeglądu reguł prezentacji"
       },
       "pusto": "brak w API",
       "brakTytul": "Brak surowych danych",

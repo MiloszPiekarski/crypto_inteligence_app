@@ -1,20 +1,24 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { opisaneFakty } from "@/lib/fakty";
 import {
   adresDanych,
   doCsv,
   doJson,
+  faktDozwolony,
   faktUkryty,
   KOLUMNY_CSV,
   komorkaCsv,
   nazwaPliku,
+  PARY_CZESTOSCI,
   surowe,
   wierszeCsv,
 } from "@/lib/quant";
 import { AGENCI_Z_PRZEWAGA } from "@/lib/sygnaly";
 import { trybZCiasteczka } from "@/lib/tryb";
 import pl from "@/messages/pl.json";
-import { DOWODY, dowod, OCENA } from "@/test/dane";
+import { DOWODY, DOWODY_WSZYSTKICH, dowod, OCENA } from "@/test/dane";
 
 const ZASTRZEZENIE = pl.porada.tekst;
 
@@ -101,8 +105,11 @@ describe("surowe liczby: reguły prezentacji wyników (ADR-0011 pkt 2, W1)", () 
     expect(fakt("baseline_freq", "n_up")).toEqual({ wartosc: null, ukryte: "no_edge" });
     // logit 0,1358 = szansa 53,4% agenta Trend: ta sama informacja co ukryte p_up
     expect(fakt("trend", "logit")).toEqual({ wartosc: null, ukryte: "no_edge" });
+    // próba pary częstości (n_up / k) ukryta razem z licznikiem (recenzja E12-2, B1)
+    expect(fakt("historical", "k")).toEqual({ wartosc: null, ukryte: "no_edge" });
+    expect(fakt("baseline_freq", "n_windows")).toEqual({ wartosc: null, ukryte: "no_edge" });
     // reszta bez zmian, bez zaokrągleń i w kolejności kluczy
-    expect(fakt("historical", "k")).toEqual({ wartosc: 50, ukryte: null });
+    expect(fakt("historical", "library_size")).toEqual({ wartosc: 28533, ukryte: null });
     expect(fakt("risk", "var_95")).toEqual({ wartosc: 0.10130590382641062, ukryte: null });
     expect(fakt("regime", "regime")).toEqual({ wartosc: "high_volatility", ukryte: null });
     const klucze = s.dowody.find((d) => d.agent === "risk")?.facts.map((f) => f.klucz) ?? [];
@@ -174,7 +181,8 @@ describe("pliki CSV i JSON", () => {
     expect(wiersz("assessment", "q05")?.[6]).toBe("-0.10263543088947619");
     expect(wiersz("assessment", "p_up")?.slice(6)).toEqual(["", "hidden:no_edge"]);
     expect(wiersz("regime", "fact:prob_crisis")?.slice(6)).toEqual(["", "hidden:unverified"]);
-    expect(wiersz("historical", "fact:k")?.[6]).toBe("50");
+    expect(wiersz("historical", "fact:k")?.slice(6)).toEqual(["", "hidden:no_edge"]);
+    expect(wiersz("historical", "fact:library_size")?.[6]).toBe("28533");
     expect(wiersz("historical", "fact:analog_01")?.[6]).toBe("2025-02-25T11:00:00Z LINK");
     expect(wiersz("historical", "as_of")).toBeUndefined();
     const hist = dowod("historical");
@@ -198,6 +206,12 @@ describe("pliki CSV i JSON", () => {
     expect(komorkaCsv(null)).toBe("");
     expect(komorkaCsv(true)).toBe("true");
     expect(komorkaCsv(" x")).toBe('" x"');
+    // formuła po wiodących białych znakach (importery przycinające spacje; recenzja E12-2, D2)
+    expect(komorkaCsv(" =1+1")).toBe("' =1+1");
+    expect(komorkaCsv("\t=1+1")).toBe("'\t=1+1");
+    expect(komorkaCsv("\n@SUM(A1)")).toBe(`"'\n@SUM(A1)"`);
+    expect(komorkaCsv("  -2")).toBe("'  -2");
+    expect(komorkaCsv("a = b")).toBe("a = b");
     // zapis i odczyt dają ten sam tekst (parser z testu)
     const tekst = 'linia 1\r\nlinia "2", koniec';
     const csv = doCsv(
@@ -242,5 +256,166 @@ describe("pliki CSV i JSON", () => {
     expect(nazwaPliku("BTC", "2026-12-05T11:00:00Z", "csv")).toBe("goatcash-BTC-202612051100.csv");
     expect(nazwaPliku("../x y", null, "json")).toBe("goatcash-xy.json");
     expect(nazwaPliku("", null, "json")).toBe("goatcash-aktywo.json");
+  });
+});
+
+/** Nazwy agentów z rejestru (agents.yaml), czytane z pliku bez parsera YAML: wiersze
+ * `  - name: <nazwa>` listy `agents`. */
+function agenciRejestru(): string[] {
+  const plik = path.resolve(
+    __dirname,
+    "../../../services/platform/src/goatcash/agents/config/agents.yaml",
+  );
+  return [...readFileSync(plik, "utf8").matchAll(/^ {2}- name: ([a-z0-9_]+)\s*$/gm)].map(
+    (m) => m[1] as string,
+  );
+}
+
+/** Klucze jawnie ukrywane przez reguły (pary częstości agenta, szanse w faktach, szanse
+ * stanu rynku): to, czego nie ma na liście dozwolonych, a jednak ma decyzję w kodzie. */
+function jawnieUkryty(agent: string, klucz: string): boolean {
+  const para = (PARY_CZESTOSCI[agent] ?? []).some((p) => p.licznik === klucz || p.proba === klucz);
+  return (
+    para ||
+    ["p_same_direction", "logit", "shap_dir_base"].includes(klucz) ||
+    klucz.startsWith("prob_") ||
+    klucz.includes("p_up")
+  );
+}
+
+/** Liczby z recenzji E12-2 (B1), z których szansa kierunku wynika wprost. */
+const KLUCZE_B1: readonly [string, string][] = [
+  ["baseline_persistence", "p_same_direction"],
+  ["baseline_persistence", "n_same_direction"],
+  ["baseline_persistence", "n_windows"],
+  ["derivatives", "bucket_up"],
+  ["derivatives", "bucket_n"],
+  ["levels", "support_bounces"],
+  ["levels", "support_touches"],
+  ["levels", "resistance_rejections"],
+  ["levels", "resistance_touches"],
+  ["historical", "n_up"],
+  ["historical", "k"],
+  ["baseline_freq", "n_up"],
+  ["baseline_freq", "n_windows"],
+  ["trend", "logit"],
+  ["ml_forecaster", "shap_dir_base"],
+  ["ml_forecaster_4h", "shap_dir_base"],
+  ["ml_forecaster_7d", "shap_dir_base"],
+];
+
+describe("lista dozwolonych kluczy faktów (recenzja E12-2, B1 i W2)", () => {
+  const s = surowe(null, DOWODY_WSZYSTKICH);
+  const wartosc = (agent: string, klucz: string) => {
+    const d = DOWODY_WSZYSTKICH.find((x) => x.agent.name === agent);
+    return d?.facts[klucz];
+  };
+
+  it("dane testowe mają dowód każdego agenta z rejestru, z wszystkimi kluczami kodu", () => {
+    const rejestr = agenciRejestru();
+    expect(rejestr).toHaveLength(14);
+    expect(new Set(DOWODY_WSZYSTKICH.map((d) => d.agent.name))).toEqual(new Set(rejestr));
+    for (const [agent, klucz] of KLUCZE_B1) {
+      expect(typeof wartosc(agent, klucz), `${agent}.${klucz}`).toBe("number");
+    }
+  });
+
+  it("każdy klucz liczbowy ma decyzję: lista dozwolonych albo jawne ukrycie", () => {
+    const bezDecyzji: string[] = [];
+    for (const d of [...DOWODY_WSZYSTKICH, ...DOWODY]) {
+      for (const [klucz, w] of Object.entries(d.facts)) {
+        if (typeof w !== "number") continue;
+        if (!faktDozwolony(klucz) && !jawnieUkryty(d.agent.name, klucz)) {
+          bezDecyzji.push(`${d.agent.name}.${klucz}`);
+        }
+      }
+    }
+    expect(bezDecyzji).toEqual([]);
+  });
+
+  it("klucze z B1 bez liczby w danych, w CSV i w JSON (z powodem ukrycia)", () => {
+    const tabela = parsujCsv(doCsv(s, ZASTRZEZENIE));
+    const json = JSON.parse(doJson(s, "BTC", ZASTRZEZENIE));
+    for (const [agent, klucz] of KLUCZE_B1) {
+      const opis = `${agent}.${klucz}`;
+      const d = s.dowody.find((x) => x.agent === agent);
+      expect(d?.facts.find((f) => f.klucz === klucz)?.pole, opis).toEqual({
+        wartosc: null,
+        ukryte: "no_edge",
+      });
+      const wiersz = tabela.find((w) => w[0] === agent && w[5] === `fact:${klucz}`);
+      expect(wiersz?.slice(6), opis).toEqual(["", "hidden:no_edge"]);
+      const j = json.evidence.find((x: { agent: string }) => x.agent === agent);
+      expect(j.facts[klucz], opis).toBeNull();
+      expect(j.hidden[`facts.${klucz}`], opis).toBe("no_edge");
+    }
+    // i żadna z tych liczb nie trafia do pliku pod inną nazwą (wartość w całym tekście)
+    const csv = doCsv(s, ZASTRZEZENIE);
+    for (const [agent, klucz] of [
+      ["baseline_persistence", "p_same_direction"],
+      ["derivatives", "bucket_up"],
+      ["levels", "support_bounces"],
+      ["levels", "resistance_rejections"],
+    ] as const) {
+      const w = String(wartosc(agent, klucz));
+      expect(csv.split(/[,\r\n]/).includes(w), `${agent}.${klucz}=${w}`).toBe(false);
+    }
+  });
+
+  it("nowy klucz liczbowy spoza listy: ukryty z powodem `unreviewed`, tekst zostaje", () => {
+    const nowy = { ...dowod("risk"), facts: { ...dowod("risk").facts, hit_rate: 0.52, nota: "x" } };
+    const d = surowe(null, [nowy]).dowody[0];
+    expect(d?.facts.find((f) => f.klucz === "hit_rate")?.pole).toEqual({
+      wartosc: null,
+      ukryte: "unreviewed",
+    });
+    expect(d?.facts.find((f) => f.klucz === "nota")?.pole).toEqual({ wartosc: "x", ukryte: null });
+    const s1 = surowe(null, [nowy]);
+    const w = parsujCsv(doCsv(s1, ZASTRZEZENIE)).find((x) => x[5] === "fact:hit_rate");
+    expect(w?.slice(6)).toEqual(["", "hidden:unreviewed"]);
+    const j = JSON.parse(doJson(s1, "BTC", ZASTRZEZENIE)).evidence[0];
+    expect(j.facts.hit_rate).toBeNull();
+    expect(j.hidden["facts.hit_rate"]).toBe("unreviewed");
+    // dozwolony klucz u agenta, u którego jest w parze częstości: para ma pierwszeństwo
+    expect(faktUkryty("n_windows", { n_windows: 1176 }, "baseline_vol")).toBe(null);
+    expect(
+      faktUkryty("n_windows", { n_windows: 1152, n_same_direction: 598 }, "baseline_persistence"),
+    ).toBe("no_edge");
+  });
+
+  it("pary częstości i szanse w faktach widoczne tylko u agenta z przewagą i przy ≥ 60%", () => {
+    const zbior = AGENCI_Z_PRZEWAGA as Set<string>;
+    const f = (agent: string) =>
+      (DOWODY_WSZYSTKICH.find((x) => x.agent.name === agent)?.facts ?? {}) as Record<
+        string,
+        number | string | boolean
+      >;
+    for (const a of ["derivatives", "levels", "baseline_persistence"]) zbior.add(a);
+    try {
+      // derivatives: (95 + 1) / (865 + 2) = 11,1%, czyli ≥ 60% w dół: obie liczby widoczne
+      expect(faktUkryty("bucket_up", f("derivatives"), "derivatives")).toBe(null);
+      expect(faktUkryty("bucket_n", f("derivatives"), "derivatives")).toBe(null);
+      // levels: odbicia (258 + 1) / 322 = 80,4% → widoczne; odrzucenia (130 + 1) / 455 = 28,8%
+      // → 71,2% w drugą stronę, też widoczne
+      expect(faktUkryty("support_bounces", f("levels"), "levels")).toBe(null);
+      expect(faktUkryty("resistance_touches", f("levels"), "levels")).toBe(null);
+      // baseline_persistence: (598 + 1) / 1154 = 51,9% → ukryte mimo przewagi agenta
+      expect(
+        faktUkryty("n_same_direction", f("baseline_persistence"), "baseline_persistence"),
+      ).toBe("no_edge");
+      expect(
+        faktUkryty("p_same_direction", f("baseline_persistence"), "baseline_persistence"),
+      ).toBe("no_edge");
+      expect(
+        faktUkryty("p_same_direction", { p_same_direction: 0.7 }, "baseline_persistence"),
+      ).toBe(null);
+      // brak próby albo próba 0: ukryte
+      expect(faktUkryty("bucket_up", { bucket_up: 5 }, "derivatives")).toBe("no_edge");
+      expect(faktUkryty("bucket_up", { bucket_up: 0, bucket_n: 0 }, "derivatives")).toBe("no_edge");
+    } finally {
+      for (const a of ["derivatives", "levels", "baseline_persistence"]) zbior.delete(a);
+    }
+    // bez przewagi agenta: ukryte także przy 11%
+    expect(faktUkryty("bucket_up", f("derivatives"), "derivatives")).toBe("no_edge");
   });
 });

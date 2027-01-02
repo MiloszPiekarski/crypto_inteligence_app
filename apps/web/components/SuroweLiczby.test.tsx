@@ -2,10 +2,11 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { StanBledu } from "@/components/Stany";
 import { SuroweLiczby } from "@/components/SuroweLiczby";
+import { liczba } from "@/lib/format";
 import { surowe } from "@/lib/quant";
 import en from "@/messages/en.json";
 import pl from "@/messages/pl.json";
-import { DOWODY, OCENA } from "@/test/dane";
+import { DOWODY, DOWODY_WSZYSTKICH, dowod, OCENA } from "@/test/dane";
 
 const N = pl.aktywo.quant;
 const DANE = surowe(OCENA, DOWODY);
@@ -154,6 +155,75 @@ describe("panel „Surowe liczby” (E12-2, persona quant)", () => {
     expect(screen.getByTestId("przelacznik-trybu").textContent).toBe("Turn off advanced mode");
     expect(screen.getByTestId("surowe-kwantyle").textContent).toContain("−0.1026");
     expect(screen.getByTestId("surowa-ocena").textContent).toContain("hidden: no edge");
+  });
+
+  it("wszyscy agenci: liczby, z których szansa wynika wprost, nie trafiają do tabeli (B1)", () => {
+    panel("zaawansowany", surowe(null, DOWODY_WSZYSTKICH));
+    const fakty = screen.getByTestId("surowe-fakty");
+    const wiersze = within(fakty).getAllByRole("row").slice(1);
+    const wiersz = (agent: string, klucz: string) =>
+      wiersze.find(
+        (w) =>
+          w.querySelector("th code")?.textContent === agent &&
+          w.querySelector("td code")?.textContent === klucz,
+      );
+    for (const [agent, klucz] of [
+      ["baseline_persistence", "p_same_direction"],
+      ["baseline_persistence", "n_same_direction"],
+      ["baseline_persistence", "n_windows"],
+      ["derivatives", "bucket_up"],
+      ["derivatives", "bucket_n"],
+      ["levels", "support_bounces"],
+      ["levels", "support_touches"],
+      ["levels", "resistance_rejections"],
+      ["levels", "resistance_touches"],
+      ["ml_forecaster_7d", "shap_dir_base"],
+    ] as const) {
+      const w = wiersz(agent, klucz);
+      const wartosc = DOWODY_WSZYSTKICH.find((d) => d.agent.name === agent)?.facts[klucz];
+      expect(typeof wartosc, `${agent}.${klucz}`).toBe("number");
+      const komorka = w?.querySelector("td.liczby")?.textContent;
+      expect(komorka, `${agent}.${klucz}`).toBe(N.ukryte.no_edge);
+      // liczba nie stoi nigdzie w tabeli (format strony: liczby całkowite bez miejsc)
+      const napis = liczba(wartosc as number, Number.isInteger(wartosc) ? 0 : 4, false, "pl");
+      expect(
+        wiersze.some(
+          (x) =>
+            x.querySelector("th code")?.textContent === agent &&
+            x.querySelector("td.liczby")?.textContent === napis,
+        ),
+        `${agent}.${klucz}=${napis}`,
+      ).toBe(false);
+    }
+    // liczby z listy dozwolonych zostają (np. odległość wsparcia w σ i funding)
+    expect(wiersz("levels", "support_distance_sigma")?.textContent).toContain("0,0675");
+    expect(wiersz("derivatives", "funding_z")?.textContent).toContain("3,5164");
+  });
+
+  it("klucz spoza listy dozwolonych: napis z powodem zamiast liczby", () => {
+    const nowy = { ...dowod("risk"), facts: { ...dowod("risk").facts, hit_rate: 0.52 } };
+    panel("zaawansowany", surowe(null, [nowy]));
+    const w = within(screen.getByTestId("surowe-fakty"))
+      .getByText("hit_rate", { selector: "code" })
+      .closest("tr") as HTMLElement;
+    expect(w.querySelector("td.liczby")?.textContent).toBe(N.ukryte.unreviewed);
+    expect(w.textContent).not.toMatch(/0,52/);
+  });
+
+  it("tekst z API z HTML zostaje tekstem (bez elementu, recenzja E12-2, D4)", () => {
+    const zly = "<img src=x onerror=alert(1)>";
+    const d = {
+      ...dowod("risk"),
+      invalidation: zly,
+      facts: { ...dowod("risk").facts, model: zly },
+    };
+    const { container } = panel("zaawansowany", surowe(null, [d]));
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
+    const w = within(screen.getByTestId("surowe-fakty"))
+      .getByText("model", { selector: "code" })
+      .closest("tr") as HTMLElement;
+    expect(w.querySelector("td.liczby")?.textContent).toBe(zly);
   });
 
   it("słownik EN ma te same klucze co PL", () => {

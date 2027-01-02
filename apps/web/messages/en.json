@@ -842,7 +842,8 @@
       },
       "ukryte": {
         "no_edge": "hidden: no edge",
-        "unverified": "hidden: accuracy not verified"
+        "unverified": "hidden: accuracy not verified",
+        "unreviewed": "hidden: key not yet reviewed for display rules"
       },
       "pusto": "not in API",
       "brakTytul": "No raw data",
